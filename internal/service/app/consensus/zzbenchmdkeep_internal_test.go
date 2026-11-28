@@ -303,6 +303,7 @@ func TestTheBenchGeneratorWritesNothingOverAReportItCannotRead(t *testing.T) {
 // on (#1487): a clean tree is the commit, any change, a staged one or a
 // file git does not track included, is "uncommitted tree on <sha>".
 func TestTheBenchStampNamesTheTreeTheBenchRanOn(t *testing.T) {
+	//: the stamp reads a git tree: without the binary there is nothing to judge.
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed: the stamp reads a git tree")
 	}
@@ -316,16 +317,19 @@ func TestTheBenchStampNamesTheTreeTheBenchRanOn(t *testing.T) {
 	cases := []tc{
 		{name: "a clean tree", edit: func(*testing.T, string) {}},
 		{name: "a tracked file modified", dirty: true, edit: func(t *testing.T, dir string) {
+			//: a write that fails leaves no edit, so the case would judge a clean tree.
 			if err := os.WriteFile(filepath.Join(dir, "tracked.go"), []byte("package x // edited\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}},
 		{name: "a file git does not track", dirty: true, edit: func(t *testing.T, dir string) {
+			//: a write that fails leaves no edit, so the case would judge a clean tree.
 			if err := os.WriteFile(filepath.Join(dir, "bench_test.go"), []byte("package x\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}},
 		{name: "a change staged and not committed", dirty: true, edit: func(t *testing.T, dir string) {
+			//: a write that fails leaves no edit, so the case would judge a clean tree.
 			if err := os.WriteFile(filepath.Join(dir, "staged.go"), []byte("package x\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -335,6 +339,7 @@ func TestTheBenchStampNamesTheTreeTheBenchRanOn(t *testing.T) {
 	runCase := func(t *testing.T, c tc) {
 		dir := t.TempDir()
 		gitIn(t, dir, "init", "-q")
+		//: the commit needs a tracked file to name.
 		if err := os.WriteFile(filepath.Join(dir, "tracked.go"), []byte("package x\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -343,13 +348,16 @@ func TestTheBenchStampNamesTheTreeTheBenchRanOn(t *testing.T) {
 		sha := strings.TrimSpace(gitIn(t, dir, "rev-parse", "--short", "HEAD"))
 		c.edit(t, dir)
 		want := sha
+		//: a changed tree is told apart from the commit it was cut from.
 		if c.dirty {
 			want = "uncommitted tree on " + sha
 		}
+		//: the stamp must say exactly what the tree is.
 		if got := benchCommitStamp(dir); got != want {
 			t.Fatalf("benchCommitStamp = %q, want %q", got, want)
 		}
 	}
+	//: one subtest per tree state.
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { runCase(t, c) })
 	}
@@ -357,6 +365,7 @@ func TestTheBenchStampNamesTheTreeTheBenchRanOn(t *testing.T) {
 		dir := t.TempDir()
 		// No parent of dir may be a repository the stamp could find.
 		t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
+		//: a directory under no repository has no commit to name.
 		if got := benchCommitStamp(dir); got != "unknown" {
 			t.Fatalf("benchCommitStamp outside a repository = %q, want unknown", got)
 		}
