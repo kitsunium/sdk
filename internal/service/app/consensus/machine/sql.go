@@ -52,14 +52,17 @@ const positionColumns = "cluster, epoch, predecessor, predecessor_epoch, kept_in
 // loss there, and NORMAL in WAL mode) and a failover to a
 // synchronous copy only: otherwise a committed batch or restore can be
 // lost, and neither DurabilityDurable nor the AtomicRestorer promise
-// holds. Truncate and Load run only statements the transaction rolls
-// back: a statement that commits implicitly (MySQL's TRUNCATE TABLE or
-// any DDL) leaves a failed restore's tables changed under the old
-// position, a state the read back takes for a refusal. Under MySQL the
-// read back of a failed restore runs at READ COMMITTED, which MySQL
-// logs only row-based: binlog_format=ROW or MIXED, which switches to
-// row-based logging there; under STATEMENT every failed restore ends
-// in an unknown outcome, and the node stops with its marker.
+// holds. Apply, Truncate and Load run only statements the transaction
+// rolls back: a statement that commits implicitly (MySQL's TRUNCATE TABLE
+// or any DDL) keeps the effects of a failed batch under the old position,
+// so that a replay applies them a second time, and leaves a failed
+// restore's tables changed under the old position, a state the read back
+// takes for a refusal. Under MySQL the read back of a failed restore runs
+// at READ COMMITTED, which MySQL logs only row-based: binlog_format=ROW
+// or MIXED, which switches to row-based logging there. Under STATEMENT a
+// restore that failed after its function ran to its end ends in an
+// unknown outcome, and the node stops with its marker; one that failed
+// before its end is refused at once, with no read back.
 type SQLConfig struct {
 	// Transactor runs the machine's transactions.
 	Transactor coresql.Transactor
@@ -69,8 +72,10 @@ type SQLConfig struct {
 	// most 63 bytes; empty is DefaultPositionTable.
 	Table string
 	// Apply applies one committed command on ex, the batch's transaction,
-	// and returns its result. A refusal is a result; an error means the
-	// command cannot complete, and stops the node.
+	// and returns its result, with statements the transaction rolls back:
+	// never one that commits implicitly, which would keep the batch's
+	// effects under the old position. A refusal is a result; an error
+	// means the command cannot complete, and stops the node.
 	Apply func(ctx context.Context, ex coresql.Executor, e coreconsensus.EntryValue) (any, error)
 	// Dump writes the machine's state, read on ex, the snapshot's read-only
 	// transaction.
@@ -270,8 +275,10 @@ func (m *SQL) AppliedPosition() (coreconsensus.LogIdentityValue, coreconsensus.P
 // snapshot's position, in one transaction. A snapshot no SQL machine
 // wrote is SNAPSHOT_CORRUPT, one of a newer format VERSION_UNSUPPORTED,
 // both refused before the transaction opens. A refusal leaves the
-// database and the position as they were: whatever fails in the
-// transaction rolls it back, and the position the machine reports
+// database and the position as they were, provided Truncate and Load
+// run only statements the transaction rolls back (SQLConfig): whatever
+// fails in the transaction then rolls it back, and the position the
+// machine reports
 // moves only once it committed. A transaction that returned an error
 // is judged on the position row, because a COMMIT whose
 // acknowledgement was lost, or that the server still runs, commits

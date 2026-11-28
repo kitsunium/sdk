@@ -248,7 +248,7 @@ ApplyBatch applies es in one transaction, writes the position of the last one in
 func (*SQL) Restore(r io.Reader, meta coreconsensus.SnapshotMetaValue) error
 ```
 
-Restore replaces the state with a snapshot's: Truncate, Load and the snapshot's position, in one transaction. A snapshot no SQL machine wrote is SNAPSHOT\_CORRUPT, one of a newer format VERSION\_UNSUPPORTED, both refused before the transaction opens. A refusal leaves the database and the position as they were: whatever fails in the transaction rolls it back, and the position the machine reports moves only once it committed. A transaction that returned an error is judged on the position row, because a COMMIT whose acknowledgement was lost, or that the server still runs, commits although it reports a failure. The row is read back on the primary, in a read-write transaction that a ReadReplica never serves: it first takes the row's lock, which waits for a COMMIT in flight, then reads the row at READ COMMITTED and rolls back, within 15 seconds. The snapshot's position is a restore that took effect, and Restore returns nil; the position before, a refusal; anything else, or no answer, an outcome the machine cannot name, after which AppliedPosition and Snapshot refuse and ApplyBatch panics, so that the engine stops the node.
+Restore replaces the state with a snapshot's: Truncate, Load and the snapshot's position, in one transaction. A snapshot no SQL machine wrote is SNAPSHOT\_CORRUPT, one of a newer format VERSION\_UNSUPPORTED, both refused before the transaction opens. A refusal leaves the database and the position as they were, provided Truncate and Load run only statements the transaction rolls back (SQLConfig): whatever fails in the transaction then rolls it back, and the position the machine reports moves only once it committed. A transaction that returned an error is judged on the position row, because a COMMIT whose acknowledgement was lost, or that the server still runs, commits although it reports a failure. The row is read back on the primary, in a read-write transaction that a ReadReplica never serves: it first takes the row's lock, which waits for a COMMIT in flight, then reads the row at READ COMMITTED and rolls back, within 15 seconds. The snapshot's position is a restore that took effect, and Restore returns nil; the position before, a refusal; anything else, or no answer, an outcome the machine cannot name, after which AppliedPosition and Snapshot refuse and ApplyBatch panics, so that the engine stops the node.
 
 <a name="SQL.RestoresAtomically"></a>
 ### func \(SQL\) [RestoresAtomically](<https://github.com/kitsunium/sdk/blob/main/internal/service/app/consensus/machine/sql.go>)
@@ -287,8 +287,10 @@ type SQLConfig struct {
 	// most 63 bytes; empty is DefaultPositionTable.
 	Table      string
 	// Apply applies one committed command on ex, the batch's transaction,
-	// and returns its result. A refusal is a result; an error means the
-	// command cannot complete, and stops the node.
+	// and returns its result, with statements the transaction rolls back:
+	// never one that commits implicitly, which would keep the batch's
+	// effects under the old position. A refusal is a result; an error
+	// means the command cannot complete, and stops the node.
 	Apply      func(ctx context.Context, ex coresql.Executor, e coreconsensus.EntryValue) (any, error)
 	// Dump writes the machine's state, read on ex, the snapshot's read-only
 	// transaction.
