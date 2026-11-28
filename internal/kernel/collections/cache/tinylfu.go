@@ -12,9 +12,9 @@ const (
 	fifths int = 5
 	// admitAtLeast is the estimate a candidate needs to replace a key of
 	// main: an estimate of two uses — the doorkeeper's and one counted —, so a
-	// key used once, a scan's or the long tail's, is estimated below it. The
-	// sketch shares counters, so this holds for the estimate, not for the
-	// actual uses.
+	// key used once, a scan's or the long tail's, starts below it. The sketch
+	// shares counters, which can only raise an estimate: it holds for what the
+	// key counts alone, not for its estimate, and not for the actual uses.
 	admitAtLeast uint64 = 2
 )
 
