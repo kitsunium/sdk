@@ -110,15 +110,16 @@ func TestACancelledSnapshotStreamIsNotACorruptVerdict(t *testing.T) {
 		for i := range 200 {
 			propose(t, l.node, fmt.Sprintf("a%d=v", i))
 		}
-		for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-			//: the leader must have compacted, or the learner is fed entries and no snapshot.
-			if first, _ := l.log.Bounds(); first > 2 {
-				break
+		waitFor(t, "the learner to need a snapshot the leader holds", func() bool {
+			metas, err := l.snaps.List()
+			//: a store that cannot list leaves the setup unjudged.
+			if err != nil {
+				t.Fatalf("list the leader's snapshots: %v", err)
 			}
-			if time.Now().After(deadline) {
-				t.Fatal("setup: the leader never compacted its log")
-			}
-		}
+			first, _ := l.log.Bounds()
+			//: a learner joins empty, its next index 1: it needs a snapshot once the log no longer holds entry 1 and the newest snapshot covers what the log dropped.
+			return len(metas) > 0 && first > 1 && first <= metas[0].Position.Index+1
+		})
 		cutsSettled(t, l)
 		mu.Lock()
 		ct, oc, lg := trs[l.id], snaps[l.id], logs[l.id]
