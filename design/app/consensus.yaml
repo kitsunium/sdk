@@ -4923,9 +4923,12 @@ packages:
               fails in the transaction then rolls it back, and the position the
               machine reports
               moves only once it committed. A transaction that returned an error
-              is judged on the position row, because a COMMIT whose
+              after its function's end is judged on the position row, because a COMMIT whose
               acknowledgement was lost, or that the server still runs, commits
-              although it reports a failure. The row is read back on the primary,
+              although it reports a failure; one whose function failed before
+              its end never committed, and is refused at once with no read back. Under MySQL's STATEMENT binary log format the read
+              back of a failed restore cannot run, so there only a failure after
+              the function's end has an unknown outcome. The row is read back on the primary,
               in a read-write transaction that a ReadReplica never serves: it
               first takes the row's lock, which waits for a COMMIT in flight,
               then reads the row at READ COMMITTED and rolls back, within 15
