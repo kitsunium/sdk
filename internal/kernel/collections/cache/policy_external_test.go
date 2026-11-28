@@ -146,30 +146,44 @@ func TestTinyLFUServesTheKeyJustWritten(t *testing.T) {
 		capacity int
 		// displaced is whether the fresh writes push every busy key out.
 		displaced bool
+		// separated is whether the keys are chosen so that no two share a
+		// counter, which the contest of a full main needs: the seed is drawn
+		// per process, and an estimate shared with a fresh key is not a use.
+		separated bool
 	}
 	tests := []tc{
-		{name: "main full of busy keys", capacity: 20, displaced: false},
+		{name: "main full of busy keys", capacity: 20, displaced: false, separated: true},
 		{name: "room for one key", capacity: 1, displaced: true},
 	}
 	runCase := func(t *testing.T, c tc) {
 		t.Helper()
 		store := cache.NewCache[string, int](cache.Config[string, int]{MaxEntries: c.capacity, Policy: cache.PolicyTinyLFU})
+		busy, fresh := make([]string, c.capacity), make([]string, 50)
+		//: the names are the plain ones unless the contest needs keys no counter is shared by.
+		if c.separated {
+			busy, fresh = cache.SeparatedKeys(t, c.capacity, len(busy), len(fresh))
+		} else {
+			for i := range busy {
+				busy[i] = "busy-" + strconv.Itoa(i)
+			}
+			for i := range fresh {
+				fresh[i] = "new-" + strconv.Itoa(i)
+			}
+		}
 		for range 5 {
-			for i := range c.capacity {
-				key := "busy-" + strconv.Itoa(i)
+			for i, key := range busy {
 				if _, ok := store.Fetch(key); !ok {
 					store.Set(key, i)
 				}
 			}
 		}
-		for i := range 50 {
-			key := "new-" + strconv.Itoa(i)
+		for i, key := range fresh {
 			store.Set(key, i)
 			if _, ok := store.Fetch(key); !ok {
 				t.Fatalf("%s missed right after its Set", key)
 			}
 		}
-		_, held := store.Fetch("busy-0")
+		_, held := store.Fetch(busy[0])
 		if held == c.displaced {
 			t.Errorf("a busy key held = %v after the fresh writes, want %v", held, !c.displaced)
 		}
