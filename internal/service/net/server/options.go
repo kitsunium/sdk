@@ -204,14 +204,22 @@ func ProxyProtocol(v corenet.ProxyProtocolValue) GroupOption {
 	}
 }
 
-// Steer chooses how a datagram group spreads over its shards (#977): the zero
-// value, SteerHash, is the kernel's hash; SteerCPU attaches, once the group's
-// SO_REUSEPORT sockets are bound, a classic BPF program handing each datagram
-// to shard cpu mod n, the softirq's CPU. A refused attach — EPERM under a
-// seccomp filter, EINVAL before Linux 4.5 — leaves the hash spread and the row
-// reads absent; off Linux the row reads unprobed; with one socket there is
-// nothing to steer. KITSUNIUM_NET_DISABLE=reuseport-cbpf keeps the hash. A
-// stream group refuses it with LoopOptionUnsupported.
+// Steer chooses how a datagram group spreads over its shards (#977). The zero
+// value, SteerHash, hands each datagram to the shard a hash of its source
+// address and port names, keyed afresh at each Start: on Linux a group of
+// several shards attaches, once its SO_REUSEPORT sockets are bound, a classic
+// BPF program computing it, which only ever answers one of the group's own
+// shards, for the sockets that enter the kernel's group — same address,
+// family and device; not one that forms its own group beside it (#1629,
+// #1677, Shards says what that bounds). SteerCPU attaches instead a
+// program handing each datagram to shard cpu mod n, the softirq's CPU, which
+// bounds the choice the same way. A refused attach — EPERM under a seccomp
+// filter, EINVAL before Linux 4.5 — leaves the kernel's 4-tuple hash, unbounded,
+// and the reuseport-cbpf row reads absent. The kernel's hash serves too off
+// Linux, where SteerCPU's row reads absent, under ShareAddress unless SteerCPU
+// is asked, and with KITSUNIUM_NET_DISABLE=reuseport-cbpf; with one socket
+// there is nothing to steer. A stream group refuses it with
+// LoopOptionUnsupported.
 func Steer(v corenet.SteerValue) GroupOption {
 	//: the option is applied by the constructor, in declaration order; the
 	//: value is judged at Start.
@@ -405,6 +413,35 @@ func BatchReplies() GroupOption {
 // included; on the BSDs and darwin, where the bind sets SO_REUSEADDR, a
 // listener on the wildcard address does not stop one on a precise address,
 // and the probe refuses what a single listener's bind refuses, no more.
+//
+// On Linux a datagram group of several shards attaches a classic BPF program
+// to their reuseport group that only ever chooses one of them (#1629, Steer).
+// It bounds the sockets that enter the kernel's group: a socket of the same
+// user bound with SO_REUSEPORT on the port after the shards, with the same
+// address, the same family and the same device — on a drawn port possible for
+// the group's whole life, the first shard taking the option once bound — is
+// not chosen for a unicast datagram. A socket on the same port with a more
+// precise address, the other family or SO_BINDTODEVICE does not enter the
+// group: it forms its own, wins the kernel's lookup, is never judged by the
+// program, and reads every datagram of its address or family (#1677). Within
+// the group the bound holds while every shard is open: a closed shard's index
+// goes to the group's last socket, which may be a joined one, Shutdown's drain
+// included; Close and Shutdown detach the program before closing the shards
+// (SO_DETACH_REUSEPORT_BPF, Linux 5.3; an older kernel keeps it), since the
+// kernel's group outlives them while another socket stays in it, and a
+// program another member attached in its place goes with it. A socket joining
+// between the first shard's bind and the last's takes an index among theirs,
+// and a shard then sits at an index at or above n and reads nothing, the
+// window above. A joined socket can replace the program with its own, the
+// kernel keeping one per group, and the bound falls silently, the
+// reuseport-cbpf row still on. A joined socket that connects to one peer
+// reads that peer's datagrams, the kernel preferring a connected socket; a
+// broadcast or multicast datagram is delivered to every member, a joined
+// socket included, with no reuseport choice; an ICMP error is matched by the
+// kernel's hash, without the program. Off Linux, with ShareAddress, with
+// KITSUNIUM_NET_DISABLE=reuseport-cbpf or when the attach is refused (the
+// reuseport-cbpf row absent), nothing bounds the choice and a joined socket
+// takes its share.
 func Shards(n int) GroupOption {
 	//: the option is applied by the constructor, in declaration order.
 	return func(g *StreamGroup) {

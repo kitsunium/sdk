@@ -993,6 +993,12 @@ constants:
         type: int
         value: "51"
       - doc: |-
+          soDetachReuseportBPF is SO_DETACH_REUSEPORT_BPF (Linux 5.3): it removes
+          the program of the socket's reuseport group, whichever member attached it.
+        name: soDetachReuseportBPF
+        type: int
+        value: "68"
+      - doc: |-
           skfAdOff is SKF_AD_OFF (include/uapi/linux/filter.h): an absolute load past
           it reads a socket-filter extension.
         name: skfAdOff
@@ -1014,7 +1020,89 @@ constants:
         name: bpfRetA
         type: uint16
         value: "0x16"
+      - doc: |-
+          skfAdProtocol is SKF_AD_PROTOCOL, the extension of skb->protocol in host
+          order: 0x0800 for IPv4, 0x86DD for IPv6.
+        name: skfAdProtocol
+        type: int32
+        value: "0"
+      - doc: |-
+          skfNetOff is SKF_NET_OFF: an absolute or indirect load past it reads from
+          the network header. In a reuseport program the skb's data already starts
+          past the UDP header (run_bpf_filter pulls it, net/core/sock_reuseport.c),
+          so the source address and port are read relative to the network header.
+        name: skfNetOff
+        type: int32
+        value: "-0x100000"
+      - doc: ethPIPv6 is ETH_P_IPV6, SKF_AD_PROTOCOL's answer for an IPv6 datagram.
+        name: ethPIPv6
+        type: uint32
+        value: "0x86DD"
+      - doc: bpfLdHAbs is BPF_LD|BPF_H|BPF_ABS.
+        name: bpfLdHAbs
+        type: uint16
+        value: "0x28"
+      - doc: "bpfLdHInd is BPF_LD|BPF_H|BPF_IND: A = 16 bits at X + k."
+        name: bpfLdHInd
+        type: uint16
+        value: "0x48"
+      - doc: |-
+          bpfLdxMSH is BPF_LDX|BPF_B|BPF_MSH: X = 4 * (the byte at k & 0xf), the
+          IPv4 header's length.
+        name: bpfLdxMSH
+        type: uint16
+        value: "0xb1"
+      - doc: "bpfLdMem is BPF_LD|BPF_MEM: A = M[k]."
+        name: bpfLdMem
+        type: uint16
+        value: "0x60"
+      - doc: "bpfSt is BPF_ST: M[k] = A."
+        name: bpfSt
+        type: uint16
+        value: "0x02"
+      - doc: "bpfTax is BPF_MISC|BPF_TAX: X = A."
+        name: bpfTax
+        type: uint16
+        value: "0x07"
+      - doc: bpfAluMulK is BPF_ALU|BPF_MUL|BPF_K.
+        name: bpfAluMulK
+        type: uint16
+        value: "0x24"
+      - doc: bpfAluXorX is BPF_ALU|BPF_XOR|BPF_X.
+        name: bpfAluXorX
+        type: uint16
+        value: "0xac"
+      - doc: bpfAluRshK is BPF_ALU|BPF_RSH|BPF_K.
+        name: bpfAluRshK
+        type: uint16
+        value: "0x74"
+      - doc: bpfJeqK is BPF_JMP|BPF_JEQ|BPF_K.
+        name: bpfJeqK
+        type: uint16
+        value: "0x15"
+      - doc: "bpfJa is BPF_JMP|BPF_JA: an unconditional jump of k instructions."
+        name: bpfJa
+        type: uint16
+        value: "0x05"
+      - doc: |-
+          mixShiftHigh is murmur3's first finaliser shift: it folds the hash's high
+          bits onto the low ones that mod n reads.
+        name: mixShiftHigh
+        type: uint32
+        value: "16"
+      - doc: mixShiftLow is murmur3's second finaliser shift, after the multiply.
+        name: mixShiftLow
+        type: uint32
+        value: "13"
     name: soAttachReuseportCBPF
+  - doc: |-
+      boundHashAttaches says the platform has a reuseport program to bound a
+      sharded group with (#1629): Linux's SO_ATTACH_REUSEPORT_CBPF.
+    items:
+      - name: boundHashAttaches
+        type: bool
+        value: "true"
+    name: boundHashAttaches
   - grouped: true
     items:
       - doc: protoHTTP1 is HTTP/1.1's ALPN identifier (RFC 7301).
@@ -2043,15 +2131,23 @@ files:
       - unixgramShardsRefusal
       - steerProbe
       - (*Server).probeSteer
+      - (*Server).detachPrograms
       - (*Server).steerCapability
     name: steer.go
   - decls:
       - soAttachReuseportCBPF
+      - boundHashAttaches
       - sockFilter
       - sockFprog
       - attachSteer
+      - attachBound
+      - attachProgram
       - steerAttach
+      - detachProgram
       - cpuModProgram
+      - boundHashProgram
+      - netAt
+      - extensionAt
     name: steer_linux.go
   - decls:
       - StreamGroup
@@ -3739,10 +3835,68 @@ functions:
     name: attachSteer
     params: sockets []stdnet.PacketConn
     results: error
+  - doc: |-
+      attachBound installs the program that hands each datagram to the shard its
+      source's keyed hash names, on the first of the group's sockets (#1629): the
+      kernel places a socket that joins the port after the shards at an index past
+      theirs, and the program never answers one, so that socket is never chosen.
+      The keys are drawn for each attach, so nobody outside picks a shard by
+      choosing its source ports. EINVAL or EPERM leave the kernel's hash.
+    name: attachBound
+    params: sockets []stdnet.PacketConn
+    results: error
+  - doc: |-
+      attachProgram attaches program to the reuseport group of sockets, through the
+      first: the kernel keeps one program per group, whichever socket carries it,
+      and the last attached replaces the one before.
+    name: attachProgram
+    params: sockets []stdnet.PacketConn, program []sockFilter
+    results: error
+  - doc: |-
+      detachProgram removes the reuseport program of pc's group (#1629). The
+      program belongs to the kernel's group, which lives while any socket stays in
+      it: left behind, it would keep answering an index among the closed shards to
+      the sockets that joined the port, a successor's included. ENOENT, no program
+      on the group, and ENOPROTOOPT or EINVAL, a kernel before 5.3 that cannot
+      detach one, are no failure here: there is nothing more to do.
+    name: detachProgram
+    params: pc stdnet.PacketConn
   - doc: "cpuModProgram is the steering program: A = cpu; A %= n; return A."
     name: cpuModProgram
     params: n uint32
     results: "[]sockFilter"
+  - doc: |-
+      boundHashProgram is the bounding program of a group of n shards: a hash of
+      the datagram's source address and port, keyed by k1, k2 and k3, modulo n.
+      A flow, one source address and port, stays on one shard; the answer is below
+      n, never the index of a socket that joined the port after the shards.
+
+      IPv4 reads the source address at the network header's offset 12 and the
+      source port past the header's length (its IHL); IPv6 mixes the source
+      address's four words at offsets 8 to 20 and reads the port at 40, the fixed
+      header's end — a datagram carrying an extension header has its port read
+      from the extension instead, still the same bytes for every datagram of its
+      flow, so still one shard per flow. A dual-stack socket's IPv4 datagram
+      reads 0x0800 and takes the IPv4 branch. The finaliser follows murmur3's —
+      fold the high half, multiply by k3, fold again — so mod n reads bits every
+      input bit reached. A load the packet cannot satisfy ends a classic BPF
+      program with 0 (bpf_convert_filter's LD_ABS and LD_IND), an index below n
+      too. It does not read SKF_AD_RXHASH: that is skb->hash as the driver left
+      it, 0 on a card without RSS and with RPS off, which would send every
+      datagram to shard 0.
+    name: boundHashProgram
+    params: n, k1, k2, k3 uint32
+    results: "[]sockFilter"
+  - doc: |-
+      netAt is the operand of a load of the byte at off past the network header,
+      two's complement as the kernel reads it.
+    name: netAt
+    params: off int32
+    results: uint32
+  - doc: extensionAt is the operand of a load of the socket-filter extension ext.
+    name: extensionAt
+    params: ext int32
+    results: uint32
   - doc: newConnLimiter returns the group's ceiling, or nil when it has none.
     name: newConnLimiter
     params: limits corenet.LimitsValue
@@ -3838,6 +3992,7 @@ imports:
   memlimit: github.com/kitsunium/sdk/internal/service/proc/memlimit
   netip: net/netip
   os: os
+  rand: crypto/rand
   recycler: github.com/kitsunium/sdk/internal/kernel/concur/recycler
   reflect: reflect
   runtime: runtime
@@ -8068,7 +8223,12 @@ types:
       - doc: |-
           bindPacketShards binds one datagram address: count sockets sharing it through
           SO_REUSEPORT (#977), one read loop each, the first row in State carrying the
-          count, and last the steering program, once every socket is bound. A group
+          count, and last the group's reuseport program — SteerCPU's, or the one
+          bounding the choice to the shards (#1629) —, once every socket is bound: on a
+          drawn port the kernel's group only exists once the second shard has joined
+          the first, and refuses a program before. The readers start first; until the
+          program is attached the kernel's hash spreads over the sockets then in the
+          group, the shards alone unless a socket joined in Start's window. A group
           without Shards keeps one socket and no SO_REUSEPORT.
 
           Goroutine lifecycle: it starts exactly one readLoop per shard, each owned by
@@ -8558,11 +8718,28 @@ types:
         recv: s *Server
         results: "[]corenet.FaultValue"
       - doc: |-
-          probeSteer attaches the group's steering program to its sockets, unless the
-          operator switched reuseport-cbpf off, and records how that went for its row.
-          A group without Steer asks for nothing; one socket has nothing to steer.
+          probeSteer attaches the group's program to an address's sockets, unless the
+          operator switched reuseport-cbpf off, and records how that went for the row.
+          SteerCPU attaches the CPU's program, whatever else the group asked. Without
+          it, a group of several shards of its own attaches the bounding program
+          (#1629), so a socket of the same user that joins the port after the shards
+          is never chosen: not with ShareAddress, whose sharing with another process
+          is wanted, and whose program would starve that process's sockets; not off
+          Linux, which has no such program; not with one socket, nothing to bound. A
+          refused attach leaves the kernel's hash serving and the row absent.
         name: probeSteer
-        params: steer corenet.SteerValue, sockets []stdnet.PacketConn
+        params: steer corenet.SteerValue, share bool, sockets []stdnet.PacketConn
+        recv: s *Server
+      - doc: |-
+          detachPrograms removes every program the groups attached, before their
+          shards close (#1629): the program belongs to the kernel's reuseport group,
+          which outlives the shards while another socket stays in it — a successor's
+          under a progressive restart — and would keep answering an index among the
+          closed shards to the sockets left. A program another member attached in
+          place of ours is removed too: the kernel keeps one per group. Close and
+          Shutdown both call it; the bound already does not hold once the first shard
+          closes, so detaching first takes nothing from it.
+        name: detachPrograms
         recv: s *Server
       - doc: steerCapability is the reuseport-cbpf row, or none while no group asked.
         name: steerCapability
@@ -8608,8 +8785,9 @@ types:
     kind: struct
     name: stallWatch
   - doc: |-
-      steerProbe is what the datagram groups said of their steering program: the
-      first reason one could not attach, and how many did.
+      steerProbe is what the datagram groups said of their reuseport program, the
+      steering one or the bounding one (#1629): the first reason one could not
+      attach, and how many did.
     fields:
       - doc: mu guards the fields.
         name: mu
@@ -8623,6 +8801,11 @@ types:
       - doc: why is the first failure's reason.
         name: why
         type: string
+      - doc: |-
+          attached holds one socket of each reuseport group a program was attached
+          to, the one it was attached through: closing detaches it there (#1629).
+        name: attached
+        type: "[]stdnet.PacketConn"
     kind: struct
     name: steerProbe
   - doc: sockFilter is struct sock_filter (include/uapi/linux/filter.h).

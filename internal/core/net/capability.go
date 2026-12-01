@@ -197,11 +197,16 @@ const (
 	// answer on a throwaway ring — and stays class B, receiving nothing, until its
 	// BENCH.md row and threshold exist (ADR 0189, amended 2026-11-11).
 	CapabilityURingZCRX Capability = "uring-zcrx"
-	// CapabilityReuseportCBPF is a classic BPF program steering a datagram group's
-	// SO_REUSEPORT sockets (#977): opted into with Steer, it hands each datagram to
-	// the socket of index cpu mod n, the softirq's CPU. Refused — EPERM under a
-	// seccomp filter, EINVAL before Linux 4.5 — the row reads absent and the hash
-	// spread serves. The stream side, #857, is the loop's to do.
+	// CapabilityReuseportCBPF is a classic BPF program attached to a datagram
+	// group's SO_REUSEPORT sockets: SteerCPU's (#977), which hands each datagram to
+	// the socket of index cpu mod n, the softirq's CPU, or else, on a group of
+	// several shards of its own, the one bounding the group's choice to its shards
+	// by a keyed hash of the source (#1629). The row counts both: on while one
+	// attached; refused by every group — EPERM under a seccomp filter, EINVAL
+	// before Linux 4.5 — it reads absent and the kernel's hash serves, unbounded.
+	// The row sums the server's groups: on once one group attached, so one group's
+	// refusal does not show while another's program holds. The stream side, #857,
+	// is the loop's to do.
 	CapabilityReuseportCBPF Capability = "reuseport-cbpf"
 	// CapabilityURingMinTimeout is io_uring's minimum wait (min_wait_usec), only where
 	// the kernel advertises IORING_FEAT_MIN_TIMEOUT.
