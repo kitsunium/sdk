@@ -1016,7 +1016,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/net.SteerCPU`.
 const SteerHash SteerValue = 0
 ```
 
-SteerHash spreads a group's datagrams with the kernel's 4-tuple hash.
+SteerHash spreads a group's datagrams by a keyed hash of their source on Linux (#1629), the kernel's 4-tuple hash where no program is attached.
 
 Initialised with `github.com/kitsunium/sdk/internal/core/net.SteerHash`.
 
@@ -1778,6 +1778,8 @@ Zero selects one per core; one disables sharding. Where the platform (Windows ha
 
 Before the shards are opened, a plain bind without SO\_REUSEPORT probes the address and is closed at once: an address another socket holds — another process's shards included — fails Start with AddressInUse, naming it (#1330). A window remains between the probe and the shards, in which a process binding with SO\_REUSEPORT can still join them; ShareAddress asks for that sharing on purpose. An address asked with port 0 is not probed. On the BSDs and darwin a listener on the wildcard address does not stop one on a precise address, there as for a single listener.
 
+On Linux a datagram group of several shards attaches a program that only ever chooses one of its shards (#1629): a socket of the same user that joins the port after them with SO\_REUSEPORT reads nothing while every shard is open, unless it connects to one peer, whose datagrams it then reads. Off Linux, with ShareAddress, with KITSUNIUM\_NET\_DISABLE=reuseport-cbpf or when the attach is refused, such a socket takes its share.
+
 <a name="ShareAddress"></a>
 ## func [ShareAddress](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/server/gen_facade.go>)
 
@@ -1794,7 +1796,7 @@ ShareAddress lets another process that shares too bind a group's addresses and t
 func Steer(v corenet.SteerValue) GroupOption
 ```
 
-Steer chooses how a datagram group spreads over its shards: the zero value is the kernel's hash, SteerCPU hands each datagram to shard cpu mod n.
+Steer chooses how a datagram group spreads over its shards: the zero value is a keyed hash of the source that on Linux only ever names one of the group's own shards (#1629), SteerCPU hands each datagram to shard cpu mod n.
 
 <a name="TLS"></a>
 ## func [TLS](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/server/gen_facade.go>)

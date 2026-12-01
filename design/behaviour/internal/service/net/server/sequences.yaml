@@ -4249,7 +4249,7 @@ sequences:
               to: s.startReader
           key: i
           range: count
-      - eval: s.probeSteer(group.steer, sockets)
+      - eval: s.probeSteer(group.steer, share, sockets)
         to: s.probeSteer
       - return: nil
   - of: listenShard
@@ -16116,22 +16116,30 @@ sequences:
         kind: actor
       - id: (*Server).probeSteer
         kind: self
-      - id: attachSteer
-        kind: internal
       - id: err.Error
         kind: value
     steps:
       - opt:
           do:
             - return: ""
-          when: steer != corenet.SteerCPU || s.operator.kernelDisabled(corenet.CapabilityReuseportCBPF)
+          when: s.operator.kernelDisabled(corenet.CapabilityReuseportCBPF)
+      - bind: attach
+        eval: attachSteer
+      - opt:
+          do:
+            - opt:
+                do:
+                  - return: ""
+                when: share || !boundHashAttaches || len(sockets) <= 1
+            - set: attach
+              value: attachBound
+          when: steer != corenet.SteerCPU
       - lock:
           mutex: s.steer.mu
       - op: ++
         set: s.steer.asked
       - bind: err
-        eval: attachSteer(sockets)
-        to: attachSteer
+        eval: attach(sockets)
       - opt:
           do:
             - op: ++
@@ -16186,8 +16194,51 @@ sequences:
         kind: actor
       - id: attachSteer
         kind: self
-      - id: cpuModProgram
+      - id: attachProgram
         kind: internal
+    steps:
+      - opt:
+          do:
+            - return: nil
+          when: len(sockets) <= 1
+      - return: attachProgram(sockets, cpuModProgram(uint32(len(sockets))))
+        to: attachProgram
+  - of: attachBound
+    participants:
+      - id: caller
+        kind: actor
+      - id: attachBound
+        kind: self
+      - id: rand
+        kind: stdlib
+      - id: boundHashProgram
+        kind: internal
+      - id: attachProgram
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: nil
+          when: len(sockets) <= 1
+      - var:
+          name: keys
+          type: "[12]byte"
+      - set: _, _
+        to: rand
+        value: rand.Read(keys[:])
+      - bind: program
+        eval: |-
+          boundHashProgram(uint32(len(sockets)),
+          		binary.LittleEndian.Uint32(keys[0:]), binary.LittleEndian.Uint32(keys[4:]), binary.LittleEndian.Uint32(keys[8:]))
+        to: boundHashProgram
+      - return: attachProgram(sockets, program)
+        to: attachProgram
+  - of: attachProgram
+    participants:
+      - id: caller
+        kind: actor
+      - id: attachProgram
+        kind: self
       - id: packetSocket(sockets[0]).SyscallConn
         kind: value
       - id: raw.Control
@@ -16195,13 +16246,6 @@ sequences:
       - id: cmp
         kind: stdlib
     steps:
-      - opt:
-          do:
-            - return: nil
-          when: len(sockets) <= 1
-      - bind: program
-        eval: cpuModProgram(uint32(len(sockets)))
-        to: cpuModProgram
       - bind: raw, err
         eval: packetSocket(sockets[0]).SyscallConn()
         to: packetSocket(sockets[0]).SyscallConn
@@ -16230,6 +16274,87 @@ sequences:
           		{code: bpfAluModK, k: n},
           		{code: bpfRetA},
           	}
+  - of: boundHashProgram
+    steps:
+      - set: k1, k2, k3
+        value: k1|1, k2|1, k3|1
+      - bind: ipv4Branch
+        eval: |-
+          []sockFilter{
+          		{code: bpfLdWAbs, k: netAt(12)},
+          		{code: bpfAluMulK, k: k1},
+          		{code: bpfSt},
+          		{code: bpfLdxMSH, k: netAt(0)},
+          		{code: bpfLdHInd, k: netAt(0)},
+          		{code: bpfAluMulK, k: k2},
+          		{code: bpfTax},
+          		{code: bpfLdMem},
+          		{code: bpfAluXorX},
+          	}
+      - bind: ipv6Branch
+        eval: |-
+          []sockFilter{
+          		{code: bpfLdWAbs, k: netAt(8)},
+          		{code: bpfAluMulK, k: k1},
+          		{code: bpfTax},
+          		{code: bpfLdWAbs, k: netAt(12)},
+          		{code: bpfAluXorX},
+          		{code: bpfAluMulK, k: k1},
+          		{code: bpfTax},
+          		{code: bpfLdWAbs, k: netAt(16)},
+          		{code: bpfAluXorX},
+          		{code: bpfAluMulK, k: k1},
+          		{code: bpfTax},
+          		{code: bpfLdWAbs, k: netAt(20)},
+          		{code: bpfAluXorX},
+          		{code: bpfAluMulK, k: k1},
+          		{code: bpfSt},
+          		{code: bpfLdHAbs, k: netAt(40)},
+          		{code: bpfAluMulK, k: k2},
+          		{code: bpfTax},
+          		{code: bpfLdMem},
+          		{code: bpfAluXorX},
+          	}
+      - bind: tail
+        eval: |-
+          []sockFilter{
+          		{code: bpfSt},
+          		{code: bpfAluRshK, k: mixShiftHigh},
+          		{code: bpfTax},
+          		{code: bpfLdMem},
+          		{code: bpfAluXorX},
+          		{code: bpfAluMulK, k: k3},
+          		{code: bpfSt},
+          		{code: bpfAluRshK, k: mixShiftLow},
+          		{code: bpfTax},
+          		{code: bpfLdMem},
+          		{code: bpfAluXorX},
+          		{code: bpfAluModK, k: n},
+          		{code: bpfRetA},
+          	}
+      - bind: program
+        eval: make([]sockFilter, 0, 2+len(ipv6Branch)+1+len(ipv4Branch)+len(tail))
+      - set: program
+        value: |-
+          append(program,
+          		sockFilter{code: bpfLdWAbs, k: extensionAt(skfAdProtocol)},
+          		//: IPv6 falls through to its branch; anything else takes IPv4's: a UDP
+          		//: socket is handed no third family, and whatever it reads answers below n.
+          		sockFilter{code: bpfJeqK, jt: 0, jf: uint8(len(ipv6Branch) + 1), k: ethPIPv6},
+          	)
+      - set: program
+        value: append(program, ipv6Branch...)
+      - set: program
+        value: "append(program, sockFilter{code: bpfJa, k: uint32(len(ipv4Branch))})"
+      - set: program
+        value: append(program, ipv4Branch...)
+      - return: append(program, tail...)
+  - of: netAt
+    steps:
+      - return: uint32(skfNetOff + off)
+  - of: extensionAt
+    steps:
+      - return: uint32(skfAdOff + ext)
   - of: (*StreamGroup).Name
     steps:
       - return: g.name

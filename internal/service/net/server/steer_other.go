@@ -20,3 +20,14 @@ func attachSteer(sockets []stdnet.PacketConn) error {
 	//: the SDK's one answer for a mechanic the platform lacks.
 	return errs.Wrap(coreproc.UnsupportedPlatform, errs.WrapParams{}, errs.String("option", "steer"))
 }
+
+// boundHashAttaches says the platform has no reuseport program to bound a
+// sharded group with (#1629): a socket of the same user that joins the port
+// after the shards takes its share there.
+const boundHashAttaches bool = false
+
+// attachBound has nothing to attach off Linux; probeSteer never calls it there.
+func attachBound(sockets []stdnet.PacketConn) error {
+	//: the same refusal attachSteer gives.
+	return attachSteer(sockets)
+}

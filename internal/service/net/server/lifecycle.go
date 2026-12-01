@@ -223,7 +223,7 @@ func (s *Server) bindPacketGroup(ctx context.Context, group *PacketGroup) error 
 	}
 	//: one socket and one read goroutine per shard of each address.
 	for _, addr := range group.addrs {
-		//: every shard of this address, the steering program last.
+		//: every shard of this address, the reuseport program last.
 		if err := s.bindPacketShards(ctx, group, addr, handler); err != nil {
 			//: abort startup; Start unwinds whatever is already bound.
 			return err
@@ -239,7 +239,12 @@ func (s *Server) bindPacketGroup(ctx context.Context, group *PacketGroup) error 
 
 // bindPacketShards binds one datagram address: count sockets sharing it through
 // SO_REUSEPORT (#977), one read loop each, the first row in State carrying the
-// count, and last the steering program, once every socket is bound. A group
+// count, and last the group's reuseport program — SteerCPU's, or the one
+// bounding the choice to the shards (#1629) —, once every socket is bound: on a
+// drawn port the kernel's group only exists once the second shard has joined
+// the first, and refuses a program before. The readers start first; until the
+// program is attached the kernel's hash spreads over the sockets then in the
+// group, the shards alone unless a socket joined in Start's window. A group
 // without Shards keeps one socket and no SO_REUSEPORT.
 //
 // Goroutine lifecycle: it starts exactly one readLoop per shard, each owned by
@@ -301,7 +306,7 @@ func (s *Server) bindPacketShards(ctx context.Context, group *PacketGroup, addr 
 		s.mu.Unlock()
 		s.startReader(bound, group, handler)
 	}
-	s.probeSteer(group.steer, sockets)
+	s.probeSteer(group.steer, share, sockets)
 	//: every shard of this address is reading.
 	return nil
 }

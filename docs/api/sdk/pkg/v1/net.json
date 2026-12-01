@@ -4617,7 +4617,7 @@
       "name": "Shards",
       "spelled": "func(n int) GroupOption",
       "canonical": "func(n int) github.com/kitsunium/sdk/pkg/v1/net/server.GroupOption",
-      "doc": "Shards sets how many listeners to open on each of the group's addresses.\n\nZero selects one per core; one disables sharding. Where the platform (Windows\nhas no SO_REUSEPORT) or the socket family (a Unix socket) cannot shard, the\ncount collapses to one. An explicit count that collapses is reported in State\nwith the reason; zero collapsing is not, since it asked for nothing a single\nlistener fails to give. On a loop group only Shards(0) is honoured, one\nSO_REUSEPORT listener per loop; any other count is refused with\nLoopOptionUnsupported.\n\nBefore the shards are opened, a plain bind without SO_REUSEPORT probes the\naddress and is closed at once: an address another socket holds — another\nprocess's shards included — fails Start with AddressInUse, naming it\n(#1330). A window remains between the probe and the shards, in which a\nprocess binding with SO_REUSEPORT can still join them; ShareAddress asks\nfor that sharing on purpose. An address asked with port 0 is not probed. On\nthe BSDs and darwin a listener on the wildcard address does not stop one on\na precise address, there as for a single listener.\n",
+      "doc": "Shards sets how many listeners to open on each of the group's addresses.\n\nZero selects one per core; one disables sharding. Where the platform (Windows\nhas no SO_REUSEPORT) or the socket family (a Unix socket) cannot shard, the\ncount collapses to one. An explicit count that collapses is reported in State\nwith the reason; zero collapsing is not, since it asked for nothing a single\nlistener fails to give. On a loop group only Shards(0) is honoured, one\nSO_REUSEPORT listener per loop; any other count is refused with\nLoopOptionUnsupported.\n\nBefore the shards are opened, a plain bind without SO_REUSEPORT probes the\naddress and is closed at once: an address another socket holds — another\nprocess's shards included — fails Start with AddressInUse, naming it\n(#1330). A window remains between the probe and the shards, in which a\nprocess binding with SO_REUSEPORT can still join them; ShareAddress asks\nfor that sharing on purpose. An address asked with port 0 is not probed. On\nthe BSDs and darwin a listener on the wildcard address does not stop one on\na precise address, there as for a single listener.\n\nOn Linux a datagram group of several shards attaches a program that only ever\nchooses one of its shards (#1629): a socket of the same user that joins the\nport after them with SO_REUSEPORT reads nothing while every shard is open,\nunless it connects to one peer, whose datagrams it then reads. Off Linux,\nwith ShareAddress, with KITSUNIUM_NET_DISABLE=reuseport-cbpf or when the\nattach is refused, such a socket takes its share.\n",
       "file": "server/gen_facade.go",
       "layer": "public",
       "family": "net"
@@ -4654,7 +4654,7 @@
       "name": "Steer",
       "spelled": "func(v corenet.SteerValue) GroupOption",
       "canonical": "func(v github.com/kitsunium/sdk/internal/core/net.SteerValue) github.com/kitsunium/sdk/pkg/v1/net/server.GroupOption",
-      "doc": "Steer chooses how a datagram group spreads over its shards: the zero value\nis the kernel's hash, SteerCPU hands each datagram to shard cpu mod n.\n",
+      "doc": "Steer chooses how a datagram group spreads over its shards: the zero value\nis a keyed hash of the source that on Linux only ever names one of the\ngroup's own shards (#1629), SteerCPU hands each datagram to shard cpu mod n.\n",
       "file": "server/gen_facade.go",
       "layer": "public",
       "family": "net"
@@ -4682,7 +4682,7 @@
       "canonical": "github.com/kitsunium/sdk/pkg/v1/net/server.SteerValue",
       "value": "0",
       "init": "go:github.com/kitsunium/sdk/internal/core/net.SteerHash",
-      "doc": "SteerHash spreads a group's datagrams with the kernel's 4-tuple hash.\n",
+      "doc": "SteerHash spreads a group's datagrams by a keyed hash of their source on\nLinux (#1629), the kernel's 4-tuple hash where no program is attached.\n",
       "file": "server/gen_facade.go",
       "layer": "public",
       "family": "net"

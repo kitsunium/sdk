@@ -33,8 +33,9 @@ func unixgramShardsRefusal(shim *StreamGroup) error {
 	return nil
 }
 
-// steerProbe is what the datagram groups said of their steering program: the
-// first reason one could not attach, and how many did.
+// steerProbe is what the datagram groups said of their reuseport program, the
+// steering one or the bounding one (#1629): the first reason one could not
+// attach, and how many did.
 type steerProbe struct {
 	// mu guards the fields.
 	mu sync.Mutex
@@ -44,18 +45,33 @@ type steerProbe struct {
 	why string
 }
 
-// probeSteer attaches the group's steering program to its sockets, unless the
-// operator switched reuseport-cbpf off, and records how that went for its row.
-// A group without Steer asks for nothing; one socket has nothing to steer.
-func (s *Server) probeSteer(steer corenet.SteerValue, sockets []stdnet.PacketConn) {
-	//: the kernel's hash, nothing to spread, or switched off by name.
-	if steer != corenet.SteerCPU || s.operator.kernelDisabled(corenet.CapabilityReuseportCBPF) {
+// probeSteer attaches the group's program to an address's sockets, unless the
+// operator switched reuseport-cbpf off, and records how that went for the row.
+// SteerCPU attaches the CPU's program, whatever else the group asked. Without
+// it, a group of several shards of its own attaches the bounding program
+// (#1629), so a socket of the same user that joins the port after the shards
+// is never chosen: not with ShareAddress, whose sharing with another process
+// is wanted, and whose program would starve that process's sockets; not off
+// Linux, which has no such program; not with one socket, nothing to bound. A
+// refused attach leaves the kernel's hash serving and the row absent.
+func (s *Server) probeSteer(steer corenet.SteerValue, share bool, sockets []stdnet.PacketConn) {
+	//: switched off by name: the kernel's hash, nothing attached.
+	if s.operator.kernelDisabled(corenet.CapabilityReuseportCBPF) {
 		return
+	}
+	attach := attachSteer
+	//: no SteerCPU: the bound, where it applies.
+	if steer != corenet.SteerCPU {
+		//: shared on purpose, no program to attach, or one socket alone.
+		if share || !boundHashAttaches || len(sockets) <= 1 {
+			return
+		}
+		attach = attachBound
 	}
 	s.steer.mu.Lock()
 	defer s.steer.mu.Unlock()
 	s.steer.asked++
-	err := attachSteer(sockets)
+	err := attach(sockets)
 	//: taken.
 	if err == nil {
 		s.steer.on++
