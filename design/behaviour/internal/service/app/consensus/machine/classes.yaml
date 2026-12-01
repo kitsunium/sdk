@@ -323,8 +323,10 @@ types:
         type: string
       - doc: |-
           Apply applies one committed command on ex, the batch's transaction,
-          and returns its result. A refusal is a result; an error means the
-          command cannot complete, and stops the node.
+          and returns its result, with statements the transaction rolls back:
+          never one that commits implicitly, which would keep the batch's
+          effects under the old position. A refusal is a result; an error
+          means the command cannot complete, and stops the node.
         name: Apply
         type: func(ctx context.Context, ex coresql.Executor, e coreconsensus.EntryValue) (any, error)
       - doc: |-

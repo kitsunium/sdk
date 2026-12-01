@@ -28,8 +28,9 @@ const (
 	// segment alone stays in probation. Every Set and every hit counts its key:
 	// the first use in a period in a doorkeeper, a Bloom filter, the later ones in
 	// a count-min sketch of four-bit counters halved every ten uses an entry of
-	// the bound, so a key used once — a scan, the long tail — is estimated at one
-	// use and does not win a contest against a key estimated higher, and the
+	// the bound, so a key used once — a scan, the long tail — starts at an estimate
+	// of one use, which counters it shares with other keys can only raise, and
+	// does not win a contest against a key estimated higher, and the
 	// counts follow what is used now. The sketch shares its counters between
 	// keys: the contest compares estimates, which can run above a key's real use,
 	// and nothing is promised about actual uses. A key just written is always

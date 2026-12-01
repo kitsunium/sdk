@@ -11,10 +11,12 @@ const (
 	// fifths divides a share in fifths.
 	fifths int = 5
 	// admitAtLeast is the estimate a candidate needs to replace a key of
-	// main: an estimate of two uses — the doorkeeper's and one counted —, so a
-	// key used once, a scan's or the long tail's, is estimated below it. The
-	// sketch shares counters, so this holds for the estimate, not for the
-	// actual uses.
+	// main: an estimate of two uses — the doorkeeper's and one counted. A key
+	// used once, a scan's or the long tail's, counts below it alone. Its
+	// doorkeeper bits can be set by other keys, though, and then its first use
+	// is counted in the sketch, whose counters it shares: its estimate can
+	// reach the bar, so the bar holds for the key's own count, not for its
+	// estimate and not for the actual uses.
 	admitAtLeast uint64 = 2
 )
 
