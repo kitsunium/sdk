@@ -65,8 +65,9 @@ constants:
           segment alone stays in probation. Every Set and every hit counts its key:
           the first use in a period in a doorkeeper, a Bloom filter, the later ones in
           a count-min sketch of four-bit counters halved every ten uses an entry of
-          the bound, so a key used once — a scan, the long tail — is estimated at one
-          use and does not win a contest against a key estimated higher, and the
+          the bound, so a key used once — a scan, the long tail — starts at an estimate
+          of one use, which counters it shares with other keys can only raise, and
+          does not win a contest against a key estimated higher, and the
           counts follow what is used now. The sketch shares its counters between
           keys: the contest compares estimates, which can run above a key's real use,
           and nothing is promised about actual uses. A key just written is always
@@ -199,10 +200,12 @@ constants:
         value: "5"
       - doc: |-
           admitAtLeast is the estimate a candidate needs to replace a key of
-          main: an estimate of two uses — the doorkeeper's and one counted —, so a
-          key used once, a scan's or the long tail's, is estimated below it. The
-          sketch shares counters, so this holds for the estimate, not for the
-          actual uses.
+          main: an estimate of two uses — the doorkeeper's and one counted. A key
+          used once, a scan's or the long tail's, counts below it alone. Its
+          doorkeeper bits can be set by other keys, though, and then its first use
+          is counted in the sketch, whose counters it shares: its estimate can
+          reach the bar, so the bar holds for the key's own count, not for its
+          estimate and not for the actual uses.
         name: admitAtLeast
         type: uint64
         value: "2"
