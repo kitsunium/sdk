@@ -184,8 +184,10 @@ func maskPreemption(t *testing.T) {
 // shorten what TestURingWait measures: the preemption signal is sent to the
 // waiting thread 1 ms into a 20 ms bound, as the runtime does to a thread it
 // finds busy. A run counts only if the signal was sent, without error, while
-// the wait ran: a sender that ran late proves nothing about the mask, so the
-// run is repeated, and the test fails when no attempt overlapped.
+// the wait ran, the whole send, from before tgkill is called to its return,
+// lying inside the wait: a sender that ran late proves nothing about the
+// mask, so the run is repeated (at most five attempts), and the test fails
+// when no attempt overlapped.
 func TestURingWaitInterrupted(t *testing.T) {
 	type tc struct {
 		name  string
@@ -199,7 +201,7 @@ func TestURingWaitInterrupted(t *testing.T) {
 		ts := kernelTimespec{nsec: int64(c.bound)}
 		//: a run whose signal missed the wait is retried, up to the bound of attempts.
 		for range attempts {
-			var sentFrom time.Time
+			var sentFrom, sentTo time.Time
 			var sendErr error
 			done := make(chan struct{})
 			go func() {
@@ -207,6 +209,7 @@ func TestURingWaitInterrupted(t *testing.T) {
 				time.Sleep(c.after)
 				sentFrom = time.Now()
 				sendErr = syscall.Tgkill(pid, tid, syscall.Signal(sigURG))
+				sentTo = time.Now()
 			}()
 			start := time.Now()
 			u.wait(&ts, 8)
@@ -216,8 +219,8 @@ func TestURingWaitInterrupted(t *testing.T) {
 			if sendErr != nil {
 				t.Fatalf("tgkill: %v", sendErr)
 			}
-			//: the signal went out before the wait began or after it ended: the mask was not tried.
-			if !sentFrom.After(start) || !sentFrom.Before(end) {
+			//: the signal's send began before the wait or ended after it: the mask was not tried.
+			if !sentFrom.After(start) || !sentTo.Before(end) {
 				continue
 			}
 			//: the signal landed inside the wait, which must still hold the whole bound.
