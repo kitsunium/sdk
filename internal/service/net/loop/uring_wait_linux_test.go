@@ -183,21 +183,58 @@ func maskPreemption(t *testing.T) {
 // TestURingWaitInterrupted pins that a signal landing in the wait cannot
 // shorten what TestURingWait measures: the preemption signal is sent to the
 // waiting thread 1 ms into a 20 ms bound, as the runtime does to a thread it
-// finds busy.
+// finds busy. A run counts only if the signal was sent, without error, while
+// the wait ran, the whole send, from before tgkill is called to its return,
+// lying inside the wait: a sender that ran late proves nothing about the
+// mask, so the run is repeated (at most five attempts), and the test fails
+// when no attempt overlapped.
 func TestURingWaitInterrupted(t *testing.T) {
-	u := openWaitRing(t, setupBase&^setupCoopTaskrun|setupSingleIssuer|setupDeferTaskrun)
-	pid, tid := syscall.Getpid(), syscall.Gettid()
-	done := make(chan struct{})
-	defer func() { <-done }()
-	go func() {
-		defer close(done)
-		time.Sleep(time.Millisecond)
-		syscall.Tgkill(pid, tid, syscall.Signal(sigURG))
-	}()
-	ts := kernelTimespec{nsec: int64(20 * time.Millisecond)}
-	start := time.Now()
-	u.wait(&ts, 8)
-	if took := time.Since(start); took < 20*time.Millisecond {
-		t.Fatalf("returned after %v, want the 20ms bound: a signal ended io_uring_enter with EINTR", took)
+	type tc struct {
+		name  string
+		after time.Duration
+		bound time.Duration
+	}
+	const attempts = 5
+	runCase := func(t *testing.T, c tc) {
+		u := openWaitRing(t, setupBase&^setupCoopTaskrun|setupSingleIssuer|setupDeferTaskrun)
+		pid, tid := syscall.Getpid(), syscall.Gettid()
+		ts := kernelTimespec{nsec: int64(c.bound)}
+		//: a run whose signal missed the wait is retried, up to the bound of attempts.
+		for range attempts {
+			var sentFrom, sentTo time.Time
+			var sendErr error
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				time.Sleep(c.after)
+				sentFrom = time.Now()
+				sendErr = syscall.Tgkill(pid, tid, syscall.Signal(sigURG))
+				sentTo = time.Now()
+			}()
+			start := time.Now()
+			u.wait(&ts, 8)
+			end := time.Now()
+			<-done
+			//: a signal that was not sent leaves nothing to judge, whatever the wait took.
+			if sendErr != nil {
+				t.Fatalf("tgkill: %v", sendErr)
+			}
+			//: the signal's send began before the wait or ended after it: the mask was not tried.
+			if !sentFrom.After(start) || !sentTo.Before(end) {
+				continue
+			}
+			//: the signal landed inside the wait, which must still hold the whole bound.
+			if took := end.Sub(start); took < c.bound {
+				t.Fatalf("returned after %v, want the %v bound: a signal sent %v into the wait ended io_uring_enter with EINTR", took, c.bound, sentFrom.Sub(start))
+			}
+			return
+		}
+		t.Fatalf("no attempt of %d sent the signal while the wait ran: the mask was never tried", attempts)
+	}
+	for _, c := range []tc{
+		{name: "1 ms into a 20 ms bound", after: time.Millisecond, bound: 20 * time.Millisecond},
+		{name: "10 ms into a 40 ms bound", after: 10 * time.Millisecond, bound: 40 * time.Millisecond},
+	} {
+		t.Run(c.name, func(t *testing.T) { runCase(t, c) })
 	}
 }

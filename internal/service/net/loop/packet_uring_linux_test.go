@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 	"unsafe"
 
@@ -356,7 +357,9 @@ func TestPacketLane_refusalNamesTheKernel(t *testing.T) {
 // cuts short: it asks again with what is left of the window, never reads an
 // interruption as a window that passed with nothing, and says EINTR when the
 // whole window was interrupted (#1580). The kernel cannot be made to deliver the
-// signal at that instant, so the enter is the test's.
+// signal at that instant, so the enter is the test's, and so is the clock: each case
+// runs in a synctest bubble, where the window is fake time that only the enter's
+// sleeps advance, so no stall of the scheduler can end it ahead of the answers.
 func TestWaitWindow_interrupted(t *testing.T) {
 	const window = 500 * time.Millisecond
 	type tc struct {
@@ -368,34 +371,37 @@ func TestWaitWindow_interrupted(t *testing.T) {
 		spent bool
 	}
 	runCase := func(t *testing.T, c tc) {
-		var asked []int64
-		start := time.Now()
-		got := waitWindow(window, func(ts *kernelTimespec) syscall.Errno {
-			asked = append(asked, ts.nsec)
-			//: a real short wait, as an enter cut by a signal has spent some time: no spinning.
-			time.Sleep(time.Millisecond)
-			//: one answer a call; the last stands for every later one.
-			return c.answers[min(len(asked), len(c.answers))-1]
-		})
-		//: the answer.
-		if got != c.want {
-			t.Fatalf("waitWindow = %v, want %v", got, c.want)
-		}
-		//: how many times it asked, when that is fixed.
-		if c.calls > 0 && len(asked) != c.calls {
-			t.Fatalf("asked %d times, want %d", len(asked), c.calls)
-		}
-		//: each ask is bounded by what the window had left, and positive.
-		for i, ns := range asked {
-			//: never past the window, never nothing.
-			if ns <= 0 || ns > int64(window) || (i > 0 && ns > asked[i-1]) {
-				t.Fatalf("ask %d waited %d ns of a %d ns window after %v", i, ns, int64(window), asked[:i])
+		//: the bubble's clock moves only when every goroutine of the case waits.
+		synctest.Test(t, func(t *testing.T) {
+			var asked []int64
+			start := time.Now()
+			got := waitWindow(window, func(ts *kernelTimespec) syscall.Errno {
+				asked = append(asked, ts.nsec)
+				//: a short wait, as an enter cut by a signal has spent some time: it moves the bubble's clock, and nothing spins.
+				time.Sleep(time.Millisecond)
+				//: one answer a call; the last stands for every later one.
+				return c.answers[min(len(asked), len(c.answers))-1]
+			})
+			//: the answer.
+			if got != c.want {
+				t.Fatalf("waitWindow = %v, want %v", got, c.want)
 			}
-		}
-		//: an interrupted window ends with its time.
-		if elapsed := time.Since(start); c.spent && elapsed < window {
-			t.Fatalf("returned after %v of a %v window", elapsed, window)
-		}
+			//: how many times it asked, when that is fixed.
+			if c.calls > 0 && len(asked) != c.calls {
+				t.Fatalf("asked %d times, want %d", len(asked), c.calls)
+			}
+			//: each ask is bounded by what the window had left, and positive.
+			for i, ns := range asked {
+				//: never past the window, never nothing.
+				if ns <= 0 || ns > int64(window) || (i > 0 && ns > asked[i-1]) {
+					t.Fatalf("ask %d waited %d ns of a %d ns window after %v", i, ns, int64(window), asked[:i])
+				}
+			}
+			//: an interrupted window ends with its time.
+			if elapsed := time.Since(start); c.spent && elapsed < window {
+				t.Fatalf("returned after %v of a %v window", elapsed, window)
+			}
+		})
 	}
 	for _, c := range []tc{
 		{name: "interrupted twice then woken", answers: []syscall.Errno{syscall.EINTR, syscall.EINTR, 0}, want: 0, calls: 3},
