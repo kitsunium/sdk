@@ -20,6 +20,9 @@ const (
 	// (include/uapi/asm-generic/socket.h, Linux 4.5): a classic BPF program that
 	// picks the socket of a SO_REUSEPORT group by its return value.
 	soAttachReuseportCBPF int = 51
+	// soDetachReuseportBPF is SO_DETACH_REUSEPORT_BPF (Linux 5.3): it removes
+	// the program of the socket's reuseport group, whichever member attached it.
+	soDetachReuseportBPF int = 68
 	// skfAdOff is SKF_AD_OFF (include/uapi/linux/filter.h): an absolute load past
 	// it reads a socket-filter extension.
 	skfAdOff int32 = -0x1000
@@ -165,6 +168,25 @@ var steerAttach func(fd int, program []sockFilter) error = func(fd int, program 
 	}
 	//: attached.
 	return nil
+}
+
+// detachProgram removes the reuseport program of pc's group (#1629). The
+// program belongs to the kernel's group, which lives while any socket stays in
+// it: left behind, it would keep answering an index among the closed shards to
+// the sockets that joined the port, a successor's included. ENOENT, no program
+// on the group, and ENOPROTOOPT or EINVAL, a kernel before 5.3 that cannot
+// detach one, are no failure here: there is nothing more to do.
+func detachProgram(pc stdnet.PacketConn) {
+	raw, err := packetSocket(pc).SyscallConn()
+	//: a socket already gone has no group to leave a program in.
+	if err != nil {
+		return
+	}
+	//: the kernel reads an int it ignores; whatever it answers, the shards
+	//: close next.
+	swallowErr(raw.Control(func(fd uintptr) {
+		swallowErr(syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, soDetachReuseportBPF, 0))
+	}))
 }
 
 // cpuModProgram is the steering program: A = cpu; A %= n; return A.

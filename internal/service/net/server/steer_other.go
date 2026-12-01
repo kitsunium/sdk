@@ -31,3 +31,6 @@ func attachBound(sockets []stdnet.PacketConn) error {
 	//: the same refusal attachSteer gives.
 	return attachSteer(sockets)
 }
+
+// detachProgram has nothing to detach off Linux, where nothing is attached.
+func detachProgram(stdnet.PacketConn) {}

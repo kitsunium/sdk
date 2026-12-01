@@ -5018,6 +5018,8 @@ sequences:
         kind: internal
       - id: s.closeStreamListeners
         kind: internal
+      - id: s.detachPrograms
+        kind: internal
       - id: s.handoverPackets
         kind: internal
       - id: s.closeListeners
@@ -5052,6 +5054,8 @@ sequences:
           when: "!stopped"
       - eval: s.closeStreamListeners()
         to: s.closeStreamListeners
+      - eval: s.detachPrograms()
+        to: s.detachPrograms
       - eval: s.handoverPackets(ctx)
         to: s.handoverPackets
       - eval: s.closeListeners()
@@ -5260,6 +5264,8 @@ sequences:
         kind: self
       - id: s.closeStreamListeners
         kind: internal
+      - id: s.detachPrograms
+        kind: internal
       - id: s.mu.Lock
         kind: value
       - id: s.mu.Unlock
@@ -5269,6 +5275,8 @@ sequences:
     steps:
       - eval: s.closeStreamListeners()
         to: s.closeStreamListeners
+      - eval: s.detachPrograms()
+        to: s.detachPrograms
       - eval: s.mu.Lock()
         to: s.mu.Lock
       - bind: packetConns
@@ -16144,6 +16152,11 @@ sequences:
           do:
             - op: ++
               set: s.steer.on
+            - opt:
+                do:
+                  - set: s.steer.attached
+                    value: append(s.steer.attached, sockets[0])
+                when: len(sockets) > 1
             - return: ""
           when: err == nil
       - opt:
@@ -16152,6 +16165,34 @@ sequences:
               to: err.Error
               value: err.Error()
           when: s.steer.why == ""
+  - of: (*Server).detachPrograms
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).detachPrograms
+        kind: self
+      - id: s.steer.mu.Lock
+        kind: value
+      - id: s.steer.mu.Unlock
+        kind: value
+      - id: detachProgram
+        kind: internal
+    steps:
+      - eval: s.steer.mu.Lock()
+        to: s.steer.mu.Lock
+      - bind: attached
+        eval: s.steer.attached
+      - set: s.steer.attached
+        value: nil
+      - eval: s.steer.mu.Unlock()
+        to: s.steer.mu.Unlock
+      - loop:
+          do:
+            - eval: detachProgram(pc)
+              to: detachProgram
+          key: _
+          range: attached
+          value: pc
   - of: (*Server).steerCapability
     participants:
       - id: caller
@@ -16264,6 +16305,29 @@ sequences:
         to: raw.Control
       - return: cmp.Or(cerr, attachErr)
         to: cmp
+  - of: detachProgram
+    participants:
+      - id: caller
+        kind: actor
+      - id: detachProgram
+        kind: self
+      - id: packetSocket(pc).SyscallConn
+        kind: value
+      - id: swallowErr
+        kind: internal
+    steps:
+      - bind: raw, err
+        eval: packetSocket(pc).SyscallConn()
+        to: packetSocket(pc).SyscallConn
+      - opt:
+          do:
+            - return: ""
+          when: err != nil
+      - eval: |-
+          swallowErr(raw.Control(func(fd uintptr) {
+          		swallowErr(syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, soDetachReuseportBPF, 0))
+          	}))
+        to: swallowErr
   - of: cpuModProgram
     steps:
       - bind: offset

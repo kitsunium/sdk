@@ -1136,7 +1136,9 @@ packages:
           by a keyed hash of the source (#1629). The row counts both: on while one
           attached; refused by every group — EPERM under a seccomp filter, EINVAL
           before Linux 4.5 — it reads absent and the kernel's hash serves, unbounded.
-          The stream side, #857, is the loop's to do.
+          The row sums the server's groups: on once one group attached, so one group's
+          refusal does not show while another's program holds. The stream side, #857,
+          is the loop's to do.
         name: CapabilityReuseportCBPF
         type: Capability
         value: "\"reuseport-cbpf\""
@@ -8070,7 +8072,9 @@ packages:
           address and port names, keyed afresh at each Start: on Linux a group of
           several shards attaches, once its SO_REUSEPORT sockets are bound, a classic
           BPF program computing it, which only ever answers one of the group's own
-          shards (#1629, Shards says what that bounds). SteerCPU attaches instead a
+          shards, for the sockets that enter the kernel's group — same address,
+          family and device; not one that forms its own group beside it (#1629,
+          #1677, Shards says what that bounds). SteerCPU attaches instead a
           program handing each datagram to shard cpu mod n, the softirq's CPU, which
           bounds the choice the same way. A refused attach — EPERM under a seccomp
           filter, EINVAL before Linux 4.5 — leaves the kernel's 4-tuple hash, unbounded,
@@ -8521,19 +8525,32 @@ packages:
           and the probe refuses what a single listener's bind refuses, no more.
 
           On Linux a datagram group of several shards attaches a classic BPF program
-          to their reuseport group that only ever chooses one of them (#1629, Steer):
-          a socket of the same user bound with SO_REUSEPORT on the port after the
-          shards — on a drawn port possible for the group's whole life, the first
-          shard taking the option once bound — joins the kernel's group and is never
-          handed a datagram. The bound holds while every shard is open: a closed
-          shard's index goes to the group's last socket, which may be that one, during
-          Shutdown's drain too. A socket joining between the first shard's bind and
-          the last's takes an index among theirs, the window above. A joined socket
-          that connects to one peer still reads that peer's datagrams, the kernel
-          preferring a connected socket, and an ICMP error is matched by the kernel's
-          hash, without the program. Off Linux, with ShareAddress, with
+          to their reuseport group that only ever chooses one of them (#1629, Steer).
+          It bounds the sockets that enter the kernel's group: a socket of the same
+          user bound with SO_REUSEPORT on the port after the shards, with the same
+          address, the same family and the same device — on a drawn port possible for
+          the group's whole life, the first shard taking the option once bound — is
+          not chosen for a unicast datagram. A socket on the same port with a more
+          precise address, the other family or SO_BINDTODEVICE does not enter the
+          group: it forms its own, wins the kernel's lookup, is never judged by the
+          program, and reads every datagram of its address or family (#1677). Within
+          the group the bound holds while every shard is open: a closed shard's index
+          goes to the group's last socket, which may be a joined one, Shutdown's drain
+          included; Close and Shutdown detach the program before closing the shards
+          (SO_DETACH_REUSEPORT_BPF, Linux 5.3; an older kernel keeps it), since the
+          kernel's group outlives them while another socket stays in it, and a
+          program another member attached in its place goes with it. A socket joining
+          between the first shard's bind and the last's takes an index among theirs,
+          and a shard then sits at an index at or above n and reads nothing, the
+          window above. A joined socket can replace the program with its own, the
+          kernel keeping one per group, and the bound falls silently, the
+          reuseport-cbpf row still on. A joined socket that connects to one peer
+          reads that peer's datagrams, the kernel preferring a connected socket; a
+          broadcast or multicast datagram is delivered to every member, a joined
+          socket included, with no reuseport choice; an ICMP error is matched by the
+          kernel's hash, without the program. Off Linux, with ShareAddress, with
           KITSUNIUM_NET_DISABLE=reuseport-cbpf or when the attach is refused (the
-          reuseport-cbpf row absent), nothing bounds the choice and such a socket
+          reuseport-cbpf row absent), nothing bounds the choice and a joined socket
           takes its share.
         in:
           - name: "n"
@@ -11840,7 +11857,9 @@ packages:
           doc: |-
             Steer chooses how a datagram group spreads over its shards: the zero value
             is a keyed hash of the source that on Linux only ever names one of the
-            group's own shards (#1629), SteerCPU hands each datagram to shard cpu mod n.
+            group's own shards among the sockets of the kernel's group (#1629; Shards
+            says what it does not bound, #1677), SteerCPU hands each datagram to shard
+            cpu mod n.
           forward: svcserver.Steer
           in:
             - name: v
@@ -13277,11 +13296,16 @@ packages:
             a precise address, there as for a single listener.
 
             On Linux a datagram group of several shards attaches a program that only ever
-            chooses one of its shards (#1629): a socket of the same user that joins the
-            port after them with SO_REUSEPORT reads nothing while every shard is open,
-            unless it connects to one peer, whose datagrams it then reads. Off Linux,
-            with ShareAddress, with KITSUNIUM_NET_DISABLE=reuseport-cbpf or when the
-            attach is refused, such a socket takes its share.
+            chooses one of its shards (#1629). It bounds only the sockets that enter
+            the kernel's group — same address, family and device: a socket of the same
+            user that joins the port that way after the shards is not chosen for a
+            unicast datagram while every shard is open and the program is theirs, but
+            it reads a peer's datagrams once connected to it, every broadcast and
+            multicast copy, and may replace the program with its own. A socket on the
+            same port with a more precise address, the other family or SO_BINDTODEVICE
+            forms its own group and takes all of its traffic (#1677). Off Linux, with
+            ShareAddress, with KITSUNIUM_NET_DISABLE=reuseport-cbpf or when the attach
+            is refused, a joined socket takes its share.
           forward: svcserver.Shards
           in:
             - name: "n"

@@ -19,9 +19,10 @@ import (
 )
 
 // boundLoopback is the loopback address the v4 groups of these tests bind: no
-// other test of the package binds it, so no reuseport group another test keeps
-// can meet theirs (#1627).
-const boundLoopback = "127.0.0.4"
+// other test under internal/service/net binds it — 127.0.0.1 to 127.0.0.42 are
+// taken, TestKernelSocketsOn_readsATornTableOnce's holders on 127.0.0.(3+i) —,
+// so no reuseport group another test keeps can meet theirs (#1627).
+const boundLoopback = "127.0.0.77"
 
 // boundRun is what one run of a sharded group and a foreign socket observed.
 type boundRun struct {
@@ -99,6 +100,65 @@ func runForeignJoin(t *testing.T, srv *Server, network, host string, shards int,
 		t.Fatalf("the group read %d and the foreign socket %d of %d datagrams", kept, got, spreadSenders)
 	}
 	return run
+}
+
+// TestShards_closedGroupLeavesNoProgram is the program's life after the
+// group's: it belongs to the kernel's reuseport group, which lives while any
+// socket stays in it. Four sockets of a successor join a bounded Shards(2)
+// group's port, as a progressive restart's would; once the group is closed —
+// by Close or by Shutdown — a program left behind would still answer mod 2,
+// and two of the four would read nothing. The group detaches it first, so the
+// kernel's hash spreads the 64 flows over all four.
+func TestShards_closedGroupLeavesNoProgram(t *testing.T) {
+	type tc struct {
+		name  string
+		close func(t *testing.T, srv *Server)
+	}
+	cases := []tc{
+		{name: "Close", close: func(_ *testing.T, srv *Server) { swallowErr(srv.Close()) }},
+		{name: "Shutdown", close: func(t *testing.T, srv *Server) {
+			if err := srv.Shutdown(t.Context()); err != nil {
+				t.Fatalf("shutdown: %v", err)
+			}
+		}},
+	}
+	runCase := func(t *testing.T, c tc) {
+		requireLoopback(t, boundLoopback)
+		srv := New()
+		srv.PacketGroup("p", Listen("udp4", boundLoopback+":0"), Shards(2)).
+			HandleFunc(func(context.Context, corenet.Packet) error { return nil })
+		if err := srv.Start(t.Context()); err != nil {
+			t.Fatalf("start: %v", err)
+		}
+		defer func() { swallowErr(srv.Close()) }()
+		addr := srv.State().Listeners[0].Address
+		lc := stdnet.ListenConfig{Control: reusePortControl}
+		successor := make([]stdnet.PacketConn, 0, 4)
+		for range 4 {
+			pc, err := lc.ListenPacket(t.Context(), "udp4", addr)
+			if err != nil {
+				t.Fatalf("a successor's reuseport bind on %s: %v", addr, err)
+			}
+			defer func() { _ = pc.Close() }()
+			successor = append(successor, pc)
+		}
+		c.close(t, srv)
+		got := receivedBy(t, addr, successor...)
+		t.Logf("after %s the successor's sockets read %v of %d", c.name, got, spreadSenders)
+		total := 0
+		for i, k := range got {
+			total += k
+			if k == 0 {
+				t.Fatalf("successor socket %d of %v read nothing: the closed group's program still answers among its own shards", i, got)
+			}
+		}
+		if total != spreadSenders {
+			t.Fatalf("the successor read %d of %d", total, spreadSenders)
+		}
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { runCase(t, c) })
+	}
 }
 
 // requireLoopback6 skips the test where ::1 does not bind.

@@ -880,6 +880,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	//: closing the stream listeners is what ends the accept loops; first, so
 	//: the datagram handover below never keeps them accepting.
 	s.closeStreamListeners()
+	//: the groups' reuseport programs leave first: the kernel's group may
+	//: outlive the shards, a successor's sockets in it (#1629).
+	s.detachPrograms()
 	//: a datagram socket that coalesced is handed over, within its own short
 	//: budget, before it is closed.
 	s.handoverPackets(ctx)
@@ -1026,6 +1029,9 @@ func (s *Server) Close() error {
 // a benign race into a spurious failure.
 func (s *Server) closeListeners() {
 	s.closeStreamListeners()
+	//: the reuseport programs before the shards, while one is still open to
+	//: detach them through (#1629); a no-op after Shutdown's.
+	s.detachPrograms()
 	s.mu.Lock()
 	packetConns := s.packetConns
 	s.packetConns = nil

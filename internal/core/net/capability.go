@@ -204,7 +204,9 @@ const (
 	// by a keyed hash of the source (#1629). The row counts both: on while one
 	// attached; refused by every group — EPERM under a seccomp filter, EINVAL
 	// before Linux 4.5 — it reads absent and the kernel's hash serves, unbounded.
-	// The stream side, #857, is the loop's to do.
+	// The row sums the server's groups: on once one group attached, so one group's
+	// refusal does not show while another's program holds. The stream side, #857,
+	// is the loop's to do.
 	CapabilityReuseportCBPF Capability = "reuseport-cbpf"
 	// CapabilityURingMinTimeout is io_uring's minimum wait (min_wait_usec), only where
 	// the kernel advertises IORING_FEAT_MIN_TIMEOUT.

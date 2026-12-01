@@ -43,6 +43,9 @@ type steerProbe struct {
 	asked, on int
 	// why is the first failure's reason.
 	why string
+	// attached holds one socket of each reuseport group a program was attached
+	// to, the one it was attached through: closing detaches it there (#1629).
+	attached []stdnet.PacketConn
 }
 
 // probeSteer attaches the group's program to an address's sockets, unless the
@@ -72,14 +75,36 @@ func (s *Server) probeSteer(steer corenet.SteerValue, share bool, sockets []stdn
 	defer s.steer.mu.Unlock()
 	s.steer.asked++
 	err := attach(sockets)
-	//: taken.
+	//: taken; one socket alone attached nothing.
 	if err == nil {
 		s.steer.on++
+		if len(sockets) > 1 {
+			s.steer.attached = append(s.steer.attached, sockets[0])
+		}
 		return
 	}
 	//: the first refusal explains the row.
 	if s.steer.why == "" {
 		s.steer.why = err.Error()
+	}
+}
+
+// detachPrograms removes every program the groups attached, before their
+// shards close (#1629): the program belongs to the kernel's reuseport group,
+// which outlives the shards while another socket stays in it — a successor's
+// under a progressive restart — and would keep answering an index among the
+// closed shards to the sockets left. A program another member attached in
+// place of ours is removed too: the kernel keeps one per group. Close and
+// Shutdown both call it; the bound already does not hold once the first shard
+// closes, so detaching first takes nothing from it.
+func (s *Server) detachPrograms() {
+	s.steer.mu.Lock()
+	attached := s.steer.attached
+	s.steer.attached = nil
+	s.steer.mu.Unlock()
+	//: one socket of each group that took a program, still open.
+	for _, pc := range attached {
+		detachProgram(pc)
 	}
 }
 

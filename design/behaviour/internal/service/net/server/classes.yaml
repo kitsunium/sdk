@@ -993,6 +993,12 @@ constants:
         type: int
         value: "51"
       - doc: |-
+          soDetachReuseportBPF is SO_DETACH_REUSEPORT_BPF (Linux 5.3): it removes
+          the program of the socket's reuseport group, whichever member attached it.
+        name: soDetachReuseportBPF
+        type: int
+        value: "68"
+      - doc: |-
           skfAdOff is SKF_AD_OFF (include/uapi/linux/filter.h): an absolute load past
           it reads a socket-filter extension.
         name: skfAdOff
@@ -2125,6 +2131,7 @@ files:
       - unixgramShardsRefusal
       - steerProbe
       - (*Server).probeSteer
+      - (*Server).detachPrograms
       - (*Server).steerCapability
     name: steer.go
   - decls:
@@ -2136,6 +2143,7 @@ files:
       - attachBound
       - attachProgram
       - steerAttach
+      - detachProgram
       - cpuModProgram
       - boundHashProgram
       - netAt
@@ -3844,6 +3852,15 @@ functions:
     name: attachProgram
     params: sockets []stdnet.PacketConn, program []sockFilter
     results: error
+  - doc: |-
+      detachProgram removes the reuseport program of pc's group (#1629). The
+      program belongs to the kernel's group, which lives while any socket stays in
+      it: left behind, it would keep answering an index among the closed shards to
+      the sockets that joined the port, a successor's included. ENOENT, no program
+      on the group, and ENOPROTOOPT or EINVAL, a kernel before 5.3 that cannot
+      detach one, are no failure here: there is nothing more to do.
+    name: detachProgram
+    params: pc stdnet.PacketConn
   - doc: "cpuModProgram is the steering program: A = cpu; A %= n; return A."
     name: cpuModProgram
     params: n uint32
@@ -8713,6 +8730,17 @@ types:
         name: probeSteer
         params: steer corenet.SteerValue, share bool, sockets []stdnet.PacketConn
         recv: s *Server
+      - doc: |-
+          detachPrograms removes every program the groups attached, before their
+          shards close (#1629): the program belongs to the kernel's reuseport group,
+          which outlives the shards while another socket stays in it — a successor's
+          under a progressive restart — and would keep answering an index among the
+          closed shards to the sockets left. A program another member attached in
+          place of ours is removed too: the kernel keeps one per group. Close and
+          Shutdown both call it; the bound already does not hold once the first shard
+          closes, so detaching first takes nothing from it.
+        name: detachPrograms
+        recv: s *Server
       - doc: steerCapability is the reuseport-cbpf row, or none while no group asked.
         name: steerCapability
         recv: s *Server
@@ -8773,6 +8801,11 @@ types:
       - doc: why is the first failure's reason.
         name: why
         type: string
+      - doc: |-
+          attached holds one socket of each reuseport group a program was attached
+          to, the one it was attached through: closing detaches it there (#1629).
+        name: attached
+        type: "[]stdnet.PacketConn"
     kind: struct
     name: steerProbe
   - doc: sockFilter is struct sock_filter (include/uapi/linux/filter.h).
