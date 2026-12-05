@@ -296,11 +296,12 @@ func TestSQLAMySQLHeadIsCreatedOnASecondConnection(t *testing.T) {
 		if c.known {
 			appendOK(t, fx.stream, record("outside"))
 		}
-		var appendErr error
+		var appendErr, waited error
 		err := inTransaction(t, fx, func(ctx context.Context) error {
 			short, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
 			defer cancel()
 			_, appendErr = fx.stream.Append(short, []corestream.RecordValue{record("inside")})
+			waited = short.Err()
 			return nil
 		})
 		//: the caller's transaction commits whatever the Append answered.
@@ -314,6 +315,9 @@ func TestSQLAMySQLHeadIsCreatedOnASecondConnection(t *testing.T) {
 		//: the second connection waited for until the deadline.
 		case !c.known && !errs.HasCode(appendErr, corestream.CodeStreamBackendFailed):
 			t.Fatalf("Append() in a pool of one = %v, want STREAM_BACKEND_FAILED at its deadline", appendErr)
+		//: a failure before the deadline never waited for the pool.
+		case !c.known && !errors.Is(waited, context.DeadlineExceeded):
+			t.Fatalf("Append() in a pool of one returned %v before its deadline (context: %v), want the pool waited for", appendErr, waited)
 		}
 	}
 	for _, c := range []tc{{name: "missing"}, {name: "known", known: true}} {
