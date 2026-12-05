@@ -248,6 +248,12 @@ func (t *fakeSQLTx) Commit() error {
 		err = t.publish()
 	//: the serialising engine's working copy is the next version.
 	default:
+		for part, h := range e.committed.heads {
+			//: a head the pool committed beside the writer, which t never read.
+			if _, read := t.work.heads[part]; !read {
+				t.work.heads[part] = h
+			}
+		}
 		e.committed = t.work
 	}
 	t.conn.tx = nil

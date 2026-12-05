@@ -314,6 +314,59 @@ func TestSQLAMySQLHeadIsCreatedOnASecondConnection(t *testing.T) {
 	}
 }
 
+// TestSQLTheSerialisingFakeKeepsAHeadThePoolCommitted holds the serialising
+// engine to what MySQL keeps: inside a caller's transaction the first Append
+// of a partition creates its head on the pool, committed at once, while the
+// caller's transaction holds the writer. When the Append then fails before
+// its transaction has read that head, the caller's commit must not publish a
+// working copy without it; when the Append succeeds, the head it advanced is
+// the one committed.
+func TestSQLTheSerialisingFakeKeepsAHeadThePoolCommitted(t *testing.T) {
+	t.Parallel()
+	type tc struct {
+		name string
+		// fails makes the head's locking read fail, after its creation.
+		fails bool
+		// want is the committed head.
+		want headRow
+	}
+	runCase := func(t *testing.T, c tc) {
+		t.Parallel()
+		engine := newSQLEngine(coresql.DialectMySQL, eventsTable)
+		fx := newSQLFixtureOn(t, engine, clock.NewManualClock(epoch), corestream.PolicyValue{})
+		//: the read that follows the head's creation fails.
+		if c.fails {
+			engine.failNext("head", errors.New("the head's read failed"))
+		}
+		var appendErr error
+		err := inTransaction(t, fx, func(ctx context.Context) error {
+			_, appendErr = fx.stream.Append(ctx, []corestream.RecordValue{record("inside")})
+			return nil
+		})
+		//: the caller's transaction commits whatever the Append answered.
+		if err != nil {
+			t.Fatalf("the caller's transaction after the Append: %v", err)
+		}
+		//: the Append ended as the case asked.
+		if (appendErr != nil) != c.fails {
+			t.Fatalf("Append() = %v, want failed %v", appendErr, c.fails)
+		}
+		engine.mu.Lock()
+		head, found := engine.committed.heads[0]
+		engine.mu.Unlock()
+		//: the head the pool committed, advanced by a successful Append.
+		if !found || head != c.want {
+			t.Fatalf("the committed head = %+v (found %v), want %+v", head, found, c.want)
+		}
+	}
+	for _, c := range []tc{
+		{name: "failed", fails: true},
+		{name: "appended", want: headRow{next: 1, last: epoch.UnixNano()}},
+	} {
+		t.Run(c.name, func(t *testing.T) { runCase(t, c) })
+	}
+}
+
 // appendersRace runs the race of the ordering test on fx — eight appenders in
 // transactions of their own, one in five rolling back, while a reader
 // follows partition 0 from where it stopped — and returns what it found
