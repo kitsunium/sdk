@@ -163,7 +163,7 @@ func TestSQLOffsetsCommitInOrderUnderConcurrentAppenders(t *testing.T) {
 		t.Parallel()
 		fx := newSQLFixtureOn(t, c.engine(), clock.NewManualClock(epoch), corestream.PolicyValue{})
 		//: every committed record at its offset, in commit order.
-		if bad := appendersRace(t, fx); len(bad) > 0 {
+		if bad, _ := appendersRace(t, fx); len(bad) > 0 {
 			t.Fatalf("the appenders' race went wrong:\n%s", strings.Join(bad, "\n"))
 		}
 	}
@@ -174,9 +174,11 @@ func TestSQLOffsetsCommitInOrderUnderConcurrentAppenders(t *testing.T) {
 
 // The ordering test can fail: on a concurrent engine whose locking
 // statements lock nothing, the appenders read the same head, and the race
-// reports what a real engine without the lock would do — a commit refused on
-// a taken offset, or a reader handed a hole. Without this control the test
-// above proves nothing: on the serialising engine it cannot fail (#822).
+// reports what a real engine without the lock would do — an insert or a
+// commit refused on a taken offset, or a reader handed a hole. Any other
+// diagnostic, a refused read for one, is not that failure and does not
+// pass the control. Without this control the test above proves nothing: on
+// the serialising engine it cannot fail (#822).
 func TestSQLTheOrderingTestFailsOnAnEngineWithoutRowLocks(t *testing.T) {
 	t.Parallel()
 	type tc struct {
@@ -186,13 +188,18 @@ func TestSQLTheOrderingTestFailsOnAnEngineWithoutRowLocks(t *testing.T) {
 		t.Parallel()
 		for range 5 {
 			fx := newSQLFixtureOn(t, newConcurrentSQLEngine(c.dialect, eventsTable, false), clock.NewManualClock(epoch), corestream.PolicyValue{})
+			bad, ordering := appendersRace(t, fx)
 			//: the race caught what an engine without the lock does.
-			if bad := appendersRace(t, fx); len(bad) > 0 {
-				t.Logf("caught without row locks: %s", bad[0])
+			if len(ordering) > 0 {
+				t.Logf("caught without row locks: %s", ordering[0])
 				return
 			}
+			//: what it found instead is not an ordering failure.
+			if len(bad) > 0 {
+				t.Logf("found without an ordering failure: %s", strings.Join(bad, "; "))
+			}
 		}
-		t.Fatal("five races on an engine without row locks found nothing wrong: the ordering test cannot fail")
+		t.Fatal("five races on an engine without row locks found no ordering failure: the ordering test cannot fail")
 	}
 	for _, dialect := range sqlDialects {
 		t.Run(dialect.String(), func(t *testing.T) { runCase(t, tc{dialect: dialect}) })
@@ -370,17 +377,24 @@ func TestSQLTheSerialisingFakeKeepsAHeadThePoolCommitted(t *testing.T) {
 // appendersRace runs the race of the ordering test on fx — eight appenders in
 // transactions of their own, one in five rolling back, while a reader
 // follows partition 0 from where it stopped — and returns what it found
-// wrong, nothing when the offsets committed in order.
-func appendersRace(t *testing.T, fx *sqlFixture) []string {
+// wrong, nothing when the offsets committed in order. ordering is the part
+// of bad that shows two appenders handed one offset: a reader handed a hole,
+// or the engine refusing an insert or a commit on a taken offset.
+func appendersRace(t *testing.T, fx *sqlFixture) (bad, ordering []string) {
 	t.Helper()
 	const writers, each = 8, 25
 	errRollback := errors.New("rolled back on purpose")
 	var mu sync.Mutex
-	var bad []string
 	report := func(format string, args ...any) {
 		mu.Lock()
 		defer mu.Unlock()
 		bad = append(bad, fmt.Sprintf(format, args...))
+	}
+	reportOrdering := func(format string, args ...any) {
+		mu.Lock()
+		defer mu.Unlock()
+		line := fmt.Sprintf(format, args...)
+		bad, ordering = append(bad, line), append(ordering, line)
 	}
 	stop := make(chan struct{})
 	seen := make(chan int, 1)
@@ -399,7 +413,7 @@ func appendersRace(t *testing.T, fx *sqlFixture) []string {
 			for _, entry := range entries {
 				//: a hole the reader would skip.
 				if entry.Offset != next {
-					report("the reader at %d was handed offset %d", next, entry.Offset)
+					reportOrdering("the reader at %d was handed offset %d", next, entry.Offset)
 					return
 				}
 				next++
@@ -453,13 +467,17 @@ func appendersRace(t *testing.T, fx *sqlFixture) []string {
 		report("Bounds() = %+v, %v; want {0 %d}: a rollback left a gap", bounds, err, committed)
 	}
 	fx.engine.mu.Lock()
-	deadlocks := fx.engine.deadlocks
+	deadlocks, taken := fx.engine.deadlocks, fx.engine.takenKeys
 	fx.engine.mu.Unlock()
 	//: the cause, when the engine rolled a transaction back on the head.
 	if deadlocks > 0 {
 		report("the engine rolled %d transaction(s) back whole on a deadlock over the head row", deadlocks)
 	}
-	return bad
+	//: two appenders handed one offset, which its unique key refused.
+	if taken > 0 {
+		reportOrdering("the engine refused %d insert(s) or commit(s) on an offset another appender held", taken)
+	}
+	return bad, ordering
 }
 
 // TestSQLStatementsPerCall pins the round trips: an Append is the head's lock,

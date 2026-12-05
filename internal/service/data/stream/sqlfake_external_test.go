@@ -49,6 +49,9 @@ import (
 // transaction, until the transaction or a savepoint rolls back.
 var errAborted = errors.New("current transaction is aborted, commands ignored until end of transaction block")
 
+// errDuplicateKey is an insert's answer when a record already holds its key.
+var errDuplicateKey = errors.New("duplicate key value violates unique constraint")
+
 // recordKey is a record's primary key.
 type recordKey struct{ part, offset int64 }
 
@@ -99,6 +102,10 @@ type sqlEngine struct {
 	// deadlocks counts the transactions rolled back whole on a head
 	// deadlock.
 	deadlocks int
+	// takenKeys counts, on a concurrent engine, the inserts and the commits
+	// refused because another transaction holds the record's key: two
+	// appenders handed one offset.
+	takenKeys int
 }
 
 // newSQLEngine returns an empty engine for the stream keeping its records in
@@ -502,7 +509,7 @@ func execute(role string, args []driver.Value, work streamTables) (answer, error
 		for i := 0; i < len(args); i += 5 {
 			key := recordKey{part: args[i].(int64), offset: args[i+1].(int64)}
 			if _, taken := work.records[key]; taken {
-				return answer{}, errors.New("duplicate key value violates unique constraint")
+				return answer{}, errDuplicateKey
 			}
 			work.records[key] = recordRow{at: args[i+2].(int64), key: blob(args[i+3]), payload: blob(args[i+4])}
 		}

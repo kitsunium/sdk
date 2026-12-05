@@ -236,6 +236,10 @@ func (t *fakeSQLTx) runConcurrent(role string, args []driver.Value) (answer, err
 	if err != nil && e.dialect == coresql.DialectPostgres {
 		t.aborted = true
 	}
+	//: an offset another transaction's record already holds.
+	if errors.Is(err, errDuplicateKey) {
+		e.takenKeys++
+	}
 	inserted := t.delta.inserted
 	t.delta = diff(t.work, e.committed)
 	t.delta.inserted = inserted
@@ -258,6 +262,7 @@ func (t *fakeSQLTx) publish() error {
 	for k := range t.delta.inserted {
 		//: the offset another appender committed first.
 		if _, taken := e.committed.records[k]; taken {
+			e.takenKeys++
 			return errors.New("duplicate key value violates unique constraint at commit")
 		}
 	}
