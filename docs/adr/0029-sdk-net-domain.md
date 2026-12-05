@@ -656,3 +656,129 @@ kept: a 64 MiB file's copy allocates nothing (`TestConnRawView_fileCopyAllocs`, 
 BENCH.md, edition 2026-11-15), and splice serves `io.Copy(f, c)` the same way. A
 bounded or layered connection is handed out as before, and its copies keep their bound
 per step through `ReadFrom` and `WriteTo`.
+
+## Amendment 2026-12-01 (#1629): a sharded datagram group's reuseport choice is bounded to its shards
+
+A `Shards(n)` datagram group asked for port 0 on Linux draws its port without
+`SO_REUSEPORT` and sets the option once bound (#1585, #1601), so that its other
+shards can join. From then on, for the group's whole life, the kernel admits
+any later `SO_REUSEPORT` UDP socket of the same user on that port — a bind of
+the port, or a draw of port 0 with the option, `udp_lib_lport_inuse` not
+counting a same-user reuseport holder as a conflict —, and its hash hands that
+socket about one flow in n + 1 while State still reports n healthy shards. A
+named port is exposed the same way once its shards are bound: #1330 only said
+the window between the probe and the shards.
+
+The owner's decision is the issue's option (a): on Linux every address of a
+datagram group with more than one socket of its own gets a classic BPF program
+on its reuseport group (`SO_ATTACH_REUSEPORT_CBPF`) that only ever answers an
+index below n. The kernel appends a socket that joins after the shards at an
+index at or above n, and `run_bpf_filter` hands the datagram to
+`reuse->socks[index]`, so that socket is never chosen; an index at or above the
+group's size would fall back to the kernel's hash over every socket, the
+joined one included, which is why the program ends in `mod n`.
+
+- **The default spread is a keyed hash of the source.** The program reads the
+  datagram's source address and port relative to the network header
+  (`SKF_NET_OFF`: the skb's data starts past the UDP header there), branches
+  on `SKF_AD_PROTOCOL` — IPv4 reads the port past the header's IHL, IPv6 mixes
+  the four words of the address and reads the port at the fixed header's end,
+  a dual-stack socket's IPv4 datagram taking the IPv4 branch —, multiplies by
+  three odd keys drawn from `crypto/rand` at each attach, so nobody outside
+  aims at a shard by choosing source ports, and ends in `mod n`. A flow stays
+  on its shard. `SKF_AD_RXHASH` was set aside: it reads `skb->hash` as the
+  driver left it, 0 on a card without RSS and with RPS off, which sends every
+  datagram to shard 0. A load the packet cannot satisfy ends the program with
+  0, an index below n too. `Steer`'s zero value, `SteerHash`, is that hash
+  where the program is attached, and the kernel's 4-tuple hash elsewhere.
+- **One program per group.** The kernel keeps one program per reuseport group,
+  the last attached replacing the one before. `Steer(SteerCPU)`'s `cpu % n`
+  already answers below n, so a SteerCPU group attaches it alone; any other
+  group of several shards attaches the keyed hash. Never both.
+- **Attached last, the readers started.** The program is attached once every
+  shard of the address is bound, as SteerCPU's was: on a drawn port the
+  kernel's group exists only once the second shard joined the first, and
+  refuses a program before (EINVAL). Until then the kernel's hash spreads over
+  the sockets in the group, the shards alone unless a socket joined in Start's
+  window, so starting the readers first loses nothing.
+- **Said in State.** The `reuseport-cbpf` row counts the groups that attach
+  either program: on while one attached; refused by every one — EPERM under a
+  seccomp filter, EINVAL before Linux 4.5 — it reads absent with the first
+  refusal, and the group serves on the kernel's hash, unbounded.
+  `KITSUNIUM_NET_DISABLE=reuseport-cbpf` attaches nothing and the row reads
+  disabled.
+- **Not with `ShareAddress`.** Sharing with another process is wanted there
+  (ADR 0196 §D4): a `mod n` program would starve the other process's sockets,
+  and its own program would replace ours. A ShareAddress group attaches no
+  bounding program; `SteerCPU` with it is unchanged.
+- **Detached before the shards close.** The program belongs to the kernel's
+  reuseport group, freed only once no socket stays in it: a group closed with
+  sockets that joined its port still in the kernel's group — a successor's
+  under a progressive restart — left its `mod n` behind, and only n of the
+  sockets left read anything (measured: 2 of 4 after a `Shards(2)` group's
+  close; on main all four read). Close and Shutdown now detach the program
+  (`SO_DETACH_REUSEPORT_BPF`, Linux 5.3) through one shard of each group that
+  attached one, the bounding program or SteerCPU's, before closing the shards;
+  `ENOENT` (no program), `ENOPROTOOPT` and `EINVAL` (a kernel before 5.3, which
+  keeps the program) are ignored. The bound already does not hold once the
+  first shard closes (limit 1), so detaching first takes nothing from it. A
+  program another member attached in place of ours is detached too: the kernel
+  keeps one per group.
+
+What the program does not bound, written in the `Shards` and `Steer` docs.
+First and most important, **a socket outside the kernel's group.**
+`udp_reuseport_add_sock` puts a socket in the group only with the same family,
+the same `bound_dev_if` and an equal address. A same-user `SO_REUSEPORT` socket
+on the same port with a more precise address, the other family, or
+`SO_BINDTODEVICE` forms a group of its own and wins the lookup — the exact slot
+before the wildcard, `compute_score` preferring IPv4 over a dual-stack IPv6
+socket, +4 for a device —, so the program is never asked and that socket reads
+every datagram of its address or family (measured 64 of 64: a `udp :0` group
+and a `udp4 0.0.0.0:P` socket; a `0.0.0.0` group and a `127.0.0.1` socket; the
+same address with `SO_BINDTODEVICE lo`). The bound covers only sockets that
+enter the kernel's group; detecting the others is #1677. Then, within the
+group:
+
+1. **A detached shard.** `reuseport_detach_sock` moves the group's last socket
+   into the freed index, so a socket that joined after the shards may take the
+   place of a closed one, Shutdown's shard-by-shard drain included. The bound
+   holds while every shard of the group is open.
+2. **Start's window.** A socket that joins between the first shard's bind and
+   the last's takes an index among theirs, and a real shard then sits at an
+   index at or above n, never chosen, and reads nothing; the same kind of
+   window as #1330's.
+3. **No program.** Off Linux, under `ShareAddress`,
+   `KITSUNIUM_NET_DISABLE=reuseport-cbpf`, or a refused attach: such a socket
+   takes its share.
+4. **A connected socket.** A joined socket that connects to one peer marks the
+   group as having connections, and the UDP lookup then scores the sockets
+   past the program's choice: the connected one, matching the peer exactly,
+   reads that peer's datagrams (measured on 6.12: 10 of 10).
+5. **ICMP errors.** The error path (`__udp4_lib_err`, `__udp6_lib_err`) looks
+   the socket up with no skb, which `reuseport_select_sock` answers with the
+   kernel's hash: an ICMP error may be reported to the joined socket. No data
+   reaches it this way.
+6. **Broadcast and multicast.** `__udp4_lib_mcast_deliver` hands a copy to
+   every matching socket, with no reuseport choice: a wildcard group receives
+   broadcasts, and a joined socket gets its copy (measured: 64 to the joined
+   socket, 128 over two shards).
+7. **A replaced program.** `reuseport_attach_prog` replaces the group's program
+   for any member: a joined socket may attach its own, and the bound falls
+   silently while the `reuseport-cbpf` row still reads on.
+8. **An aggregated row.** The row is on once any group of the server attached;
+   one group's refusal does not show while another's program holds.
+
+`shards_bound_linux_internal_test.go` joins a same-user `SO_REUSEPORT` socket to
+a running group's drawn port — `Shards(2)` and `Shards(4)` on `127.0.0.77:0` and
+`[::1]:0`, with the keyed hash and with SteerCPU — and sends one datagram from
+each of 64 source sockets: the joined socket reads none and, with the keyed
+hash, every shard reads some (before the change it read 29 of 64 on
+`Shards(2)`). Under `ShareAddress` and under the switch it reads its share and
+no program is attached; a refused attach leaves the row absent and the group
+serving. `TestShards_closedGroupLeavesNoProgram` joins four sockets to a
+bounded `Shards(2)` group's port and closes the group, by Close and by
+Shutdown: all four then read (2 of 4 before the detach). `Test_boundHashProgram` runs the program on hand-built IPv4 (with an
+option word) and IPv6 datagrams: every answer below n, one shard per flow, 256
+flows over four shards, 0 on a packet cut short.
+`TestReuseport_loopbackSeparatesGroups` measures the kernel's grouping, so it
+runs under the switch.
