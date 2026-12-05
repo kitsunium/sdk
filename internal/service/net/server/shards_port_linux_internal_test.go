@@ -393,6 +393,7 @@ func TestKernelSocketsOn_countsThisServersOnly(t *testing.T) {
 			srv.Group("s", Listen("tcp", "127.0.0.1:0"), Plaintext(), Shards(c.shards)).
 				Handle(corenet.ConnHandlerFunc(func(context.Context, corenet.Conn) error { return nil }))
 		}
+		//: a server that does not start has no shards to count.
 		if err := srv.Start(t.Context()); err != nil {
 			t.Fatalf("Start: %v", err)
 		}
@@ -411,6 +412,7 @@ func TestKernelSocketsOn_countsThisServersOnly(t *testing.T) {
 			t.Fatalf("kernelSocketsOn counts %d sockets on %s, want the %d shards alone", n, reported, c.shards)
 		}
 	}
+	//: one subtest per protocol.
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { runCase(t, c) })
 	}
