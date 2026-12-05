@@ -33,6 +33,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"testing"
 	"time"
 
 	coresql "github.com/kitsunium/sdk/internal/core/data/sql"
@@ -235,16 +236,26 @@ func (t *fakeSQLTx) runConcurrent(role string, args []driver.Value) (answer, err
 	if err != nil && e.dialect == coresql.DialectPostgres {
 		t.aborted = true
 	}
+	inserted := t.delta.inserted
 	t.delta = diff(t.work, e.committed)
+	t.delta.inserted = inserted
+	//: the keys t's insert claimed, whatever its view later shows.
+	if role == "insertRows" && err == nil {
+		for i := 0; i < len(args); i += 5 {
+			t.delta.inserted[recordKey{part: args[i].(int64), offset: args[i+1].(int64)}] = true
+		}
+	}
 	return ans, err
 }
 
 // publish applies a concurrent transaction's writes to the committed tables,
 // refusing the whole commit when a record it inserted was committed by
-// another transaction meanwhile, as a unique key would. e.mu is held.
+// another transaction meanwhile, as a unique key would — identical records
+// included, which its delta no longer tells apart from the committed one.
+// e.mu is held.
 func (t *fakeSQLTx) publish() error {
 	e := t.conn.engine
-	for k := range t.delta.records {
+	for k := range t.delta.inserted {
 		//: the offset another appender committed first.
 		if _, taken := e.committed.records[k]; taken {
 			return errors.New("duplicate key value violates unique constraint at commit")
@@ -260,16 +271,26 @@ type streamDelta struct {
 	deleted map[recordKey]bool
 	heads   map[int64]headRow
 	cursors map[string]int64
+	// inserted are the record keys the transaction's inserts claimed: the
+	// unique key checked at its commit, kept apart from records, from which
+	// diff drops a row equal to the committed one.
+	inserted map[recordKey]bool
 }
 
 // newStreamDelta returns a delta that writes nothing.
 func newStreamDelta() streamDelta {
-	return streamDelta{records: map[recordKey]recordRow{}, deleted: map[recordKey]bool{}, heads: map[int64]headRow{}, cursors: map[string]int64{}}
+	return streamDelta{
+		records: map[recordKey]recordRow{}, deleted: map[recordKey]bool{}, heads: map[int64]headRow{},
+		cursors: map[string]int64{}, inserted: map[recordKey]bool{},
+	}
 }
 
 // clone copies d, so a savepoint can be undone.
 func (d streamDelta) clone() streamDelta {
-	return streamDelta{records: maps.Clone(d.records), deleted: maps.Clone(d.deleted), heads: maps.Clone(d.heads), cursors: maps.Clone(d.cursors)}
+	return streamDelta{
+		records: maps.Clone(d.records), deleted: maps.Clone(d.deleted), heads: maps.Clone(d.heads),
+		cursors: maps.Clone(d.cursors), inserted: maps.Clone(d.inserted),
+	}
 }
 
 // over returns committed with d applied.
@@ -312,4 +333,76 @@ func diff(view, committed streamTables) streamDelta {
 		}
 	}
 	return d
+}
+
+// TestSQLTheConcurrentFakeRefusesAKeyAnotherCommittedFirst holds the
+// concurrent engine to the unique key InnoDB enforces: a transaction that
+// inserted a record at an offset another transaction then committed is
+// refused at its commit, even when the two records are identical and it ran
+// a statement in between — the statement that rebuilds its view from the
+// committed tables, where its own insert is no longer told apart. A record
+// at an offset nobody else wrote still commits.
+func TestSQLTheConcurrentFakeRefusesAKeyAnotherCommittedFirst(t *testing.T) {
+	t.Parallel()
+	type tc struct {
+		name string
+		// offset is where the second transaction inserts; the first
+		// inserts at 0.
+		offset int64
+		// refused is whether the second transaction's commit fails.
+		refused bool
+	}
+	runCase := func(t *testing.T, dialect coresql.Dialect, c tc) {
+		t.Parallel()
+		engine := newConcurrentSQLEngine(dialect, eventsTable, false)
+		db := engine.open(t)
+		insert := engine.stmts.InsertRows(1)
+		headNext := ""
+		for query, role := range engine.stmts.Fixed {
+			//: the statement the second transaction runs after the first commits.
+			if role == "headNext" {
+				headNext = query
+			}
+		}
+		first, err := db.BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Fatalf("BEGIN = %v", err)
+		}
+		second, err := db.BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Fatalf("BEGIN = %v", err)
+		}
+		//: the same record, at offset 0 and at c.offset.
+		if _, err := first.Exec(insert, int64(0), int64(0), int64(1), nil, []byte("r")); err != nil {
+			t.Fatalf("the first insert = %v", err)
+		}
+		if _, err := second.Exec(insert, int64(0), c.offset, int64(1), nil, []byte("r")); err != nil {
+			t.Fatalf("the second insert = %v", err)
+		}
+		if err := first.Commit(); err != nil {
+			t.Fatalf("the first COMMIT = %v", err)
+		}
+		//: a statement after the first commit, which rebuilds the second's view.
+		if _, err := second.Exec(headNext, int64(0)); err != nil {
+			t.Fatalf("the second transaction's next statement = %v", err)
+		}
+		err = second.Commit()
+		//: refused on the taken key, committed on a free one.
+		if (err != nil) != c.refused {
+			t.Fatalf("the second COMMIT = %v, want refused %v", err, c.refused)
+		}
+		want := 2
+		//: only the first record is stored.
+		if c.refused {
+			want = 1
+		}
+		if got := engine.rows(); got != want {
+			t.Fatalf("%d records committed, want %d", got, want)
+		}
+	}
+	for _, dialect := range sqlDialects {
+		for _, c := range []tc{{name: "taken", offset: 0, refused: true}, {name: "free", offset: 1}} {
+			t.Run(dialect.String()+"/"+c.name, func(t *testing.T) { runCase(t, dialect, c) })
+		}
+	}
 }
