@@ -444,20 +444,14 @@ func (f firstFound) Versions(ctx context.Context, _ string) ([]secret.Versioned,
 }
 
 // Put is refused: the product's code never writes a provided secret.
-//
-//ktn:allow-unused-param: the secret.Store interface passes what a read-only store refuses unread
 func (firstFound) Put(_ context.Context, _ string, _ secret.Value) (secret.Versioned, error) {
 	return secret.Versioned{}, secret.ReadOnly
 }
 
 // Prune is refused: the product's code never prunes a provided secret.
-//
-//ktn:allow-unused-param: the secret.Store interface passes what a read-only store refuses unread
 func (firstFound) Prune(_ context.Context, _ string, _ int) error { return secret.ReadOnly }
 
 // Names is empty: an optional secret's store lists nothing.
-//
-//ktn:allow-unused-param: the secret.Store interface passes a context an empty listing does not take
 func (firstFound) Names(_ context.Context) ([]string, error) { return nil, nil }
 
 // find returns the store holding a secret: env under name, then the kept
