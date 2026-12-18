@@ -12,6 +12,13 @@
 
 version: 1
 
+# ── Verdicts (kodflow/ktn-linter#1194, #1361) ────────────────────────────────
+# An assisted finding judged a false positive is dismissed only by a signed
+# verdict ADR pinned to the declaration. They live apart from docs/adr, whose
+# decisions carry no verdicts block.
+verdicts:
+  adr_dir: docs/verdicts
+
 # ── Vocabulary (per kodflow/ktn-linter#337) ───────────────────────────────────
 # Project-declared adapter-role interfaces exempt from KTN-INTERFACE-ERNAME.
 #
