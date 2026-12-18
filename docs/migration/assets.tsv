@@ -1,0 +1,13 @@
+source	files	responsibility	owner	ticket	cleanup
+.	23	root build, manifests and governance	sdk	S18	S18
+.github	17	CI and review rules	sdk	S18	S18
+bench	17	primitive baselines and C reference	sdk	S02	S18
+design	118	kit inputs and workspace schema	sdk	S08	S18
+design/behaviour	844	per-package behaviour models	sdk	S08	S18
+docs	301	ADRs, API index, code registry and site	sdk	S08	S18
+framework	3	app build and connector rules	framework	F03	S13
+internal	38	private layer and build rules	sdk	S07	S18
+pkg	32	public modules and build rules	sdk	S08	S18
+scripts	81	generation, CI, hooks and release	sdk	S08	S18
+third-party	17	vendor module and build rules	sdk	S11	S16
+tools	3	toolchain, allocator budgets and workspace metadata	sdk	S08	S18

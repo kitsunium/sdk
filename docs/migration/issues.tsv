@@ -1,0 +1,368 @@
+sdk_issue	owner	ticket	triage	duplicate_of	title
+652	sdk	S10	deferred	-	QUIC / HTTP/3 for net/server: a separate program, started after the transparent engine lands
+775	sdk	S18	deferred	-	ci(e2e-cross): Gate e2e-cross triggers on runtime/Go changes and scope test binaries to affected modules
+776	sdk	S18	deferred	-	ci(bazel-ci): Implement docs-only fast pass for required bazel gate and condition sibling jobs
+777	sdk	S18	deferred	-	ci(bazel-ci): Differential module execution for cross-build, test-386, and govulncheck
+778	sdk	S18	deferred	-	ci: Differential CI pipeline execution based on changed paths and affected targets
+802	sdk	S18	deferred	-	tracking: the continuous improvement audit — ledger of passes, axes and filed issues
+808	sdk	S07	deferred	-	kernel/collections/cache: a striped sibling; Fetch at 8 goroutines is 6x slower than alone
+822	sdk	S07	deferred	-	data/stream: the SQL engine joined to the caller's transaction on the ADR 0151 pattern
+827	sdk	S07	deferred	-	data/queue: PublishMany sibling — one directory fsync per batch on file, one INSERT on SQL
+828	sdk	S04	deferred	-	app/events: Relay — a listener that publishes an event to a queue on the dispatch context
+842	sdk	S05	deferred	-	net/static: send a validator for zero-mtime trees (embed.FS) so no-cache revalidation can answer 304
+843	sdk	S05	deferred	-	net/client: bound the connection pool and add a TLS session cache (2 idle conns, full handshakes)
+849	sdk	S05	deferred	-	net/client: make the proxy posture explicit (HTTPS_PROXY ignored silently, no proxy allowed by name)
+850	sdk	S05	deferred	-	net/client: add a WebSocket client through the guard — a 101 body is the socket since Go 1.12
+851	sdk	S05	deferred	-	net/sse: add an event-stream decoder and a guarded client that resumes with Last-Event-ID
+856	sdk	S05	deferred	-	net/loop: honour Shards on loop groups (one SO_REUSEPORT listener per loop) — one accept queue today
+862	sdk	S05	deferred	-	net/client: add connection phases and Reused to CallValue (a slow TLS looks like a slow upstream)
+863	sdk	S07	deferred	-	crypto/agree: ML-KEM-768 and the hybrid X25519MLKEM768 from the standard library's crypto/mlkem
+864	sdk	S07	deferred	-	security/otp: TOTP and HOTP (RFC 6238, RFC 4226) over the crypto family's HMAC, with replay refused
+865	sdk	S07	deferred	-	security/oidc: an OpenID Connect relying party (discovery, PKCE, JWKS cache) — the connector ADR 0042 names
+866	sdk	S07	deferred	-	security/webauthn: a passkey relying party (registration and assertion) on the CBOR codec and the signature schemes
+870	sdk	S07	deferred	-	observe/trace: W3C Baggage propagation beside traceparent and tracestate
+872	framework	F06	deferred	-	app/config: a native inotify/kqueue watcher beside the poll watcher (the ADR 0028 deferral)
+873	framework	F12	deferred	-	app/cli: shell completion scripts and a man page written from the command tree the help already renders
+874	sdk	S04	deferred	-	app/lock: a SQL-backed Locker with fenced leases across machines, on the queue's and docstore's SQL precedent
+875	framework	F18	deferred	-	app/mail: DKIM signing (RFC 6376) of outgoing mail with Ed25519 and RSA-SHA256, standard library only
+876	framework	F13	deferred	-	app/resilience: an adaptive concurrency limit (the ADR 0184 deferral) as a sibling of the bulkhead
+877	sdk	S11	deferred	-	third-party/aws: a secret Store over Secrets Manager and SSM, and envelope keys over KMS
+878	sdk	S18	deferred	-	pkg/v1: schedule the pre-v1 audit of every concrete type an alias publishes (ADR 0040)
+879	sdk	S18	deferred	-	release: derive the minimum release size from the docs/api diff between base and head, beside the label
+880	framework	F14	deferred	-	framework/app: a cache subsystem over data/cache, invalidated by the store's committed effects
+881	framework	F09	deferred	-	framework/app: an OpenAPI 3.1 document written from the declared endpoints and jsonshape
+883	sdk	S18	deferred	-	build(bazel): nogo static analysis so the second-opinion linters gate under the one build system
+884	sdk	S18	deferred	-	ci(bazel-ci): a diff-coverage gate on the lines a pull request changes, from the LCOV report already produced
+885	sdk	S18	deferred	-	ci: a nightly fuzz lane over every Fuzz target of the repository, not only consensus's seven
+886	sdk	S18	deferred	-	ci(dependabot): gomod updates for the thirteen vendor modules and npm for the docs site, beside github-actions
+887	sdk	S18	deferred	-	release: build provenance attestations on the release manifest, and an OpenSSF Scorecard for a public SDK
+888	sdk	S18	deferred	-	ci: test shuffling in the Bazel config and a flake lane rerunning the tests a pull request touches
+889	sdk	S18	deferred	-	ci(bazel-ci): a Bazel remote cache shared by pull requests and main, beside the GitHub-cache disk cache
+944	sdk	S18	deferred	-	pkg/v1: runnable Example tests for the 82 packages without one, rendered into the generated READMEs
+945	sdk	S02	deferred	-	bench: hold every BENCH.md to the pinned toolchain and refresh them by a scheduled job that opens a pull request
+946	sdk	S18	deferred	-	release: a generated CHANGELOG per module from the release manifest and the merged pull requests' subjects
+947	sdk	S18	deferred	-	docs/adr: a front-matter guard — twenty ADRs carry no Status line, and the index is the only check
+949	sdk	S04	deferred	-	app/id: Parse and Validate for ULID, UUID (v4/v7) and snowflake, as KSUID and TypeID read back
+950	sdk	S04	deferred	-	app/id: monotonic ULID and UUIDv7 within one millisecond, on an injected clock, with a batch sibling
+951	framework	F17	deferred	-	app/scheduler: run an entry once across replicas through a Gate over the lock domain (ADR 0041)
+952	framework	F17	deferred	-	app/scheduler: a jittered Schedule decorator, pure and lossless, that spreads a fleet by seed
+953	sdk	S04	deferred	-	app/lock: a Counter sibling with Stats — wait time, contention, takeovers, losses (ADR 0052)
+954	sdk	S04	deferred	-	app/lock: a table-driven conformance suite over both lockers, on the queue's everyBroker precedent
+955	framework	F13	deferred	-	app/resilience: a ThrottleState sibling that reads the adaptive throttle's probability and counts
+956	framework	F17	deferred	-	app/statemachine: Mermaid and DOT renderings of a Definition from its read-back methods
+957	framework	F17	deferred	-	app/statemachine: ship the file Journal ADR 0120 deferred: append-only, compacted, torn-tail safe
+958	framework	F17	deferred	-	app/statemachine: a Versioned Store sibling with compare-and-swap Replace (ADR 0120 deferral)
+968	sdk	S05	deferred	-	net/client: give the transport an HTTP/2 posture: health-check PING, h2c, the version in CallValue
+969	sdk	S05	deferred	-	net/loop: issue IORING_OP_SEND_ZC for large answers — uring-send-zc is declared, never issued
+979	sdk	S05	deferred	-	net/loop: build the busy-poll row — REGISTER_NAPI and EPIOCSPARAMS, opt-in (ADR 0189 deferral)
+982	sdk	S05	deferred	-	net/http1: serve a route's file tree on the loop — a file body sibling sent by splice and sendfile
+984	sdk	S11	deferred	-	third-party: name the go-redis module by its vendor before the cache, queue and lock adapters land
+985	sdk	S11	deferred	-	third-party: an importable conformance suite per adapted port under pkg/v1/<family>/<domain>test
+986	framework	F19	deferred	-	third-party: take the writers' FlushEvery ticker and zero-time stamp on an injected Clock
+987	framework	F19	deferred	-	third-party/aws: read RejectedLogEventsInfo; type PutLogEvents failures (throttle, missing stream)
+988	sdk	S11	deferred	-	third-party: a scheduled CI lane for the LocalStack and testcontainers suites of the vendor writers
+992	sdk	S11	deferred	-	third-party/hashicorp: a secret Store over Vault KV v2 — versions, destroy as Prune, Names by list
+993	framework	F19	deferred	-	third-party/otel: OTLP/protobuf exporters over HTTP and gRPC for metrics and traces (ADR 0048)
+994	framework	F06	deferred	-	framework/internal/app: move four package-time waits onto the app clock and add the wall-clock audit
+995	framework	F19	deferred	-	framework/otlp: the resource carries service.name alone; add version, instance, environment and host
+996	framework	F17	deferred	-	framework/workflow: a record in an undeclared state is dropped at load; version the definition
+997	framework	F22	deferred	-	framework: the BENCH.md gate skips framework/; two benchmarks and the ID grammar claim go unreported
+1001	framework	F17	deferred	-	framework/jobs: a failed run is only counted; log, bound and retry it on the published curve
+1002	framework	F17	deferred	-	framework/jobs: persist a job's last fire so a cron missed across a restart runs within its deadline
+1004	framework	F06	deferred	-	app/config: a Reloader over Watcher — reload, keep the last good value, swap atomically
+1005	framework	F06	deferred	-	app/config: nested environment keys, APP_DB__HOST to db.host (ADR 0028 deferral)
+1006	framework	F06	deferred	-	app/config: bound a document's bytes and nesting depth before the file sources decode it
+1007	framework	F06	deferred	-	app/config: a Source over the security family's secret stores for secret.Value keys
+1008	framework	F12	deferred	-	app/cli: declare positional arguments on a leaf; usage and an EX_USAGE refusal from the tree
+1009	framework	F12	deferred	-	app/i18n: ordinal plural rules for the thirteen languages (ADR 0063 deferral)
+1010	sdk	S04	deferred	-	app/validation: dive into a map, keys sorted and quoted in the path (ADR 0046 deferral)
+1011	framework	F12	deferred	-	app/view: refuse a {{define}} name two files declare; the shared set lets the last parse win
+1012	framework	F17	deferred	-	app/scheduler: Add and Remove during Run, with the wake the loop needs (ADR 0041 deferral)
+1013	framework	F06	deferred	-	app/lifecycle: a per-component start budget as a second clamped field (ADR 0050 deferral)
+1018	sdk	S07	deferred	-	observe/trace: bound a span's attributes, events and links (OTel span limits) and count the drops
+1019	sdk	S07	deferred	-	observe/trace: align Ratio with OTel probability sampling: 56-bit randomness, random flag, th
+1024	sdk	S07	deferred	-	crypto/sign: ML-DSA-44 and ML-DSA-65 signers from the toolchain's crypto/mldsa (the #863 deferral)
+1025	sdk	S07	deferred	-	crypto: an HPKE (RFC 9180) sealed-box port from crypto/hpke, X25519 and the ML-KEM-768 hybrid suites
+1026	sdk	S07	deferred	-	security/token: a Revoker sibling — jti denylist and replay store with a bounded TTL on the clock
+1027	sdk	S11	deferred	-	x-crypto/xchacha: a StreamSealer over XChaCha20-Poly1305 beside the AEAD (ADR 0014 deferral)
+1028	sdk	S07	deferred	-	crypto: retire the entropy-failure branches crypto/rand can no longer take since Go 1.24
+1029	sdk	S07	deferred	-	security/token: the EdDSA and PASETO issuers print their private key through fmt (#433's model)
+1030	sdk	S07	deferred	-	security/token, crypto/key/jwk: fuzz the JWS, PASETO, JWK, envelope, PHC and record parsers
+1031	sdk	S07	deferred	-	crypto/key/keyenvelope: commit the passphrase-derived KEK — AES-GCM admits partitioning oracles
+1032	sdk	S07	deferred	-	security/secret: Deleter and conditional-Put siblings; no secret can be deleted (ADR 0096 deferral)
+1033	sdk	S07	deferred	-	crypto/password: verify-only bcrypt and scrypt schemes in x-crypto so legacy stores migrate on login
+1037	sdk	S07	deferred	-	kernel/concur: an agenda primitive on the clock for the four next-due loops (ADR 0159 deferral)
+1041	sdk	S02	deferred	-	testing: a ratchet on time.Sleep in internal tests, synctest bubbles for the 375 calls in 145 files
+1050	sdk	S04	deferred	-	app/events: an interface-implements (catch-all) subscription sibling, as ADR 0053 deferred it
+1062	sdk	S18	deferred	-	ci(docs-deploy): no deploy has succeeded since 2026-10-25; bound the releases built, cap the job
+1063	sdk	S18	deferred	-	ci: artefacts asking 30/90-day retention expire after one day under the repository cap
+1064	sdk	S18	deferred	-	ci(bazel-ci): raw-go lanes restore one frozen 40 MB setup-go cache keyed on the empty root go.sum
+1065	sdk	S18	deferred	-	ci: persist-credentials: false on 3 checkouts; docs-deploy's write grants on the deploy job only
+1066	sdk	S18	deferred	-	ci(bazel-ci): shellcheck over scripts/ and actionlint over the workflows, as a gate of shell-gates
+1067	sdk	S18	deferred	-	ci(bazel-bench): benchmark base and head in one job; fail a run-bench PR on a benchstat regression
+1068	sdk	S18	deferred	-	ci(bazel-ci): a test-arm64 job on ubuntu-24.04-arm — linux/arm64 compiles today and never runs
+1069	sdk	S18	deferred	-	ci(bazel-ci): extend the drift check with go mod tidy -diff over the census; go.mod/go.sum can rot
+1070	sdk	S18	deferred	-	ci(vuln-scan): upload govulncheck's SARIF to code scanning — the daily alarm reaches nobody today
+1071	sdk	S05	deferred	-	net/client: judge the request's origin — Do and HTTP() reach any host the path allowlist admits
+1072	sdk	S05	deferred	-	net/client: keep a failure's class — CallFailed hides the caller's cancellation and the timeout
+1073	sdk	S05	deferred	-	net/tlsid: let net/client and net/server take the reloadable Identity, and publish it in pkg/v1
+1074	sdk	S05	deferred	-	net/tlsid: ClientConfig(nil) trusts every certificate the roots issued — refuse nil or verify a name
+1075	sdk	S05	deferred	-	net/tlsid: run the reload interval and the verification time on an injected clock, not time.Now
+1076	sdk	S05	deferred	-	net/tlsid: check revocation — a CRL file reloaded in place and consulted in verifyPeer
+1077	sdk	S05	deferred	-	net/client: dial a Unix socket (Docker, systemd, a sidecar) behind the same guard
+1078	sdk	S05	deferred	-	net/client: a Resolver port on the clock — cached lookups, negative cache, SRV and static peers
+1079	sdk	S18	deferred	-	repo: one wall-clock wait audit over every production package, replacing five per-package copies
+1080	framework	F13	deferred	-	framework: audit rule 1 — 29 atomic.Pointer and 6 WaitGroup where snapshot and group are the rule
+1081	sdk	S18	deferred	-	docs/adr: hold Amends and Supersedes symmetric — 74 references unanswered, gap 0170 unrecorded
+1082	sdk	S18	deferred	-	repo: hold the CLAUDE.md updated stamp to the file's last commit — 243 lie, 68 files carry none
+1083	sdk	S08	deferred	-	tools/genindex: retire the go/doc index mode nothing runs — 876 lines and a 1,685-line test
+1084	sdk	S18	deferred	-	docs: compile getting-started's Go blocks in docs-check — the boot sequence uses fmt unimported
+1085	sdk	S08	deferred	-	design: 37 port methods carry no doc — api-check refuses an exported symbol with an empty doc
+1086	framework	F19	deferred	-	framework/internal/app: 49 context.Background() — 15 log emissions lose the run's trace context
+1118	framework	F06	deferred	-	framework/app: a reloadable on-disk settings layer over the config PollWatcher/Reloader
+1119	framework	F12	deferred	-	app/view: a Names/Has sibling of Renderer — the parsed set is only discoverable at request time
+1127	sdk	S07	deferred	-	security/token: a per-subject not-before — revoke every token of a sub, the sibling #1026 left out
+1128	framework	F19	deferred	-	third-party/aws: cache credentials on the injected clock; CredentialValue carries no expiry
+1129	sdk	S18	deferred	-	ci(bazel-ci): run kit check in the models job; ADR 0163 rejected it on a premise that lapsed
+1131	framework	F18	deferred	-	third-party/aws: a mail Transport over the SES API — ADR 0064 D1's provider connector, none exists
+1132	sdk	S05	deferred	-	net/client: an ADR for the dot-segment check — a policy set without a path policy skips it today
+1133	sdk	S07	deferred	-	observe/logger: a redacting Handler decorator over Redactor.Attrs (ADR 0101 deferral; strings leak)
+1134	sdk	S07	deferred	-	security: an audit Observer for session events and authz decisions (ADR 0045 and 0057 deferrals)
+1137	sdk	S11	deferred	-	third-party: CLAUDE.md:38 names the wrong required module; hcl and redis keep a dangling replace
+1139	framework	F17	blocker	-	framework/workflow: each replica runs the loop and Replace is unconditional; a timer fires N times
+1142	framework	F12	deferred	-	framework/commands: a keyed dispatch's dedup and lock stay per process; resolve ADR 0178's deferral
+1143	framework	F17	deferred	-	framework/workflow: the file journal rewrites every instance per transition; adopt the SDK's journal
+1144	framework	F22	deferred	-	framework/internal/app: every span formats three hex identifiers that only the Studio's hub reads
+1145	framework	F17	deferred	-	framework/workflow: a start lists the whole store into memory before the engine reads it; stream it
+1146	sdk	S07	deferred	-	security/secret: seal a stream under a subject key — Seal takes []byte only (ADR 0142 deferral)
+1147	sdk	S11	deferred	-	third-party: secret Stores over GCP Secret Manager and Azure Key Vault on #992's shape (ADR 0096)
+1148	sdk	S05	deferred	-	net/tlsid: bound the PEM files the identity reads and benchmark its per-handshake work (no BENCH.md)
+1150	framework	F19	deferred	-	framework/app: pool Stats and the OTLP backlog as gauges; only the runtime view reads them today
+1151	framework	F12	deferred	-	app/view: a streaming Renderer sibling with flush points for large documents (ADR 0058 deferral)
+1154	framework	F13	deferred	-	framework/app: loopNamed walks every loop under the app lock on each fire; index the loops by name
+1155	framework	F19	deferred	-	third-party: a per-batch deadline on every vendor delivery; Close stops passing Background()
+1156	framework	F19	blocker	-	third-party: CredentialValue leaks its secret under %d and nested %+v; add Format (#433's model)
+1157	framework	F19	deferred	-	third-party/aws: refuse a CloudWatch event past the 256 KiB per-event ceiling before PutLogEvents
+1158	framework	F19	deferred	-	third-party/db/writer/redis: test the XADD pipeline closure hermetically over a RESP fake socket
+1160	framework	F19	deferred	-	third-party/db/writer/clickhouse: ClickHouseConfig's doc contradicts the adapter on three points
+1161	framework	F19	deferred	-	third-party/db/writer/clickhouse: give the native-protocol TCP client a TLS posture (plaintext now)
+1162	framework	F19	deferred	-	third-party/db/writer/mysql: weigh a batch by bytes against max_allowed_packet, not rows only
+1164	framework	F19	deferred	-	third-party/db: the three writers resolve Credentials once at Open under context.Background()
+1172	sdk	S07	deferred	-	data/docstore: publish a batch's per-key entries through WriteAtomicAll — ADR 0209's named deferral
+1173	sdk	S07	deferred	-	data/cache: finish #840 — a bulk entry sibling so a chain's FetchMany is one round trip per tier
+1174	sdk	S07	deferred	-	data/cache: finish #1059 — Fetch_Hit +23 % and Set +20 % past the 10 % bound; shrink the record
+1175	sdk	S07	deferred	-	kernel/collections/cache: finish #834 — W-TinyLFU, the step S3-FIFO's hit-ratio rows leave open
+1176	sdk	S07	deferred	-	data/docstore: a Documents page walks every key of the file engine; a full listing is quadratic
+1177	sdk	S07	deferred	-	data/sql: a bounded Query keeps its watcher goroutine and timer for the whole budget
+1178	sdk	S07	deferred	-	data/cache: resolve ADR 0049's deferral — a Stats sibling exposing the primitive's counters
+1179	sdk	S07	deferred	-	data/vfs: WriteAtomicAll flushes its files one by one; concurrent fsyncs let the device merge them
+1180	sdk	S07	deferred	-	kernel/collections/cache: Expire holds the lock for the whole sweep; reap in bounded slices
+1181	sdk	S06	deferred	-	codec/csv: give the stream decoder a byte ceiling — encoding/csv grows a record without one
+1182	sdk	S06	deferred	-	codec/jsonschema: read the document once — Validate tokenises it twice and copies it
+1183	sdk	S06	deferred	-	codec/toml: finish #1126 — a bare integer still decodes into a time.Duration
+1184	sdk	S06	deferred	-	codec/cbor: finish #1106 — the strict rows are missing from BENCH.md
+1185	sdk	S06	deferred	-	codec/jcs: add a Fuzz target — the one JSON reader under codec without one since #897
+1186	sdk	S06	deferred	-	codec: one omitzero zero-test for yaml, msgpack, bson and cbor instead of three verbatim copies
+1187	sdk	S11	deferred	-	third-party/codec/protobuf: finish #905 — BENCH.md keeps the pre-lot 'Append saves nothing' story
+1188	sdk	S06	deferred	-	codec/jsonschema: resolve ADR 0210's open vocabulary — unevaluatedProperties and unevaluatedItems
+1189	sdk	S06	deferred	-	codec: name the lot's facade additions in the per-format CLAUDE.md left at 2026-10-05
+1190	framework	F19	deferred	-	logger/sink/otlpjson: a trickle posts one document per record; add a scheduled delay on the clock
+1191	sdk	S07	deferred	-	observe/logger: multi, tee, failover, route, recover and sample drop the BatchSink sibling
+1192	sdk	S07	deferred	-	observe/logger: add a WriteBatch leg to the conformance table and a row for sample.New
+1193	sdk	S07	deferred	-	observe/logger: finish #1014 — re-profile BENCH.md §3 and add the WithCaller row
+1194	sdk	S07	deferred	-	observe/metrics: a StatGauge is an up-down counter; a delta meter exports the change of oldest_age
+1195	sdk	S07	deferred	-	observe/metrics: exponential histogram Record takes a mutex per observation; lock-free fast path
+1196	sdk	S07	deferred	-	observe/logger: slogbridge drops slog.Record.PC; a sibling carrying it makes WithCaller true
+1197	sdk	S07	deferred	-	observe/logger: finish #806 — the idle-CPU test bounds 5 % over 500 ms, not 1 % over 10 s
+1198	sdk	S07	deferred	-	data/queue: bound the retention sweep — file reads every dead record, SQL deletes in the caller's tx
+1199	sdk	S07	deferred	-	queue/file: a Receive buries every expired message it meets, one 3 ms record each, unbounded
+1200	sdk	S07	deferred	-	queue/sql: the MaxAge burial scans every visible row on every leasing Receive; run it once a minute
+1201	sdk	S07	deferred	-	queue/sql: the one-statement lease buries an exhausted lapsed lease only when a batch is short
+1202	sdk	S07	deferred	-	queue/sql: keep PostgreSQL's one-statement lease under SQLConfig.Priority — return picked.priority
+1203	framework	F19	blocker	-	app/forward: a gzipped backlog is handed to Send unlabelled once Compress is off; gunzip or refuse
+1204	sdk	S07	deferred	-	data/queue: finish #1047 — the three queue fuzz targets are not in scripts/ci/codec-fuzz.sh
+1205	sdk	S07	deferred	-	data/queue: finish #1048 — the PostgreSQL and MySQL e2e rows, and a BenchmarkSQL row per verb
+1206	sdk	S07	deferred	-	data/queue: finish #811 — ReceiveBatch/file/batch1 reads 362 allocs/op against the 200 asked
+1207	sdk	S07	deferred	-	data/queue: a bounded blocking Receive sibling — long-polling transports have no verb for their wait
+1208	sdk	S07	deferred	-	kernel/concur/commit: re-raise a flush's panic with its stack, as singleflight.PanicValue does
+1209	sdk	S07	deferred	-	kernel/concur/commit: Close waits out MaxWait on the gathering batch instead of sealing it
+1210	sdk	S07	deferred	-	kernel/concur/commit: build the batch and its context and spawn the leader outside Group.mu (#1035)
+1211	sdk	S07	deferred	-	kernel/collections/cache: an S3-FIFO hit takes the write lock for a counter; serve it under RLock
+1212	sdk	S07	deferred	-	kernel/clock: a CoarseClock dropped without Stop leaks its goroutine; end it by runtime.AddCleanup
+1213	sdk	S07	deferred	-	kernel/collections/heap: publish IndexedHeap, Handle and NewIndexed in pkg/v1/collections/heap
+1214	sdk	S07	deferred	-	kernel: hold the L6 hot paths to an alloc budget — commit.Do, Striped.Fetch, Expire, CoarseClock.Now
+1215	sdk	S07	deferred	-	kernel/concur/commit: a Stats reading (batches, items, departed) beside Do and Close
+1216	sdk	S07	deferred	-	kernel: the kernel/collections indexes predate L6; commit §Adoption calls WriteAtomicAll unbuilt
+1217	framework	F16	deferred	-	third-party/nats, third-party/db/redis: the waker keeps every instant until Wake prunes it
+1218	framework	F16	blocker	-	third-party/aws: DeadLetters sends no VisibilityTimeout, so SQS hides each sampled dead letter
+1219	framework	F16	blocker	-	third-party: vendor brokers ignore the policy's MaxAge, DeadLetterRetention and RetryJitter
+1220	framework	F16	deferred	-	third-party: share the lease table, receipt, waker and cause across the three queue brokers
+1221	framework	F16	deferred	-	third-party/nats, db/redis: run the broker and cache rows in every lane over in-process servers
+1222	sdk	S11	deferred	-	third-party/aws: the S3 filesystem's one Timeout bounds a HeadObject and a 5 GiB transfer alike
+1223	sdk	S11	deferred	-	third-party/db/redis: a lock Locker over Valkey with a fence — ADR 0052 D11's deferred connector
+1224	sdk	S11	deferred	-	third-party/db/redis/cache: the whole store sits on one cluster slot — resolve ADR 0211's deferral
+1225	framework	F16	deferred	-	third-party: DeadLetterManager and the bulk sibling on the three vendor brokers (ADR 0211 deferral)
+1226	framework	F14	blocker	-	framework/store: plug drops every migration checksum — kit's tables and app.Statements unverified
+1227	framework	F14	deferred	-	framework/store: finish #1153 — Filter reads every page to the end and pushes no predicate to SQL
+1228	framework	F14	deferred	-	framework/store: cap the transaction retry wait — no MaxDelay and tx-retries unbounded above
+1229	framework	F15	deferred	-	framework/connectors/mysql: finish #1140 — assert SERIALIZABLE and READ ONLY reach MySQL
+1230	framework	F16	deferred	-	framework/queue: page the dead-letter listings through DeadLetterPager and say when more remain
+1231	framework	F14	blocker	-	framework/store: Serializable on the data directory is inert — readers see uncommitted writes
+1232	framework	F15	deferred	-	framework/connectors/sqlite: keep the journal_size_limit default when the URL writes another _pragma
+1233	framework	F18	deferred	-	framework/queue: finish #1138 — no test replays a mailer's dead letter through the spool
+1234	framework	F16	deferred	-	framework/app: a delivery takes the app lock three times — begin, stoppedBy, ran
+1235	framework	F22	deferred	-	framework/app: a settle primitive for tests — the suites sleep-poll for deliveries and timers
+1236	sdk	S07	deferred	-	security/secret: finish #1038 — nothing drives SubjectKeys.Expire in production
+1237	sdk	S07	deferred	-	crypto/key/jwk: the oct thumbprint parks the symmetric key in json/v2's and jcs's pooled buffers
+1238	sdk	S07	deferred	-	crypto/aead, crypto/mac: nine Key.Bytes() hand-offs and the stream key are never cleared
+1239	sdk	S07	deferred	-	crypto/password/pbkdf2pw: string(password) copies the password where no clear can reach it
+1240	sdk	S07	deferred	-	crypto: name the FIPS 140-3 posture — under fips140=only X25519 refuses and nothing says so
+1241	sdk	S07	deferred	-	security/secret: BENCH.md predates #1038's per-lookup sweep; re-measure the cached Seal and Open
+1242	sdk	S18	deferred	-	repo: the lots' CI runs were deleted after the merge — no visible check remains on main's commits
+1243	sdk	S18	deferred	-	repo: the scheduled codec fuzz is red at 42143bf47 — cbor and tlv crashers the lots' CI never saw
+1244	sdk	S08	deferred	-	design/behaviour: nothing holds the model set to the package set — 24 packages have none
+1245	sdk	S18	deferred	-	docs/adr: six deferrals the lots shipped still read as deferred (0049, 0048, 0110, 0143, 0066)
+1246	sdk	S18	deferred	-	docs/adr: the two indexes miss the lots' amendments — 7 and 17 rows, both stamped 2026-10-05
+1247	sdk	S18	deferred	-	docs/adr: a section guard — the six new ADRs drop ten standard sections; 59/46/14/8 repo-wide
+1248	sdk	S18	deferred	-	docs/adr: finish #1081 — the lots skipped 0212; the index names five gaps, main has seven
+1249	sdk	S08	deferred	-	docs/api: finish #1085 — the lots added eight undocumented port methods; 50 empty docs from 42
+1250	sdk	S18	deferred	-	repo: finish #1082 — the lots restamped 65 of 135 CLAUDE.md touched; 263 stamps lie, from 243
+1251	sdk	S05	deferred	-	net/server: give ConnHandler and PacketHandler the drain signal — only the HTTP adapter sets it
+1252	sdk	S05	deferred	-	net/server: count handler panics, handshake failures, admission refusals — serve discards them
+1253	sdk	S05	deferred	-	net/server: Admission.Admit allocates a closure, a Once and a string key per accept under one mutex
+1254	sdk	S05	deferred	-	net/server: an accept loop stuck in backoff is no stall: readiness stays true, State names nothing
+1255	sdk	S05	deferred	-	net/server: State counts connections server-wide — no per-group active, rejected or ceiling
+1256	sdk	S05	deferred	-	net/server: a failing datagram read retries at once with no backoff and no counter (ADR 0130's twin)
+1257	sdk	S05	deferred	-	net/server: WriteTimeout on an HTTP group budgets the whole response; bound each write (#454's twin)
+1258	sdk	S05	deferred	-	net/server: pending handshakes bounded per address only — a distributed silent flood fills MaxConns
+1259	sdk	S05	deferred	-	net/server: the HTTP adapter's per-connection hand-off (waiter, channel, map, RWMutex) is unmeasured
+1260	framework	F18	deferred	-	app/mail: SendBatch abandons the session at the first refused message; RSET and name the index
+1261	framework	F18	deferred	-	app/mail: bound the SMTP session — DialTimeout covers the dial only, a stalled relay hangs Send
+1262	framework	F18	deferred	-	app/mail: an Auth field and OAUTHBEARER/XOAUTH2 beside PLAIN, the only mechanism the transport has
+1263	framework	F18	deferred	-	app/mail: refuse a message above the relay's advertised SIZE before MAIL FROM, with a typed code
+1264	framework	F06	deferred	-	app/health: a Refresh period measuring a slow readiness check off the probe path, as its doc says
+1265	framework	F06	deferred	-	app/health: Ask over TLS (ADR 0131 deferral) — a listener that serves only TLS cannot be probed
+1266	framework	F13	deferred	-	app/resilience: a keyed circuit breaker per host or tenant, on the keyed limiter's bounded precedent
+1267	framework	F13	deferred	-	app/resilience: inject the retry's jitter source as the throttle's Random is; today it is global
+1268	sdk	S04	deferred	-	app/id: a SnowflakeConfig sibling — injected clock, explicit node, a bounded regression tolerance
+1269	framework	F18	deferred	-	app/mail: a spool Stats sibling over the queue's Counter — depth, leased, dead letters, oldest age
+1270	sdk	S18	deferred	-	repo: finish #1242 — the window's runs were deleted after green CI, not skipped; alarm a bare tip
+1271	sdk	S18	deferred	-	release: name the gating SDK CI run (event, id, conclusion) in release-manifest.json and its notes
+1272	sdk	S18	deferred	-	repo: require bazel in ruleset 21496691 beside post-commit; retire the legacy branch protection
+1273	sdk	S18	deferred	-	ci(bazel-bench): the weekly baseline is cancelled at its 60-minute cap; its cron sits on the hour
+1274	sdk	S18	deferred	-	scripts: hold codec-fuzz.sh and consensus-fuzz.sh target lists to the trees' Fuzz functions
+1275	framework	F24	deferred	-	consensus: rotate segments off the readers' lock; read the next checkpoint once, not at every Sync
+1276	framework	F24	deferred	-	consensus: scan the active segment's zero tail once at open, not three times at 8-byte and byte step
+1277	framework	F23	deferred	-	consensus: fuzz the decoders the lane skips: offer, accept, JOIN, chunk stream, spool resume, stamp
+1278	framework	F24	deferred	-	consensus: declare the per-OS durability rows and settle the Windows deferral the code already ships
+1279	framework	F25	deferred	-	consensus: give the memory network what hid #774: unreachable reports, frame bounds, link shaping
+1280	framework	F27	deferred	-	consensus: an importable consensustest kit that proves a caller's state machine before it runs
+1281	framework	F23	deferred	-	consensus: name the cause of every role change: a status field, a log attribute, a metric label
+1282	framework	F24	deferred	-	consensus: measure the apply pause a cut, a restore or a save holds, and say it in Health
+1283	sdk	S07	deferred	-	proc/exec: StdioCapture never hands an *os.File to the child; each stream costs a pipe and a copier
+1284	sdk	S07	deferred	-	proc/exec: Start's trampoline handshake read ignores ctx and the clock; a frozen CgroupPath hangs
+1285	sdk	S07	deferred	-	proc/exec: the trampoline sentinel turns a set-uid binary linking exec into an exec-anything gadget
+1286	sdk	S07	deferred	-	proc/exec: validate Umask, Nice, OOMScoreAdj and Soft<=Hard at Start instead of after the fork
+1287	sdk	S07	deferred	-	proc/exec: Setsid is dropped silently on Windows: DETACHED_PROCESS, or a refusal like Umask's
+1288	sdk	S07	deferred	-	proc/exec: Windows job limits drop Soft, pick AS or Data by map order, send LimitInfinity as a cap
+1289	sdk	S07	deferred	-	proc/cgroup: FreeBSD group keeps exited pids; reapply and Kill reach a recycled pid, forks escape
+1290	sdk	S07	deferred	-	proc/signal: Relay sends SIGINT as CTRL_C_EVENT to a group; Windows accepts it and never delivers
+1291	sdk	S07	deferred	-	proc/ipc: Accept ends on the first transient error (EMFILE); net/server backs off on the clock
+1292	sdk	S07	deferred	-	proc/memlimit: on Windows derive the limit from the Job Object cap bounding this process (ADR 0075)
+1293	sdk	S05	deferred	-	net/websocket: wait for the peer's Close before closing TCP — Close and drain reset a sending peer
+1294	sdk	S05	deferred	-	net/websocket: release the reassembly and write buffers past 64 KiB as sse does — they never shrink
+1295	sdk	S05	deferred	-	net/client: bound the response headers — an 8 MiB body ceiling beside 10 MiB of headers admitted
+1296	sdk	S05	deferred	-	net/client: refuse a body announced past the ceiling at the headers — today 8 MiB are read first
+1297	sdk	S05	deferred	-	core/net: a client CA bundle without RequireClientCert is inert — ClientAuth stays NoClientCert
+1298	sdk	S05	deferred	-	net/tlsid: take the file look off the handshake lock — a reload's disk reads stall every handshake
+1299	sdk	S05	deferred	-	core/net: IdentityParams prints the private key through fmt — KeyPEM is a bare []byte (#433's model)
+1300	sdk	S05	deferred	-	net/websocket: validate AllowOrigins entries at Upgrade — a bare host or a path never matches
+1301	sdk	S05	deferred	-	net/websocket: carry the handler's headers on the 101 — writeAccept drops w.Header() (Set-Cookie)
+1302	framework	F06	deferred	-	app/config: a Duration key written as "30s" is refused by the JSON round trip; a bare 30 is 30 ns
+1303	framework	F06	deferred	-	app/config: a configured poll watcher sibling - injected clock, a file absent mid-watch tolerated
+1304	framework	F06	deferred	-	app/config: a Keys listing on SchemaValue - the ADR 0061 schema-export deferral, without a format
+1305	framework	F12	deferred	-	app/i18n: expose a message's placeholder names so a catalogue typo fails a build, not a render
+1306	framework	F12	deferred	-	app/i18n: Fuzz targets for Negotiate, the pattern compiler and ParseTag - none exist in the family
+1307	sdk	S04	deferred	-	app/validation: a report grows with the input - a 1 MiB body yields a violation per element
+1308	framework	F12	deferred	-	app/view: scan method result types for the six trust types - the ADR 0058 §D5 deferral is a bypass
+1309	framework	F12	deferred	-	app/view: an sdkguard rule for the six raw trust conversions - the ADR 0058 §D4 deferral
+1310	framework	F06	deferred	-	app/config: LoadWithOrigins re-walks T per call - the memo typeKeysOf built for Load is bypassed
+1311	sdk	S07	deferred	-	data/vfs: three gaps that keep a temp-plus-rename caller off WriteAtomic — Windows refusal, no symlink-target choice, perm through the umask
+1327	sdk	S06	deferred	-	codec/toml: a refusal decided after Unmarshal cannot name its line — no key positions, no strict instance
+1328	framework	F12	deferred	-	app/view: no way to turn a rendered page into a PDF from Go — a consumer prints its CV through Puppeteer
+1329	sdk	S06	deferred	-	codec/json: Marshal and NewEncoder expose no indent nor HTML-escape option, so a diffed JSON file stays on encoding/json
+1332	sdk	S03	deferred	-	errs: a wrapper cannot set its own Public over an SDK cause without cutting the chain — the ADR 0005 OverridePublic deferral
+1333	framework	F23	deferred	-	consensus: ProposeVersion(ctx, v, data) and a per-group payload floor: D18's PayloadMax / PAYLOAD_VERSION_REFUSED gate is declared but never wired
+1334	framework	F25	blocker	-	consensus: Bind guard: TCPTransport.Bind and MemoryTransport.Bind ignore the GroupID, the last Bind wins silently
+1366	framework	F24	deferred	-	consensus/filelog: the io_uring sync mode of #923 is not built
+1371	framework	F19	blocker	-	framework/otlpengine: TestBatchesSurviveARestart flakes on NetBSD — nothing pending at the first process's stop
+1399	framework	F14	blocker	-	framework: TestStoresConform/files/workflow-journal flakes on FreeBSD
+1408	framework	F19	blocker	-	framework/app: TestAnOTLPReplayWhileTheProductRunsIsCounted never reaches the retry on Solaris
+1420	framework	F21	blocker	-	framework/app: TestARoutineWhoseFailuresAreFarApartIsRestarted is not restarted after 31 s on linux/386
+1423	framework	F19	blocker	-	app/forward: a recount over the file broker misses a batch moving from inflight/ back to ready/
+1424	framework	F19	blocker	-	framework/app: TestAnOTLPDeadLetterIsDropped sometimes drops a metrics dead letter too
+1446	framework	F16	blocker	-	framework/app: TestAHandlerTheDrainCutsShortIsHandedBackAndNoFailure's drain never ends on Windows
+1491	sdk	S18	blocker	-	ci: the split lanes of e2e-cross name TestGenerateBenchMD, so the consensus bench generator runs on Windows and fails
+1501	sdk	S07	deferred	-	proc/exec: Test_stdioState_wait/two_copiers on NetBSD — a sink holds 65536 bytes, not the payload's
+1512	sdk	S18	deferred	-	ci(e2e-cross): the FreeBSD guest does not answer SSH (banner exchange timeout), three runs on 2026-11-16
+1516	framework	F25	deferred	-	Trace optionnelle des messages du transport du consensus et des trames de net/link
+1518	sdk	S07	deferred	-	pkg/v1/crypto/password: a stretching cost a test can lower
+1519	framework	F14	blocker	-	framework/app: a transaction does not protect a read-then-write off SQL
+1522	sdk	S06	blocker	-	codec/jsonschema: NewValidator accepts a "type" that names no JSON type
+1580	sdk	S05	blocker	-	net/loop: TestPacketLane_refusedSourceFallsBack/one found io_uring unavailable on the kernel gate's host lane (7.0), green on rerun
+1608	framework	F24	deferred	-	consensus: keep a node alive after a refused Restore on a volatile machine, instead of stopping it
+1612	framework	F24	blocker	-	consensus: a volatile machine whose snapshot's end is refused after Restore is stopped with a permanent marker
+1615	framework	F24	blocker	-	consensus: multi.Machine does not relay AtomicRestorer, and KV does not declare it
+1616	framework	F25	deferred	-	consensus: (*Node).refusesStart is no longer inlined since #1582, kit gen -base needed
+1617	framework	F24	blocker	-	consensus: machine.SQL's Restore on a retrying transactor can load a consumed snapshot's suffix and commit a partial state
+1618	framework	F24	blocker	-	consensus: machine.SQL's Snapshot runs on the read replica and may be older than the index the engine cuts at
+1619	framework	F24	blocker	-	consensus: machine.SQL under MySQL — a TRUNCATE or DDL in Truncate/Load commits implicitly, and a failed Load is then refused as atomic over a truncated state
+1621	framework	F24	blocker	-	consensus: machine.SQL reads its position at start without the row lock, so a zombie COMMIT can land after it
+1623	sdk	S05	blocker	-	net/http2: no test holds that a worker's answer outside its batch does not close a drained connection
+1624	sdk	S05	blocker	-	net/http2: a connection Done after a Pressure or res.Close GOAWAY is closed without linger, and a late client frame can RST away the answer's end
+1628	framework	F24	blocker	-	consensus: a STORAGE_FAILED from Snapshots.Open in an install's restore does not stop the node
+1629	sdk	S05	blocker	-	net/server: a same-user reuseport socket can join a running Shards(n) datagram group on a drawn port, for the group's whole life
+1634	sdk	S07	deferred	-	proc/buildinfo: a link-time stamp for builds that record no version-control stamp
+1635	framework	F12	deferred	-	app/cli: a group's default child, run only when no further token follows
+1636	framework	F12	deferred	-	app/cli: a version command that renders the binary's build identity
+1637	framework	F06	deferred	-	app/config: a list key set from the environment as one separated string
+1638	framework	F06	deferred	-	app/lifecycle: a component's runtime failure that ends Run and is returned
+1639	framework	F19	deferred	-	observe/logger: number what a syslog destination is sent and emit a heartbeat, so loss is visible at the receiver
+1640	sdk	S07	deferred	-	observe/logger: the facade documents six Sink middlewares and a syslog sink that pkg/v1 does not export
+1641	framework	F19	deferred	-	observe/logger: a public syslog writer over TLS (RFC 5425) with a full RFC 5424 header
+1642	sdk	S07	blocker	-	observe/metrics: NewPrometheusHandler answers 503 to a concurrent scrape of a cumulative meter
+1643	sdk	S07	deferred	-	security/redact: an exact-name set or a predicate beside substring Words
+1644	sdk	S05	deferred	-	net/tlsid: fetch CRLs in the background, with an explicit policy when no current list exists
+1645	sdk	S05	deferred	-	net/tlsid: an option requiring the extended key usage extension on own and peer leaves
+1646	sdk	S05	deferred	-	net/tlsid: a key-strength floor on the own pair, the trusted roots and the peer chain
+1647	sdk	S05	deferred	-	net/tlsid: an OCSP revocation source with strict response validation
+1648	sdk	S05	deferred	-	net/tlsid: a reload policy that accepts a renewal under a new key and lets the roots shrink
+1649	sdk	S05	deferred	-	net/tlsid: refuse a CA bundle in which any block is not a usable authority
+1650	sdk	S05	deferred	-	net/tlsid: a test package with an in-memory PKI and a loopback handshake
+1651	sdk	S06	deferred	-	codec/asn1: a bounded BER decoder for input other implementations write (indefinite lengths, constructed strings)
+1652	sdk	S06	deferred	-	codec/asn1: a schema-less, bounded element walk for inspecting encoded input
+1653	sdk	S11	deferred	-	third-party/codec/protobuf: the canonical JSON mapping as a second Format, with output stable across builds
+1654	sdk	S06	deferred	-	codec/xml: an element-count ceiling on decode, since a byte ceiling does not bound memory
+1655	sdk	S06	deferred	-	codec/xml: a strict decoder for documents somebody else wrote, the strictjson counterpart (ADR 0102 deferral)
+1656	sdk	S07	deferred	-	data/cache: say why an entry left, expiry, entry bound or weight bound, in the eviction callback and in Stats
+1657	sdk	S07	deferred	-	data/docstore: per-document expiry, a document that is gone at its instant
+1658	sdk	S11	deferred	-	third-party/db/redis: a docstore engine shared by replicas over one Redis-compatible server
+1659	sdk	S11	deferred	-	third-party/db/redis: a data/stream engine over Redis streams, where every group reads every record
+1660	sdk	S07	deferred	-	data/stream: list a stream's consumer groups with their offset, lag and last commit, and forget a group
+1661	sdk	S07	deferred	-	data/stream: bound a stream by its record count, RetainRecords for retention and MaxRecords for backpressure
+1662	sdk	S07	deferred	-	proc: exclude the running process from core dumps and same-user ptrace (PR_SET_DUMPABLE)
+1663	sdk	S07	deferred	-	proc: publish a sealed in-memory file (memfd) for handing a secret to code that only opens a path
+1664	sdk	S07	deferred	-	security/secret: a locked, dump-excluded buffer outside the Go heap for key material
+1665	sdk	S07	deferred	-	data: a tamper-evident append-only log, hash-chained, with a verifier and an exportable head
+1666	sdk	S07	deferred	-	security/secret: a read-only keyring over an operator-managed key list, with key ids derived from the keys
+1667	sdk	S07	deferred	-	security/secret: keyed lookup digests under every kept key, for equality search across a rotation
+1668	sdk	S07	deferred	-	crypto/sign: a signed-document envelope with domain separation, a small trusted key set and a size bound
+1669	sdk	S07	deferred	-	crypto/sign: a signed revocation list that can only remove trust, with a serial that never goes back
+1670	sdk	S07	deferred	-	clock: an AfterFunc sibling of Waiter, so callback timers run on the injected clock
+1671	sdk	S05	deferred	-	net/server: a MaxConnectionAge group option, capped at the peer certificate's NotAfter
+1672	sdk	S05	deferred	-	net/server: key a rate limit on the forwarded client address only when the peer is a trusted proxy
+1673	sdk	S05	deferred	-	net: an outbound long-lived stream connection with a TLS identity, kernel bounds and supervised reconnection
+1674	framework	F13	deferred	-	app/resilience: a two-step breaker admission for outcomes observed outside the guarded call
+1675	framework	F13	deferred	-	app/resilience: Retry does not start a wait the context deadline cannot cover, and keeps the last failure
+1677	sdk	S05	blocker	-	net/server: a same-user reuseport socket on a more precise address, the other family or a bound device shadows a Shards(n) datagram group whole
+1678	sdk	S07	blocker	-	docstore: une publication refusée laisse un enregistrement de change orphelin

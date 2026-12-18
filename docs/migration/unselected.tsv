@@ -1,0 +1,22 @@
+source	reason
+framework/internal/app/introspect_other.go	!unix && !windows
+internal/service/net/http2/hpack_tables_gen.go	ignore
+internal/service/net/loop/busypoll_ioc_ppcmips_linux.go	linux && (ppc64 || ppc64le || mips || mipsle || mips64 || mips64le)
+internal/service/net/server/bufsize_other.go	!unix && !windows
+internal/service/net/static/lookup_other.go	!unix && !windows
+internal/service/proc/exec/exec_other.go	!unix && !windows
+internal/service/proc/exec/exec_other_test.go	!unix && !windows
+internal/service/proc/exec/samevariable_other.go	!unix && !windows
+internal/service/proc/ipc/dir_other.go	!unix && !windows
+internal/service/proc/ipc/files_other.go	!unix && !windows
+internal/service/proc/self/cputime_other.go	!unix && !windows
+internal/service/proc/self/kernelmem_other.go	!unix && !windows
+internal/service/proc/self/processcpu_other_external_test.go	!unix && !windows
+internal/service/proc/signal/relay_other.go	!unix && !windows
+internal/service/proc/signal/relay_other_test.go	!unix && !windows
+internal/service/proc/signal/sendvalue_code_mips.go	linux && (mips || mipsle || mips64 || mips64le)
+pkg/v1/proc/process/process_other_test.go	!unix && !windows
+pkg/v1/proc/signal/signal_other_test.go	!unix && !windows
+tools/genindex/testdata/apirepo/internal/core/lock/lock.go	genindex fixture module
+tools/genindex/testdata/apirepo/internal/core/lock/lock_windows.go	genindex fixture module
+tools/genindex/testdata/apirepo/pkg/v1/lock/lock.go	genindex fixture module
