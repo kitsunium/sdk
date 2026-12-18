@@ -40,7 +40,7 @@ func (r *pkgReader) typeSpec(d *ast.GenDecl, s *ast.TypeSpec) {
 
 // aliasSymbol records an alias: its type parameters and right-hand side, and
 // the id of the named type it resolves to.
-func (r *pkgReader) aliasSymbol(tn *types.TypeName, a *types.Alias, doc *ast.CommentGroup) apiSymbol {
+func (r *pkgReader) aliasSymbol(tn *types.TypeName, a *types.Alias, doc string) apiSymbol {
 	s := r.symbol(kindAlias, tn, doc)
 	rhsSpelled, rhsCanonical := r.both(a.Rhs())
 	s.Spelled = withTypeParams(typeParamList(tn, r.spell), rhsSpelled)
@@ -55,7 +55,7 @@ func (r *pkgReader) aliasSymbol(tn *types.TypeName, a *types.Alias, doc *ast.Com
 
 // typeSymbol records a defined type: its type parameters and its underlying
 // type, a struct's exported fields only.
-func (r *pkgReader) typeSymbol(tn *types.TypeName, named *types.Named, s *ast.TypeSpec, doc *ast.CommentGroup) apiSymbol {
+func (r *pkgReader) typeSymbol(tn *types.TypeName, named *types.Named, s *ast.TypeSpec, doc string) apiSymbol {
 	sym := r.symbol(kindType, tn, doc)
 	under := exportedOnly(named.Underlying())
 	spelled, canonical := r.both(under)
@@ -79,7 +79,7 @@ func (r *pkgReader) interfaceMethods(recv string, it *types.Interface, expr ast.
 		if !m.Exported() {
 			continue
 		}
-		s := r.symbol(kindMethod, m, nil)
+		s := r.symbol(kindMethod, m, "")
 		s.Doc = docs[m.Name()]
 		s.Recv = recv
 		s.Spelled, s.Canonical = r.both(m.Type())
@@ -242,8 +242,9 @@ func embeddedName(e ast.Expr) (name string, ok bool) {
 	}
 }
 
-// specDoc is a spec's doc comment, or its group's when it has none.
-func specDoc(d *ast.GenDecl, own *ast.CommentGroup) *ast.CommentGroup {
+// specDoc is the text of a spec's doc comment, or of its group's when it has
+// none.
+func specDoc(d *ast.GenDecl, own *ast.CommentGroup) string {
 	//: the spec's own comment wins; the group's documents every spec it holds.
-	return cmp.Or(own, d.Doc)
+	return cmp.Or(own, d.Doc).Text()
 }

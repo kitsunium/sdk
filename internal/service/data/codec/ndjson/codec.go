@@ -114,20 +114,23 @@ func (*ndjsonCodec) Marshal(v any) (encoded []byte, err error) {
 	return out, nil
 }
 
-// encodeSliceInto writes each record and its '\n' onto buf. The getElem
+// encodeSliceInto writes each record and its '\n' to w. The getElem
 // closure produces one any-typed element at a time so the helper stays free
 // of reflect.Value at the API boundary. Stops at the first per-record
 // failure, returning the raw error so the caller can wrap it.
-func encodeSliceInto(buf *bytes.Buffer, n int, getElem func(int) any) error {
+func encodeSliceInto(w io.Writer, n int, getElem func(int) any) error {
 	//: record-by-record: each record's line, then its terminator.
 	for i := range n {
 		//: surface the raw error to the caller for wrapping.
-		if merr := encodeRecordTo(buf, getElem(i)); merr != nil {
+		if merr := encodeRecordTo(w, getElem(i)); merr != nil {
 			//: caller's responsibility to wrap and release the buffer.
 			return merr
 		}
 		//: the line's end.
-		buf.WriteByte('\n')
+		if _, werr := io.WriteString(w, "\n"); werr != nil {
+			//: same contract as a record's failure.
+			return werr
+		}
 	}
 	//: every record written successfully.
 	return nil

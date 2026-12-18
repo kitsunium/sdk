@@ -1325,8 +1325,6 @@ sequences:
         kind: stdlib
       - id: groupNodes
         kind: internal
-      - id: writeServices
-        kind: internal
       - id: chart.String
         kind: value
     steps:
@@ -1359,8 +1357,8 @@ sequences:
       - bind: services, byService
         eval: groupNodes(&chart, g.Nodes, mid)
         to: groupNodes
-      - eval: writeServices(&chart, g, services, byService, mid)
-        to: writeServices
+      - eval: chart.WriteString(servicesChart(g, services, byService, mid))
+        to: chart.WriteString
       - loop:
           do:
             - bind: e
@@ -1431,17 +1429,24 @@ sequences:
             - return: string(e.Kind)
           when: e.Label == ""
       - return: string(e.Kind) + " " + e.Label
-  - of: writeServices
+  - of: servicesChart
     participants:
       - id: caller
         kind: actor
-      - id: writeServices
+      - id: servicesChart
         kind: self
       - id: fmt
         kind: stdlib
       - id: b.WriteString
         kind: value
+      - id: chart.String
+        kind: value
     steps:
+      - var:
+          name: chart
+          type: strings.Builder
+      - bind: b
+        eval: "&chart"
       - bind: service
         eval:
           closure:
@@ -1485,6 +1490,8 @@ sequences:
           key: _
           range: services
           value: svc
+      - return: chart.String()
+        to: chart.String
   - of: fallbackBinding
     participants:
       - id: caller

@@ -51,7 +51,7 @@ func Mermaid(g *GraphMessage) string {
 		return m
 	}
 	services, byService := groupNodes(&chart, g.Nodes, mid)
-	writeServices(&chart, g, services, byService, mid)
+	chart.WriteString(servicesChart(g, services, byService, mid))
 	for i := range g.Edges {
 		e := &g.Edges[i]
 		if _, ok := ids[e.From]; !ok {
@@ -94,9 +94,11 @@ func edgeLabel(e *EdgeMessage) string {
 	return string(e.Kind) + " " + e.Label
 }
 
-// writeServices draws each service as a subgraph around its nodes — a
+// servicesChart draws each service as a subgraph around its nodes — a
 // module's inside the module's own.
-func writeServices(b *strings.Builder, g *GraphMessage, services []NodeEntity, byService map[string][]NodeEntity, mid func(string) string) {
+func servicesChart(g *GraphMessage, services []NodeEntity, byService map[string][]NodeEntity, mid func(string) string) string {
+	var chart strings.Builder
+	b := &chart
 	service := func(svc NodeEntity, indent string) {
 		fmt.Fprintf(b, "%ssubgraph %s[%q]\n", indent, mid(svc.ID), svc.Name)
 		for _, n := range byService[svc.ID] {
@@ -118,6 +120,7 @@ func writeServices(b *strings.Builder, g *GraphMessage, services []NodeEntity, b
 			service(svc, "  ")
 		}
 	}
+	return chart.String()
 }
 
 // fallbackBinding reports whether e is a port's binding to its own fallback.
