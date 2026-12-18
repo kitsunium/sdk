@@ -3,6 +3,7 @@
 package git_test
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -302,11 +303,17 @@ func TestResolveBaseRefIsJudgedBeforeTheRepository(t *testing.T) {
 // failed probe, not an absent one. Moving on to the tag of the same name would
 // answer for a reference the caller did not mean, and a tag on HEAD empties the
 // set without degrading.
+//
+// Every fixture goes through git itself (update-ref, commit-tree), never a
+// ref file under .git/refs and never a hard-coded object id, so it holds in a
+// SHA-256 repository and in a reftable one alike.
 func TestResolveBaseRefPresentButUnusableDoesNotYieldToALowerNamespace(t *testing.T) {
 	t.Parallel()
 
 	type tc struct {
-		name  string
+		name string
+		// ref is the name the caller asks for, and the name of the tag on HEAD.
+		ref   string
 		setup func(t *testing.T, root string)
 	}
 	runCase := func(t *testing.T, c tc) {
@@ -314,27 +321,37 @@ func TestResolveBaseRefPresentButUnusableDoesNotYieldToALowerNamespace(t *testin
 		root := initStackedRepo(t)
 		c.setup(t, root)
 		//: A tag of the same name on HEAD: chosen by mistake, it empties the set.
-		runGit(t, root, "tag", "develop", "HEAD")
-		res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root, BaseRef: "develop"})
-		//: Never the tag: the branch was found first and cannot be used.
+		runGit(t, root, "tag", c.ref, "HEAD")
+		res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root, BaseRef: c.ref})
+		//: Never the tag: the name was found first and cannot be used.
 		if !res.FullFallback || res.Set != nil {
 			t.Fatalf("expected a degraded resolution, got %+v", res)
 		}
 		//: The reason names the reference the caller asked for.
-		if !strings.Contains(res.Reason, `"develop"`) {
+		if !strings.Contains(res.Reason, c.ref) {
 			t.Errorf("reason does not name the reference: %q", res.Reason)
 		}
 	}
 	cases := []tc{
-		{"branch pointing at a missing object", func(t *testing.T, root string) {
+		{"branch pointing at a missing object", "develop", func(t *testing.T, root string) {
 			t.Helper()
-			writeRepoFile(t, root, ".git/refs/heads/develop", "1111111111111111111111111111111111111111\n")
+			//: A real commit, in the repository's own hash format, then its
+			//: loose object removed: the ref is valid and its target is gone.
+			sha := runGit(t, root, "commit-tree", "-m", "orphan", "HEAD^{tree}")
+			runGit(t, root, "update-ref", "refs/heads/develop", sha)
+			gitDir := runGit(t, root, "rev-parse", "--absolute-git-dir")
+			obj := filepath.Join(gitDir, "objects", sha[:2], sha[2:])
+			//: Not removable means the fixture is not what it claims to be.
+			if err := os.Remove(obj); err != nil {
+				t.Fatalf("remove the loose object: %v", err)
+			}
 		}},
-		{"branch pointing at a blob", func(t *testing.T, root string) {
+		{"remote-tracking branch pointing at a blob", "origin/develop", func(t *testing.T, root string) {
 			t.Helper()
-			//: update-ref refuses a blob on a branch, so the ref file is written.
+			//: update-ref refuses a blob only under refs/heads, so the
+			//: remote-tracking namespace carries the non-commit.
 			blob := runGit(t, root, "hash-object", "-w", "--no-filters", "base.go")
-			writeRepoFile(t, root, ".git/refs/heads/develop", blob+"\n")
+			runGit(t, root, "update-ref", "refs/remotes/origin/develop", blob)
 		}},
 	}
 	for _, c := range cases {
