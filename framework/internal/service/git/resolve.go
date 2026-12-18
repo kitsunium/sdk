@@ -296,13 +296,30 @@ func chooseBaseRef(ctx context.Context, root, requested string) (ref, reason str
 		//: show-ref --verify wants EXACTLY this ref: rev-parse would expand the
 		//: name again and find refs/tags/<full> for a full name, so a tag spelled
 		//: refs/heads/origin/develop would answer for a remote-tracking branch.
-		//: ^{commit} then makes a tag of a blob or a tree fail: only a commit can
-		//: be a merge-base.
-		if gitProbe(ctx, root, "show-ref", "--verify", "--quiet", full) &&
-			gitProbe(ctx, root, "rev-parse", "--verify", "--quiet", full+"^{commit}") {
-			//: The first namespace that holds the name; the full name is what git gets.
-			return full, ""
+		present, err := gitProbeStatus(ctx, root, "show-ref", "--verify", "--quiet", full)
+		//: Only exit status 1 is an absence. Any other failure — a ref naming a
+		//: missing object, a damaged repository, a cancelled context — leaves the
+		//: namespace undecided, and a lower one must not answer in its place.
+		if err != nil {
+			//: Stop: everything in scope, naming what was asked for.
+			return "", fmt.Sprintf("base ref %q unreadable — everything in scope", requested)
 		}
+		//: Absent here: the next namespace.
+		if !present {
+			continue
+		}
+		//: ^{commit} makes a tag of a blob or a tree fail: only a commit can be
+		//: a merge-base. The name was found, so a failure here ends the search
+		//: as well: a lower namespace holding the same name is not what the
+		//: caller meant.
+		isCommit, err := gitProbeStatus(ctx, root, "rev-parse", "--verify", "--quiet", full+"^{commit}")
+		//: Found but unusable, whatever the reason.
+		if err != nil || !isCommit {
+			//: Stop: everything in scope, naming what was asked for.
+			return "", fmt.Sprintf("base ref %q is not a readable commit — everything in scope", requested)
+		}
+		//: The first namespace that holds the name; the full name is what git gets.
+		return full, ""
 	}
 	//: Named, so the caller sees which reference was missing; never main.
 	return "", fmt.Sprintf("base ref %q unresolved — everything in scope", requested)

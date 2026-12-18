@@ -15,7 +15,7 @@ code of its own: it emits the core's `0.2.33.*` sentinels.
 
 | File | Role |
 |---|---|
-| `exec.go` | the hardened runner — `runGitOutput`, `runGitBlob`, `gitProbe`, `hardenedGitConfig`, `extDiffGuard` |
+| `exec.go` | the hardened runner — `runGitOutput`, `runGitBlob`, `gitProbe`, `gitProbeStatus`, `hardenedGitConfig`, `extDiffGuard` |
 | `resolve.go` | `Resolve`, the four diff sources it folds together, `shallowState`, `spelledTopLevel`, `chooseBaseRef` / `isRefName` (the reference, ADR 0254) |
 | `diff_parse.go` | unified-diff and `--name-status -z` parsing, each path filtered through `IncludeFunc` |
 | `changed_set.go` | `ChangedSetValue`, the concrete `core/git.ChangedSet`, and its `spelledAs` rewrite |
@@ -109,6 +109,7 @@ Superseded by ADR 0154 (the charter); ADR 0087 stays as the incident's record, a
 - **A named `BaseRef` is the only candidate.** Never fall back to the default branch for it: that answers a question the caller did not ask.
 - **Refuse the shape before git sees it.** `isRefName` rejects a leading `-`, space, control byte, DEL and revision syntax (`~ ^ : ? * [ \`, `..`, `@{`, `@`); it does not judge existence.
 - **Look a name up by namespace.** `namedRefCandidates`: heads, remotes, tags — never `rev-parse`'s own order, where a tag outranks a branch.
+- **Tell an absence from a failed probe.** `gitProbeStatus`: `show-ref` exit 1 is absent and tries the next namespace; any other failure, or a found ref that is not a commit, degrades — never falls through to a lower namespace (a tag `develop` on HEAD would empty the set undegraded).
 
 ## Do NOT
 

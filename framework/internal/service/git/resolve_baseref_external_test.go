@@ -296,3 +296,51 @@ func TestResolveBaseRefIsJudgedBeforeTheRepository(t *testing.T) {
 		})
 	}
 }
+
+// TestResolveBaseRefPresentButUnusableDoesNotYieldToALowerNamespace: a name
+// found in a higher-priority namespace that git cannot read as a commit is a
+// failed probe, not an absent one. Moving on to the tag of the same name would
+// answer for a reference the caller did not mean, and a tag on HEAD empties the
+// set without degrading.
+func TestResolveBaseRefPresentButUnusableDoesNotYieldToALowerNamespace(t *testing.T) {
+	t.Parallel()
+
+	type tc struct {
+		name  string
+		setup func(t *testing.T, root string)
+	}
+	runCase := func(t *testing.T, c tc) {
+		t.Helper()
+		root := initStackedRepo(t)
+		c.setup(t, root)
+		//: A tag of the same name on HEAD: chosen by mistake, it empties the set.
+		runGit(t, root, "tag", "develop", "HEAD")
+		res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root, BaseRef: "develop"})
+		//: Never the tag: the branch was found first and cannot be used.
+		if !res.FullFallback || res.Set != nil {
+			t.Fatalf("expected a degraded resolution, got %+v", res)
+		}
+		//: The reason names the reference the caller asked for.
+		if !strings.Contains(res.Reason, `"develop"`) {
+			t.Errorf("reason does not name the reference: %q", res.Reason)
+		}
+	}
+	cases := []tc{
+		{"branch pointing at a missing object", func(t *testing.T, root string) {
+			t.Helper()
+			writeRepoFile(t, root, ".git/refs/heads/develop", "1111111111111111111111111111111111111111\n")
+		}},
+		{"branch pointing at a blob", func(t *testing.T, root string) {
+			t.Helper()
+			//: update-ref refuses a blob on a branch, so the ref file is written.
+			blob := runGit(t, root, "hash-object", "-w", "base.go")
+			writeRepoFile(t, root, ".git/refs/heads/develop", blob+"\n")
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			runCase(t, c)
+		})
+	}
+}
