@@ -14487,9 +14487,7 @@ sequences:
         kind: self
       - id: n.exec
         kind: internal
-      - id: context
-        kind: stdlib
-      - id: n.transferLocal
+      - id: n.transferWithin
         kind: internal
       - id: n.obs.info
         kind: internal
@@ -14517,13 +14515,9 @@ sequences:
                 do:
                   - return: ""
                 when: to == 0
-            - bind: tctx, cancel
-              eval: context.WithTimeout(ctx, bound)
-              to: context
             - bind: err
-              eval: n.transferLocal(tctx, to)
-              to: n.transferLocal
-            - eval: cancel()
+              eval: n.transferWithin(ctx, to, bound)
+              to: n.transferWithin
             - opt:
                 do:
                   - return: ""
@@ -14532,6 +14526,23 @@ sequences:
               to: n.obs.info
             - set: tried
               value: append(tried, to)
+  - of: (*Node).transferWithin
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Node).transferWithin
+        kind: self
+      - id: context
+        kind: stdlib
+      - id: n.transferLocal
+        kind: internal
+    steps:
+      - bind: tctx, cancel
+        eval: context.WithTimeout(ctx, bound)
+        to: context
+      - defer: cancel()
+      - return: n.transferLocal(tctx, to)
+        to: n.transferLocal
   - of: (*Node).handOffTarget
     participants:
       - id: caller

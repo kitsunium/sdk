@@ -61962,9 +61962,7 @@ sequences:
         kind: stdlib
       - id: t.mu.Unlock
         kind: value
-      - id: context
-        kind: stdlib
-      - id: letOne
+      - id: letWithin
         kind: internal
     steps:
       - eval: t.mu.Lock()
@@ -61991,16 +61989,13 @@ sequences:
         to: t.mu.Unlock
       - loop:
           do:
-            - bind: call, cancel
-              eval: context.WithTimeout(s.ctx, db.timeout())
-              to: context
-            - bind: err
-              eval: "letOne(call, heldEffect{release: held[i].joined})"
-              to: letOne
-            - eval: cancel()
             - opt:
                 do:
                   - return: err
+                init:
+                  bind: err
+                  eval: letWithin(s.ctx, db.timeout(), held[i].joined)
+                  to: letWithin
                 when: err != nil
             - eval: t.mu.Lock()
               to: t.mu.Lock
@@ -62012,6 +62007,23 @@ sequences:
           range: due
           value: i
       - return: nil
+  - of: letWithin
+    participants:
+      - id: caller
+        kind: actor
+      - id: letWithin
+        kind: self
+      - id: context
+        kind: stdlib
+      - id: letOne
+        kind: internal
+    steps:
+      - bind: call, cancel
+        eval: context.WithTimeout(ctx, timeout)
+        to: context
+      - defer: cancel()
+      - return: "letOne(call, heldEffect{release: release})"
+        to: letOne
   - of: (*txn).let
     participants:
       - id: caller

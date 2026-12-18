@@ -5673,6 +5673,7 @@ files:
       - hold
       - atEnd
       - (*txn).join
+      - letWithin
       - (*txn).let
       - letOne
       - (*txn).releasing
@@ -10291,6 +10292,12 @@ functions:
     name: atEnd
     params: ctx context.Context, fn func()
     results: bool
+  - doc: |-
+      letWithin releases one held effect within timeout of ctx: the deadline
+      join gives each publication, cancelled as soon as the release returns.
+    name: letWithin
+    params: ctx context.Context, timeout time.Duration, release func(ctx context.Context) error
+    results: error
   - doc: letOne releases one effect with ctx, a panic said as its failure.
     name: letOne
     params: ctx context.Context, e heldEffect

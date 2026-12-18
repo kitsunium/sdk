@@ -682,10 +682,7 @@ func (t *txn) join(s *sqlScope) error {
 	held := slices.Clone(t.held)
 	t.mu.Unlock()
 	for _, i := range due {
-		call, cancel := context.WithTimeout(s.ctx, db.timeout())
-		err := letOne(call, heldEffect{release: held[i].joined})
-		cancel()
-		if err != nil {
+		if err := letWithin(s.ctx, db.timeout(), held[i].joined); err != nil {
 			return err
 		}
 		t.mu.Lock()
@@ -693,6 +690,14 @@ func (t *txn) join(s *sqlScope) error {
 		t.mu.Unlock()
 	}
 	return nil
+}
+
+// letWithin releases one held effect within timeout of ctx: the deadline
+// join gives each publication, cancelled as soon as the release returns.
+func letWithin(ctx context.Context, timeout time.Duration, release func(ctx context.Context) error) error {
+	call, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	return letOne(call, heldEffect{release: release})
 }
 
 // let releases the effects a committed transaction held, in the order they
