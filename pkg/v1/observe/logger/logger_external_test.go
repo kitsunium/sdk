@@ -539,10 +539,10 @@ func TestV1ErrsEndToEnd(t *testing.T) {
 			if reason, ok := errs.ReasonOf(err); !ok || reason != "WRITER_REQUIRED" {
 				t.Errorf("ReasonOf = (%q, %v)", reason, ok)
 			}
-			if got := errs.PublicOf(err); got != "Logger config requires an explicit writer" {
+			if got, _ := errs.PublicOf(err); got != "Logger config requires an explicit writer" {
 				t.Errorf("PublicOf = %q", got)
 			}
-			if got := errs.PrivateOf(err); got == "" {
+			if got, _ := errs.PrivateOf(err); got == "" {
 				t.Errorf("PrivateOf = empty")
 			}
 			//: Layer byte (second octet) of 0x01_01_00_01 is 1; composable via

@@ -545,10 +545,10 @@ functions:
     results: reason string, ok bool
   - name: PublicOf
     params: err error
-    results: string
+    results: public string, ok bool
   - name: PrivateOf
     params: err error
-    results: string
+    results: private string, ok bool
   - name: FieldsOf
     params: err error
     results: "[]FieldValue"

@@ -162,7 +162,8 @@ func (a *App) migrationFailure(d *database, set migrationSet, err error) error {
 		where = fmt.Sprintf("database %q, %s migration %s", d.name, set.name, v)
 		fields = append(fields, errs.String("version", v))
 	}
-	return dbFailure(CodeDatabaseMigrate, "DATABASE_MIGRATE", where+": "+errs.PublicOf(err), fields...)
+	public, _ := errs.PublicOf(err)
+	return dbFailure(CodeDatabaseMigrate, "DATABASE_MIGRATE", where+": "+public, fields...)
 }
 
 // dbFailure is a database's failure: kit's code, a sentence bounded to what
@@ -179,7 +180,8 @@ func dbFailure(code errs.Code, reason, text string, fields ...errs.Field) error 
 func readSet(ctx context.Context, set migrationSet, m plug.Migrator) model.MigrationSet {
 	pending, err := m.Plan(ctx)
 	if err != nil {
-		return model.MigrationSet{Name: set.name, Table: set.table, Problem: errs.PublicOf(err)}
+		public, _ := errs.PublicOf(err)
+		return model.MigrationSet{Name: set.name, Table: set.table, Problem: public}
 	}
 	return setStatus(set, pending)
 }

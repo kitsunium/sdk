@@ -50,11 +50,13 @@ func classify(sentinel *errs.Error, cause error, fields ...errs.FieldValue) erro
 	//: "inherit" spelling, and a zero there means the default 70 — which
 	//: would silently drop EX_CANTCREAT on the stdlib-cause path while
 	//: keeping it on the origin-wins one.
+	private, _ := errs.PrivateOf(sentinel)
+	public, _ := errs.PublicOf(sentinel)
 	return errs.Wrap(cause, errs.WrapParams{
 		Code:     code,
 		Reason:   reason,
-		Public:   errs.PublicOf(sentinel),
-		Private:  errs.PrivateOf(sentinel),
+		Public:   public,
+		Private:  private,
 		ExitCode: errs.ExitCodeOf(sentinel),
 	}, fields...)
 }

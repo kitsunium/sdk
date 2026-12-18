@@ -5126,6 +5126,7 @@ files:
       - (*secretStores).secretLine
       - (*managedSecret).versionLine
       - (*App).setSecret
+      - (*App).readSecretValue
       - (*App).rotateSecrets
       - generatedTargets
       - (*App).rotationTargets
@@ -14187,6 +14188,16 @@ types:
         params: ctx context.Context, all []managedSecret, name string, stdin io.Reader, stdout, stderr io.Writer
         recv: a *App
         results: int
+      - doc: |-
+          readSecretValue reads the value setSecret keeps from standard input: raw
+          is every byte read, which the caller clears once the value is kept, and
+          value is raw without one trailing line ending. A non-zero status says why
+          there is none — a terminal, which would echo what is typed, an unreadable
+          or oversized input, or an empty one — once said on stderr.
+        name: readSecretValue
+        params: stdin io.Reader, name string, stderr io.Writer
+        recv: a *App
+        results: raw, value []byte, status int
       - doc: |-
           rotateSecrets makes a new version of one generated secret, or of every
           one, now.

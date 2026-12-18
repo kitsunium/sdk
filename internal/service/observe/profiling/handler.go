@@ -183,7 +183,8 @@ func attach(w http.ResponseWriter, name string) {
 // refuse answers err's status with its Public text only.
 func refuse(w http.ResponseWriter, err error) {
 	//: the sentinel's status, never its private text.
-	http.Error(w, errs.PublicOf(err), errs.HTTPStatusOf(err))
+	public, _ := errs.PublicOf(err)
+	http.Error(w, public, errs.HTTPStatusOf(err))
 }
 
 // intParam reads an integer query parameter, def when absent.

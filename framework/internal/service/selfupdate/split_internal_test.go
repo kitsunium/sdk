@@ -212,11 +212,13 @@ func TestClassifyCarriesTheSentinelVerbatim(t *testing.T) {
 				t.Errorf("classify(%s).Reason = %q, want %q", tc.name, reason, tc.err.Reason())
 			}
 			//: The two message halves, verbatim.
-			if errs.PublicOf(got) != tc.err.Public() {
-				t.Errorf("classify(%s).Public = %q, want %q", tc.name, errs.PublicOf(got), tc.err.Public())
+			public, _ := errs.PublicOf(got)
+			if public != tc.err.Public() {
+				t.Errorf("classify(%s).Public = %q, want %q", tc.name, public, tc.err.Public())
 			}
-			if errs.PrivateOf(got) != tc.err.Private() {
-				t.Errorf("classify(%s).Private = %q, want %q", tc.name, errs.PrivateOf(got), tc.err.Private())
+			private, _ := errs.PrivateOf(got)
+			if private != tc.err.Private() {
+				t.Errorf("classify(%s).Private = %q, want %q", tc.name, private, tc.err.Private())
 			}
 			//: And the exit status, which WrapParams has no "inherit"
 			//: spelling for and would otherwise silently fall back to 70.

@@ -77,8 +77,10 @@ func TestAnOTLPExportWithoutItsSubsystemIsRefused(t *testing.T) {
 		}
 		a := otlpProduct()
 		must(t, a.resolve())
-		if err := a.startOTLP(context.Background()); !errs.HasCode(err, CodeSubsystemMissing) || !strings.Contains(errs.PrivateOf(err), otlpPackage) {
-			t.Errorf("an export started without framework/app/otlp: %v", err)
+		startErr := a.startOTLP(context.Background())
+		private, _ := errs.PrivateOf(startErr)
+		if !errs.HasCode(startErr, CodeSubsystemMissing) || !strings.Contains(private, otlpPackage) {
+			t.Errorf("an export started without framework/app/otlp: %v", startErr)
 		}
 	})
 }
@@ -229,7 +231,8 @@ func TestAnOTLPExportOnADatabaseNeedsTheQueueSubsystem(t *testing.T) {
 	t.Run("without the subsystem", func(t *testing.T) {
 		withoutQueues(t)
 		err := product().Start(context.Background())
-		if !errs.HasCode(err, CodeSubsystemMissing) || !strings.Contains(errs.PrivateOf(err), queuePackage) {
+		private, _ := errs.PrivateOf(err)
+		if !errs.HasCode(err, CodeSubsystemMissing) || !strings.Contains(private, queuePackage) {
 			t.Errorf("an export on a database without framework/app/queue: %v", err)
 		}
 		a := product()

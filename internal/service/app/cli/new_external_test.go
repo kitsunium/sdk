@@ -114,7 +114,8 @@ func TestNewValidatesTheWholeTreeNotThePathTaken(t *testing.T) {
 	if !kerrs.HasCode(err, corecli.CodeInvalidCommand) {
 		t.Fatalf("a fault three levels deep must fail construction, got %v", err)
 	}
-	requireContains(t, kerrs.PrivateOf(err), "neither Run nor Commands", "the clause is named")
+	private, _ := kerrs.PrivateOf(err)
+	requireContains(t, private, "neither Run nor Commands", "the clause is named")
 	fieldsCarryPath(t, err, "tool db schema migrate")
 }
 

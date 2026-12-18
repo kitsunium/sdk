@@ -177,8 +177,9 @@ func (c *Config) validate() error {
 		//: the mail domain's own verdict on the address.
 		if addrErr := svcmail.ValidateAddress(coremail.HeaderFrom, c.From); addrErr != nil {
 			//: SpoolMisconfigured, with the address verdict's reason.
+			public, _ := kerrs.PublicOf(addrErr)
 			return kerrs.Wrap(corespool.SpoolMisconfigured, kerrs.WrapParams{},
-				kerrs.String("setting", "From"), kerrs.String("problem", kerrs.PublicOf(addrErr)))
+				kerrs.String("setting", "From"), kerrs.String("problem", public))
 		}
 	}
 	//: a spool that can run.

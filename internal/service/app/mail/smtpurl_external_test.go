@@ -126,7 +126,8 @@ func TestParseURLRefusesWithoutQuotingTheURL(t *testing.T) {
 		if !sameConfig(got, svcmail.SMTPConfig{}) {
 			t.Errorf("%s: a refused URL handed back a configuration", c.name)
 		}
-		rendered := err.Error() + errs.PrivateOf(err)
+		private, _ := errs.PrivateOf(err)
+		rendered := err.Error() + private
 		for _, field := range errs.FieldsOf(err) {
 			rendered += field.Key() + "=" + field.StringValue() + " "
 		}

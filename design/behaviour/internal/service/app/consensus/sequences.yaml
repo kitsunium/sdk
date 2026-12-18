@@ -3275,11 +3275,10 @@ sequences:
       - opt:
           do:
             - set: msg
-              to: errs
-              value: errs.PublicOf(err)
+              value: public
           init:
-            bind: _, ok
-            eval: errs.CodeOf(err)
+            bind: public, ok
+            eval: errs.PublicOf(err)
             to: errs
           when: ok
       - return: sanitizeReason(msg)

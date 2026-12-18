@@ -657,10 +657,10 @@ sequences:
           do:
             - return: public
           init:
-            bind: public
+            bind: public, ok
             eval: kerrs.PublicOf(err)
             to: kerrs
-          when: public != ""
+          when: ok
       - return: genericReason
   - of: New
     steps:

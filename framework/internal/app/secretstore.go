@@ -136,7 +136,8 @@ func (st *secretStores) close() error {
 func (a *App) closeSecrets() {
 	if st := a.secrets.Swap(nil); st != nil {
 		if err := st.close(); err != nil {
-			logger.Warn(context.Background(), a.log, "the secret store did not close cleanly", logger.String("error", errs.PublicOf(err)))
+			public, _ := errs.PublicOf(err)
+			logger.Warn(context.Background(), a.log, "the secret store did not close cleanly", logger.String("error", public))
 		}
 	}
 }

@@ -1079,7 +1079,7 @@ sequences:
       - bind: reason, _
         eval: errs.ReasonOf(err)
         to: errs
-      - bind: public
+      - bind: public, _
         eval: errs.PublicOf(err)
         to: errs
       - opt:

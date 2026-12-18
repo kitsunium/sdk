@@ -202,7 +202,8 @@ func TestFileStoreRefusesARecordItCannotRead(t *testing.T) {
 	}
 	//: the refusal names the secret and quotes no byte of the record.
 	_, err = writer.Get(t.Context(), "alpha")
-	if strings.Contains(errs.PrivateOf(err)+err.Error(), "beta-value") {
+	private, _ := errs.PrivateOf(err)
+	if strings.Contains(private+err.Error(), "beta-value") {
 		t.Errorf("the refusal quotes the record: %v", err)
 	}
 }

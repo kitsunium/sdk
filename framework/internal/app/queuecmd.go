@@ -95,11 +95,12 @@ func (a *App) queueCommand(ctx context.Context, args []string, stdout, stderr io
 		}
 		return actOnQueueDeadLetters(ctx, queues[0], &parsed, stdout, stderr)
 	})
+	public, ok := errs.PublicOf(err)
 	switch {
 	case err == nil:
 		return 0
-	case errs.PublicOf(err) != "":
-		fmt.Fprintln(stderr, errs.PublicOf(err))
+	case ok:
+		fmt.Fprintln(stderr, public)
 	default:
 		fmt.Fprintln(stderr, describeText(err))
 	}

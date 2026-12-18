@@ -143,7 +143,7 @@ func (h *prometheusHandler) recycle(doc *bytes.Buffer) {
 // fields — or a generic one for an error that is not the SDK's.
 func publicText(err error) string {
 	//: an SDK refusal carries its own wire-safe sentence.
-	if public := errs.PublicOf(err); public != "" {
+	if public, ok := errs.PublicOf(err); ok {
 		return public
 	}
 	//: anything else says only what happened to the scrape.

@@ -29,33 +29,37 @@ func ReasonOf(err error) (reason string, ok bool) {
 }
 
 // PublicOf walks the Unwrap chain and returns the deepest *Error.Public,
-// or "" when no *Error is present in the chain.
-func PublicOf(err error) string {
+// or ("", false) when no *Error is present in the chain. A present
+// *Error always carries a non-empty Public, so ok is true exactly when
+// public is not empty.
+func PublicOf(err error) (public string, ok bool) {
 	//: reuse the shared traversal helper.
 	deepest := deepestError(err)
-	//: absence path → empty wire-safe default.
+	//: absence path → empty pair, as ReasonOf.
 	if deepest == nil {
 		//: no *Error means nothing to surface publicly.
-		return ""
+		return "", false
 	}
 	//: hand back the deepest Public.
-	return deepest.public
+	return deepest.public, true
 }
 
 // PrivateOf walks the chain and returns the deepest *Error.Private,
-// or "" when no *Error is present in the chain.
+// or ("", false) when no *Error is present in the chain. A present
+// *Error always carries a non-empty Private, so ok is true exactly when
+// private is not empty.
 // DIAGNOSTIC-ONLY: never expose in HTTP/gRPC responses or any user-facing
 // surface. Intended for operator tooling and log correlation.
-func PrivateOf(err error) string {
+func PrivateOf(err error) (private string, ok bool) {
 	//: reuse the shared traversal helper.
 	deepest := deepestError(err)
-	//: absence path → empty string.
+	//: absence path → empty pair, as ReasonOf.
 	if deepest == nil {
 		//: diagnostic accessor stays empty when there is nothing to diagnose.
-		return ""
+		return "", false
 	}
 	//: hand back the diagnostic string to the operator tool.
-	return deepest.private
+	return deepest.private, true
 }
 
 // FieldsOf collects the FieldValues attached to every *Error along the

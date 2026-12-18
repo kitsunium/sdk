@@ -164,8 +164,9 @@ func TestRetriesOnTheBackoffThenDeadLetters(t *testing.T) {
 	}
 	letters := eventuallyDeadLetters(t, s, 1)
 	letter := letters[0]
+	public, _ := errs.PublicOf(coremail.DialFailed)
 	if letter.ID != id || letter.Attempts != 3 || letter.Reason != "DIAL_FAILED" || letter.Code != uint32(coremail.CodeDialFailed) ||
-		letter.Cause != errs.PublicOf(coremail.DialFailed) || letter.Message.Subject != "Hello" || !letter.QueuedAt.Equal(queued.QueuedAt) {
+		letter.Cause != public || letter.Message.Subject != "Hello" || !letter.QueuedAt.Equal(queued.QueuedAt) {
 		t.Fatalf("the dead letter %+v", letter)
 	}
 	messages, _ := transport.seen()
@@ -310,8 +311,9 @@ func TestAPanickingTransportFailsTheAttempt(t *testing.T) {
 	}
 	rec.expect(t, spool.EventQueued)
 	retry := rec.expect(t, spool.EventRetrying)
-	if !errs.HasCode(retry.Err, corespool.CodeTransportPanicked) || strings.Contains(errs.PublicOf(retry.Err), "do-not-leak") {
-		t.Fatalf("the panicking attempt failed with %v (%q)", retry.Err, errs.PublicOf(retry.Err))
+	public, _ := errs.PublicOf(retry.Err)
+	if !errs.HasCode(retry.Err, corespool.CodeTransportPanicked) || strings.Contains(public, "do-not-leak") {
+		t.Fatalf("the panicking attempt failed with %v (%q)", retry.Err, public)
 	}
 }
 

@@ -159,7 +159,7 @@ func renderChecks(report corehealth.ReportValue) []checkValue {
 // where the secret is.
 func publicReason(err error) string {
 	//: the deepest declared-public half, if the chain has one.
-	if public := kerrs.PublicOf(err); public != "" {
+	if public, ok := kerrs.PublicOf(err); ok {
 		//: the caller's own wire-safe message, or an SDK sentinel's.
 		return public
 	}

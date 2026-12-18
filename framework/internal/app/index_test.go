@@ -244,8 +244,9 @@ func TestIndexesAreRebuiltOnLoad(t *testing.T) {
 	if !errs.HasCode(err, app.CodeStoreIndex) {
 		t.Fatalf("a store breaking its unique index started: %v", err)
 	}
-	if strings.Contains(errs.PublicOf(err), "twice@x.dev") {
-		t.Errorf("the public text quotes the key: %q", errs.PublicOf(err))
+	publicText, _ := errs.PublicOf(err)
+	if strings.Contains(publicText, "twice@x.dev") {
+		t.Errorf("the public text quotes the key: %q", publicText)
 	}
 }
 

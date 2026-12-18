@@ -34,8 +34,9 @@ func TestTheFacadeDecodesAndRefuses(t *testing.T) {
 	if pointer, located := strictjson.PointerOf(err); !located || pointer != "/role" {
 		t.Errorf("PointerOf() = %q, %v; want /role", pointer, located)
 	}
-	if strings.Contains(errs.PublicOf(err), "admin") {
-		t.Errorf("the refusal repeated a value: %q", errs.PublicOf(err))
+	public, _ := errs.PublicOf(err)
+	if strings.Contains(public, "admin") {
+		t.Errorf("the refusal repeated a value: %q", public)
 	}
 }
 

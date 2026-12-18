@@ -4039,11 +4039,14 @@ sequences:
             - return: placed(err, cap(data)-cap(rest))
               to: placed
           when: werr != nil && wok && walked == code
+      - bind: private, _
+        eval: errs.PrivateOf(err)
+        to: errs
       - opt:
           do:
             - return: placed(err, len(data)-len(rest))
               to: placed
-          when: werr == nil && len(rest) != 0 && errs.PrivateOf(err) == privateTrailing
+          when: werr == nil && len(rest) != 0 && private == privateTrailing
       - return: err
   - of: buildNamePrefix
     participants:

@@ -405,7 +405,7 @@ func TestTheSentinelsKeepTheirConcreteType(t *testing.T) {
 			if viaAccessor, _ := errs.CodeOf(tt.err); viaAccessor != code {
 				t.Errorf("errs.CodeOf = %v, method Code() = %v; the two must agree (%s)", viaAccessor, code, tt.reason)
 			}
-			if viaAccessor := errs.PublicOf(tt.err); viaAccessor != public {
+			if viaAccessor, _ := errs.PublicOf(tt.err); viaAccessor != public {
 				t.Errorf("errs.PublicOf = %q, method Public() = %q; the two must agree (%s)", viaAccessor, public, tt.reason)
 			}
 			if viaAccessor := errs.ExitCodeOf(tt.err); viaAccessor != exit {

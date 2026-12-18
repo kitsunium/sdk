@@ -159,7 +159,8 @@ func (r *migrateRun) database(ctx context.Context, d *database) bool {
 	o, err := r.a.openDatabase(ctx, d)
 	switch {
 	case err != nil:
-		fmt.Fprintf(r.stderr, "%s: %s\n", d.name, errs.PublicOf(err))
+		public, _ := errs.PublicOf(err)
+		fmt.Fprintf(r.stderr, "%s: %s\n", d.name, public)
 		return false
 	case o == nil:
 		fmt.Fprintf(r.stderr, "%s: no URL in dev (%s): nothing to migrate\n", d.name, r.a.urlVariable(d))
@@ -167,7 +168,8 @@ func (r *migrateRun) database(ctx context.Context, d *database) bool {
 	}
 	defer func() {
 		if err := o.pool.Close(); err != nil {
-			fmt.Fprintf(r.stderr, "%s: closing the pool: %s\n", d.name, errs.PublicOf(err))
+			public, _ := errs.PublicOf(err)
+			fmt.Fprintf(r.stderr, "%s: closing the pool: %s\n", d.name, public)
 		}
 	}()
 	ok := r.target != nil || len(r.a.frameworkTables(d)) == 0 || (r.formerTables(ctx, d, o) && r.frameworkSet(ctx, d, o))
@@ -180,7 +182,8 @@ func (r *migrateRun) database(ctx context.Context, d *database) bool {
 // reads them under their present ones. It reports whether it went through.
 func (r *migrateRun) formerTables(ctx context.Context, d *database, o *opened) bool {
 	fail := func(err error) bool {
-		fmt.Fprintf(r.stderr, "%s/%s: %s\n", d.name, setFramework, errs.PublicOf(err))
+		public, _ := errs.PublicOf(err)
+		fmt.Fprintf(r.stderr, "%s/%s: %s\n", d.name, setFramework, public)
 		return false
 	}
 	if r.sub == "status" {
@@ -232,7 +235,8 @@ func (r *migrateRun) set(ctx context.Context, d *database, set migrationSet, o *
 		}
 	}
 	if err != nil {
-		fmt.Fprintf(r.stderr, "%s/%s: %s\n", d.name, set.name, errs.PublicOf(r.a.migrationFailure(d, set, err)))
+		public, _ := errs.PublicOf(r.a.migrationFailure(d, set, err))
+		fmt.Fprintf(r.stderr, "%s/%s: %s\n", d.name, set.name, public)
 		return false
 	}
 	return true
@@ -243,7 +247,8 @@ func (r *migrateRun) set(ctx context.Context, d *database, set migrationSet, o *
 // records, a new one at the next generation.
 func (r *migrateRun) frameworkSet(ctx context.Context, d *database, o *opened) bool {
 	fail := func(set migrationSet, err error) bool {
-		fmt.Fprintf(r.stderr, "%s/%s: %s\n", d.name, setFramework, errs.PublicOf(r.a.migrationFailure(d, set, err)))
+		public, _ := errs.PublicOf(r.a.migrationFailure(d, set, err))
+		fmt.Fprintf(r.stderr, "%s/%s: %s\n", d.name, setFramework, public)
 		return false
 	}
 	g, err := r.registry(ctx, d, o, false)

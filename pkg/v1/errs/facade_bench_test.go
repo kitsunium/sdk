@@ -88,14 +88,14 @@ func BenchmarkFacade_ReasonOf(b *testing.B) {
 // BenchmarkFacade_PublicOf prices PublicOf on a typed chain.
 func BenchmarkFacade_PublicOf(b *testing.B) {
 	for b.Loop() {
-		facadeStrSink = errs.PublicOf(errFacade)
+		facadeStrSink, _ = errs.PublicOf(errFacade)
 	}
 }
 
 // BenchmarkFacade_PrivateOf prices PrivateOf on a typed chain.
 func BenchmarkFacade_PrivateOf(b *testing.B) {
 	for b.Loop() {
-		facadeStrSink = errs.PrivateOf(errFacade)
+		facadeStrSink, _ = errs.PrivateOf(errFacade)
 	}
 }
 
