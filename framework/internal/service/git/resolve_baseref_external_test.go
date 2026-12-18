@@ -333,7 +333,7 @@ func TestResolveBaseRefPresentButUnusableDoesNotYieldToALowerNamespace(t *testin
 		{"branch pointing at a blob", func(t *testing.T, root string) {
 			t.Helper()
 			//: update-ref refuses a blob on a branch, so the ref file is written.
-			blob := runGit(t, root, "hash-object", "-w", "base.go")
+			blob := runGit(t, root, "hash-object", "-w", "--no-filters", "base.go")
 			writeRepoFile(t, root, ".git/refs/heads/develop", blob+"\n")
 		}},
 	}
