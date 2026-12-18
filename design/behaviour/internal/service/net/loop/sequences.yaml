@@ -2283,10 +2283,8 @@ sequences:
         kind: internal
       - id: newLoop
         kind: internal
-      - id: runner.wg.Add
+      - id: runner.wg.Go
         kind: value
-      - id: el.run
-        kind: internal
       - id: runner.stop
         kind: internal
       - id: runner.wait
@@ -2343,10 +2341,8 @@ sequences:
               value: append(runner.loops, el)
             - set: g.loops
               value: append(g.loops, lp)
-            - eval: runner.wg.Add(1)
-              to: runner.wg.Add
-            - go: el.run(&runner.wg, ready)
-              to: el.run
+            - eval: runner.wg.Go(func() { el.run(ready) })
+              to: runner.wg.Go
           key: i
           range: g.sz.loops
       - var:
@@ -2662,8 +2658,6 @@ sequences:
         kind: actor
       - id: (*epollLoop).run
         kind: self
-      - id: wg.Done
-        kind: value
       - id: runtime
         kind: stdlib
       - id: syscall
@@ -2701,8 +2695,6 @@ sequences:
       - id: el.closeAll
         kind: internal
     steps:
-      - defer: wg.Done()
-        to: wg.Done
       - eval: runtime.LockOSThread()
         to: runtime
       - set: el.tid
@@ -8411,10 +8403,8 @@ sequences:
         kind: internal
       - id: ul.rep.apply
         kind: internal
-      - id: runner.wg.Add
+      - id: runner.wg.Go
         kind: value
-      - id: ul.run
-        kind: internal
       - id: runner.stop
         kind: internal
       - id: runner.wait
@@ -8460,10 +8450,8 @@ sequences:
               value: append(runner.loops, ul)
             - set: g.loops
               value: append(g.loops, lp)
-            - eval: runner.wg.Add(1)
-              to: runner.wg.Add
-            - go: ul.run(&runner.wg, ready, g.sz.rings)
-              to: ul.run
+            - eval: runner.wg.Go(func() { ul.run(ready, g.sz.rings) })
+              to: runner.wg.Go
           key: i
           range: g.sz.loops
       - var:
@@ -8530,8 +8518,6 @@ sequences:
         kind: actor
       - id: (*uLoop).run
         kind: self
-      - id: wg.Done
-        kind: value
       - id: runtime
         kind: stdlib
       - id: syscall
@@ -8549,8 +8535,6 @@ sequences:
       - id: ul.serve
         kind: internal
     steps:
-      - defer: wg.Done()
-        to: wg.Done
       - eval: runtime.LockOSThread()
         to: runtime
       - set: ul.tid

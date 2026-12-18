@@ -766,7 +766,7 @@ sequences:
         kind: internal
       - id: s.finish
         kind: internal
-      - id: wg.Wait
+      - id: s.jobs.Wait
         kind: value
       - id: s.clk.Now
         kind: value
@@ -784,11 +784,8 @@ sequences:
           when: err != nil
       - defer: s.finish()
         to: s.finish
-      - var:
-          name: wg
-          type: sync.WaitGroup
-      - defer: wg.Wait()
-        to: wg.Wait
+      - defer: s.jobs.Wait()
+        to: s.jobs.Wait
       - bind: now
         eval: s.clk.Now()
         to: s.clk.Now
@@ -799,7 +796,7 @@ sequences:
           key: _
           range: entries
           value: e
-      - return: s.loop(ctx, entries, &wg)
+      - return: s.loop(ctx, entries)
         to: s.loop
   - of: (*scheduler).loop
     participants:
@@ -847,7 +844,7 @@ sequences:
                       - return: nil
                   - comm: <-fires
                     do:
-                      - eval: s.fire(ctx, entries, wg, s.clk.Now())
+                      - eval: s.fire(ctx, entries, s.clk.Now())
                         to: s.fire
             - set: due, ok
               to: earliest
@@ -886,7 +883,7 @@ sequences:
         kind: internal
       - id: e.busy.Store
         kind: value
-      - id: wg.Add
+      - id: s.jobs.Add
         kind: value
       - id: s.run
         kind: internal
@@ -908,7 +905,7 @@ sequences:
                 when: e.expired(scheduled, now)
             - opt:
                 do:
-                  - eval: s.replace(ctx, wg, e, scheduled, missed)
+                  - eval: s.replace(ctx, e, scheduled, missed)
                     to: s.replace
                   - continue: true
                 when: e.overlap == coresched.OverlapReplace
@@ -923,9 +920,9 @@ sequences:
                 when: e.overlap == coresched.OverlapSkip && e.busy.Load()
             - eval: e.busy.Store(true)
               to: e.busy.Store
-            - eval: wg.Add(1)
-              to: wg.Add
-            - go: s.run(ctx, wg, e, scheduled, missed)
+            - eval: s.jobs.Add(1)
+              to: s.jobs.Add
+            - go: s.run(ctx, e, scheduled, missed)
               to: s.run
           key: _
           range: entries
@@ -944,7 +941,7 @@ sequences:
         kind: internal
       - id: prev.replaced.Store
         kind: value
-      - id: wg.Add
+      - id: s.jobs.Add
         kind: value
       - id: s.runReplacing
         kind: internal
@@ -965,9 +962,9 @@ sequences:
               to: prev.replaced.Store
             - eval: prev.cancel()
           when: prev != nil
-      - eval: wg.Add(1)
-        to: wg.Add
-      - go: "s.runReplacing(runCtx, wg, replacement{entry: e, mine: next, prev: prev, scheduled: scheduled, missed: missed})"
+      - eval: s.jobs.Add(1)
+        to: s.jobs.Add
+      - go: "s.runReplacing(runCtx, replacement{entry: e, mine: next, prev: prev, scheduled: scheduled, missed: missed})"
         to: s.runReplacing
   - of: (*scheduler).runReplacing
     participants:
@@ -975,7 +972,7 @@ sequences:
         kind: actor
       - id: (*scheduler).runReplacing
         kind: self
-      - id: wg.Done
+      - id: s.jobs.Done
         kind: value
       - id: mine.done.Done
         kind: value
@@ -992,8 +989,8 @@ sequences:
       - id: mine.replaced.Load
         kind: value
     steps:
-      - defer: wg.Done()
-        to: wg.Done
+      - defer: s.jobs.Done()
+        to: s.jobs.Done
       - bind: e, mine
         eval: r.entry, r.mine
       - defer: mine.done.Done()
@@ -1038,7 +1035,7 @@ sequences:
         kind: actor
       - id: (*scheduler).run
         kind: self
-      - id: wg.Done
+      - id: s.jobs.Done
         kind: value
       - id: s.clk.Now
         kind: value
@@ -1049,8 +1046,8 @@ sequences:
       - id: s.emit
         kind: internal
     steps:
-      - defer: wg.Done()
-        to: wg.Done
+      - defer: s.jobs.Done()
+        to: s.jobs.Done
       - bind: started
         eval: s.clk.Now()
         to: s.clk.Now

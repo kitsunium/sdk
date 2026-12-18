@@ -28,6 +28,9 @@ type scheduler struct {
 	entries []*entry
 	// names is the duplicate-name index.
 	names map[string]bool
+	// jobs counts the runs a Run started; its deferred Wait joins them. One
+	// Run at a time uses it, and a Run starts after the previous one waited.
+	jobs sync.WaitGroup
 }
 
 // New returns a Scheduler built from cfg. It cannot fail: a nil Clock falls

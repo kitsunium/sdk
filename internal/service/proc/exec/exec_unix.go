@@ -259,9 +259,11 @@ func forkFailed(spec coreproc.Spec, sio *stdioState, cloned bool, cause error) (
 		//: wrap the StartProcess cause under the central SPAWN_FAILED fields.
 		return nil, nil, wrapSpawn(cause, errs.String("path", spec.Path))
 	}
-	retry, cErr := cloneSpawnError(cause, spec.CgroupPath, spec.Path, &cloneIntoCgroupRefused)
-	//: clone3 is filtered: the trampoline places the child instead.
+	retry, cErr := cloneSpawnError(cause, spec.CgroupPath, spec.Path)
+	//: clone3 is filtered: the trampoline places the child instead, now and
+	//: for every later spawn.
 	if retry {
+		cloneIntoCgroupRefused.Store(true)
 		//: the retry builds the trampoline's files.
 		return spawn(spec, sio)
 	}

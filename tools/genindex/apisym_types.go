@@ -34,7 +34,7 @@ func (r *pkgReader) typeSpec(d *ast.GenDecl, s *ast.TypeSpec) {
 	r.out = append(r.out, r.typeSymbol(tn, named, s, specDoc(d, s.Doc)))
 	//: an interface's exported methods are symbols of their own.
 	if it, isIface := named.Underlying().(*types.Interface); isIface {
-		r.interfaceMethods(tn, it, s.Type)
+		r.interfaceMethods(tn.Name(), it, s.Type)
 	}
 }
 
@@ -69,9 +69,9 @@ func (r *pkgReader) typeSymbol(tn *types.TypeName, named *types.Named, s *ast.Ty
 	return sym
 }
 
-// interfaceMethods records each exported explicit method of an interface;
-// an unexported one is spelled in the interface's own signature.
-func (r *pkgReader) interfaceMethods(tn *types.TypeName, it *types.Interface, expr ast.Expr) {
+// interfaceMethods records each exported explicit method of the interface
+// named recv; an unexported one is spelled in the interface's own signature.
+func (r *pkgReader) interfaceMethods(recv string, it *types.Interface, expr ast.Expr) {
 	docs := memberDocs(expr)
 	//: the explicit methods, in go/types' order; the document sorts them.
 	for m := range it.ExplicitMethods() {
@@ -81,7 +81,7 @@ func (r *pkgReader) interfaceMethods(tn *types.TypeName, it *types.Interface, ex
 		}
 		s := r.symbol(kindMethod, m, nil)
 		s.Doc = docs[m.Name()]
-		s.Recv = tn.Name()
+		s.Recv = recv
 		s.Spelled, s.Canonical = r.both(m.Type())
 		r.out = append(r.out, s)
 	}
