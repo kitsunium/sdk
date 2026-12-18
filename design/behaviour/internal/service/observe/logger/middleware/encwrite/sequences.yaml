@@ -1,11 +1,11 @@
 # Derived from the code by kit design derive. DO NOT EDIT.
 apiVersion: design/behaviour/v1
 sequences:
-  - of: NewEncWriter
+  - of: New
     participants:
       - id: caller
         kind: actor
-      - id: NewEncWriter
+      - id: New
         kind: self
       - id: deriveSubkey
         kind: internal
@@ -34,7 +34,7 @@ sequences:
             - set: sealer
               value: nil
           when: bindErr != nil
-      - return: "&EncWriter{downstream: cfg.Sink, key: cfg.Key, subkey: subkey, sealer: sealer}, nil"
+      - return: "&Writer{downstream: cfg.Sink, key: cfg.Key, subkey: subkey, sealer: sealer}, nil"
   - of: deriveSubkey
     participants:
       - id: caller
@@ -75,11 +75,11 @@ sequences:
                 		})
           when: kerr != nil
       - return: key, nil
-  - of: (*EncWriter).Write
+  - of: (*Writer).Write
     participants:
       - id: caller
         kind: actor
-      - id: (*EncWriter).Write
+      - id: (*Writer).Write
         kind: self
       - id: buffer
         kind: package
@@ -106,22 +106,22 @@ sequences:
           when: ferr != nil
       - return: s.downstream.Write(ctx, r, framed)
         to: s.downstream.Write
-  - of: (*EncWriter).WantsAttrs
+  - of: (*Writer).WantsAttrs
     participants:
       - id: caller
         kind: actor
-      - id: (*EncWriter).WantsAttrs
+      - id: (*Writer).WantsAttrs
         kind: self
       - id: corelogger
         kind: package
     steps:
       - return: corelogger.SinkWantsAttrs(s.downstream)
         to: corelogger
-  - of: (*EncWriter).sealFramed
+  - of: (*Writer).sealFramed
     participants:
       - id: caller
         kind: actor
-      - id: (*EncWriter).sealFramed
+      - id: (*Writer).sealFramed
         kind: self
       - id: s.sealTo
         kind: internal
@@ -140,11 +140,11 @@ sequences:
                 		})
           when: serr != nil
       - return: framed, stampLength(framed)
-  - of: (*EncWriter).sealTo
+  - of: (*Writer).sealTo
     participants:
       - id: caller
         kind: actor
-      - id: (*EncWriter).sealTo
+      - id: (*Writer).sealTo
         kind: self
       - id: s.sealer.SealTo
         kind: value
@@ -164,11 +164,11 @@ sequences:
             - return: dst, serr
           when: serr != nil
       - return: append(dst, box...), nil
-  - of: (*EncWriter).Flush
+  - of: (*Writer).Flush
     participants:
       - id: caller
         kind: actor
-      - id: (*EncWriter).Flush
+      - id: (*Writer).Flush
         kind: self
       - id: s.downstream.Flush
         kind: value
@@ -177,11 +177,11 @@ sequences:
           mutex: s.mu
       - return: s.downstream.Flush(ctx)
         to: s.downstream.Flush
-  - of: (*EncWriter).Close
+  - of: (*Writer).Close
     participants:
       - id: caller
         kind: actor
-      - id: (*EncWriter).Close
+      - id: (*Writer).Close
         kind: self
       - id: s.key.Zeroize
         kind: value

@@ -312,7 +312,7 @@ func TestService_Verify(t *testing.T) {
 				vendor = other
 			}
 
-			svc := svcent.NewServiceWithGetter(getter, sshid.NewSSHIdentity(dir), vendor, &testProduct)
+			svc := svcent.NewServiceWithGetter(getter, sshid.NewIdentity(dir), vendor, &testProduct)
 			grant, err := svc.Verify(now)
 			//: Error cases assert the sentinel, not the wording.
 			if tt.wantErr != nil {
@@ -349,7 +349,7 @@ func TestNewService(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if svc := svcent.NewService(sshid.NewSSHIdentity(tt.sshDir), tt.vendor, &testProduct); svc == nil {
+			if svc := svcent.NewService(sshid.NewIdentity(tt.sshDir), tt.vendor, &testProduct); svc == nil {
 				t.Error("NewService() returned nil")
 			}
 		})
@@ -375,7 +375,7 @@ func TestNewServiceWithGetter(t *testing.T) {
 
 			dir := t.TempDir()
 			enrol(t, dir, sampleUUID)
-			svc := svcent.NewServiceWithGetter(&stubGetter{fail: tt.offline}, sshid.NewSSHIdentity(dir), make([]byte, ed25519.PublicKeySize), &testProduct)
+			svc := svcent.NewServiceWithGetter(&stubGetter{fail: tt.offline}, sshid.NewIdentity(dir), make([]byte, ed25519.PublicKeySize), &testProduct)
 			_, err := svc.Verify(time.Now())
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("Verify() error = %v, want %v", err, tt.wantErr)
@@ -442,7 +442,7 @@ func TestService_VerifyPossessionFailure(t *testing.T) {
 			}
 
 			getter, vendor := publishRoster(t, map[string]coreent.SubjectValue{sampleUUID: {Fingerprint: fingerprint}}, now.Add(-time.Hour), now.Add(coreent.RosterLifetime-time.Hour))
-			_, err := svcent.NewServiceWithGetter(getter, sshid.NewSSHIdentity(dir), vendor, &testProduct).Verify(now)
+			_, err := svcent.NewServiceWithGetter(getter, sshid.NewIdentity(dir), vendor, &testProduct).Verify(now)
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("Verify() error = %v, want %v", err, tt.wantErr)
 			}
@@ -471,7 +471,7 @@ func TestService_VerifyOversizedArtefact(t *testing.T) {
 			dir := t.TempDir()
 			enrol(t, dir, sampleUUID)
 			flood := &stubGetter{bundle: make([]byte, tt.size)}
-			_, err := svcent.NewServiceWithGetter(flood, sshid.NewSSHIdentity(dir), make([]byte, 32), &testProduct).Verify(time.Now())
+			_, err := svcent.NewServiceWithGetter(flood, sshid.NewIdentity(dir), make([]byte, 32), &testProduct).Verify(time.Now())
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("Verify() error = %v, want %v", err, tt.wantErr)
 			}
@@ -530,7 +530,7 @@ func Test_Service_WithVersion(t *testing.T) {
 				current: pair,
 			}
 
-			svc := svcent.NewServiceWithOrigins(getter, sshid.NewSSHIdentity(dir), vendorPub, testOrigins("solo"))
+			svc := svcent.NewServiceWithOrigins(getter, sshid.NewIdentity(dir), vendorPub, testOrigins("solo"))
 			//: Only the declaring cases arm the floor.
 			if tt.declare {
 				svc = svc.WithVersion(tt.version)
@@ -761,7 +761,7 @@ func TestServiceVerifyCISeat(t *testing.T) {
 			//: An empty key directory, so any success can only have come from
 			//: the CI path — a device would have been found otherwise.
 			svc := svcent.NewServiceWithOrigins(
-				getterFunc(fixture.get), sshid.NewSSHIdentity(t.TempDir()), fixture.vendor,
+				getterFunc(fixture.get), sshid.NewIdentity(t.TempDir()), fixture.vendor,
 				[]coreent.OriginValue{{Name: "test", BundleURL: "https://example.test/roster.signed.json"}},
 			).WithBearerFetch(mint)
 
@@ -841,7 +841,7 @@ func TestService_WithBearerFetch(t *testing.T) {
 			called := false
 			token := fixture.mintToken(t, now, ciAccountID)
 			svc := svcent.NewServiceWithOrigins(
-				getterFunc(fixture.get), sshid.NewSSHIdentity(t.TempDir()), fixture.vendor,
+				getterFunc(fixture.get), sshid.NewIdentity(t.TempDir()), fixture.vendor,
 				[]coreent.OriginValue{{Name: "test", BundleURL: "https://example.test/roster.signed.json"}},
 			).WithBearerFetch(func(string, string) (resp *http.Response, err error) {
 				called = true
@@ -958,7 +958,7 @@ func TestVerifyRequiresTheCISeatInsideActions(t *testing.T) {
 			}
 
 			svc := svcent.NewServiceWithOrigins(
-				getterFunc(fixture.get), sshid.NewSSHIdentity(dir), fixture.vendor, testOrigins("solo"),
+				getterFunc(fixture.get), sshid.NewIdentity(dir), fixture.vendor, testOrigins("solo"),
 			).WithBearerFetch(mint)
 
 			_, err := svc.Verify(now)
@@ -1137,7 +1137,7 @@ func Test_Service_WithTimeServers(t *testing.T) {
 				Subjects:  map[string]coreent.SubjectValue{sampleUUID: {Fingerprint: fingerprint}},
 			})}
 
-			svc := svcent.NewServiceWithOrigins(getter, sshid.NewSSHIdentity(dir), vendorPub, testOrigins("solo"))
+			svc := svcent.NewServiceWithOrigins(getter, sshid.NewIdentity(dir), vendorPub, testOrigins("solo"))
 			//: Chainable: the return must be the same svcent.Service, or a
 			//: construction expression would silently drop the setting.
 			if got := svc.WithTimeServers(tt.servers); got != svc {
@@ -1204,7 +1204,7 @@ func Test_Service_WithOrigins(t *testing.T) {
 
 			//: Built with the PRODUCTION origin list, then redirected — which
 			//: is the shape the e2e binaries are in.
-			svc := svcent.NewServiceWithGetter(getter, sshid.NewSSHIdentity(dir), vendorPub, &testProduct)
+			svc := svcent.NewServiceWithGetter(getter, sshid.NewIdentity(dir), vendorPub, &testProduct)
 			//: Chainable: the return must be the same svcent.Service, or a
 			//: construction expression would silently drop the setting.
 			if got := svc.WithOrigins(testOrigins("redirected")); got != svc {

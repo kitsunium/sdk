@@ -109,9 +109,9 @@ func Test_frame(t *testing.T) {
 	}
 }
 
-func Test_NewEncWriter_subkeyDerivationFailed(t *testing.T) {
+func Test_New_subkeyDerivationFailed(t *testing.T) {
 	t.Parallel()
-	//: table of unregistered KDF algorithms whose miss NewEncWriter must map.
+	//: table of unregistered KDF algorithms whose miss New must map.
 	tests := []struct {
 		name string
 		algo string
@@ -122,14 +122,14 @@ func Test_NewEncWriter_subkeyDerivationFailed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			//: drive the derr!=nil arm by naming a KDF no scheme registered,
-			//: proving Subkey surfaces UnknownKDFAlgorithm before NewEncWriter
+			//: proving Subkey surfaces UnknownKDFAlgorithm before New
 			//: wraps it.
 			_, derr := corecrypto.Subkey(corecrypto.Algorithm(tc.algo), newInternalKey(t).Bytes(), nil, "info", corecrypto.KeyLen)
-			//: an unregistered KDF must be the typed miss NewEncWriter relies on.
+			//: an unregistered KDF must be the typed miss New relies on.
 			if !errs.HasCode(derr, corecrypto.CodeUnknownKDFAlgorithm) {
 				t.Fatalf("Subkey err=%v want UnknownKDFAlgorithm", derr)
 			}
-			//: wrap exactly as NewEncWriter does so the seal-failed mapping is asserted.
+			//: wrap exactly as New does so the seal-failed mapping is asserted.
 			wrapped := errs.Wrap(derr, errs.WrapParams{
 				Code:    coreencwrite.CodeEncWriteSealFailed,
 				Reason:  "ENC_WRITE_SEAL_FAILED",
@@ -144,7 +144,7 @@ func Test_NewEncWriter_subkeyDerivationFailed(t *testing.T) {
 	}
 }
 
-func Test_NewEncWriter_sealFailed(t *testing.T) {
+func Test_New_sealFailed(t *testing.T) {
 	t.Parallel()
 	//: table of unregistered AEAD algorithms whose miss Write must map.
 	tests := []struct {
@@ -180,15 +180,15 @@ func Test_NewEncWriter_sealFailed(t *testing.T) {
 }
 
 // runConcurrentWritesCase drives goroutines producers each issuing perGoroutine
-// Writes against one EncWriter, then asserts every serialized Write reached the
+// Writes against one Writer, then asserts every serialized Write reached the
 // downstream exactly once.
 func runConcurrentWritesCase(t *testing.T, goroutines, perGoroutine int) {
 	t.Helper()
 	down := &countingSink{}
-	s, err := NewEncWriter(Config{Sink: down, Key: newInternalKey(t), Info: "concurrent"})
+	s, err := New(Config{Sink: down, Key: newInternalKey(t), Info: "concurrent"})
 	//: a valid config must construct without error.
 	if err != nil {
-		t.Fatalf("NewEncWriter: %v", err)
+		t.Fatalf("New: %v", err)
 	}
 	var wg sync.WaitGroup
 	for range goroutines {
@@ -215,7 +215,7 @@ func runConcurrentWritesCase(t *testing.T, goroutines, perGoroutine int) {
 	}
 }
 
-func Test_EncWriter_concurrentWrites(t *testing.T) {
+func Test_Writer_concurrentWrites(t *testing.T) {
 	t.Parallel()
 	//: table of producer fan-out shapes exercising the Write mutex under -race.
 	tests := []struct {
@@ -234,8 +234,8 @@ func Test_EncWriter_concurrentWrites(t *testing.T) {
 }
 
 // runConstructionZeroizeCase swaps the keyBytes seam for one that retains the
-// exact master-key copy handed into derivation, constructs an EncWriter, then
-// asserts that copy was zeroized before NewEncWriter returned. This is the V29
+// exact master-key copy handed into derivation, constructs an Writer, then
+// asserts that copy was zeroized before New returned. This is the V29
 // regression: it FAILS before deriveSubkey's defer clear(secret) and PASSES
 // after — verified through the instrumented seam, never raw heap memory.
 func runConstructionZeroizeCase(t *testing.T, info string) {
@@ -252,10 +252,10 @@ func runConstructionZeroizeCase(t *testing.T, info string) {
 		return captured
 	}
 	down := &countingSink{}
-	s, err := NewEncWriter(Config{Sink: down, Key: newInternalKey(t), Info: info})
+	s, err := New(Config{Sink: down, Key: newInternalKey(t), Info: info})
 	//: a valid config must construct without error.
 	if err != nil {
-		t.Fatalf("NewEncWriter: %v", err)
+		t.Fatalf("New: %v", err)
 	}
 	//: the seam must have been exercised exactly once during construction.
 	if captured == nil {
@@ -271,7 +271,7 @@ func runConstructionZeroizeCase(t *testing.T, info string) {
 	}
 }
 
-func Test_NewEncWriter_masterCopyZeroizedAtConstruction(t *testing.T) {
+func Test_New_masterCopyZeroizedAtConstruction(t *testing.T) {
 	//: not parallel — this case swaps the package-level keyBytes seam.
 	//: table of info labels exercising the construction-time zeroize path.
 	tests := []struct {
@@ -289,7 +289,7 @@ func Test_NewEncWriter_masterCopyZeroizedAtConstruction(t *testing.T) {
 	}
 }
 
-func Test_EncWriter_keyZeroizedAfterClose(t *testing.T) {
+func Test_Writer_keyZeroizedAfterClose(t *testing.T) {
 	t.Parallel()
 	//: table of info labels whose derived subkey must be zeroized by Close.
 	tests := []struct {
@@ -302,10 +302,10 @@ func Test_EncWriter_keyZeroizedAfterClose(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			down := &countingSink{}
-			s, err := NewEncWriter(Config{Sink: down, Key: newInternalKey(t), Info: tc.info})
+			s, err := New(Config{Sink: down, Key: newInternalKey(t), Info: tc.info})
 			//: a valid config must construct without error.
 			if err != nil {
-				t.Fatalf("NewEncWriter: %v", err)
+				t.Fatalf("New: %v", err)
 			}
 			//: Close must zeroize the derived subkey on every path.
 			if cerr := s.Close(); cerr != nil {

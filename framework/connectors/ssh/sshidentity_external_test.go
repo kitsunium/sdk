@@ -40,7 +40,7 @@ func TestProvePossessionForBindsTheProofToTheAuthorisedFingerprint(t *testing.T)
 
 		dir := t.TempDir()
 		pub, _ := writeKeyPair(t, dir, boundSubject, ownerOnly)
-		identity := sshid.NewSSHIdentity(dir)
+		identity := sshid.NewIdentity(dir)
 
 		//: The value a roster would publish for this subject, rendered by the
 		//: one function whose spelling the roster's contract is about.
@@ -55,7 +55,7 @@ func TestProvePossessionForBindsTheProofToTheAuthorisedFingerprint(t *testing.T)
 
 		dir := t.TempDir()
 		writeKeyPair(t, dir, boundSubject, ownerOnly)
-		identity := sshid.NewSSHIdentity(dir)
+		identity := sshid.NewIdentity(dir)
 
 		//: Step 1: the engine reads what this machine presents and compares it
 		//: against the roster. This is the value the roster authorised.
@@ -89,7 +89,7 @@ func TestProvePossessionForBindsTheProofToTheAuthorisedFingerprint(t *testing.T)
 	t.Run("an unenrolled subject reports no licence, not a mismatch", func(t *testing.T) {
 		t.Parallel()
 
-		identity := sshid.NewSSHIdentity(t.TempDir())
+		identity := sshid.NewIdentity(t.TempDir())
 
 		//: Absence must not be reported as the wrong key: one sends an operator
 		//: to enrolment, the other to a rotation that will not help.

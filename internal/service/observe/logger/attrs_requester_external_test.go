@@ -321,7 +321,7 @@ func TestEverySinkSaysWhetherItReadsTheAttrs(t *testing.T) {
 			return s
 		}},
 		{name: "encwrite over bytes", sink: func(t *testing.T) corelogger.Sink {
-			w, err := encwrite.NewEncWriter(encwrite.Config{Sink: &bytesSink{}, Key: attrsTestKey(t)})
+			w, err := encwrite.New(encwrite.Config{Sink: &bytesSink{}, Key: attrsTestKey(t)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -338,13 +338,13 @@ func TestEverySinkSaysWhetherItReadsTheAttrs(t *testing.T) {
 			return must(t, s, err)
 		}, want: true},
 		{name: "tee over bytes", sink: func(*testing.T) corelogger.Sink {
-			return tee.NewTeeSink(tee.Config{Primaries: []corelogger.Sink{&bytesSink{}}, Spill: &bytesSink{}})
+			return tee.New(tee.Config{Primaries: []corelogger.Sink{&bytesSink{}}, Spill: &bytesSink{}})
 		}},
 		{name: "tee spilling to a reader", sink: func(*testing.T) corelogger.Sink {
-			return tee.NewTeeSink(tee.Config{Primaries: []corelogger.Sink{&bytesSink{}}, Spill: readingSink{}})
+			return tee.New(tee.Config{Primaries: []corelogger.Sink{&bytesSink{}}, Spill: readingSink{}})
 		}, want: true},
 		{name: "tee with a reading primary", sink: func(*testing.T) corelogger.Sink {
-			return tee.NewTeeSink(tee.Config{Primaries: []corelogger.Sink{readingSink{}}})
+			return tee.New(tee.Config{Primaries: []corelogger.Sink{readingSink{}}})
 		}, want: true},
 		{name: "a bytes sink", sink: bytesOnly},
 	}

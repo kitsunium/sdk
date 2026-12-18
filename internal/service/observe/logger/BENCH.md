@@ -647,6 +647,6 @@ AMD EPYC 7351P VM (4 CPUs of the lane), Linux 6.12, go1.27.3, branch
 - **The nonce is drawn into its place in the box**: a `[12]byte` of its own
   escaped through the `cipher.AEAD` interface call, 16 B a box.
 
-The budget `allocs: 0` on `(*EncWriter).Write` (`design/sdk.yaml`, fixture
+The budget `allocs: 0` on `(*encwrite.Writer).Write` (`design/sdk.yaml`, fixture
 `perfWrite`) holds it in the alloc lane. Command:
 `cd internal && go test -run '^$' -bench 'MW_EncWrite$' -benchmem -count 8 ./service/observe/logger/`.

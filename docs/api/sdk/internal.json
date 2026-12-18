@@ -1503,7 +1503,7 @@
       "dir": "service/observe/logger/middleware/encwrite",
       "layer": "service",
       "family": "observe",
-      "doc": "Package encwrite — declares the Config value type consumed by\nNewEncWriter. Kept in its own file per the one-exported-struct rule.\n\nPackage encwrite encrypts each log record's bytes before delivery to a\ndownstream sink — the transform-the-bytes middleware category (ADR 0014 D5).\n\nEncWriter wraps a core/observe/logger.Sink. At construction it derives a per-sink\nsubkey from the configured master key via HKDF-SHA256 (crypto.Subkey), so the\nraw key never seals directly. For every record it seals the record bytes under\nthat subkey with AES-256-GCM (crypto.Seal, nonce hidden in the box), then\nframes the sealed box with a 4-byte big-endian length prefix —\n[uint32 len(box)][box] — before handing it to the downstream sink. Close\nzeroizes both the master key and the derived subkey on every path.\n\nActivate the schemes by blank-importing the AEAD and deriver packages:\n\n\timport (\n\t\t_ \"github.com/kitsunium/sdk/internal/service/crypto/aead/aesgcm\"\n\t\t_ \"github.com/kitsunium/sdk/internal/service/crypto/kdf/hkdfsha256\"\n\t)\n\nPackage encwrite — the EncWriter decorator that seals each record's bytes\nunder a per-sink subkey and frames the box for a downstream byte sink.\n"
+      "doc": "Package encwrite — declares the Config value type consumed by\nNew. Kept in its own file per the one-exported-struct rule.\n\nPackage encwrite encrypts each log record's bytes before delivery to a\ndownstream sink — the transform-the-bytes middleware category (ADR 0014 D5).\n\nWriter wraps a core/observe/logger.Sink. At construction it derives a per-sink\nsubkey from the configured master key via HKDF-SHA256 (crypto.Subkey), so the\nraw key never seals directly. For every record it seals the record bytes under\nthat subkey with AES-256-GCM (crypto.Seal, nonce hidden in the box), then\nframes the sealed box with a 4-byte big-endian length prefix —\n[uint32 len(box)][box] — before handing it to the downstream sink. Close\nzeroizes both the master key and the derived subkey on every path.\n\nActivate the schemes by blank-importing the AEAD and deriver packages:\n\n\timport (\n\t\t_ \"github.com/kitsunium/sdk/internal/service/crypto/aead/aesgcm\"\n\t\t_ \"github.com/kitsunium/sdk/internal/service/crypto/kdf/hkdfsha256\"\n\t)\n\nPackage encwrite — the Writer decorator that seals each record's bytes\nunder a per-sink subkey and frames the box for a downstream byte sink.\n"
     },
     {
       "path": "github.com/kitsunium/sdk/internal/service/observe/logger/middleware/failover",
@@ -1551,7 +1551,7 @@
       "dir": "service/observe/logger/middleware/tee",
       "layer": "service",
       "family": "observe",
-      "doc": "Package tee — declares the Config value type consumed by New. Kept in its\nown file per the one-exported-struct rule.\n\nPackage tee provides a logger middleware that fans each record out to\nevery primary sink and, only when all primaries reject it, spills the\nrecord to a dead-letter sink.\n\n# Scope\n\nThis middleware owns exactly one seam: the dead-letter (spill) path. It\ndelivers a record to every primary core/observe/logger.Sink, aggregates their\nerrors, and — when every primary failed — routes the record to an\noptional spill sink so it is not silently lost.\n\n# Non-goals\n\nPlain fan-out to N sinks belongs to the multi middleware; ordered\nfallback across sinks belongs to the failover middleware. This package\ndoes not duplicate either — it adds only the spill/dead-letter seam.\n\nDurable retry and backoff are also out of scope: the spill sink is a\ndead-letter seam, not a retry queue. A consumer that needs durable retry\ncomposes that behind the spill sink.\n\n# Concurrency\n\nA TeeSink is safe for concurrent producers when its primary and spill\nsinks are. It holds no mutable per-record state.\n\nPackage tee — the TeeSink decorator that fans each record out to every\nprimary sink and spills to a dead-letter sink only when all primaries fail.\n"
+      "doc": "Package tee — declares the Config value type consumed by New. Kept in its\nown file per the one-exported-struct rule.\n\nPackage tee provides a logger middleware that fans each record out to\nevery primary sink and, only when all primaries reject it, spills the\nrecord to a dead-letter sink.\n\n# Scope\n\nThis middleware owns exactly one seam: the dead-letter (spill) path. It\ndelivers a record to every primary core/observe/logger.Sink, aggregates their\nerrors, and — when every primary failed — routes the record to an\noptional spill sink so it is not silently lost.\n\n# Non-goals\n\nPlain fan-out to N sinks belongs to the multi middleware; ordered\nfallback across sinks belongs to the failover middleware. This package\ndoes not duplicate either — it adds only the spill/dead-letter seam.\n\nDurable retry and backoff are also out of scope: the spill sink is a\ndead-letter seam, not a retry queue. A consumer that needs durable retry\ncomposes that behind the spill sink.\n\n# Concurrency\n\nA Sink is safe for concurrent producers when its primary and spill\nsinks are. It holds no mutable per-record state.\n\nPackage tee — the Sink decorator that fans each record out to every\nprimary sink and spills to a dead-letter sink only when all primaries fail.\n"
     },
     {
       "path": "github.com/kitsunium/sdk/internal/service/observe/logger/sink/console",
@@ -92083,29 +92083,41 @@
           "doc": "Info is the HKDF info label for per-sink domain separation; empty falls\nback to a package default that binds the subkey to the sink purpose.\n"
         }
       ],
-      "doc": "Config configures an EncWriter: the downstream sink, the master key the\nper-sink subkey is derived from, and the HKDF info label that binds that\nsubkey to a purpose.\n",
+      "doc": "Config configures an Writer: the downstream sink, the master key the\nper-sink subkey is derived from, and the HKDF info label that binds that\nsubkey to a purpose.\n",
       "file": "service/observe/logger/middleware/encwrite/config.go",
       "layer": "service",
       "family": "observe"
     },
     {
-      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.EncWriter",
-      "kind": "type",
+      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.New",
+      "kind": "func",
       "package": "github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite",
-      "name": "EncWriter",
-      "spelled": "struct{}",
-      "canonical": "struct{}",
-      "doc": "EncWriter seals each record's bytes under a per-sink subkey and writes the\nlength-prefixed sealed box to the downstream sink. Safe for concurrent use.\n",
+      "name": "New",
+      "spelled": "func(cfg Config) (writer *Writer, err error)",
+      "canonical": "func(cfg github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.Config) (writer *github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.Writer, err error)",
+      "doc": "New builds an Writer from cfg, deriving the per-sink subkey\nvia HKDF-SHA256. It returns an error wrapping EncWriteSealFailed when the\nsubkey cannot be derived from cfg.Key.\n",
       "file": "service/observe/logger/middleware/encwrite/encwrite.go",
       "layer": "service",
       "family": "observe"
     },
     {
-      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.(*EncWriter).Close",
+      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.Writer",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite",
+      "name": "Writer",
+      "spelled": "struct{}",
+      "canonical": "struct{}",
+      "doc": "Writer seals each record's bytes under a per-sink subkey and writes the\nlength-prefixed sealed box to the downstream sink. Safe for concurrent use.\n",
+      "file": "service/observe/logger/middleware/encwrite/encwrite.go",
+      "layer": "service",
+      "family": "observe"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.(*Writer).Close",
       "kind": "method",
       "package": "github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite",
       "name": "Close",
-      "recv": "EncWriter",
+      "recv": "Writer",
       "spelled": "func() error",
       "canonical": "func() error",
       "doc": "Close zeroizes the master key and the derived subkey on every path, then\ncloses the downstream sink.\n",
@@ -92114,11 +92126,11 @@
       "family": "observe"
     },
     {
-      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.(*EncWriter).Flush",
+      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.(*Writer).Flush",
       "kind": "method",
       "package": "github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite",
       "name": "Flush",
-      "recv": "EncWriter",
+      "recv": "Writer",
       "spelled": "func(ctx context.Context) error",
       "canonical": "func(ctx context.Context) error",
       "doc": "Flush forwards the flush to the downstream sink; this middleware buffers\nnothing of its own.\n",
@@ -92127,11 +92139,11 @@
       "family": "observe"
     },
     {
-      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.(*EncWriter).WantsAttrs",
+      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.(*Writer).WantsAttrs",
       "kind": "method",
       "package": "github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite",
       "name": "WantsAttrs",
-      "recv": "EncWriter",
+      "recv": "Writer",
       "spelled": "func() bool",
       "canonical": "func() bool",
       "doc": "WantsAttrs answers corelogger.AttrsRequester for the downstream sink,\nwhich receives the record unchanged.\n",
@@ -92140,26 +92152,14 @@
       "family": "observe"
     },
     {
-      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.(*EncWriter).Write",
+      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.(*Writer).Write",
       "kind": "method",
       "package": "github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite",
       "name": "Write",
-      "recv": "EncWriter",
+      "recv": "Writer",
       "spelled": "func(ctx context.Context, r corelogger.RecordEvent, p []byte) (n int, err error)",
       "canonical": "func(ctx context.Context, r github.com/kitsunium/sdk/internal/core/observe/logger.RecordEvent, p []byte) (n int, err error)",
       "doc": "Write seals p under the per-sink subkey, frames it with a length prefix, and\ndelivers it to the downstream sink. It returns the downstream byte count.\n",
-      "file": "service/observe/logger/middleware/encwrite/encwrite.go",
-      "layer": "service",
-      "family": "observe"
-    },
-    {
-      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.NewEncWriter",
-      "kind": "func",
-      "package": "github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite",
-      "name": "NewEncWriter",
-      "spelled": "func(cfg Config) (writer *EncWriter, err error)",
-      "canonical": "func(cfg github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.Config) (writer *github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.EncWriter, err error)",
-      "doc": "NewEncWriter builds an EncWriter from cfg, deriving the per-sink subkey\nvia HKDF-SHA256. It returns an error wrapping EncWriteSealFailed when the\nsubkey cannot be derived from cfg.Key.\n",
       "file": "service/observe/logger/middleware/encwrite/encwrite.go",
       "layer": "service",
       "family": "observe"
@@ -92541,41 +92541,41 @@
           "doc": "Spill is the optional dead-letter sink. It receives a record only when\nall primaries failed. A nil Spill disables the dead-letter seam.\n"
         }
       ],
-      "doc": "Config configures a TeeSink: the primary sinks every record is fanned out\nto, plus an optional spill sink that receives a record only when every\nprimary rejected it.\n",
+      "doc": "Config configures a Sink: the primary sinks every record is fanned out\nto, plus an optional spill sink that receives a record only when every\nprimary rejected it.\n",
       "file": "service/observe/logger/middleware/tee/config.go",
       "layer": "service",
       "family": "observe"
     },
     {
-      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee.NewTeeSink",
+      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee.New",
       "kind": "func",
       "package": "github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee",
-      "name": "NewTeeSink",
-      "spelled": "func(cfg Config) *TeeSink",
-      "canonical": "func(cfg github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee.Config) *github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee.TeeSink",
-      "doc": "NewTeeSink builds a TeeSink from cfg. The primaries slice is copied so\nlater caller mutation cannot affect the sink. A nil cfg.Spill disables the\ndead-letter seam.\n",
+      "name": "New",
+      "spelled": "func(cfg Config) *Sink",
+      "canonical": "func(cfg github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee.Config) *github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee.Sink",
+      "doc": "New builds a Sink from cfg. The primaries slice is copied so\nlater caller mutation cannot affect the sink. A nil cfg.Spill disables the\ndead-letter seam.\n",
       "file": "service/observe/logger/middleware/tee/tee.go",
       "layer": "service",
       "family": "observe"
     },
     {
-      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee.TeeSink",
+      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee.Sink",
       "kind": "type",
       "package": "github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee",
-      "name": "TeeSink",
+      "name": "Sink",
       "spelled": "struct{}",
       "canonical": "struct{}",
-      "doc": "TeeSink fans every record out to all primary sinks. When — and only when —\nevery primary rejects the record, it routes that record to the optional\nspill (dead-letter) sink. A record accepted by at least one primary is\nnever spilled.\n",
+      "doc": "Sink fans every record out to all primary sinks. When — and only when —\nevery primary rejects the record, it routes that record to the optional\nspill (dead-letter) sink. A record accepted by at least one primary is\nnever spilled.\n",
       "file": "service/observe/logger/middleware/tee/tee.go",
       "layer": "service",
       "family": "observe"
     },
     {
-      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee.(*TeeSink).Close",
+      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee.(*Sink).Close",
       "kind": "method",
       "package": "github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee",
       "name": "Close",
-      "recv": "TeeSink",
+      "recv": "Sink",
       "spelled": "func() error",
       "canonical": "func() error",
       "doc": "Close closes every primary and the spill sink, aggregating any errors with\nerrors.Join.\n",
@@ -92584,11 +92584,11 @@
       "family": "observe"
     },
     {
-      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee.(*TeeSink).Flush",
+      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee.(*Sink).Flush",
       "kind": "method",
       "package": "github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee",
       "name": "Flush",
-      "recv": "TeeSink",
+      "recv": "Sink",
       "spelled": "func(ctx context.Context) error",
       "canonical": "func(ctx context.Context) error",
       "doc": "Flush forwards the flush to every primary and the spill sink, aggregating\nany errors with errors.Join.\n",
@@ -92597,11 +92597,11 @@
       "family": "observe"
     },
     {
-      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee.(*TeeSink).WantsAttrs",
+      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee.(*Sink).WantsAttrs",
       "kind": "method",
       "package": "github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee",
       "name": "WantsAttrs",
-      "recv": "TeeSink",
+      "recv": "Sink",
       "spelled": "func() bool",
       "canonical": "func() bool",
       "doc": "WantsAttrs answers corelogger.AttrsRequester: true when a primary or the\nspill sink reads RecordEvent.Attrs, since each receives the record.\n",
@@ -92610,11 +92610,11 @@
       "family": "observe"
     },
     {
-      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee.(*TeeSink).Write",
+      "id": "go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee.(*Sink).Write",
       "kind": "method",
       "package": "github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee",
       "name": "Write",
-      "recv": "TeeSink",
+      "recv": "Sink",
       "spelled": "func(ctx context.Context, r corelogger.RecordEvent, p []byte) (n int, err error)",
       "canonical": "func(ctx context.Context, r github.com/kitsunium/sdk/internal/core/observe/logger.RecordEvent, p []byte) (n int, err error)",
       "doc": "Write fans r out to every primary sink. It returns the byte count of the\nfirst primary that accepted the record. When all primaries fail, the record\nis routed to the spill sink and a CodeTeeAllBranchesFailed error wrapping\nthe joined causes is returned; if the spill also fails, CodeSpillFailed is\nreturned instead.\n",

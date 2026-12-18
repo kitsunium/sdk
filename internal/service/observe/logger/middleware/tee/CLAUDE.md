@@ -18,7 +18,7 @@ seam, not a retry queue. Compose retry behind the spill sink.
 
 | File | Role |
 |---|---|
-| `tee.go` | `TeeSink` + `NewTeeSink` (returns `*TeeSink`) + `Write` / `Flush` / `Close` + wrap helpers |
+| `tee.go` | `Sink` + `New` (returns `*Sink`) + `Write` / `Flush` / `Close` + wrap helpers |
 | `config.go` | `Config` value type (`Primaries`, `Spill`) |
 | `internal/core/observe/logger/middleware/tee` | its sentinels — range 0.3.29.\* — declared in the core mirror since ADR 0160; this package declares none |
 | `doc.go` | the package comment — kit writes it from the design (ADR 0167): scope, non-goals, concurrency |
@@ -48,7 +48,7 @@ Declared in `internal/core/observe/logger/middleware/tee` since ADR 0160 §2: th
 ## Concurrency
 
 Safe for concurrent producers when the primary and spill sinks are. The
-`TeeSink` holds no mutable per-record state.
+`Sink` holds no mutable per-record state.
 
 ## Do NOT
 

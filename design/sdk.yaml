@@ -826,7 +826,7 @@ budgets:
   # at construction (crypto.NewSealer), the box sealed straight after its
   # length prefix into a frame borrowed from the kernel's buffer pool, the
   # nonce drawn into its place in the box. Nothing a record — it was 6.
-  - fn: go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.(*EncWriter).Write
+  - fn: go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.(*Writer).Write
     allocs: 0
     fixture: Write
   # An OTLP/JSON export (#813): the tree's attributes and values come from
