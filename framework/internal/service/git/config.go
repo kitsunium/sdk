@@ -25,8 +25,10 @@ type Config struct {
 	// caller that asked for develop must never be answered against main. One
 	// that is not a ref name, or does not name a commit in this repository, makes
 	// Resolve degrade with a reason that names it, like every other case it
-	// cannot judge. Resolve reads the name as given — develop is the local
-	// branch, origin/develop the remote-tracking one.
+	// cannot judge. The name is looked up as a local branch, then a remote-tracking
+	// branch, then a tag (develop, origin/develop, v1), so a tag never shadows a
+	// branch of the same name; a revision expression (HEAD~1, a range) or a commit
+	// id is not a name and is refused or unresolved.
 	BaseRef string
 }
 

@@ -131,6 +131,16 @@ func TestResolveBaseRefExcludesWhatTheReferenceAlreadyHolds(t *testing.T) {
 			},
 			wantIn: []string{"feat.go"}, wantNo: []string{"dev.go"},
 		},
+		{
+			name: "a tag of the same name does not shadow the branch",
+			ref:  "develop",
+			setup: func(t *testing.T, root string) {
+				t.Helper()
+				//: A tag on the feature tip: read first, it would make the set empty.
+				runGit(t, root, "tag", "develop", "HEAD")
+			},
+			wantIn: []string{"feat.go"}, wantNo: []string{"dev.go"},
+		},
 		{name: "fully spelled reference", ref: "refs/heads/develop", wantIn: []string{"feat.go"}, wantNo: []string{"dev.go"}},
 	}
 	for _, c := range cases {
@@ -173,6 +183,8 @@ func TestResolveBaseRefUnresolvedDegradesWithoutFallingBackToMain(t *testing.T) 
 	cases := []tc{
 		{"remote branch that was never fetched", "origin/develop", false},
 		{"branch that does not exist", "nope", false},
+		{"HEAD is no named reference", "HEAD", false},
+		{"commit id", "", true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

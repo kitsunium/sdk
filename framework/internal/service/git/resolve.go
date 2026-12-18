@@ -89,11 +89,18 @@ func Resolve(ctx context.Context, cfg Config) coregit.ResolutionValue {
 		//: Degrade loudly: everything is in scope.
 		return fullFallback(reason)
 	}
+	//: The resolution reports the reference as the caller spelled it, while git
+	//: is handed the full name chooseBaseRef settled on.
+	reported := baseRef
+	//: A named reference keeps its own spelling in the answer.
+	if cfg.BaseRef != "" {
+		reported = cfg.BaseRef
+	}
 	baseSHA, ok := mergeBase(ctx, root, baseRef)
 	//: Unrelated histories / unborn branch → no comparison point.
 	if !ok {
 		//: Degrade loudly: everything is in scope.
-		return fullFallback("no merge-base with " + baseRef + " — everything in scope")
+		return fullFallback("no merge-base with " + reported + " — everything in scope")
 	}
 	headSHA, err := runGitOutput(ctx, root, "rev-parse", "HEAD")
 	//: An unresolved HEAD (empty repo) → everything in scope.
@@ -114,7 +121,7 @@ func Resolve(ctx context.Context, cfg Config) coregit.ResolutionValue {
 	//: Successful resolution — the set is trustworthy.
 	return coregit.ResolutionValue{
 		Set:     set,
-		BaseRef: baseRef,
+		BaseRef: reported,
 		BaseSHA: baseSHA,
 		HeadSHA: headSHA,
 	}
@@ -261,7 +268,8 @@ func shallowState(ctx context.Context, root string) (shallow, known bool) {
 
 // chooseBaseRef returns the reference the branch is compared with, or the
 // reason none could be used. An empty request keeps the resolver's default; a
-// named one is the only candidate, so it never falls back to the default.
+// named one is the only candidate, so it never falls back to the default. A
+// named reference is returned as the full name it resolved to.
 func chooseBaseRef(ctx context.Context, root, requested string) (ref, reason string) {
 	//: No request: today's behaviour, byte for byte.
 	if requested == "" {
@@ -279,14 +287,32 @@ func chooseBaseRef(ctx context.Context, root, requested string) (ref, reason str
 		//: Refused before any invocation; %q keeps a control byte out of the log.
 		return "", fmt.Sprintf("base ref %q refused: not a reference name — everything in scope", requested)
 	}
-	//: ^{commit} makes a tag or a blob answer as what it is: only a commit
-	//: can be a merge-base.
-	if !gitProbe(ctx, root, "rev-parse", "--verify", "--quiet", requested+"^{commit}") {
-		//: Named, so the caller sees which reference was missing; never main.
-		return "", fmt.Sprintf("base ref %q unresolved — everything in scope", requested)
+	//: A name is looked up in git's namespaces in a fixed order, not through
+	//: rev-parse's own: there a tag outranks a branch, so a tag named develop
+	//: on HEAD would silently make the set empty.
+	for _, full := range namedRefCandidates(requested) {
+		//: ^{commit} makes a tag of a blob or a tree fail: only a commit can be
+		//: a merge-base.
+		if gitProbe(ctx, root, "rev-parse", "--verify", "--quiet", full+"^{commit}") {
+			//: The first namespace that holds the name; the full name is what git gets.
+			return full, ""
+		}
 	}
-	//: The caller's reference, as spelled.
-	return requested, ""
+	//: Named, so the caller sees which reference was missing; never main.
+	return "", fmt.Sprintf("base ref %q unresolved — everything in scope", requested)
+}
+
+// namedRefCandidates lists the full reference names a caller's name can mean,
+// in the order they are tried: a local branch, a remote-tracking branch, a tag.
+// A name that already begins with refs/ is taken as fully spelled.
+func namedRefCandidates(name string) []string {
+	//: Already a full name: nothing to prefix.
+	if strings.HasPrefix(name, "refs/") {
+		//: The caller chose the namespace.
+		return []string{name}
+	}
+	//: Branches before tags, as a caller who writes "develop" means the branch.
+	return []string{"refs/heads/" + name, "refs/remotes/" + name, "refs/tags/" + name}
 }
 
 // isRefName reports whether s can be handed to git as a reference NAME, and not

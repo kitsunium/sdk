@@ -220,6 +220,7 @@ files:
       - trimRepoTail
       - shallowState
       - chooseBaseRef
+      - namedRefCandidates
       - isRefName
       - isRevisionSyntax
       - resolveBaseRef
@@ -550,10 +551,18 @@ functions:
   - doc: |-
       chooseBaseRef returns the reference the branch is compared with, or the
       reason none could be used. An empty request keeps the resolver's default; a
-      named one is the only candidate, so it never falls back to the default.
+      named one is the only candidate, so it never falls back to the default. A
+      named reference is returned as the full name it resolved to.
     name: chooseBaseRef
     params: ctx context.Context, root, requested string
     results: ref, reason string
+  - doc: |-
+      namedRefCandidates lists the full reference names a caller's name can mean,
+      in the order they are tried: a local branch, a remote-tracking branch, a tag.
+      A name that already begins with refs/ is taken as fully spelled.
+    name: namedRefCandidates
+    params: name string
+    results: "[]string"
   - doc: |-
       isRefName reports whether s can be handed to git as a reference NAME, and not
       as a revision expression or an option.
@@ -761,8 +770,10 @@ types:
           caller that asked for develop must never be answered against main. One
           that is not a ref name, or does not name a commit in this repository, makes
           Resolve degrade with a reason that names it, like every other case it
-          cannot judge. Resolve reads the name as given — develop is the local
-          branch, origin/develop the remote-tracking one.
+          cannot judge. The name is looked up as a local branch, then a remote-tracking
+          branch, then a tag (develop, origin/develop, v1), so a tag never shadows a
+          branch of the same name; a revision expression (HEAD~1, a range) or a commit
+          id is not a name and is refused or unresolved.
         name: BaseRef
         type: string
     kind: struct

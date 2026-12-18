@@ -107,7 +107,8 @@ Superseded by ADR 0154 (the charter); ADR 0087 stays as the incident's record, a
 ## Rules from ADR 0254
 
 - **A named `BaseRef` is the only candidate.** Never fall back to the default branch for it: that answers a question the caller did not ask.
-- **Refuse the shape before git sees it.** `isRefName` rejects a leading `-`, space, control byte and DEL; it does not judge existence.
+- **Refuse the shape before git sees it.** `isRefName` rejects a leading `-`, space, control byte, DEL and revision syntax (`~ ^ : ? * [ \`, `..`, `@{`, `@`); it does not judge existence.
+- **Look a name up by namespace.** `namedRefCandidates`: heads, remotes, tags — never `rev-parse`'s own order, where a tag outranks a branch.
 
 ## Do NOT
 

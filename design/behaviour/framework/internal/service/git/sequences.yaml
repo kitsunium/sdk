@@ -1069,12 +1069,19 @@ sequences:
             - return: fullFallback(reason)
               to: fullFallback
           when: reason != ""
+      - bind: reported
+        eval: baseRef
+      - opt:
+          do:
+            - set: reported
+              value: cfg.BaseRef
+          when: cfg.BaseRef != ""
       - bind: baseSHA, ok
         eval: mergeBase(ctx, root, baseRef)
         to: mergeBase
       - opt:
           do:
-            - return: fullFallback("no merge-base with " + baseRef + " — everything in scope")
+            - return: fullFallback("no merge-base with " + reported + " — everything in scope")
               to: fullFallback
           when: "!ok"
       - bind: headSHA, err
@@ -1100,7 +1107,7 @@ sequences:
       - return: |-
           coregit.ResolutionValue{
           		Set:     set,
-          		BaseRef: baseRef,
+          		BaseRef: reported,
           		BaseSHA: baseSHA,
           		HeadSHA: headSHA,
           	}
@@ -1263,11 +1270,23 @@ sequences:
           do:
             - return: "\"\", fmt.Sprintf(\"base ref %q refused: not a reference name — everything in scope\", requested)"
           when: "!isRefName(requested)"
+      - loop:
+          do:
+            - opt:
+                do:
+                  - return: full, ""
+                when: gitProbe(ctx, root, "rev-parse", "--verify", "--quiet", full+"^{commit}")
+          key: _
+          range: namedRefCandidates(requested)
+          value: full
+      - return: "\"\", fmt.Sprintf(\"base ref %q unresolved — everything in scope\", requested)"
+  - of: namedRefCandidates
+    steps:
       - opt:
           do:
-            - return: "\"\", fmt.Sprintf(\"base ref %q unresolved — everything in scope\", requested)"
-          when: "!gitProbe(ctx, root, \"rev-parse\", \"--verify\", \"--quiet\", requested+\"^{commit}\")"
-      - return: requested, ""
+            - return: "[]string{name}"
+          when: strings.HasPrefix(name, "refs/")
+      - return: "[]string{\"refs/heads/\" + name, \"refs/remotes/\" + name, \"refs/tags/\" + name}"
   - of: isRevisionSyntax
     steps:
       - return: s == "@" || strings.Contains(s, "..") || strings.Contains(s, "@{")

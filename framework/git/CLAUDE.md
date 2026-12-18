@@ -68,9 +68,9 @@ successful read of `""`.
 Empty keeps the resolver's choice (`origin/HEAD`, then the candidates). A named
 reference never falls back to them — a caller that asked for `develop` is not
 answered against `main` — and one that is missing, names no commit, or is not a
-reference name (leading `-`, space, control byte) is a degraded `Resolution`
-whose `Reason` names it (ADR 0254). It is read as spelled: `develop` is the
-local branch, `origin/develop` the remote-tracking one.
+reference name (leading `-`, space, control byte, a revision expression such as `HEAD~0`) is a degraded `Resolution`
+whose `Reason` names it (ADR 0254). It is looked up as a local branch, then a
+remote-tracking branch, then a tag, so a tag never shadows a branch.
 
 ## Check Degraded before reading Set
 

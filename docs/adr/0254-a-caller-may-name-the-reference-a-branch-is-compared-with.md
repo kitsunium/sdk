@@ -18,10 +18,10 @@ The default is right for the common repository and stays as it is. What is missi
 
 1. **A field of `Config`: `BaseRef string`.** It is named after `Resolution.BaseRef`, the field that already reports the reference a changed set was computed against: what the caller names in and what the resolution reports out are the same word. `Base` alone was rejected, because it would sit beside a `BaseRef` and a `BaseSHA` that mean the same thing under another spelling.
 2. **Empty is today's behaviour, unchanged** (ADR 0031): `origin/HEAD`, then the candidate list. The default reference is not changed.
-3. **A named reference is used alone.** There is no fallback to `origin/HEAD` or the candidates: a caller that asked for `develop` and was answered against `main` got a confident answer to a question it did not ask, which is the failure ADR 0076 exists to prevent. The name is read as given, so `develop` is the local branch and `origin/develop` the remote-tracking one; it must name a commit (`rev-parse --verify --quiet <ref>^{commit}`), so a tag of a blob or a tree is refused like a missing name.
+3. **A named reference is used alone.** There is no fallback to `origin/HEAD` or the candidates: a caller that asked for `develop` and was answered against `main` got a confident answer to a question it did not ask, which is the failure ADR 0076 exists to prevent. The name is looked up in git's namespaces in a fixed order, `refs/heads/<name>`, `refs/remotes/<name>`, `refs/tags/<name>` — a name already beginning with `refs/` is taken as written — and the first that names a commit wins (`rev-parse --verify --quiet <full>^{commit}`). It is not left to `rev-parse`'s own order, where a tag outranks a branch: a tag `develop` on `HEAD` would have emptied the set. Git is then handed the full name, so nothing else can be meant. A tag of a blob or a tree is refused like a missing name.
 4. **A name that cannot be used degrades, with a reason that names it.** `Resolve` still returns no error and the rule "a doubt gives a degraded result" is untouched: an unresolved name gives `FullFallback` and `base ref "x" unresolved`, and a value that is not a reference name gives `base ref "x" refused: not a reference name`. The reason quotes the value (`%q`), so a control byte cannot split a log line.
-5. **The shape is checked before any git invocation.** A value is refused when it starts with `-` (an option in disguise: `-x`, `--output=…`), or holds a space, a control byte or DEL, none of which a reference name may contain and every one of which can split an argument. This is a refusal of what git could read as something else, not a re-implementation of `check-ref-format`: whether the name exists stays git's answer. The runner's existing hardening applies to the probe as to every other invocation.
-6. **`Resolution.BaseRef` reports the name as the caller spelled it**, and `BaseSHA` the merge-base, as for a default.
+5. **The shape is checked before any git invocation, and only a name passes.** A value is refused when it starts with `-` (an option in disguise: `-x`, `--output=…`), holds a space, a control byte or DEL, one of the characters `git-check-ref-format` forbids and revision syntax uses (`~ ^ : ? * [ \`), `..` or `@{`, or is `@`. Without this, `HEAD~0` or `HEAD^{commit}` would pass the existence probe, make the merge-base `HEAD` itself, and yield an empty set that is not a degrade. This is a refusal of what is not a name, not a re-implementation of `check-ref-format`: whether the name exists stays git's answer. A commit id and `HEAD` are not names either: they match no namespace above and degrade as unresolved. The runner's existing hardening applies to the probe as to every other invocation.
+6. **`Resolution.BaseRef` reports the name as the caller spelled it**, and `BaseSHA` the merge-base, as for a default, although git was handed the full name.
 
 ## Consequences / Semantics
 
@@ -46,7 +46,7 @@ A `branch.<name>.base` or a hosting-side setting is one more source that can dis
 
 ### Why not accept any revision expression
 
-`HEAD~3`, a SHA or `A...B` would work through `rev-parse`, but the field is documented as a reference name and the refusals above rest on that: accepting expressions widens what a hostile value can mean.
+`HEAD~3`, a SHA or `A...B` would work through `rev-parse`, but `HEAD~0` and `HEAD^{commit}` then give an empty, non-degraded set, and the field is documented as a reference name: accepting expressions widens what a value can mean.
 
 ## Deferred
 
