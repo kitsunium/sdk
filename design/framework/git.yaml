@@ -105,7 +105,7 @@ packages:
       ContainsLine answers false for every line.
 
       Config.BaseRef is the caller's choice of reference. Empty keeps the resolver's
-      own: origin/HEAD, then main and master. A named one is used alone — a caller
+      own: origin/HEAD, then origin/main, origin/master, main and master, in that order. A named one is used alone — a caller
       that asked for develop is never answered against main — and one that is not a
       reference name or names no commit degrades with a reason that names it
       (ADR 0254).
@@ -700,7 +700,8 @@ packages:
               type: IncludeFunc
             - doc: |-
                 BaseRef names the reference the branch is compared with. Empty keeps the
-                resolver's own choice: origin/HEAD, then the conventional default branches.
+                resolver's own choice: origin/HEAD, then origin/main, origin/master, main and
+                master, in that order.
 
                 A named reference is used alone, with no fallback to those candidates: a
                 caller that asked for develop must never be answered against main. One

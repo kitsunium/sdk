@@ -37,7 +37,7 @@ The distinction is the reason this package exists in this shape. "Nothing change
 
 The set spans four sources, because a review that ignored uncommitted work would contradict what the author sees: the three-dot merge-base delta to HEAD, the index, the working tree, and untracked files. Renames and copies are detected (-M -C); a pure rename or a deletion marks the file and its directory touched while contributing no line range, so ContainsFile answers true where ContainsLine answers false for every line.
 
-Config.BaseRef is the caller's choice of reference. Empty keeps the resolver's own: origin/HEAD, then main and master. A named one is used alone — a caller that asked for develop is never answered against main — and one that is not a reference name or names no commit degrades with a reason that names it (ADR 0254).
+Config.BaseRef is the caller's choice of reference. Empty keeps the resolver's own: origin/HEAD, then origin/main, origin/master, main and master, in that order. A named one is used alone — a caller that asked for develop is never answered against main — and one that is not a reference name or names no commit degrades with a reason that names it (ADR 0254).
 
 Config.Include is the caller's policy for which files belong. A nil Include admits everything; a Go tool passes a ".go" suffix test and a generated-file probe. The source implementation hard-coded exactly that pair, and this package deliberately does not: it is one caller's policy, not the domain's.
 
@@ -253,7 +253,8 @@ type Config struct {
 	// that wants everything passes nil.
 	Include IncludeFunc
 	// BaseRef names the reference the branch is compared with. Empty keeps the
-	// resolver's own choice: origin/HEAD, then the conventional default branches.
+	// resolver's own choice: origin/HEAD, then origin/main, origin/master, main and
+	// master, in that order.
 	//
 	// A named reference is used alone, with no fallback to those candidates: a
 	// caller that asked for develop must never be answered against main. One

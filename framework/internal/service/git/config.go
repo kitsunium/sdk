@@ -19,7 +19,8 @@ type Config struct {
 	// that wants everything passes nil.
 	Include IncludeFunc
 	// BaseRef names the reference the branch is compared with. Empty keeps the
-	// resolver's own choice: origin/HEAD, then the conventional default branches.
+	// resolver's own choice: origin/HEAD, then origin/main, origin/master, main and
+	// master, in that order.
 	//
 	// A named reference is used alone, with no fallback to those candidates: a
 	// caller that asked for develop must never be answered against main. One

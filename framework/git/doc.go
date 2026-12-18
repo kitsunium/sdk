@@ -45,7 +45,7 @@
 // ContainsLine answers false for every line.
 //
 // Config.BaseRef is the caller's choice of reference. Empty keeps the resolver's
-// own: origin/HEAD, then main and master. A named one is used alone — a caller
+// own: origin/HEAD, then origin/main, origin/master, main and master, in that order. A named one is used alone — a caller
 // that asked for develop is never answered against main — and one that is not a
 // reference name or names no commit degrades with a reason that names it
 // (ADR 0254).
