@@ -177,7 +177,9 @@ func (a *App) openDatabase(ctx context.Context, d *database) (*opened, error) {
 	}
 	db, err := a.tune(d, pool, &desc)
 	if err != nil {
-		_ = pool.Close()
+		if cerr := pool.Close(); cerr != nil {
+			return nil, errors.Join(err, cerr)
+		}
 		return nil, err
 	}
 	return &opened{url: desc, from: from, pool: pool, db: db}, nil

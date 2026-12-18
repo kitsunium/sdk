@@ -11662,9 +11662,14 @@ sequences:
         to: a.tune
       - opt:
           do:
-            - set: _
-              to: pool.Close
-              value: pool.Close()
+            - opt:
+                do:
+                  - return: nil, errors.Join(err, cerr)
+                init:
+                  bind: cerr
+                  eval: pool.Close()
+                  to: pool.Close
+                when: cerr != nil
             - return: nil, err
           when: err != nil
       - return: "&opened{url: desc, from: from, pool: pool, db: db}, nil"

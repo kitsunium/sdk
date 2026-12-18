@@ -12866,6 +12866,8 @@ sequences:
         kind: self
       - id: syscall
         kind: stdlib
+      - id: closeFDs
+        kind: internal
     steps:
       - set: fd, err
         to: syscall
@@ -12876,9 +12878,8 @@ sequences:
           when: err != nil
       - opt:
           do:
-            - set: _
-              to: syscall
-              value: syscall.Close(fd)
+            - eval: closeFDs([]int{fd})
+              to: closeFDs
             - return: "-1, 0, err"
           init:
             bind: err
@@ -12887,9 +12888,8 @@ sequences:
           when: err != nil
       - opt:
           do:
-            - set: _
-              to: syscall
-              value: syscall.Close(fd)
+            - eval: closeFDs([]int{fd})
+              to: closeFDs
             - return: "-1, 0, err"
           init:
             bind: err
@@ -12901,18 +12901,16 @@ sequences:
         to: syscall
       - opt:
           do:
-            - set: _
-              to: syscall
-              value: syscall.Close(fd)
+            - eval: closeFDs([]int{fd})
+              to: closeFDs
             - return: "-1, 0, err"
           when: err != nil
       - bind: in4, ok
         eval: sa.(*syscall.SockaddrInet4)
       - opt:
           do:
-            - set: _
-              to: syscall
-              value: syscall.Close(fd)
+            - eval: closeFDs([]int{fd})
+              to: closeFDs
             - return: "-1, 0, syscall.EAFNOSUPPORT"
           when: "!ok"
       - return: fd, in4.Port, nil
