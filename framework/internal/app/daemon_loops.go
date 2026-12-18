@@ -243,9 +243,7 @@ func schedulerText(entries int) string {
 }
 
 // start runs the scheduler until stop.
-//
-//ktn:allow-unused-param: the starter interface passes a context this component does not need
-func (r *schedRunner) start(_ context.Context) error {
+func (r *schedRunner) start() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.stopped = false
