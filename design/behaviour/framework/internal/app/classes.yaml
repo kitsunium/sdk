@@ -13910,7 +13910,8 @@ types:
         results: "[]model.Diagnostic"
       - doc: |-
           mockList is every replacement a test gave the app, by node — the Studio
-          shows each on its node and never edits one; nil without any.
+          shows each on its node and never edits one. Without any it is empty, never
+          nil: the Studio's JSON wants [], not null.
         name: mockList
         recv: a *App
         results: "[]model.Mock"
