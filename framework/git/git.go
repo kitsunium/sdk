@@ -35,8 +35,8 @@ type LineRange = coregit.LineRangeValue
 // outcome where none could be trusted. It aliases the core git value type.
 type Resolution = coregit.ResolutionValue
 
-// Config is where the repository is and which files the caller counts as
-// changed. It aliases the service type: these are one implementation's
+// Config is where the repository is, which files the caller counts as
+// changed and, optionally, which reference the branch is compared with. It aliases the service type: these are one implementation's
 // construction parameters, which is what ADR 0074 says belongs with the engine.
 type Config = svcgit.Config
 

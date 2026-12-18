@@ -44,6 +44,12 @@
 // touched while contributing no line range, so ContainsFile answers true where
 // ContainsLine answers false for every line.
 //
+// Config.BaseRef is the caller's choice of reference. Empty keeps the resolver's
+// own: origin/HEAD, then origin/main, origin/master, main and master, in that order. A named one is used alone — a caller
+// that asked for develop is never answered against main — and one that is not a
+// reference name or names no commit degrades with a reason that names it
+// (ADR 0254).
+//
 // Config.Include is the caller's policy for which files belong. A nil Include
 // admits everything; a Go tool passes a ".go" suffix test and a generated-file
 // probe. The source implementation hard-coded exactly that pair, and this
