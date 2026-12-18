@@ -42179,8 +42179,8 @@ sequences:
         to: a.wired.Load
       - opt:
           do:
-            - return: "[]model.Mock{}"
-          when: w == nil
+            - return: nil
+          when: w == nil || len(w.replaced) == 0
       - bind: out
         eval: make([]model.Mock, 0, len(w.replaced))
       - loop:

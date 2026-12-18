@@ -1,6 +1,6 @@
 # ADR 0262 — an empty slice stays non-nil where nil would say something else
 
-- **Status**: Accepted on 2026-12-18 — 7 assisted finding(s) of KTN-VAR-NILSLICE
+- **Status**: Accepted on 2026-12-18 — 6 assisted finding(s) of KTN-VAR-NILSLICE
 - **Date**: 2026-12-18
 - **Deciders**: SDK maintainers
 - **Area**: framework
@@ -9,13 +9,12 @@
 
 ## Context
 
-ktn-linter v1.54.0 reports 7 KTN-VAR-NILSLICE finding(s) on this tree as assisted: each rests on a heuristic, and only a verdict signed by a human and pinned to the declaration dismisses it. Each target was reviewed against the code; where a better form existed, the code was changed instead. These are the ones where the code stays.
+ktn-linter v1.54.0 reports 6 KTN-VAR-NILSLICE finding(s) on this tree as assisted: each rests on a heuristic, and only a verdict signed by a human and pinned to the declaration dismisses it. Each target was reviewed against the code; where a better form existed, the code was changed instead. These are the ones where the code stays.
 
 ## Decision
 
 Each empty non-nil slice is part of a contract: JSON `[]` rather than `null`, a `(value, ok)` result where nil means "not this shape", a SQL bound that must not be NULL, or an encoded empty message as proto.Marshal returns it.
 
-- `framework/internal/app/replace.go` `func:(*App).mockList`: mockList feeds the Studio's JSON, where an empty list must encode as [] and not null; its doc comment says so.
 - `framework/internal/app/seal_json.go` `func:objectMembers`: objectMembers returns (members, ok): an empty non-nil slice says 'an object with no member', distinct from nil, false for 'not an object'.
 - `framework/internal/app/seal_json.go` `func:arrayElems`: arrayElems returns (elems, ok): an empty non-nil slice says 'an empty array', distinct from nil, false for 'not an array'.
 - `framework/internal/app/workflow.go` `func:(*WorkflowService).instanceList`: instanceList feeds the Studio's JSON, where an empty list must encode as [] and not null.
@@ -27,15 +26,6 @@ The block below is what ktn-linter reads (`docs/adr`, its default verdict direct
 
 ```yaml verdicts
 verdicts:
-  - rule: KTN-VAR-NILSLICE
-    reason: heuristic
-    path: framework/internal/app/replace.go
-    decl: "func:(*App).mockList"
-    occurrence: "node#30"
-    pin: v1:4520f77d4d2e2b399f1d657fddb91fe8219aeffc462abafe978b029504471e51
-    reviewed_by: "ai:claude-opus-5-5"
-    decided_by: "human:kodflow"
-    decided_on: "2026-12-18"
   - rule: KTN-VAR-NILSLICE
     reason: heuristic
     path: framework/internal/app/seal_json.go
@@ -94,7 +84,7 @@ verdicts:
 
 ## Consequences
 
-Once signed, the 7 finding(s) leave ktn-linter's report. A later edit of one of these declarations changes its pin, and the finding returns for a new review.
+Once signed, the 6 finding(s) leave ktn-linter's report. A later edit of one of these declarations changes its pin, and the finding returns for a new review.
 
 ## Breaking changes
 
@@ -102,7 +92,7 @@ None. No code changes with this record.
 
 ## Alternatives considered
 
-The one empty slice that served nothing, `pathchain.split`'s, was replaced by nil in kitsunium/sdk#1680: its caller reads the result by its length only.
+Two empty slices served nothing and were replaced by nil in kitsunium/sdk#1680. `pathchain.split`'s caller reads the result by its length only. `(*App).mockList`'s one reader keeps the list only when it holds a mock, and `Runtime.Mocks` is omitted from the JSON when empty, so the [] its verdict claimed never reached the Studio.
 
 ## References
 

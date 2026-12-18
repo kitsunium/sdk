@@ -219,5 +219,5 @@ is wrong.
 | `0259-a-function-returns-the-interface-when-the-interface-is-its-contract.md` | A function returns the interface when the interface is its contract: 5 KTN-INTERFACE-RETURN-CONCRETE verdict(s), pinned, signed | Accepted (2026-12-18) |
 | `0260-independent-settings-stay-named-booleans.md` | Independent settings stay named booleans: 5 KTN-STRUCT-FLAGS verdict(s), pinned, signed | Accepted (2026-12-18) |
 | `0261-a-packages-one-agent-or-value-keeps-the-noun-that-says-what-it-is.md` | A package's one agent or value keeps the noun that says what it is: 3 KTN-STRUCT-ROLE-STUTTER verdict(s), pinned, signed | Accepted (2026-12-18) |
-| `0262-an-empty-slice-stays-non-nil-where-nil-would-say-something-else.md` | An empty slice stays non-nil where nil would say something else: 7 KTN-VAR-NILSLICE verdict(s), pinned, signed | Accepted (2026-12-18) |
+| `0262-an-empty-slice-stays-non-nil-where-nil-would-say-something-else.md` | An empty slice stays non-nil where nil would say something else: 6 KTN-VAR-NILSLICE verdict(s), pinned, signed | Accepted (2026-12-18) |
 | `0263-a-command-table-is-keyed-by-the-word-the-user-types.md` | A command table is keyed by the word the user types: 3 KTN-VAR-STRMAP verdict(s), pinned, signed | Accepted (2026-12-18) |
