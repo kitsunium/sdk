@@ -1959,12 +1959,12 @@ functions:
   - doc: |-
       cloneSpawnError reads the failure of a fork that cloned into a group:
       ENOSYS — clone3 filtered — is retried once through the trampoline (retry,
-      and the refusal is remembered in refused); a refusal by the group itself (EACCES or
+      which the caller remembers for later spawns); a refusal by the group itself (EACCES or
       EPERM when it is not delegated, EBUSY for a domain group with controllers,
       EOPNOTSUPP for a threaded one) is CGROUP_WRITE_FAILED, as the trampoline's
       refused cgroup.procs write was; anything else is SPAWN_FAILED.
     name: cloneSpawnError
-    params: cause error, cgroupPath, path string, refused *atomic.Bool
+    params: cause error, cgroupPath, path string
     results: retry bool, err error
   - doc: |-
       cgroupByTrampoline reports whether a placement in cgroupPath needs the

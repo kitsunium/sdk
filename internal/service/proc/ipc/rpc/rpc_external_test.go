@@ -141,7 +141,8 @@ func TestACallerReadsTheServersRefusalsByCode(t *testing.T) {
 		if !errs.HasCode(err, tt.want) {
 			t.Fatalf("%s: got %v, want code %s", tt.method, err, tt.want)
 		}
-		if strings.Contains(err.Error(), "1234") || strings.Contains(errs.PrivateOf(err), "1234") {
+		private, _ := errs.PrivateOf(err)
+		if strings.Contains(err.Error(), "1234") || strings.Contains(private, "1234") {
 			t.Fatalf("%s: the handler's own text crossed the socket: %v", tt.method, err)
 		}
 	}

@@ -103,14 +103,13 @@ func attachCgroupFD(spec coreproc.Spec, attr *syscall.SysProcAttr) (release func
 
 // cloneSpawnError reads the failure of a fork that cloned into a group:
 // ENOSYS — clone3 filtered — is retried once through the trampoline (retry,
-// and the refusal is remembered in refused); a refusal by the group itself (EACCES or
+// which the caller remembers for later spawns); a refusal by the group itself (EACCES or
 // EPERM when it is not delegated, EBUSY for a domain group with controllers,
 // EOPNOTSUPP for a threaded one) is CGROUP_WRITE_FAILED, as the trampoline's
 // refused cgroup.procs write was; anything else is SPAWN_FAILED.
-func cloneSpawnError(cause error, cgroupPath, path string, refused *atomic.Bool) (retry bool, err error) {
+func cloneSpawnError(cause error, cgroupPath, path string) (retry bool, err error) {
 	//: clone3 is unavailable however new the kernel says it is.
 	if errors.Is(cause, syscall.ENOSYS) {
-		refused.Store(true)
 		//: the trampoline places the child instead.
 		return true, nil
 	}

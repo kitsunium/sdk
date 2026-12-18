@@ -47,3 +47,19 @@ func TestReplaceIsRefusedOutsideATest(t *testing.T) {
 		t.Errorf("the refusal: %+v", d)
 	}
 }
+
+// With no replacement, mockList answers nil, before the app is wired and
+// after: its one reader keeps the list only when it holds a mock, and
+// Runtime.Mocks is omitted from the JSON when empty, so an empty non-nil
+// list said nothing nil does not.
+func TestMockListIsNilWithoutAReplacement(t *testing.T) {
+	t.Parallel()
+	a := &App{}
+	if got := a.mockList(); got != nil {
+		t.Errorf("mockList before wiring = %#v, want nil", got)
+	}
+	a.wired.Store(&wiring{})
+	if got := a.mockList(); got != nil {
+		t.Errorf("mockList with no replacement = %#v, want nil", got)
+	}
+}

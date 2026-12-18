@@ -147,11 +147,13 @@ func replaced[Req, Resp any](ctx context.Context, a *App, n node) func(context.C
 }
 
 // mockList is every replacement a test gave the app, by node — the Studio
-// shows each on its node and never edits one; nil without any.
+// shows each on its node and never edits one. Without any it is nil: the
+// runtime keeps the list only when it holds a mock, and Runtime.Mocks is
+// omitted from the JSON when empty.
 func (a *App) mockList() []model.Mock {
 	w := a.wired.Load()
-	if w == nil {
-		return []model.Mock{}
+	if w == nil || len(w.replaced) == 0 {
+		return nil
 	}
 	out := make([]model.Mock, 0, len(w.replaced))
 	for n, r := range w.replaced {

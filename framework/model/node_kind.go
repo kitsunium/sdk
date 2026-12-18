@@ -78,7 +78,5 @@ type (
 	// NodeKind is the closed set of building blocks a kit product is made of.
 	// It is a wire format — the graph's JSON and the Studio's TypeScript unions
 	// carry these names —, so it stays a string.
-	//
-	//ktn:wire-format
 	NodeKind = core.NodeKind
 )

@@ -57,7 +57,7 @@ func TestCheckReportsADriverFailureWithoutRepeatingIt(t *testing.T) {
 	if !errors.Is(err, f.pingErr) {
 		t.Fatal("the driver's own error did not survive the join")
 	}
-	if public := errs.PublicOf(err); containsString(public, "10.0.0.7") {
+	if public, _ := errs.PublicOf(err); containsString(public, "10.0.0.7") {
 		t.Fatalf("Public %q leaked the host from the driver's error", public)
 	}
 }

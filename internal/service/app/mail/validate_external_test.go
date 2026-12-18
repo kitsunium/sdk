@@ -141,7 +141,7 @@ func TestHeaderInjectionErrorNeverDisclosesTheValue(t *testing.T) {
 	if strings.Contains(rendered, secret) || strings.Contains(rendered, "Bcc") {
 		t.Fatalf("err.Error() = %q — it discloses the refused value", rendered)
 	}
-	if public := errs.PublicOf(err); strings.Contains(public, secret) {
+	if public, _ := errs.PublicOf(err); strings.Contains(public, secret) {
 		t.Fatalf("Public = %q — it discloses the refused value", public)
 	}
 	//: the field NAME is what the caller needs, and it is present.

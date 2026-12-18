@@ -9,7 +9,7 @@ empty it — the SDK's SMTP transport and its capture transport —, the SDK's
 verdict on a mail, and the conversions between the spool's values and plug's.
 kit's core imports neither the SDK's spool nor a transport: it opens every
 outbox through `plug` with a `plug.MailSpoolConfig`, holds it as a
-`plug.MailSpool`, and hands its mail to a `plug.MailSink`; a program that
+`plug.MailSpool`, and hands its mail to a `plug.MailSender`; a program that
 does not import `framework/app/mail` links none of this package nor of the
 SDK's spool and transports (`framework/app`'s
 `TestTheSmallestProductLinksOnlyTheSubsystemsStillInTheCore`) and is refused at

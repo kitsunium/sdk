@@ -674,7 +674,8 @@ func TestJoinRefusalCarriesTheAuthorizersReason(t *testing.T) {
 func TestJoinReasonOfAnSDKErrorIsItsPublicMessage(t *testing.T) {
 	err := errs.Wrap(coreconsensus.JoinRefused, errs.WrapParams{}, errs.String("internal", "10.10.0.21:4646"))
 	got := joinReasonOf(err)
-	if got != errs.PublicOf(err) || strings.Contains(got, "10.10.0.21") {
+	public, _ := errs.PublicOf(err)
+	if got != public || strings.Contains(got, "10.10.0.21") {
 		t.Fatalf("reason %q", got)
 	}
 	if joinReasonOf(errors.New(" \t ")) != "" {

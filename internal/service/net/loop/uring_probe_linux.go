@@ -427,27 +427,27 @@ func loopbackListener() (fd, port int, err error) {
 	}
 	//: bound and listening, or closed.
 	if err := syscall.Bind(fd, &syscall.SockaddrInet4{Addr: [4]byte{127, 0, 0, 1}}); err != nil {
-		_ = syscall.Close(fd)
+		closeFDs([]int{fd})
 		//: refused.
 		return -1, 0, err
 	}
 	//: a queue of a few.
 	if err := syscall.Listen(fd, 8); err != nil {
-		_ = syscall.Close(fd)
+		closeFDs([]int{fd})
 		//: refused.
 		return -1, 0, err
 	}
 	sa, err := syscall.Getsockname(fd)
 	//: no name.
 	if err != nil {
-		_ = syscall.Close(fd)
+		closeFDs([]int{fd})
 		//: refused.
 		return -1, 0, err
 	}
 	in4, ok := sa.(*syscall.SockaddrInet4)
 	//: an AF_INET socket names itself in AF_INET; anything else is refused.
 	if !ok {
-		_ = syscall.Close(fd)
+		closeFDs([]int{fd})
 		//: refused.
 		return -1, 0, syscall.EAFNOSUPPORT
 	}

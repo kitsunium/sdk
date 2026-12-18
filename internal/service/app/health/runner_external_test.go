@@ -446,7 +446,7 @@ func TestAPanicInACheckIsTheCheckFailingNotTheProcessDying(t *testing.T) {
 	}
 	//: the panic value travels as a FIELD, never as the wrap origin, so it
 	//: cannot become the Public a stranger reads on the probe endpoint.
-	if public := errs.PublicOf(result.Err); public != corehealth.CheckPanicked.Public() {
+	if public, _ := errs.PublicOf(result.Err); public != corehealth.CheckPanicked.Public() {
 		t.Errorf("the public half is %q, want the sentinel's — a panic string "+
 			"routinely carries an address", public)
 	}

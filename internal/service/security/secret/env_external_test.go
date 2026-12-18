@@ -153,7 +153,8 @@ func TestEnvStoreRefusals(t *testing.T) {
 		if !errs.HasCode(err, c.code) {
 			t.Fatalf("%s: Get = %v, want %v", c.name, err, c.code)
 		}
-		rendered := err.Error() + errs.PrivateOf(err) + fieldText(err)
+		private, _ := errs.PrivateOf(err)
+		rendered := err.Error() + private + fieldText(err)
 		for _, leak := range []string{"value-in-env", "value-in-file", "absent-path-marker", os.TempDir()} {
 			if strings.Contains(rendered, leak) {
 				t.Errorf("%s: the refusal repeats %q: %s", c.name, leak, rendered)

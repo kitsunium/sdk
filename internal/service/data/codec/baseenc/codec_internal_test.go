@@ -1191,7 +1191,7 @@ func Test_convSizeExceeded(t *testing.T) {
 		}
 		//: the public message must never name the call site; that is what the
 		//: private half is for.
-		if public := errs.PublicOf(err); strings.Contains(public, c.where) {
+		if public, _ := errs.PublicOf(err); strings.Contains(public, c.where) {
 			t.Errorf("the public message leaked the call site: %q", public)
 		}
 	}

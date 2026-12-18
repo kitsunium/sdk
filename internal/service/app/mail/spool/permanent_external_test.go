@@ -87,8 +87,9 @@ func TestAPermanentRefusalIsDeadLetteredAtOnce(t *testing.T) {
 		t.Fatalf("the reply of %v = (%v, %v), want 550", dead.Err, reply, ok)
 	}
 	letter := eventuallyDeadLetters(t, s, 1)[0]
+	public, _ := errs.PublicOf(coremail.SendRefused)
 	if letter.ID != id || letter.Attempts != 1 || letter.Reason != "SEND_REFUSED" ||
-		letter.Code != uint32(coremail.CodeSendRefused) || letter.Cause != errs.PublicOf(coremail.SendRefused) ||
+		letter.Code != uint32(coremail.CodeSendRefused) || letter.Cause != public ||
 		!slices.Contains(letter.Trail, uint32(corespool.CodeMailRejected)) {
 		t.Fatalf("the dead letter %+v", letter)
 	}

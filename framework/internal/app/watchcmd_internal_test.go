@@ -56,8 +56,9 @@ func TestAWatchThatIsNotDeclaredIsRefusedByName(t *testing.T) {
 	}
 	_, err := app.watchNamed(w.posts.id, &bytes.Buffer{})
 	var ke *Error
+	publicText, _ := errs.PublicOf(err)
 	if !errs.HasCode(err, CodeWatchReplay) || !errors.As(err, &ke) || ke.Code != WireNotFound ||
-		errs.PublicOf(err) != "no such watch: "+w.posts.id {
-		t.Errorf("watchNamed of a store = %v (public %q); want a NotFound CodeWatchReplay naming it", err, errs.PublicOf(err))
+		publicText != "no such watch: "+w.posts.id {
+		t.Errorf("watchNamed of a store = %v (public %q); want a NotFound CodeWatchReplay naming it", err, publicText)
 	}
 }

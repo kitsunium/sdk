@@ -51,7 +51,7 @@ func TestNewRoundTrip(t *testing.T) {
 		}},
 		{"PublicOf returns the wire-safe message verbatim", func(t *testing.T) {
 			t.Helper()
-			if got := errs.PublicOf(err); got != "user not found" {
+			if got, _ := errs.PublicOf(err); got != "user not found" {
 				t.Errorf("PublicOf = %q, want %q", got, "user not found")
 			}
 		}},
@@ -59,7 +59,7 @@ func TestNewRoundTrip(t *testing.T) {
 			t.Helper()
 			//: the whole point of the split: an operator's detail must not
 			//: reach a wire-safe message.
-			if got := errs.PublicOf(err); strings.Contains(got, "users table") {
+			if got, _ := errs.PublicOf(err); strings.Contains(got, "users table") {
 				t.Errorf("PublicOf leaked the private detail: %q", got)
 			}
 		}},
@@ -135,7 +135,7 @@ func TestWrapPreservesChain(t *testing.T) {
 			t.Helper()
 			//: "dial tcp: connection refused" names an upstream host shape a
 			//: wire-safe message must not carry.
-			if got := errs.PublicOf(wrapped); strings.Contains(got, "dial tcp") {
+			if got, _ := errs.PublicOf(wrapped); strings.Contains(got, "dial tcp") {
 				t.Errorf("PublicOf leaked the cause: %q", got)
 			}
 		}},

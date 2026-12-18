@@ -224,8 +224,9 @@ func (a *App) retireFormerDataKey(ctx context.Context, z *sealer, report secret.
 		err = kept.Prune(ctx, name, plan.keep)
 	}
 	if err != nil {
+		public, _ := errs.PublicOf(err)
 		logger.Warn(ctx, a.log, "the data-key a former release kept could not be retired: the next clean re-wrap tries again",
-			logger.String("secret", name), logger.String("error", errs.PublicOf(err)))
+			logger.String("secret", name), logger.String("error", public))
 		return
 	}
 	logger.Info(ctx, a.log, "the versions of the data-key a former release kept past their bound are retired: nothing they wrapped opens any more (ADR 0180 step 5b)",

@@ -165,7 +165,8 @@ func TestABadFlagIsAUsageErrorAndNeverFlagsOwnReport(t *testing.T) {
 		t.Errorf("exit = %d, want %d (EX_USAGE)", got, exitUsage)
 	}
 	//: the operator's value is diagnostic-only. Public is the wire-safe half.
-	if strings.Contains(kerrs.PublicOf(err), "not-a-number") {
+	public, _ := kerrs.PublicOf(err)
+	if strings.Contains(public, "not-a-number") {
 		t.Error("Public quotes the operator's value; that is the log-only half")
 	}
 	requireContains(t, fieldText(err), "not-a-number", "flag's own text is preserved")

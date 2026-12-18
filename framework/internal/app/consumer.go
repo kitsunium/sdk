@@ -308,7 +308,8 @@ func (c *consumer) ended(e *lifecycle.SupervisionEvent) {
 	if e.Err == nil || e.Stopping {
 		return
 	}
-	c.a.problem(c.node, say("consumer.failed", "node", c.node, "detail", errs.PublicOf(e.Err)))
+	public, _ := errs.PublicOf(e.Err)
+	c.a.problem(c.node, say("consumer.failed", "node", c.node, "detail", public))
 	c.loop.failed(c.a, e.Err)
 }
 

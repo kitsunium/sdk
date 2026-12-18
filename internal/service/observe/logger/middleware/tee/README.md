@@ -8,7 +8,7 @@ Logger middleware that fans each record out to every primary `core/observe/logge
 and, **only when every primary rejects it**, spills the record to an optional
 dead-letter sink (ADR 0014 §D5).
 
-`New(cfg)` returns a `*TeeSink`. The `Config` carries the `Primaries` slice and
+`New(cfg)` returns a `*Sink`. The `Config` carries the `Primaries` slice and
 an optional `Spill` sink.
 
 Spill semantics: a record accepted by at least one primary is never spilled; a

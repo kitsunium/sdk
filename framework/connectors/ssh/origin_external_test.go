@@ -249,7 +249,7 @@ func TestVerifyFallsBackAcrossOrigins(t *testing.T) {
 				forged:  signPair(t, attackerPriv, current),
 			}
 
-			svc := svcent.NewServiceWithOrigins(getter, sshid.NewSSHIdentity(dir), vendorPub, testOrigins(tt.order...))
+			svc := svcent.NewServiceWithOrigins(getter, sshid.NewIdentity(dir), vendorPub, testOrigins(tt.order...))
 			_, verifyErr := svc.Verify(now)
 
 			if (verifyErr == nil) != tt.wantOK {
@@ -287,7 +287,7 @@ func TestVerifyWithNoOriginsRefuses(t *testing.T) {
 			dir := t.TempDir()
 			enrol(t, dir, sampleUUID)
 
-			svc := svcent.NewServiceWithOrigins(&multiOriginGetter{}, sshid.NewSSHIdentity(dir), vendorPub, nil)
+			svc := svcent.NewServiceWithOrigins(&multiOriginGetter{}, sshid.NewIdentity(dir), vendorPub, nil)
 			_, verifyErr := svc.Verify(time.Now())
 
 			if !errors.Is(verifyErr, coreent.ErrRosterUnreachable) {
@@ -423,7 +423,7 @@ func TestNewServiceWithOrigins(t *testing.T) {
 			}
 			getter := &multiOriginGetter{states: states}
 
-			svc := svcent.NewServiceWithOrigins(getter, sshid.NewSSHIdentity(dir), vendorPub, testOrigins(tt.origins...))
+			svc := svcent.NewServiceWithOrigins(getter, sshid.NewIdentity(dir), vendorPub, testOrigins(tt.origins...))
 			_, verifyErr := svc.Verify(time.Now())
 
 			//: Every origin was down, so this must refuse.
@@ -502,7 +502,7 @@ func TestBundleRequiresBothHalves(t *testing.T) {
 				states:  map[string]originState{"solo": originHealthy},
 				current: bundle,
 			}
-			svc := svcent.NewServiceWithOrigins(getter, sshid.NewSSHIdentity(dir), vendorPub, testOrigins("solo"))
+			svc := svcent.NewServiceWithOrigins(getter, sshid.NewIdentity(dir), vendorPub, testOrigins("solo"))
 
 			if _, verifyErr := svc.Verify(now); verifyErr == nil {
 				t.Errorf("Verify() = nil error, want a refusal (%s)", tt.reason)

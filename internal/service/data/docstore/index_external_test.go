@@ -24,7 +24,9 @@ func TestUniqueIndex(t *testing.T) {
 	must(t, store.Insert(account{ID: "acc_1", Email: "ada@example.com", Name: "Ada"}))
 	err := store.Insert(account{ID: "acc_2", Email: "ada@example.com", Name: "Impostor"})
 	requireCode(t, err, coredocstore.CodeUniqueKeyTaken, "a second holder of a unique key")
-	if quotes(err.Error()+errs.PublicOf(err)+errs.PrivateOf(err)+fieldsText(err), "ada@example.com") {
+	private, _ := errs.PrivateOf(err)
+	public, _ := errs.PublicOf(err)
+	if quotes(err.Error()+public+private+fieldsText(err), "ada@example.com") {
 		t.Errorf("the refusal quotes the index key: %v %s", err, fieldsText(err))
 	}
 	if _, getErr := store.Get("acc_2"); !errs.HasCode(getErr, coredocstore.CodeDocumentNotFound) {
@@ -178,8 +180,9 @@ func TestIndexesAreRebuiltOnOpen(t *testing.T) {
 	must(t, fsys.WriteAtomic("members/accounts.json", []byte(broken), 0o600))
 	_, err = openWith(accountConfig(fsys))
 	requireCode(t, err, coredocstore.CodeIndexBroken, "an open over documents breaking a unique index")
-	if strings.Contains(errs.PublicOf(err), "twice@x.dev") || strings.Contains(fieldsText(err), "twice@x.dev") {
-		t.Errorf("the refusal quotes the key: %q %s", errs.PublicOf(err), fieldsText(err))
+	public, _ := errs.PublicOf(err)
+	if strings.Contains(public, "twice@x.dev") || strings.Contains(fieldsText(err), "twice@x.dev") {
+		t.Errorf("the refusal quotes the key: %q %s", public, fieldsText(err))
 	}
 }
 

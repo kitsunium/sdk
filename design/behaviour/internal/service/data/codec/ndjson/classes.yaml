@@ -95,12 +95,12 @@ functions:
   - name: New
     results: codec.Codec
   - doc: |-
-      encodeSliceInto writes each record and its '\n' onto buf. The getElem
+      encodeSliceInto writes each record and its '\n' to w. The getElem
       closure produces one any-typed element at a time so the helper stays free
       of reflect.Value at the API boundary. Stops at the first per-record
       failure, returning the raw error so the caller can wrap it.
     name: encodeSliceInto
-    params: buf *bytes.Buffer, n int, getElem func(int) any
+    params: w io.Writer, n int, getElem func(int) any
     results: error
   - doc: |-
       encodeRecordTo writes one record's JSON to w: json/v2's MarshalWrite under

@@ -79,10 +79,10 @@ functions:
       capture is the SDK's capture transport, keeping the last message it
       composed.
 
-      IFACE-PLUGIN: kit reaches a transport through plug.MailSink; this is
+      IFACE-PLUGIN: kit reaches a transport through plug.MailSender; this is
       its implementation.
     name: capture
-    results: plug.MailSink
+    results: plug.MailSender
   - doc: |-
       parseSMTP reads url with the SDK's mail.ParseURL, which refuses what its
       SMTP transport would: the relay it names, its configuration — which holds
@@ -94,11 +94,11 @@ functions:
       newSMTP is the SDK's SMTP transport to relay, as parseSMTP read it. It
       dials nothing.
 
-      IFACE-PLUGIN: kit reaches a transport through plug.MailSink; this is
+      IFACE-PLUGIN: kit reaches a transport through plug.MailSender; this is
       its implementation.
     name: newSMTP
     params: relay *plug.MailRelayValue
-    results: plug.MailSink, error
+    results: plug.MailSender, error
   - doc: "tlsName is the TLS mode as the URL spells it: starttls, implicit or none."
     name: tlsName
     params: mode mail.TLSMode
@@ -321,10 +321,10 @@ vars:
         type: plug.MailSpool
         value: spool{}
       - name: _
-        type: plug.MailSink
+        type: plug.MailSender
         value: transport{}
       - name: _
-        type: plug.MailSink
+        type: plug.MailSender
         value: (*captured)(nil)
       - name: _
         type: plug.MailCaptureSource

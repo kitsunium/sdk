@@ -567,7 +567,7 @@ func TestNoParticularReachesThePublicSentence(t *testing.T) {
 				//: A value no key in this directory renders to, so the bind
 				//: refuses — and the value itself must not come back either,
 				//: since it is what the roster published.
-				return sshid.NewSSHIdentity(dir).
+				return sshid.NewIdentity(dir).
 					ProvePossessionFor(splitSubject, "SHA256:a-value-the-roster-published")
 			},
 			particular: splitSubject,

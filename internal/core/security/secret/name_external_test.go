@@ -70,7 +70,8 @@ func TestValidateNameRefusesEverythingElse(t *testing.T) {
 			t.Fatalf("%s: ValidateName(%q) = %v, want CodeInvalidName", c.name, c.input, err)
 		}
 		//: the refused string never travels, in any field.
-		if c.input != "" && strings.Contains(errs.PrivateOf(err)+err.Error()+fieldText(err), c.input) {
+		private, _ := errs.PrivateOf(err)
+		if c.input != "" && strings.Contains(private+err.Error()+fieldText(err), c.input) {
 			t.Errorf("%s: the refusal repeats the refused string", c.name)
 		}
 	}

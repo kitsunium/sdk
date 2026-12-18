@@ -8,7 +8,7 @@ import (
 )
 
 // The transports a mailer hands its mail to, as kit's core holds them
-// (plug.MailSink), and the transport the spool hands each attempt to:
+// (plug.MailSender), and the transport the spool hands each attempt to:
 // kit's, around them.
 
 // transport is the SDK's SMTP transport as kit's core uses it.

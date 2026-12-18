@@ -5,7 +5,7 @@
 //
 // The codec is a passthrough for payloads flatc-generated code already
 // encoded: Marshal takes a []byte or a [BytesProvider] and hands the bytes
-// back, Unmarshal fills a *[]byte or a [BytesAcceptor]. Reading the fields of
+// back, Unmarshal fills a *[]byte or a [BytesSetter]. Reading the fields of
 // a buffer stays in the generated accessors; the codec checks only that the
 // buffer is long enough to hold a root offset and short enough to be read.
 //
@@ -24,7 +24,7 @@
 // sentinels with errors.Is:
 //
 //	CodeBadType    0.3.23.1  Marshal was given neither a []byte nor a BytesProvider
-//	CodeBadTarget  0.3.23.2  Unmarshal was given neither a *[]byte nor a BytesAcceptor
+//	CodeBadTarget  0.3.23.2  Unmarshal was given neither a *[]byte nor a BytesSetter
 //	CodeTruncated  0.3.23.3  the buffer is shorter than its root offset, or past 64 MiB
 //
 // No error message quotes the input.

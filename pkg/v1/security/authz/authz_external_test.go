@@ -110,16 +110,17 @@ func TestAnOmittedAttributeRefusesThroughTheFacade(t *testing.T) {
 func TestThePublicSentenceIsTheOnlyThingOnTheWire(t *testing.T) {
 	t.Parallel()
 	denied := authz.Check(t.Context(), authz.DenyOverrides(), authz.NewRequest("u-1", "read", "doc"))
-	public := errs.PublicOf(denied)
+	public, _ := errs.PublicOf(denied)
 	if public != "Access to the requested resource is denied" {
 		t.Fatalf("public = %q", public)
 	}
 	//: the private side is where the diagnosis lives, and it must differ.
-	if errs.PrivateOf(denied) == public {
+	privateText, _ := errs.PrivateOf(denied)
+	if privateText == public {
 		t.Fatal("the private message equals the public one; the split does nothing")
 	}
 	//: the rendered error carries the code and the public sentence, nothing else.
-	if errs.PrivateOf(denied) == "" {
+	if privateText == "" {
 		t.Fatal("no private diagnosis was recorded")
 	}
 }

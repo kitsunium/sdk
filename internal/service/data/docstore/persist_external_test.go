@@ -210,7 +210,9 @@ func TestFilesThatAreNotAStore(t *testing.T) {
 			_, plain := docstore.Open(accountConfig(fsys))
 			for _, err := range []error{indexed, plain} {
 				requireCode(t, err, coredocstore.CodeLoadFailed, c.name)
-				if quotes(err.Error()+errs.PublicOf(err)+errs.PrivateOf(err)+fieldsText(err), secret) {
+				private, _ := errs.PrivateOf(err)
+				public, _ := errs.PublicOf(err)
+				if quotes(err.Error()+public+private+fieldsText(err), secret) {
 					t.Errorf("%s: the refusal quotes the file: %s", c.name, fieldsText(err))
 				}
 			}

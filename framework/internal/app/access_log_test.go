@@ -260,7 +260,8 @@ func TestAnInvalidAccessLogRefusesTheStart(t *testing.T) {
 			t.Errorf("TICKET_ACCESS_LOG=%q: the start was not refused", bad)
 			continue
 		}
-		if !errs.HasCode(err, app.CodeAppConfig) || !strings.Contains(errs.PublicOf(err), "TICKET_ACCESS_LOG") {
+		public, _ := errs.PublicOf(err)
+		if !errs.HasCode(err, app.CodeAppConfig) || !strings.Contains(public, "TICKET_ACCESS_LOG") {
 			t.Errorf("TICKET_ACCESS_LOG=%q: refused with %v, which does not name the variable", bad, err)
 		}
 	}

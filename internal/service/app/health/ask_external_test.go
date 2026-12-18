@@ -52,7 +52,9 @@ func frozen() *clock.ManualClock {
 // renderings returns every text an error can be read as: its Public and
 // Private halves, every field, and everything its chain unwraps to.
 func renderings(err error) []string {
-	texts := []string{kerrs.PublicOf(err), kerrs.PrivateOf(err)}
+	private, _ := kerrs.PrivateOf(err)
+	public, _ := kerrs.PublicOf(err)
+	texts := []string{public, private}
 	//: every field, as text.
 	for _, field := range kerrs.FieldsOf(err) {
 		texts = append(texts, field.StringValue())

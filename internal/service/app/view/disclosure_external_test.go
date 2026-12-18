@@ -63,8 +63,10 @@ func TestARenderFailureDisclosesNothingToAThirdParty(t *testing.T) {
 		t.Fatalf("document = %q, want nil", document)
 	}
 	assertNoSecret(t, "Error()", renderErr.Error())
-	assertNoSecret(t, "PublicOf", errs.PublicOf(renderErr))
-	assertNoSecret(t, "PrivateOf", errs.PrivateOf(renderErr))
+	public, _ := errs.PublicOf(renderErr)
+	assertNoSecret(t, "PublicOf", public)
+	private, _ := errs.PrivateOf(renderErr)
+	assertNoSecret(t, "PrivateOf", private)
 }
 
 // TestTheOperatorStillGetsTheDiagnostic is the other half, and it is what
@@ -106,8 +108,10 @@ func TestAConstructionFailureDisclosesNothingEither(t *testing.T) {
 		t.Fatal("an unparseable tree was accepted")
 	}
 	assertNoSecret(t, "Error()", err.Error())
-	assertNoSecret(t, "PublicOf", errs.PublicOf(err))
-	assertNoSecret(t, "PrivateOf", errs.PrivateOf(err))
+	public, _ := errs.PublicOf(err)
+	assertNoSecret(t, "PublicOf", public)
+	private, _ := errs.PrivateOf(err)
+	assertNoSecret(t, "PrivateOf", private)
 }
 
 // TestAnUnsafeValueErrorNamesThePathAndTheTypeButNeverTheValue.

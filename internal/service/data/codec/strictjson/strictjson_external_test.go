@@ -180,7 +180,9 @@ func TestRefusalsNeverQuoteTheDocument(t *testing.T) {
 
 // renderings returns every text a refusal can be read as.
 func renderings(err error) []string {
-	texts := []string{errs.PublicOf(err), errs.PrivateOf(err)}
+	private, _ := errs.PrivateOf(err)
+	public, _ := errs.PublicOf(err)
+	texts := []string{public, private}
 	for _, field := range errs.FieldsOf(err) {
 		texts = append(texts, field.StringValue())
 	}
@@ -260,7 +262,8 @@ func TestRefusalsCarryTheirStatus(t *testing.T) {
 	}
 	for sentinel, want := range statuses {
 		if got := errs.HTTPStatusOf(sentinel); got != want {
-			t.Errorf("%s answers %d, want %d", errs.PublicOf(sentinel), got, want)
+			public, _ := errs.PublicOf(sentinel)
+			t.Errorf("%s answers %d, want %d", public, got, want)
 		}
 	}
 }

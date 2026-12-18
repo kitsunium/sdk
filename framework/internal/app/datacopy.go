@@ -70,8 +70,8 @@ func (a *App) dataCommand(ctx context.Context, args []string, stdout, stderr io.
 		fmt.Fprintln(stderr, err)
 		return exitConfig
 	}
-	public := errs.PublicOf(err)
-	if public == "" {
+	public, ok := errs.PublicOf(err)
+	if !ok {
 		public = describeText(err)
 	}
 	fmt.Fprintln(stderr, public)

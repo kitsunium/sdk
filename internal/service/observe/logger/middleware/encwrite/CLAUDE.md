@@ -10,7 +10,7 @@ service (logger middleware). Wraps `core/observe/logger.Sink`.
 
 ## Why this shape
 
-`EncWriter` derives a per-sink subkey from the configured master key via
+`Writer` derives a per-sink subkey from the configured master key via
 `crypto.Subkey` (HKDF-SHA256) so the raw key never seals directly; this gives
 each sink domain separation through the HKDF `info` label. Each record's bytes
 are sealed with `crypto.Seal` (AES-256-GCM, nonce-prepended box) and then
@@ -60,7 +60,7 @@ returns them and declares none.
 | `frame_overflow_internal_test.go` | `//go:build !race` | race-off alloc lane — `make test-alloc` (listed in `tools/alloc-lane-targets.txt`) — and CI's `test-386` job, where `Test_frame_overflow` skips: `len` cannot exceed `MaxUint32` on a 32-bit `int` |
 | `encwrite_integration_test.go` | `//go:build integration` | **none** — opt-in, run by hand (below) |
 
-`Test_EncWriter_Integration_RealSocket` drives a sealed-frame round trip over a
+`Test_Writer_Integration_RealSocket` drives a sealed-frame round trip over a
 real `net` socket with the AES-GCM + HKDF-SHA256 schemes registered, so it is
 excluded from the default build. Per rule 12 this is a *declared* exemption, not
 an oversight — run it before shipping a change to the framing or the seal path:

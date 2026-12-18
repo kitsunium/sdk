@@ -565,11 +565,13 @@ func assertNoSecret(t *testing.T, err error) {
 	if strings.Contains(err.Error(), secret) {
 		t.Errorf("Error() disclosed an argument value: %q", err.Error())
 	}
-	if strings.Contains(errs.PublicOf(err), secret) {
-		t.Errorf("Public disclosed an argument value: %q", errs.PublicOf(err))
+	public, _ := errs.PublicOf(err)
+	if strings.Contains(public, secret) {
+		t.Errorf("Public disclosed an argument value: %q", public)
 	}
-	if strings.Contains(errs.PrivateOf(err), secret) {
-		t.Errorf("Private disclosed an argument value: %q", errs.PrivateOf(err))
+	private, _ := errs.PrivateOf(err)
+	if strings.Contains(private, secret) {
+		t.Errorf("Private disclosed an argument value: %q", private)
 	}
 	for _, field := range errs.FieldsOf(err) {
 		if strings.Contains(field.StringValue(), secret) {
@@ -601,7 +603,7 @@ func TestEveryPublicIsWireSafe(t *testing.T) {
 	}
 
 	for name, sentinel := range sentinels {
-		public := errs.PublicOf(sentinel)
+		public, _ := errs.PublicOf(sentinel)
 		if public == "" {
 			t.Errorf("%s carries an empty Public", name)
 		}

@@ -78,7 +78,7 @@ func TestPromoteFailedFor(t *testing.T) {
 			t.Fatalf("%s: reason=%q ok=%v want PROMOTE_FAILED", tc.name, reason, ok)
 		}
 		//: Private must mention the detail + format token.
-		if priv := kerrs.PrivateOf(err); !strings.Contains(priv, tc.detail) || !strings.Contains(priv, tc.private) {
+		if priv, _ := kerrs.PrivateOf(err); !strings.Contains(priv, tc.detail) || !strings.Contains(priv, tc.private) {
 			t.Errorf("%s: Private=%q missing detail=%q or format=%q", tc.name, priv, tc.detail, tc.private)
 		}
 	}
@@ -115,7 +115,7 @@ func TestPromoteContainerFailed(t *testing.T) {
 			t.Fatalf("%s: reason=%q want PROMOTE_FAILED", tc.name, reason)
 		}
 		//: detail must appear in Private.
-		if priv := kerrs.PrivateOf(err); !strings.Contains(priv, tc.detail) {
+		if priv, _ := kerrs.PrivateOf(err); !strings.Contains(priv, tc.detail) {
 			t.Errorf("%s: Private=%q missing detail=%q", tc.name, priv, tc.detail)
 		}
 	}
@@ -426,7 +426,7 @@ func TestExtractNDJSON(t *testing.T) {
 			if err == nil {
 				t.Fatalf("%s: want error, got nil", tc.name)
 			}
-			if priv := kerrs.PrivateOf(err); !strings.Contains(priv, tc.wantInPriv) {
+			if priv, _ := kerrs.PrivateOf(err); !strings.Contains(priv, tc.wantInPriv) {
 				t.Errorf("%s: Private=%q missing %q", tc.name, priv, tc.wantInPriv)
 			}
 			return
@@ -477,7 +477,7 @@ func TestExtractCSV(t *testing.T) {
 			if err == nil {
 				t.Fatalf("%s: want error, got nil", tc.name)
 			}
-			if priv := kerrs.PrivateOf(err); !strings.Contains(priv, tc.wantInPriv) {
+			if priv, _ := kerrs.PrivateOf(err); !strings.Contains(priv, tc.wantInPriv) {
 				t.Errorf("%s: Private=%q missing %q", tc.name, priv, tc.wantInPriv)
 			}
 			return
@@ -522,7 +522,7 @@ func TestExtractForm(t *testing.T) {
 		values := tc.values
 		got, err := extractForm(&values)()
 		if tc.wantErr {
-			if priv := kerrs.PrivateOf(err); err == nil || !strings.Contains(priv, "malformed form") {
+			if priv, _ := kerrs.PrivateOf(err); err == nil || !strings.Contains(priv, "malformed form") {
 				t.Fatalf("%s: err=%v, want the malformed-form refusal", tc.name, err)
 			}
 			return
@@ -563,7 +563,7 @@ func TestExtractPEM(t *testing.T) {
 			if err == nil {
 				t.Fatalf("%s: want error, got nil", tc.name)
 			}
-			if priv := kerrs.PrivateOf(err); !strings.Contains(priv, tc.wantInPriv) {
+			if priv, _ := kerrs.PrivateOf(err); !strings.Contains(priv, tc.wantInPriv) {
 				t.Errorf("%s: Private=%q missing %q", tc.name, priv, tc.wantInPriv)
 			}
 			return
@@ -611,7 +611,7 @@ func TestExtractFlatBuffers(t *testing.T) {
 			if err == nil {
 				t.Fatalf("%s: want error, got nil", tc.name)
 			}
-			if priv := kerrs.PrivateOf(err); !strings.Contains(priv, tc.wantInPriv) {
+			if priv, _ := kerrs.PrivateOf(err); !strings.Contains(priv, tc.wantInPriv) {
 				t.Errorf("%s: Private=%q missing %q", tc.name, priv, tc.wantInPriv)
 			}
 			return
@@ -760,7 +760,7 @@ func TestPromoteMarshal_JSONError(t *testing.T) {
 			t.Errorf("%s: err=%v lost its encoding/json cause", tc.name, err)
 		}
 		//: Private names the format and the step.
-		if priv := kerrs.PrivateOf(err); !strings.Contains(priv, "encoding/json") || !strings.Contains(priv, string(tc.format)) {
+		if priv, _ := kerrs.PrivateOf(err); !strings.Contains(priv, "encoding/json") || !strings.Contains(priv, string(tc.format)) {
 			t.Errorf("%s: Private=%q names neither the step nor the format", tc.name, priv)
 		}
 	}
@@ -848,7 +848,7 @@ func TestPromoteUnmarshal_ExtractError(t *testing.T) {
 			t.Fatalf("%s: reason=%q want PROMOTE_FAILED (err=%v)", tc.name, reason, err)
 		}
 		//: Private names the malformed container so triage is precise.
-		if priv := kerrs.PrivateOf(err); !strings.Contains(priv, tc.private) {
+		if priv, _ := kerrs.PrivateOf(err); !strings.Contains(priv, tc.private) {
 			t.Errorf("%s: Private=%q missing %q", tc.name, priv, tc.private)
 		}
 	}

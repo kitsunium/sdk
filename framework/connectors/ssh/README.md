@@ -35,7 +35,7 @@ Package ssh is the ssh implementation of the framework's entitlement Identity po
 It is a connector module of its own (ADR 0158), the shape the database engines have: the mechanism — roster, signature, offline cache, anti-rollback ratchet, CI seat, version floor — is the framework's entitlement package, which reaches no ssh code, while golang.org/x/crypto/ssh, and the golang.org/x/sys it brings, are required by this module and nothing else.
 
 ```
-identity := ssh.NewSSHIdentity("") // the user's ~/.ssh
+identity := ssh.NewIdentity("") // the user's ~/.ssh
 service := entitlement.New(identity, vendorKey, &product)
 grant, err := service.Verify(time.Now())
 ```
@@ -60,17 +60,17 @@ They are a copy of framework/internal/service/entitlement's, and deliberately no
 - [func GenerateKeyPair\(product \*entitlement.Product, sshDir string, subject string\) \(publicKey string, err error\)](<#GenerateKeyPair>)
 - [func IssueURL\(product \*entitlement.Product, subject string, publicKey string, rotation bool\) string](<#IssueURL>)
 - [func LoadPublicKey\(sshDir string, uuid string\) \(pub ssh.PublicKey, err error\)](<#LoadPublicKey>)
-- [func NewSSHIdentity\(dir string\) \*SSHIdentity](<#NewSSHIdentity>)
+- [func NewIdentity\(dir string\) \*Identity](<#NewIdentity>)
 - [func NewSubjectID\(\) string](<#NewSubjectID>)
 - [func PrivateKeyPath\(sshDir string, uuid string\) string](<#PrivateKeyPath>)
 - [func ProvePossession\(signer ssh.Signer, pub ssh.PublicKey\) error](<#ProvePossession>)
 - [func PublicKeyPath\(sshDir string, uuid string\) string](<#PublicKeyPath>)
 - [func SignerFromFile\(sshDir string, uuid string\) \(signer ssh.Signer, err error\)](<#SignerFromFile>)
-- [type SSHIdentity](<#SSHIdentity>)
-  - [func \(\*SSHIdentity\) Discover\(\) \(subject string, err error\)](<#SSHIdentity.Discover>)
-  - [func \(\*SSHIdentity\) Fingerprint\(subject string\) \(fingerprint string, err error\)](<#SSHIdentity.Fingerprint>)
-  - [func \(\*SSHIdentity\) ProvePossession\(subject string\) error](<#SSHIdentity.ProvePossession>)
-  - [func \(\*SSHIdentity\) ProvePossessionFor\(subject string, authorised string\) error](<#SSHIdentity.ProvePossessionFor>)
+- [type Identity](<#Identity>)
+  - [func \(\*Identity\) Discover\(\) \(subject string, err error\)](<#Identity.Discover>)
+  - [func \(\*Identity\) Fingerprint\(subject string\) \(fingerprint string, err error\)](<#Identity.Fingerprint>)
+  - [func \(\*Identity\) ProvePossession\(subject string\) error](<#Identity.ProvePossession>)
+  - [func \(\*Identity\) ProvePossessionFor\(subject string, authorised string\) error](<#Identity.ProvePossessionFor>)
 
 ## Constants
 
@@ -158,14 +158,14 @@ func LoadPublicKey(sshDir string, uuid string) (pub ssh.PublicKey, err error)
 
 LoadPublicKey reads and parses the local public half for a subject.
 
-<a name="NewSSHIdentity"></a>
-## func [NewSSHIdentity](<https://github.com/kitsunium/sdk/blob/main/framework/connectors/ssh/sshidentity.go>)
+<a name="NewIdentity"></a>
+## func [NewIdentity](<https://github.com/kitsunium/sdk/blob/main/framework/connectors/ssh/sshidentity.go>)
 
 ```go
-func NewSSHIdentity(dir string) *SSHIdentity
+func NewIdentity(dir string) *Identity
 ```
 
-NewSSHIdentity returns an Identity reading from dir. An empty dir resolves to the user's conventional key directory.
+NewIdentity returns an Identity reading from dir. An empty dir resolves to the user's conventional key directory.
 
 <a name="NewSubjectID"></a>
 ## func [NewSubjectID](<https://github.com/kitsunium/sdk/blob/main/framework/connectors/ssh/enroll.go>)
@@ -216,42 +216,42 @@ func SignerFromFile(sshDir string, uuid string) (signer ssh.Signer, err error)
 
 SignerFromFile loads an unencrypted private key. Passphrase-protected keys deliberately fail here: the linter never prompts for a passphrase, they are meant to be exercised through ssh-agent instead.
 
-<a name="SSHIdentity"></a>
-## type [SSHIdentity](<https://github.com/kitsunium/sdk/blob/main/framework/connectors/ssh/sshidentity.go>)
+<a name="Identity"></a>
+## type [Identity](<https://github.com/kitsunium/sdk/blob/main/framework/connectors/ssh/sshidentity.go>)
 
-SSHIdentity proves a machine's identity from the ssh key material already in a user's key directory.
+Identity proves a machine's identity from the ssh key material already in a user's key directory.
 
 It is a module of its own, framework/connectors/ssh, because golang.org/x/crypto/ssh brings golang.org/x/term and through it golang.org/x/sys, which the SDK and its framework ban (ADR 0078, ADR 0158). A consumer that wants it requires this module and its dependency graph; one that already handles its own key material implements the three-method port instead and inherits nothing.
 
 Why ssh key material rather than a keypair this package would mint: the whole point is that possession is proven against something the user ALREADY has and already protects. A file this package invented would need a lifecycle — where it lives, who may read it, what happens on rotation — that the user's own key directory already has.
 
 ```go
-type SSHIdentity struct{}
+type Identity struct{}
 ```
 
-<a name="SSHIdentity.Discover"></a>
-### func \(SSHIdentity\) [Discover](<https://github.com/kitsunium/sdk/blob/main/framework/connectors/ssh/sshidentity.go>)
+<a name="Identity.Discover"></a>
+### func \(Identity\) [Discover](<https://github.com/kitsunium/sdk/blob/main/framework/connectors/ssh/sshidentity.go>)
 
 ```go
-func (*SSHIdentity) Discover() (subject string, err error)
+func (*Identity) Discover() (subject string, err error)
 ```
 
 Discover returns the subject this machine is enrolled as, refusing rather than choosing when several identities are present.
 
-<a name="SSHIdentity.Fingerprint"></a>
-### func \(SSHIdentity\) [Fingerprint](<https://github.com/kitsunium/sdk/blob/main/framework/connectors/ssh/sshidentity.go>)
+<a name="Identity.Fingerprint"></a>
+### func \(Identity\) [Fingerprint](<https://github.com/kitsunium/sdk/blob/main/framework/connectors/ssh/sshidentity.go>)
 
 ```go
-func (*SSHIdentity) Fingerprint(subject string) (fingerprint string, err error)
+func (*Identity) Fingerprint(subject string) (fingerprint string, err error)
 ```
 
 Fingerprint returns the published fingerprint of the subject's public half, in the spelling the roster uses.
 
-<a name="SSHIdentity.ProvePossession"></a>
-### func \(SSHIdentity\) [ProvePossession](<https://github.com/kitsunium/sdk/blob/main/framework/connectors/ssh/sshidentity.go>)
+<a name="Identity.ProvePossession"></a>
+### func \(Identity\) [ProvePossession](<https://github.com/kitsunium/sdk/blob/main/framework/connectors/ssh/sshidentity.go>)
 
 ```go
-func (*SSHIdentity) ProvePossession(subject string) error
+func (*Identity) ProvePossession(subject string) error
 ```
 
 ProvePossession answers the challenge with the subject's private half.
@@ -260,11 +260,11 @@ A nil error IS the proof. There is deliberately nothing to inspect: anything ret
 
 It proves possession of whatever is in the key directory when it is called, which is the only claim the three-method port can carry. ProvePossessionFor is the stronger one and is what the framework's engine reaches for; this method stays because the port is frozen at three methods and a caller holding a entitlement.Identity must keep working.
 
-<a name="SSHIdentity.ProvePossessionFor"></a>
-### func \(SSHIdentity\) [ProvePossessionFor](<https://github.com/kitsunium/sdk/blob/main/framework/connectors/ssh/sshidentity.go>)
+<a name="Identity.ProvePossessionFor"></a>
+### func \(Identity\) [ProvePossessionFor](<https://github.com/kitsunium/sdk/blob/main/framework/connectors/ssh/sshidentity.go>)
 
 ```go
-func (*SSHIdentity) ProvePossessionFor(subject string, authorised string) error
+func (*Identity) ProvePossessionFor(subject string, authorised string) error
 ```
 
 ProvePossessionFor answers the challenge with the subject's private half, and refuses unless the published half is the one the roster AUTHORISED.

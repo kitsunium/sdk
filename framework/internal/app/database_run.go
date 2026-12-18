@@ -177,7 +177,9 @@ func (a *App) openDatabase(ctx context.Context, d *database) (*opened, error) {
 	}
 	db, err := a.tune(d, pool, &desc)
 	if err != nil {
-		_ = pool.Close()
+		if cerr := pool.Close(); cerr != nil {
+			return nil, errors.Join(err, cerr)
+		}
 		return nil, err
 	}
 	return &opened{url: desc, from: from, pool: pool, db: db}, nil
@@ -198,7 +200,8 @@ func (a *App) urlFailure(d *database, err error) error {
 	if errors.Is(err, secret.NotFound) {
 		return dbFailure(CodeDatabaseConfig, "DATABASE_URL_MISSING", fmt.Sprintf("database %q has no URL: set %s", d.name, a.urlVariable(d)), a.dbFields(d, nil)...)
 	}
-	return dbFailure(CodeDatabaseConfig, "DATABASE_URL_UNREADABLE", fmt.Sprintf("the URL of database %q cannot be read: %s", d.name, errs.PublicOf(err)), a.dbFields(d, nil)...)
+	public, _ := errs.PublicOf(err)
+	return dbFailure(CodeDatabaseConfig, "DATABASE_URL_UNREADABLE", fmt.Sprintf("the URL of database %q cannot be read: %s", d.name, public), a.dbFields(d, nil)...)
 }
 
 // describeURL is what d's engine says of its URL — refused when it cannot
@@ -253,7 +256,8 @@ func (a *App) tune(d *database, pool *stdsql.DB, desc *DatabaseURLValue) (plug.D
 		Transient:    engineTransient(d.engine),
 	})
 	if err != nil {
-		return nil, dbFailure(CodeDatabaseConfig, "DATABASE_POOL", fmt.Sprintf("the pool of database %q cannot be set up: %s", d.name, errs.PublicOf(err)), a.dbFields(d, desc)...)
+		public, _ := errs.PublicOf(err)
+		return nil, dbFailure(CodeDatabaseConfig, "DATABASE_POOL", fmt.Sprintf("the pool of database %q cannot be set up: %s", d.name, public), a.dbFields(d, desc)...)
 	}
 	return db, nil
 }
@@ -287,8 +291,9 @@ func (a *App) startDatabase(ctx context.Context, r *databaseRun) error {
 	if err := a.bringUp(ctx, r, o); err != nil {
 		r.failed(err)
 		if cerr := r.close(); cerr != nil {
+			public, _ := errs.PublicOf(cerr)
 			logger.Warn(ctx, a.log, "a database that did not come up could not be closed", logger.String("database", r.d.name),
-				logger.String("error", errs.PublicOf(cerr)))
+				logger.String("error", public))
 		}
 		return err
 	}
@@ -334,7 +339,8 @@ func (r *databaseRun) set(state string) {
 func (r *databaseRun) failed(err error) {
 	_, body := describe(err)
 	r.mu.Lock()
-	r.state, r.ready, r.problem = model.DatabaseFailed, false, errs.PublicOf(err)
+	public, _ := errs.PublicOf(err)
+	r.state, r.ready, r.problem = model.DatabaseFailed, false, public
 	if r.problem == "" {
 		r.problem = body.Message
 	}
@@ -374,8 +380,9 @@ func (a *App) checkDatabase(ctx context.Context, r *databaseRun) error {
 	if checker == nil {
 		err = dbFailure(CodeDatabaseUnavailable, "DATABASE_CLOSED", fmt.Sprintf("database %q is not open", r.d.name), fields...)
 	} else if cerr := checker.Check(ctx); cerr != nil {
+		public, _ := errs.PublicOf(cerr)
 		err = dbFailure(CodeDatabaseUnavailable, "DATABASE_UNAVAILABLE",
-			fmt.Sprintf("database %q (%s) did not answer: %s", r.d.name, url.location(), errs.PublicOf(cerr)), fields...)
+			fmt.Sprintf("database %q (%s) did not answer: %s", r.d.name, url.location(), public), fields...)
 	}
 	now := time.Now().UTC()
 	r.mu.Lock()
@@ -384,7 +391,7 @@ func (a *App) checkDatabase(ctx context.Context, r *databaseRun) error {
 	case err == nil && r.state != model.DatabaseFailed:
 		r.problem = ""
 	case err != nil:
-		r.problem = errs.PublicOf(err)
+		r.problem, _ = errs.PublicOf(err)
 	}
 	r.mu.Unlock()
 	return err

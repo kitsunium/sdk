@@ -2302,7 +2302,7 @@ sequences:
       - bind: start
         eval:
           closure:
-            params: ctx context.Context
+            params: _ context.Context
             results: error
             steps:
               - opt:
@@ -2310,7 +2310,7 @@ sequences:
                     - return: err
                   init:
                     bind: err
-                    eval: r.start(ctx)
+                    eval: r.start()
                     to: r.start
                   when: err != nil
               - loop:
@@ -7072,8 +7072,10 @@ sequences:
             - return: err.Error()
               to: err.Error
           when: isDiagnostics(err)
-      - return: errs.PublicOf(err)
+      - bind: public, _
+        eval: errs.PublicOf(err)
         to: errs
+      - return: public
   - of: (*App).runCommand
     participants:
       - id: caller
@@ -7108,8 +7110,9 @@ sequences:
           		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cliStopTimeout)
           		defer cancel()
           		if err := a.stop(stopCtx, "the command ended"); err != nil {
+          			public, _ := errs.PublicOf(err)
           			logger.Warn(stopCtx, a.log, "the app did not stop cleanly after a command", logger.String("node", c.id),
-          				logger.String("error", errs.PublicOf(err)))
+          				logger.String("error", public))
           		}
           	}()
       - bind: ctx, sp
@@ -8754,6 +8757,8 @@ sequences:
         kind: actor
       - id: (*consumer).ended
         kind: self
+      - id: errs
+        kind: package
       - id: c.a.problem
         kind: internal
       - id: c.loop.failed
@@ -8763,7 +8768,10 @@ sequences:
           do:
             - return: ""
           when: e.Err == nil || e.Stopping
-      - eval: c.a.problem(c.node, say("consumer.failed", "node", c.node, "detail", errs.PublicOf(e.Err)))
+      - bind: public, _
+        eval: errs.PublicOf(e.Err)
+        to: errs
+      - eval: c.a.problem(c.node, say("consumer.failed", "node", c.node, "detail", public))
         to: c.a.problem
       - eval: c.loop.failed(c.a, e.Err)
         to: c.loop.failed
@@ -8911,6 +8919,8 @@ sequences:
         kind: self
       - id: d.beginDrain
         kind: internal
+      - id: errs
+        kind: package
       - id: logger
         kind: package
     steps:
@@ -8918,9 +8928,12 @@ sequences:
           do:
             - opt:
                 do:
+                  - bind: public, _
+                    eval: errs.PublicOf(err)
+                    to: errs
                   - eval: |-
                       logger.Warn(context.Background(), a.log, "a consumer was not told of the stop at once: its component's stop tells it",
-                      				logger.String("error", errs.PublicOf(err)))
+                      				logger.String("error", public))
                     to: logger
                 init:
                   bind: err
@@ -10574,6 +10587,8 @@ sequences:
         kind: internal
       - id: diagnosticOf
         kind: internal
+      - id: errs
+        kind: package
       - id: a.urlRefusal
         kind: internal
     steps:
@@ -10600,9 +10615,12 @@ sequences:
                   value: diagnosticOf("error", "", at, say("database.url-missing", "database", d.name, "variable", variable, "app", a.name, "secret", d.urlSecret()))
             - case: err != nil
               do:
+                - bind: public, _
+                  eval: errs.PublicOf(err)
+                  to: errs
                 - set: p
                   to: diagnosticOf
-                  value: diagnosticOf("error", "", at, say("database.url-unreadable", "database", d.name, "detail", errs.PublicOf(err)))
+                  value: diagnosticOf("error", "", at, say("database.url-unreadable", "database", d.name, "detail", public))
             - default: true
               do:
                 - bind: refused
@@ -11108,6 +11126,8 @@ sequences:
         kind: stdlib
       - id: fieldOf
         kind: internal
+      - id: errs
+        kind: package
       - id: dbFailure
         kind: internal
     steps:
@@ -11128,7 +11148,10 @@ sequences:
             eval: fieldOf(err, "version")
             to: fieldOf
           when: v != ""
-      - return: "dbFailure(CodeDatabaseMigrate, \"DATABASE_MIGRATE\", where+\": \"+errs.PublicOf(err), fields...)"
+      - bind: public, _
+        eval: errs.PublicOf(err)
+        to: errs
+      - return: "dbFailure(CodeDatabaseMigrate, \"DATABASE_MIGRATE\", where+\": \"+public, fields...)"
         to: dbFailure
   - of: dbFailure
     participants:
@@ -11154,6 +11177,8 @@ sequences:
         kind: self
       - id: m.Plan
         kind: value
+      - id: errs
+        kind: package
       - id: setStatus
         kind: internal
     steps:
@@ -11162,7 +11187,10 @@ sequences:
         to: m.Plan
       - opt:
           do:
-            - return: "model.MigrationSet{Name: set.name, Table: set.table, Problem: errs.PublicOf(err)}"
+            - bind: public, _
+              eval: errs.PublicOf(err)
+              to: errs
+            - return: "model.MigrationSet{Name: set.name, Table: set.table, Problem: public}"
           when: err != nil
       - return: setStatus(set, pending)
         to: setStatus
@@ -11662,9 +11690,14 @@ sequences:
         to: a.tune
       - opt:
           do:
-            - set: _
-              to: pool.Close
-              value: pool.Close()
+            - opt:
+                do:
+                  - return: nil, errors.Join(err, cerr)
+                init:
+                  bind: cerr
+                  eval: pool.Close()
+                  to: pool.Close
+                when: cerr != nil
             - return: nil, err
           when: err != nil
       - return: "&opened{url: desc, from: from, pool: pool, db: db}, nil"
@@ -11686,13 +11719,18 @@ sequences:
         kind: self
       - id: dbFailure
         kind: internal
+      - id: errs
+        kind: package
     steps:
       - opt:
           do:
             - return: "dbFailure(CodeDatabaseConfig, \"DATABASE_URL_MISSING\", fmt.Sprintf(\"database %q has no URL: set %s\", d.name, a.urlVariable(d)), a.dbFields(d, nil)...)"
               to: dbFailure
           when: errors.Is(err, secret.NotFound)
-      - return: "dbFailure(CodeDatabaseConfig, \"DATABASE_URL_UNREADABLE\", fmt.Sprintf(\"the URL of database %q cannot be read: %s\", d.name, errs.PublicOf(err)), a.dbFields(d, nil)...)"
+      - bind: public, _
+        eval: errs.PublicOf(err)
+        to: errs
+      - return: "dbFailure(CodeDatabaseConfig, \"DATABASE_URL_UNREADABLE\", fmt.Sprintf(\"the URL of database %q cannot be read: %s\", d.name, public), a.dbFields(d, nil)...)"
         to: dbFailure
   - of: (*App).describeURL
     participants:
@@ -11771,6 +11809,8 @@ sequences:
         kind: self
       - id: plug.Stores.Load
         kind: value
+      - id: errs
+        kind: package
     steps:
       - bind: stores
         eval: plug.Stores.Load()
@@ -11790,7 +11830,10 @@ sequences:
           	})
       - opt:
           do:
-            - return: "nil, dbFailure(CodeDatabaseConfig, \"DATABASE_POOL\", fmt.Sprintf(\"the pool of database %q cannot be set up: %s\", d.name, errs.PublicOf(err)), a.dbFields(d, desc)...)"
+            - bind: public, _
+              eval: errs.PublicOf(err)
+              to: errs
+            - return: "nil, dbFailure(CodeDatabaseConfig, \"DATABASE_POOL\", fmt.Sprintf(\"the pool of database %q cannot be set up: %s\", d.name, public), a.dbFields(d, desc)...)"
           when: err != nil
       - return: db, nil
   - of: engineTransient
@@ -11823,6 +11866,8 @@ sequences:
         kind: internal
       - id: r.close
         kind: internal
+      - id: errs
+        kind: package
     steps:
       - bind: o, err
         eval: a.openDatabase(ctx, r.d)
@@ -11851,9 +11896,12 @@ sequences:
               to: r.failed
             - opt:
                 do:
+                  - bind: public, _
+                    eval: errs.PublicOf(cerr)
+                    to: errs
                   - eval: |-
                       logger.Warn(ctx, a.log, "a database that did not come up could not be closed", logger.String("database", r.d.name),
-                      				logger.String("error", errs.PublicOf(cerr)))
+                      				logger.String("error", public))
                     to: logger
                 init:
                   bind: cerr
@@ -11960,6 +12008,8 @@ sequences:
         kind: internal
       - id: r.mu.Lock
         kind: value
+      - id: errs
+        kind: package
       - id: r.mu.Unlock
         kind: value
     steps:
@@ -11968,8 +12018,11 @@ sequences:
         to: describe
       - eval: r.mu.Lock()
         to: r.mu.Lock
+      - bind: public, _
+        eval: errs.PublicOf(err)
+        to: errs
       - set: r.state, r.ready, r.problem
-        value: model.DatabaseFailed, false, errs.PublicOf(err)
+        value: model.DatabaseFailed, false, public
       - opt:
           do:
             - set: r.problem
@@ -12025,10 +12078,10 @@ sequences:
         kind: internal
       - id: checker.Check
         kind: value
-      - id: time.Now().UTC
-        kind: value
       - id: errs
         kind: package
+      - id: time.Now().UTC
+        kind: value
     steps:
       - eval: r.mu.Lock()
         to: r.mu.Lock
@@ -12054,11 +12107,14 @@ sequences:
                 value: dbFailure(CodeDatabaseUnavailable, "DATABASE_CLOSED", fmt.Sprintf("database %q is not open", r.d.name), fields...)
             when: checker == nil
           - do:
+              - bind: public, _
+                eval: errs.PublicOf(cerr)
+                to: errs
               - set: err
                 to: dbFailure
                 value: |-
                   dbFailure(CodeDatabaseUnavailable, "DATABASE_UNAVAILABLE",
-                  			fmt.Sprintf("database %q (%s) did not answer: %s", r.d.name, url.location(), errs.PublicOf(cerr)), fields...)
+                  			fmt.Sprintf("database %q (%s) did not answer: %s", r.d.name, url.location(), public), fields...)
             init:
               bind: cerr
               eval: checker.Check(ctx)
@@ -12079,7 +12135,7 @@ sequences:
                   value: "\"\""
             - case: err != nil
               do:
-                - set: r.problem
+                - set: r.problem, _
                   to: errs
                   value: errs.PublicOf(err)
       - eval: r.mu.Unlock()
@@ -12172,6 +12228,8 @@ sequences:
         kind: value
       - id: a.checkDatabase
         kind: internal
+      - id: errs
+        kind: package
       - id: logger
         kind: package
       - id: migratorOf
@@ -12193,9 +12251,12 @@ sequences:
                 when: state != model.DatabaseOpen
             - opt:
                 do:
+                  - bind: public, _
+                    eval: errs.PublicOf(err)
+                    to: errs
                   - eval: |-
                       logger.Debug(ctx, a.log, "a database did not answer the Studio's check", logger.String("database", run.d.name),
-                      				logger.String("error", errs.PublicOf(err)))
+                      				logger.String("error", public))
                     to: logger
                 init:
                   bind: err
@@ -12212,8 +12273,11 @@ sequences:
                     to: migratorOf
                   - opt:
                       do:
+                        - bind: public, _
+                          eval: errs.PublicOf(err)
+                          to: errs
                         - set: sets
-                          value: "append(sets, model.MigrationSet{Name: set.name, Table: set.table, Problem: errs.PublicOf(err)})"
+                          value: "append(sets, model.MigrationSet{Name: set.name, Table: set.table, Problem: public})"
                         - continue: true
                       when: err != nil
                   - set: sets
@@ -12299,7 +12363,7 @@ sequences:
                 - eval: fmt.Fprintln(stderr, err)
                   to: fmt
                 - return: exitConfig
-      - bind: public
+      - bind: public, ok
         eval: errs.PublicOf(err)
         to: errs
       - opt:
@@ -12307,7 +12371,7 @@ sequences:
             - set: public
               to: describeText
               value: describeText(err)
-          when: public == ""
+          when: "!ok"
       - eval: fmt.Fprintln(stderr, public)
         to: fmt
       - opt:
@@ -15783,9 +15847,12 @@ sequences:
       - bind: status
         eval: errs.HTTPStatusOf(err)
         to: errs
+      - bind: public, _
+        eval: errs.PublicOf(err)
+        to: errs
       - opt:
           do:
-            - return: "status, wireBody{Code: code, Message: errs.PublicOf(err)}"
+            - return: "status, wireBody{Code: code, Message: public}"
           init:
             bind: code, known
             eval: sdkCodes[reason]
@@ -15794,7 +15861,7 @@ sequences:
           do:
             - return: "status, wireBody{Code: WireInternal, Message: \"internal error\"}"
           when: status >= http.StatusInternalServerError
-      - return: "status, wireBody{Code: strings.ToLower(reason), Message: errs.PublicOf(err)}"
+      - return: "status, wireBody{Code: strings.ToLower(reason), Message: public}"
   - of: NewError
     steps:
       - return: "&Error{Status: status, Code: code, Message: message}"
@@ -20537,7 +20604,8 @@ sequences:
       - defer: |-
           func() {
           		if err := lease.Release(context.WithoutCancel(ctx)); err != nil {
-          			logger.Warn(ctx, a.log, "a key's lease could not be released: it expires on its own", logger.String("error", errs.PublicOf(err)))
+          			public, _ := errs.PublicOf(err)
+          			logger.Warn(ctx, a.log, "a key's lease could not be released: it expires on its own", logger.String("error", public))
           		}
           	}()
       - bind: guarded, stop, err
@@ -20857,6 +20925,8 @@ sequences:
         kind: self
       - id: ln.Accept
         kind: internal
+      - id: errs
+        kind: package
       - id: logger
         kind: package
       - id: l.mu.Lock
@@ -20881,7 +20951,10 @@ sequences:
                 do:
                   - opt:
                       do:
-                        - eval: logger.Warn(a.baseCtx, a.log, "a listener stopped accepting", logger.String("node", l.id), logger.String("error", errs.PublicOf(err)))
+                        - bind: public, _
+                          eval: errs.PublicOf(err)
+                          to: errs
+                        - eval: logger.Warn(a.baseCtx, a.log, "a listener stopped accepting", logger.String("node", l.id), logger.String("error", public))
                           to: logger
                       when: "!errs.HasCode(err, ipc.CodeClosed)"
                   - return: ""
@@ -21027,12 +21100,17 @@ sequences:
         kind: self
       - id: c.Close
         kind: value
+      - id: errs
+        kind: package
       - id: logger
         kind: package
     steps:
       - opt:
           do:
-            - eval: logger.Debug(a.baseCtx, a.log, "closing a connection", logger.String("node", id), logger.String("error", errs.PublicOf(err)))
+            - bind: public, _
+              eval: errs.PublicOf(err)
+              to: errs
+            - eval: logger.Debug(a.baseCtx, a.log, "closing a connection", logger.String("node", id), logger.String("error", public))
               to: logger
           init:
             bind: err
@@ -22655,6 +22733,8 @@ sequences:
         kind: self
       - id: validateMail
         kind: internal
+      - id: errs
+        kind: package
       - id: m.mu.Lock
         kind: value
       - id: m.mu.Unlock
@@ -22677,7 +22757,10 @@ sequences:
           when: msg.From.IsZero()
       - opt:
           do:
-            - return: "\"\", Invalid(errs.PublicOf(err)).Wrap(err)"
+            - bind: public, _
+              eval: errs.PublicOf(err)
+              to: errs
+            - return: "\"\", Invalid(public).Wrap(err)"
           init:
             bind: err
             eval: validateMail(msg)
@@ -23139,7 +23222,8 @@ sequences:
           		// pprof label (dev) names them in the goroutine view and the
           		// profiles, which counted them in no loop.
           		if err := spool.Run(a.asLoop(ctx, loop.Name)); err != nil && ctx.Err() == nil {
-          			a.problem(m.id, say("mailer.outbox-stopped", "mailer", m.id, "detail", errs.PublicOf(err)))
+          			public, _ := errs.PublicOf(err)
+          			a.problem(m.id, say("mailer.outbox-stopped", "mailer", m.id, "detail", public))
           			loop.died(a, err)
           		}
           	}()
@@ -23254,6 +23338,8 @@ sequences:
         kind: self
       - id: parseSMTPURL
         kind: internal
+      - id: errs
+        kind: package
     steps:
       - bind: cfg, problem
         eval: parseSMTPURL(url.RevealString())
@@ -23266,7 +23352,10 @@ sequences:
         eval: plug.Mail.Load().NewSMTP(&cfg)
       - opt:
           do:
-            - return: nil, smtpRelay{}, say("smtp.transport", "detail", errs.PublicOf(err)), err
+            - bind: public, _
+              eval: errs.PublicOf(err)
+              to: errs
+            - return: nil, smtpRelay{}, say("smtp.transport", "detail", public), err
           when: err != nil
       - return: "t, smtpRelay{server: cfg.Server, tls: cfg.TLS}, phrase{}, nil"
   - of: smtpProblem
@@ -23277,6 +23366,8 @@ sequences:
         kind: self
       - id: parseSMTPURL
         kind: internal
+      - id: errs
+        kind: package
       - id: say
         kind: internal
     steps:
@@ -23289,7 +23380,10 @@ sequences:
           when: "!problem.empty()"
       - opt:
           do:
-            - return: say("smtp.transport", "detail", errs.PublicOf(err))
+            - bind: public, _
+              eval: errs.PublicOf(err)
+              to: errs
+            - return: say("smtp.transport", "detail", public)
               to: say
           init:
             bind: _, err
@@ -23306,6 +23400,8 @@ sequences:
         kind: internal
       - id: say
         kind: internal
+      - id: errs
+        kind: package
       - id: smtpTransport
         kind: internal
       - id: problem.String
@@ -23325,7 +23421,7 @@ sequences:
           type: phrase
       - var:
           name: rebuilt
-          type: plug.MailSink
+          type: plug.MailSender
       - var:
           name: next
           type: smtpRelay
@@ -23338,9 +23434,12 @@ sequences:
                   value: say("smtp.gone")
             - case: err != nil
               do:
+                - bind: public, _
+                  eval: errs.PublicOf(err)
+                  to: errs
                 - set: problem
                   to: say
-                  value: say("smtp.unreadable", "detail", errs.PublicOf(err))
+                  value: say("smtp.unreadable", "detail", public)
             - default: true
               do:
                 - set: rebuilt, next, problem, err
@@ -23361,8 +23460,11 @@ sequences:
                     eval: "[]logger.Attr{logger.String(\"node\", m.id)}"
                   - opt:
                       do:
+                        - bind: public, _
+                          eval: errs.PublicOf(err)
+                          to: errs
                         - set: fields
-                          value: append(fields, logger.String("error", errs.PublicOf(err)))
+                          value: append(fields, logger.String("error", public))
                       when: err != nil
                   - eval: logger.Warn(ctx, a.log, "the SMTP URL "+problem.String()+"; the mailer keeps the relay it had", fields...)
                     to: logger
@@ -23685,10 +23787,10 @@ sequences:
           do:
             - return: p
           init:
-            bind: p
+            bind: p, ok
             eval: errs.PublicOf(err)
             to: errs
-          when: p != ""
+          when: ok
       - bind: _, body
         eval: describe(err)
         to: describe
@@ -23893,6 +23995,8 @@ sequences:
         kind: self
       - id: plug.Mail.Load
         kind: value
+      - id: errs
+        kind: package
       - id: f.StringValue
         kind: value
     steps:
@@ -23901,7 +24005,10 @@ sequences:
         to: plug.Mail.Load
       - opt:
           do:
-            - return: plug.MailRelayValue{}, say("smtp.refused", "detail", errs.PublicOf(mailsMissing()))
+            - bind: public, _
+              eval: errs.PublicOf(mailsMissing())
+              to: errs
+            - return: plug.MailRelayValue{}, say("smtp.refused", "detail", public)
           when: d == nil || d.ParseSMTP == nil
       - bind: cfg, err
         eval: d.ParseSMTP(raw)
@@ -23922,15 +24029,18 @@ sequences:
           key: _
           range: errs.FieldsOf(err)
           value: f
-      - switch:
-          cases:
-            - case: mailRefused(err, plug.MailRefusalInvalidURL) && clause != ""
-              do:
-                - return: plug.MailRelayValue{}, say("smtp.unusable", "clause", clause)
-            - case: clause != ""
-              do:
-                - return: plug.MailRelayValue{}, say("smtp.refused-because", "detail", errs.PublicOf(err), "clause", clause)
-      - return: plug.MailRelayValue{}, say("smtp.refused", "detail", errs.PublicOf(err))
+      - opt:
+          do:
+            - return: plug.MailRelayValue{}, say("smtp.unusable", "clause", clause)
+          when: mailRefused(err, plug.MailRefusalInvalidURL) && clause != ""
+      - bind: public, _
+        eval: errs.PublicOf(err)
+        to: errs
+      - opt:
+          do:
+            - return: plug.MailRelayValue{}, say("smtp.refused-because", "detail", public, "clause", clause)
+          when: clause != ""
+      - return: plug.MailRelayValue{}, say("smtp.refused", "detail", public)
   - of: (*App).mailerProblems
     participants:
       - id: caller
@@ -23985,6 +24095,8 @@ sequences:
         kind: self
       - id: validateMail
         kind: internal
+      - id: errs
+        kind: package
       - id: say
         kind: internal
     steps:
@@ -23998,7 +24110,10 @@ sequences:
         eval: "mail.Message{From: from, To: []mail.Address{{Addr: \"probe@example.com\"}}, Text: \"probe\"}"
       - opt:
           do:
-            - return: say("mailer.sender", "name", m.name, "sender", clip(from.Addr), "detail", errs.PublicOf(err))
+            - bind: public, _
+              eval: errs.PublicOf(err)
+              to: errs
+            - return: say("mailer.sender", "name", m.name, "sender", clip(from.Addr), "detail", public)
               to: say
           init:
             bind: err
@@ -24014,6 +24129,8 @@ sequences:
         kind: self
       - id: a.frameworkSecret
         kind: internal
+      - id: errs
+        kind: package
     steps:
       - bind: v, _, err
         eval: a.frameworkSecret(context.Background(), smtpSecret)
@@ -24025,7 +24142,10 @@ sequences:
                 - return: true, smtpProblem(v.Value)
             - case: "!errors.Is(err, secret.NotFound)"
               do:
-                - return: true, say("smtp.unreadable", "detail", errs.PublicOf(err))
+                - bind: public, _
+                  eval: errs.PublicOf(err)
+                  to: errs
+                - return: true, say("smtp.unreadable", "detail", public)
             - default: true
               do:
                 - return: false, phrase{}
@@ -24776,6 +24896,8 @@ sequences:
         kind: internal
       - id: health
         kind: package
+      - id: errs
+        kind: package
     steps:
       - opt:
           do:
@@ -24792,7 +24914,10 @@ sequences:
         to: resolveConfig
       - opt:
           do:
-            - eval: "fmt.Fprintf(stderr, \"%s is not ready: %s\\n\", a.name, errs.PublicOf(err))"
+            - bind: public, _
+              eval: errs.PublicOf(err)
+              to: errs
+            - eval: "fmt.Fprintf(stderr, \"%s is not ready: %s\\n\", a.name, public)"
               to: fmt
             - return: "1"
           init:
@@ -25028,6 +25153,8 @@ sequences:
         kind: self
       - id: r.a.openDatabase
         kind: internal
+      - id: errs
+        kind: package
       - id: fmt
         kind: stdlib
     steps:
@@ -25038,7 +25165,10 @@ sequences:
           cases:
             - case: err != nil
               do:
-                - eval: "fmt.Fprintf(r.stderr, \"%s: %s\\n\", d.name, errs.PublicOf(err))"
+                - bind: public, _
+                  eval: errs.PublicOf(err)
+                  to: errs
+                - eval: "fmt.Fprintf(r.stderr, \"%s: %s\\n\", d.name, public)"
                   to: fmt
                 - return: "false"
             - case: o == nil
@@ -25049,7 +25179,8 @@ sequences:
       - defer: |-
           func() {
           		if err := o.pool.Close(); err != nil {
-          			fmt.Fprintf(r.stderr, "%s: closing the pool: %s\n", d.name, errs.PublicOf(err))
+          			public, _ := errs.PublicOf(err)
+          			fmt.Fprintf(r.stderr, "%s: closing the pool: %s\n", d.name, public)
           		}
           	}()
       - bind: ok
@@ -25061,6 +25192,8 @@ sequences:
         kind: actor
       - id: (*migrateRun).formerTables
         kind: self
+      - id: errs
+        kind: package
       - id: fmt
         kind: stdlib
       - id: r.a.formerTablesOn
@@ -25074,7 +25207,10 @@ sequences:
             params: err error
             results: bool
             steps:
-              - eval: "fmt.Fprintf(r.stderr, \"%s/%s: %s\\n\", d.name, setFramework, errs.PublicOf(err))"
+              - bind: public, _
+                eval: errs.PublicOf(err)
+                to: errs
+              - eval: "fmt.Fprintf(r.stderr, \"%s/%s: %s\\n\", d.name, setFramework, public)"
                 to: fmt
               - return: "false"
       - opt:
@@ -25120,6 +25256,8 @@ sequences:
         kind: internal
       - id: r.down
         kind: internal
+      - id: errs
+        kind: package
       - id: fmt
         kind: stdlib
     steps:
@@ -25149,7 +25287,10 @@ sequences:
           when: err == nil
       - opt:
           do:
-            - eval: "fmt.Fprintf(r.stderr, \"%s/%s: %s\\n\", d.name, set.name, errs.PublicOf(r.a.migrationFailure(d, set, err)))"
+            - bind: public, _
+              eval: errs.PublicOf(r.a.migrationFailure(d, set, err))
+              to: errs
+            - eval: "fmt.Fprintf(r.stderr, \"%s/%s: %s\\n\", d.name, set.name, public)"
               to: fmt
             - return: "false"
           when: err != nil
@@ -25160,6 +25301,8 @@ sequences:
         kind: actor
       - id: (*migrateRun).frameworkSet
         kind: self
+      - id: errs
+        kind: package
       - id: fmt
         kind: stdlib
       - id: r.registry
@@ -25181,7 +25324,10 @@ sequences:
             params: set migrationSet, err error
             results: bool
             steps:
-              - eval: "fmt.Fprintf(r.stderr, \"%s/%s: %s\\n\", d.name, setFramework, errs.PublicOf(r.a.migrationFailure(d, set, err)))"
+              - bind: public, _
+                eval: errs.PublicOf(r.a.migrationFailure(d, set, err))
+                to: errs
+              - eval: "fmt.Fprintf(r.stderr, \"%s/%s: %s\\n\", d.name, setFramework, public)"
                 to: fmt
               - return: "false"
       - bind: g, err
@@ -27840,6 +27986,8 @@ sequences:
         kind: actor
       - id: (*pipeline).ready
         kind: self
+      - id: errs
+        kind: package
       - id: s.problemSaid
         kind: internal
       - id: answersNothing
@@ -27853,7 +28001,10 @@ sequences:
               eval: validation.Struct[Req](validation.StructConfig{})
             - alt:
                 - do:
-                    - eval: s.problemSaid(decl, id, invalid(reqType, errs.PublicOf(err)))
+                    - bind: public, _
+                      eval: errs.PublicOf(err)
+                      to: errs
+                    - eval: s.problemSaid(decl, id, invalid(reqType, public))
                       to: s.problemSaid
                   when: err != nil
                 - do:
@@ -29077,6 +29228,8 @@ sequences:
         kind: value
       - id: r.mu.Unlock
         kind: value
+      - id: errs
+        kind: package
     steps:
       - bind: r
         eval: a.otlpRun.Swap(nil)
@@ -29111,7 +29264,10 @@ sequences:
         to: r.mu.Unlock
       - opt:
           do:
-            - eval: logger.Warn(ctx, a.log, "the OTLP export stopped with an error", logger.String("error", errs.PublicOf(err)))
+            - bind: public, _
+              eval: errs.PublicOf(err)
+              to: errs
+            - eval: logger.Warn(ctx, a.log, "the OTLP export stopped with an error", logger.String("error", public))
               to: logger
           when: err != nil && !errors.Is(err, context.Canceled)
       - return: nil
@@ -29162,7 +29318,8 @@ sequences:
           		SendTimeout: resolvedSetting(a, e.sendTimeout), Interval: resolvedSetting(a, e.interval),
           		DrainTimeout: resolvedSetting(a, e.drain), SettleTimeout: resolvedSetting(a, e.settle),
           		OnError: func(err error) {
-          			logger.Warn(context.Background(), a.log, "the OTLP export could not keep or close what it holds", logger.String("error", errs.PublicOf(err)))
+          			public, _ := errs.PublicOf(err)
+          			logger.Warn(context.Background(), a.log, "the OTLP export could not keep or close what it holds", logger.String("error", public))
           		},
           	}
       - opt:
@@ -29433,6 +29590,8 @@ sequences:
         kind: self
       - id: a.otlpRun.Load
         kind: value
+      - id: errs
+        kind: package
       - id: Unavailable
         kind: internal
     steps:
@@ -29453,9 +29612,12 @@ sequences:
                   eval: "\"its loop ended\""
                 - opt:
                     do:
+                      - bind: public, _
+                        eval: errs.PublicOf(r.err)
+                        to: errs
                       - op: +=
                         set: reason
-                        value: "\": \" + errs.PublicOf(r.err)"
+                        value: "\": \" + public"
                     when: r.err != nil
                 - return: "Unavailable(\"the OTLP export stopped sending until the next start: \" + reason)"
                   to: Unavailable
@@ -29512,6 +29674,8 @@ sequences:
         kind: value
       - id: r.mu.Lock
         kind: value
+      - id: errs
+        kind: package
       - id: r.mu.Unlock
         kind: value
     steps:
@@ -29558,9 +29722,12 @@ sequences:
                   to: r.mu.Lock
                 - opt:
                     do:
+                      - bind: public, _
+                        eval: errs.PublicOf(r.err)
+                        to: errs
                       - op: +=
                         set: out.Problem
-                        value: "\": \" + errs.PublicOf(r.err)"
+                        value: "\": \" + public"
                     when: r.err != nil
                 - eval: r.mu.Unlock()
                   to: r.mu.Unlock
@@ -29622,6 +29789,8 @@ sequences:
         kind: internal
       - id: a.runOTLPVerb
         kind: internal
+      - id: errs
+        kind: package
     steps:
       - bind: parsed, ok
         eval: parseOTLPArgs(args)
@@ -29649,14 +29818,17 @@ sequences:
       - bind: err
         eval: a.runOTLPVerb(ctx, &parsed, stdout, stderr)
         to: a.runOTLPVerb
+      - bind: public, ok
+        eval: errs.PublicOf(err)
+        to: errs
       - switch:
           cases:
             - case: err == nil
               do:
                 - return: "0"
-            - case: errs.PublicOf(err) != ""
+            - case: ok
               do:
-                - eval: fmt.Fprintln(stderr, errs.PublicOf(err))
+                - eval: fmt.Fprintln(stderr, public)
                   to: fmt
             - default: true
               do:
@@ -35833,6 +36005,8 @@ sequences:
         kind: internal
       - id: isDiagnostics
         kind: internal
+      - id: errs
+        kind: package
       - id: fmt
         kind: stdlib
     steps:
@@ -35846,6 +36020,9 @@ sequences:
       - bind: declaredWrong
         eval: isDiagnostics(err)
         to: isDiagnostics
+      - bind: public, ok
+        eval: errs.PublicOf(err)
+        to: errs
       - switch:
           cases:
             - case: declaredWrong
@@ -35853,9 +36030,9 @@ sequences:
                 - eval: fmt.Fprintln(stderr, err)
                   to: fmt
                 - return: exitConfig
-            - case: errs.PublicOf(err) != ""
+            - case: ok
               do:
-                - eval: fmt.Fprintln(stderr, errs.PublicOf(err))
+                - eval: fmt.Fprintln(stderr, public)
                   to: fmt
             - default: true
               do:
@@ -37608,6 +37785,8 @@ sequences:
         kind: internal
       - id: a.withConsumerQueues
         kind: internal
+      - id: errs
+        kind: package
     steps:
       - bind: parsed, ok
         eval: parseQueueArgs(args)
@@ -37662,14 +37841,17 @@ sequences:
           		return actOnQueueDeadLetters(ctx, queues[0], &parsed, stdout, stderr)
           	})
         to: a.withConsumerQueues
+      - bind: public, ok
+        eval: errs.PublicOf(err)
+        to: errs
       - switch:
           cases:
             - case: err == nil
               do:
                 - return: "0"
-            - case: errs.PublicOf(err) != ""
+            - case: ok
               do:
-                - eval: fmt.Fprintln(stderr, errs.PublicOf(err))
+                - eval: fmt.Fprintln(stderr, public)
                   to: fmt
             - default: true
               do:
@@ -40269,6 +40451,8 @@ sequences:
         kind: internal
       - id: logger
         kind: package
+      - id: errs
+        kind: package
     steps:
       - bind: moved, err
         eval: a.relabelHolds(ctx)
@@ -40296,9 +40480,12 @@ sequences:
           when: moved > 0
       - opt:
           do:
+            - bind: public, _
+              eval: errs.PublicOf(err)
+              to: errs
             - eval: |-
                 logger.Warn(ctx, a.log, "some of what a former release sealed could not be sealed again: it reads where it lies, and the next start moves it",
-                			logger.String("error", errs.PublicOf(err)))
+                			logger.String("error", public))
               to: logger
           when: err != nil
   - of: (*App).relabelHolds
@@ -41689,6 +41876,8 @@ sequences:
         kind: value
       - id: kept.Prune
         kind: value
+      - id: errs
+        kind: package
       - id: logger
         kind: package
     steps:
@@ -41736,9 +41925,12 @@ sequences:
           when: err == nil
       - opt:
           do:
+            - bind: public, _
+              eval: errs.PublicOf(err)
+              to: errs
             - eval: |-
                 logger.Warn(ctx, a.log, "the data-key a former release kept could not be retired: the next clean re-wrap tries again",
-                			logger.String("secret", name), logger.String("error", errs.PublicOf(err)))
+                			logger.String("secret", name), logger.String("error", public))
               to: logger
             - return: ""
           when: err != nil
@@ -41987,8 +42179,8 @@ sequences:
         to: a.wired.Load
       - opt:
           do:
-            - return: "[]model.Mock{}"
-          when: w == nil
+            - return: nil
+          when: w == nil || len(w.replaced) == 0
       - bind: out
         eval: make([]model.Mock, 0, len(w.replaced))
       - loop:
@@ -48177,6 +48369,8 @@ sequences:
         kind: internal
       - id: a.retireFormerDataKey
         kind: internal
+      - id: errs
+        kind: package
       - id: logger
         kind: package
       - id: a.privacyKeyStore
@@ -48203,9 +48397,12 @@ sequences:
                     to: a.retireFormerDataKey
                   - return: ""
                 when: err == nil
+            - bind: public, _
+              eval: errs.PublicOf(err)
+              to: errs
             - eval: |-
                 logger.Warn(ctx, a.log, "some of the framework's data keys could not be re-wrapped", logger.Int("unreadable", report.Unreadable),
-                			logger.Int("rewrapped", report.Rewrapped), logger.String("error", errs.PublicOf(err)))
+                			logger.Int("rewrapped", report.Rewrapped), logger.String("error", public))
               to: logger
           when: err == nil
       - opt:
@@ -52156,6 +52353,8 @@ sequences:
         kind: internal
       - id: r.loop.ran
         kind: internal
+      - id: errs
+        kind: package
       - id: logger
         kind: package
     steps:
@@ -52213,9 +52412,12 @@ sequences:
                 - do:
                     - op: ++
                       set: failures
+                    - bind: public, _
+                      eval: errs.PublicOf(err)
+                      to: errs
                     - eval: |-
                         logger.Warn(ctx, a.log, "a secret's rotation failed; the framework tries again", logger.String("node", s.id),
-                        				logger.String("after", backoff(failures).String()), logger.String("error", errs.PublicOf(err)))
+                        				logger.String("after", backoff(failures).String()), logger.String("error", public))
                       to: logger
                   when: err != nil
                 - do:
@@ -52426,6 +52628,8 @@ sequences:
         kind: actor
       - id: (*secretStores).missing
         kind: self
+      - id: errs
+        kind: package
       - id: say
         kind: internal
     steps:
@@ -52433,7 +52637,10 @@ sequences:
           cases:
             - case: "!errors.Is(err, secret.NotFound)"
               do:
-                - return: say("secret.unreadable", "secret", s.id, "detail", errs.PublicOf(err))
+                - bind: public, _
+                  eval: errs.PublicOf(err)
+                  to: errs
+                - return: say("secret.unreadable", "secret", s.id, "detail", public)
                   to: say
             - case: s.opts.generated
               do:
@@ -52714,6 +52921,8 @@ sequences:
         kind: internal
       - id: m.versionLine
         kind: internal
+      - id: errs
+        kind: package
     steps:
       - set: line
         value: "secretListing{found: \"nowhere\", version: \"-\", created: \"-\", next: \"-\"}"
@@ -52737,8 +52946,11 @@ sequences:
                   to: m.versionLine
             - case: "!errors.Is(err, secret.NotFound)"
               do:
+                - bind: public, _
+                  eval: errs.PublicOf(err)
+                  to: errs
                 - set: line.found, failed
-                  value: "\"unreadable: \"+errs.PublicOf(err), true"
+                  value: "\"unreadable: \"+public, true"
             - case: m.generated() && st.kept != nil
               do:
                 - set: line.found
@@ -52809,14 +53021,12 @@ sequences:
         kind: stdlib
       - id: st.kept.Get
         kind: value
-      - id: f.Stat
-        kind: value
-      - id: io
-        kind: stdlib
-      - id: bytes
-        kind: stdlib
+      - id: a.readSecretValue
+        kind: internal
       - id: st.kept.Put
         kind: value
+      - id: errs
+        kind: package
       - id: managed.env.Get
         kind: value
     steps:
@@ -52848,53 +53058,23 @@ sequences:
             eval: st.kept.Get(ctx, managed.stored)
             to: st.kept.Get
           when: managed.index && err == nil
-      - opt:
-          do:
-            - opt:
-                do:
-                  - eval: "fmt.Fprintf(stderr, \"the value is read from standard input, not typed: %s secrets set %s < file\\n\", a.name, name)"
-                    to: fmt
-                  - return: "2"
-                init:
-                  bind: info, err
-                  eval: f.Stat()
-                  to: f.Stat
-                when: err == nil && info.Mode()&os.ModeCharDevice != 0
-          init:
-            bind: f, ok
-            eval: stdin.(*os.File)
-          when: ok
-      - bind: raw, err
-        eval: io.ReadAll(io.LimitReader(stdin, maxSecretInput+1))
-        to: io
+      - bind: raw, value, status
+        eval: a.readSecretValue(stdin, name, stderr)
+        to: a.readSecretValue
       - defer: clear(raw)
       - opt:
           do:
-            - eval: fmt.Fprintln(stderr, "standard input cannot be read:", err)
-              to: fmt
-            - return: "1"
-          when: err != nil
-      - opt:
-          do:
-            - eval: fmt.Fprintf(stderr, "a secret holds at most %d KiB\n", maxSecretInput>>10)
-              to: fmt
-            - return: "1"
-          when: int64(len(raw)) > maxSecretInput
-      - bind: value
-        eval: bytes.TrimSuffix(bytes.TrimSuffix(raw, []byte("\n")), []byte("\r"))
-        to: bytes
-      - opt:
-          do:
-            - eval: "fmt.Fprintln(stderr, \"standard input is empty: a secret has a value\")"
-              to: fmt
-            - return: "1"
-          when: len(value) == 0
+            - return: status
+          when: status != 0
       - bind: v, err
         eval: st.kept.Put(ctx, managed.stored, secret.New(value))
         to: st.kept.Put
       - opt:
           do:
-            - eval: fmt.Fprintln(stderr, "the store refused it:", errs.PublicOf(err))
+            - bind: public, _
+              eval: errs.PublicOf(err)
+              to: errs
+            - eval: fmt.Fprintln(stderr, "the store refused it:", public)
               to: fmt
             - return: "1"
           when: err != nil
@@ -52910,6 +53090,62 @@ sequences:
             to: managed.env.Get
           when: err == nil
       - return: "0"
+  - of: (*App).readSecretValue
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*App).readSecretValue
+        kind: self
+      - id: f.Stat
+        kind: value
+      - id: fmt
+        kind: stdlib
+      - id: io
+        kind: stdlib
+      - id: bytes
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - opt:
+                do:
+                  - eval: "fmt.Fprintf(stderr, \"the value is read from standard input, not typed: %s secrets set %s < file\\n\", a.name, name)"
+                    to: fmt
+                  - return: nil, nil, 2
+                init:
+                  bind: info, err
+                  eval: f.Stat()
+                  to: f.Stat
+                when: err == nil && info.Mode()&os.ModeCharDevice != 0
+          init:
+            bind: f, ok
+            eval: stdin.(*os.File)
+          when: ok
+      - bind: raw, err
+        eval: io.ReadAll(io.LimitReader(stdin, maxSecretInput+1))
+        to: io
+      - opt:
+          do:
+            - eval: fmt.Fprintln(stderr, "standard input cannot be read:", err)
+              to: fmt
+            - return: raw, nil, 1
+          when: err != nil
+      - opt:
+          do:
+            - eval: fmt.Fprintf(stderr, "a secret holds at most %d KiB\n", maxSecretInput>>10)
+              to: fmt
+            - return: raw, nil, 1
+          when: int64(len(raw)) > maxSecretInput
+      - set: value
+        to: bytes
+        value: bytes.TrimSuffix(bytes.TrimSuffix(raw, []byte("\n")), []byte("\r"))
+      - opt:
+          do:
+            - eval: "fmt.Fprintln(stderr, \"standard input is empty: a secret has a value\")"
+              to: fmt
+            - return: raw, nil, 1
+          when: len(value) == 0
+      - return: raw, value, 0
   - of: (*App).rotateSecrets
     participants:
       - id: caller
@@ -53039,6 +53275,8 @@ sequences:
         kind: package
       - id: rotator.Rotate
         kind: value
+      - id: errs
+        kind: package
     steps:
       - opt:
           do:
@@ -53075,7 +53313,10 @@ sequences:
           when: v.Version > 0
       - opt:
           do:
-            - eval: "fmt.Fprintf(stderr, \"%s: %s\\n\", m.name, errs.PublicOf(err))"
+            - bind: public, _
+              eval: errs.PublicOf(err)
+              to: errs
+            - eval: "fmt.Fprintf(stderr, \"%s: %s\\n\", m.name, public)"
               to: fmt
             - return: "false"
           when: err != nil
@@ -53198,6 +53439,8 @@ sequences:
         kind: value
       - id: st.close
         kind: internal
+      - id: errs
+        kind: package
       - id: logger
         kind: package
     steps:
@@ -53205,7 +53448,10 @@ sequences:
           do:
             - opt:
                 do:
-                  - eval: logger.Warn(context.Background(), a.log, "the secret store did not close cleanly", logger.String("error", errs.PublicOf(err)))
+                  - bind: public, _
+                    eval: errs.PublicOf(err)
+                    to: errs
+                  - eval: logger.Warn(context.Background(), a.log, "the secret store did not close cleanly", logger.String("error", public))
                     to: logger
                 init:
                   bind: err
@@ -54579,6 +54825,8 @@ sequences:
         kind: internal
       - id: sdkconfig.FSSource(r.a.opts.configFiles, file.format, file.path).Load
         kind: value
+      - id: errs
+        kind: package
       - id: r.a.moduleSections
         kind: internal
       - id: d.fromFile
@@ -54595,7 +54843,10 @@ sequences:
         to: sdkconfig.FSSource(r.a.opts.configFiles, file.format, file.path).Load
       - opt:
           do:
-            - eval: r.problem("", nil, "setting.file-unreadable", "file", file.path, "detail", errs.PublicOf(err))
+            - bind: public, _
+              eval: errs.PublicOf(err)
+              to: errs
+            - eval: r.problem("", nil, "setting.file-unreadable", "file", file.path, "detail", public)
               to: r.problem
             - return: ""
           when: err != nil
@@ -55449,6 +55700,8 @@ sequences:
         kind: value
       - id: say
         kind: internal
+      - id: errs
+        kind: package
       - id: f.served
         kind: internal
       - id: http
@@ -55472,7 +55725,10 @@ sequences:
         eval: (*newFiles)(f.fsys, frontendCSP)
       - opt:
           do:
-            - return: say("static.unservable", "name", f.name, "detail", errs.PublicOf(err))
+            - bind: public, _
+              eval: errs.PublicOf(err)
+              to: errs
+            - return: say("static.unservable", "name", f.name, "detail", public)
               to: say
           when: err != nil
       - bind: prefix
@@ -59514,6 +59770,8 @@ sequences:
         kind: internal
       - id: a.problem
         kind: internal
+      - id: errs
+        kind: package
       - id: logger
         kind: package
       - id: a.reportGaveUp
@@ -59525,10 +59783,13 @@ sequences:
           a.problem(node, say("supervision.gave-up", "node", node, "restarts", g.Restarts, "within", g.Within.String(),
           		"check", supervisedCheck+node))
         to: a.problem
+      - bind: public, _
+        eval: errs.PublicOf(err)
+        to: errs
       - eval: |-
           logger.Error(context.Background(), a.log, "the framework gave up restarting "+node+": the product is no longer live",
           		logger.String("node", node), logger.Int("restarts", g.Restarts), logger.String("within", g.Within.String()),
-          		logger.String("error", errs.PublicOf(err)))
+          		logger.String("error", public))
         to: logger
       - eval: a.reportGaveUp(node, err)
         to: a.reportGaveUp
@@ -59538,6 +59799,8 @@ sequences:
         kind: actor
       - id: loopGaveUp
         kind: self
+      - id: errs
+        kind: package
       - id: failure
         kind: internal
     steps:
@@ -59548,8 +59811,11 @@ sequences:
           	}
       - opt:
           do:
+            - bind: public, _
+              eval: errs.PublicOf(last)
+              to: errs
             - set: fields
-              value: append(fields, errs.String("last", errs.PublicOf(last)))
+              value: append(fields, errs.String("last", public))
           when: last != nil
       - return: failure(CodeGaveUp, "GAVE_UP", "a loop failed too often and the framework stopped running it", nil, fields...)
         to: failure
@@ -61957,9 +62223,7 @@ sequences:
         kind: stdlib
       - id: t.mu.Unlock
         kind: value
-      - id: context
-        kind: stdlib
-      - id: letOne
+      - id: letWithin
         kind: internal
     steps:
       - eval: t.mu.Lock()
@@ -61986,16 +62250,13 @@ sequences:
         to: t.mu.Unlock
       - loop:
           do:
-            - bind: call, cancel
-              eval: context.WithTimeout(s.ctx, db.timeout())
-              to: context
-            - bind: err
-              eval: "letOne(call, heldEffect{release: held[i].joined})"
-              to: letOne
-            - eval: cancel()
             - opt:
                 do:
                   - return: err
+                init:
+                  bind: err
+                  eval: letWithin(s.ctx, db.timeout(), held[i].joined)
+                  to: letWithin
                 when: err != nil
             - eval: t.mu.Lock()
               to: t.mu.Lock
@@ -62007,6 +62268,23 @@ sequences:
           range: due
           value: i
       - return: nil
+  - of: letWithin
+    participants:
+      - id: caller
+        kind: actor
+      - id: letWithin
+        kind: self
+      - id: context
+        kind: stdlib
+      - id: letOne
+        kind: internal
+    steps:
+      - bind: call, cancel
+        eval: context.WithTimeout(ctx, timeout)
+        to: context
+      - defer: cancel()
+      - return: "letOne(call, heldEffect{release: release})"
+        to: letOne
   - of: (*txn).let
     participants:
       - id: caller
@@ -64799,6 +65077,8 @@ sequences:
         kind: stdlib
       - id: w.replay
         kind: internal
+      - id: errs
+        kind: package
       - id: a.problem
         kind: internal
       - id: logger
@@ -64820,7 +65100,10 @@ sequences:
               to: w.replay
             - opt:
                 do:
-                  - eval: a.problem(w.id, say("watch.catch-up", "watch", w.id, "detail", errs.PublicOf(err)))
+                  - bind: public, _
+                    eval: errs.PublicOf(err)
+                    to: errs
+                  - eval: a.problem(w.id, say("watch.catch-up", "watch", w.id, "detail", public))
                     to: a.problem
                   - return: ""
                 when: err != nil
@@ -65238,6 +65521,8 @@ sequences:
         kind: internal
       - id: failure
         kind: internal
+      - id: errs
+        kind: package
       - id: a.problem
         kind: internal
     steps:
@@ -65253,7 +65538,10 @@ sequences:
           failure(CodeWatchQueue, "WATCH_NOTICE_LOST", "the watch's queue refused the notice", err,
           		errs.String("watch", w.id), errs.String("store", store))
         to: failure
-      - eval: a.problem(w.id, say("watch.lost", "watch", w.id, "store", store, "detail", errs.PublicOf(lost)))
+      - bind: public, _
+        eval: errs.PublicOf(lost)
+        to: errs
+      - eval: a.problem(w.id, say("watch.lost", "watch", w.id, "store", store, "detail", public))
         to: a.problem
   - of: (*App).watchCommand
     participants:

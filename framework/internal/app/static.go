@@ -113,7 +113,8 @@ func (f *Frontend) mount(a *App, r *routes) phrase {
 	}
 	files, err := (*newFiles)(f.fsys, frontendCSP)
 	if err != nil {
-		return say("static.unservable", "name", f.name, "detail", errs.PublicOf(err))
+		public, _ := errs.PublicOf(err)
+		return say("static.unservable", "name", f.name, "detail", public)
 	}
 	prefix := f.served(a)
 	h := http.StripPrefix(strings.TrimSuffix(prefix, "/"), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

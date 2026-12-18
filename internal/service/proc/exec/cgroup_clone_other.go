@@ -28,7 +28,7 @@ func attachCgroupFD(_ coreproc.Spec, _ *syscall.SysProcAttr) (release func(), er
 
 // cloneSpawnError is never reached off Linux; it reports the plain fork/exec
 // failure.
-func cloneSpawnError(cause error, _, path string, _ *atomic.Bool) (retry bool, err error) {
+func cloneSpawnError(cause error, _, path string) (retry bool, err error) {
 	//: an ordinary fork/exec failure.
 	return false, wrapSpawn(cause, errs.String("path", path))
 }

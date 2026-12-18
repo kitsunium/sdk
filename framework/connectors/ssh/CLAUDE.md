@@ -39,7 +39,7 @@ has recorded for this package since ADR 0078.
 | File | Role |
 |---|---|
 | `doc.go` | the package comment — kit writes it from the design (ADR 0167) |
-| `sshidentity.go` | `SSHIdentity` — the three port methods over a key directory, plus the `BoundProver` sibling |
+| `sshidentity.go` | `Identity` — the three port methods over a key directory, plus the `BoundProver` sibling |
 | `sshidentity_compliance.go` | the compile-time proof that it still satisfies the port |
 | `discover.go` | which subject this machine is enrolled as, and the refusal to guess |
 | `key.go` / `key_unix.go` / `key_windows.go` | load, fingerprint, prove possession, permission checks |
@@ -120,7 +120,7 @@ otherwise.
 - Add the verification mechanism back here. It is `framework/internal/service/entitlement`
   now, and the whole point of ADR 0079 is that a consumer can reach it without
   this module's dependency graph.
-- Drop the `var _ entitlement.BoundProver = (*SSHIdentity)(nil)` assertion. The
+- Drop the `var _ entitlement.BoundProver = (*Identity)(nil)` assertion. The
   engine reaches the sibling by TYPE ASSERTION, which cannot fail a build, so an
   implementation that silently stopped satisfying it would fall back to the
   unbound proof and nothing would say so. That line is what makes it a compile

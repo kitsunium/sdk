@@ -196,7 +196,7 @@ func TestEverySentinelCarriesAWireSafePublic(t *testing.T) {
 		corequeue.MessageExpired, corequeue.Acknowledged,
 	}
 	for _, sentinel := range sentinels {
-		public := errs.PublicOf(sentinel)
+		public, _ := errs.PublicOf(sentinel)
 		if public == "" {
 			t.Fatalf("%v has an empty Public", sentinel)
 		}

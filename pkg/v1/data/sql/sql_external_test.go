@@ -159,7 +159,8 @@ func TestNoPublicMessageReachesTheConsumerWithInfrastructure(t *testing.T) {
 	//: the maximum a Public may be, per CLAUDE.md rule 4.
 	const maxPublic int = 120
 	for _, tc := range sentinels {
-		name, public := tc.name, pkgerrs.PublicOf(tc.sentinel)
+		publicText, _ := pkgerrs.PublicOf(tc.sentinel)
+		name, public := tc.name, publicText
 		if public == "" {
 			t.Errorf("%s: Public is empty", name)
 		}

@@ -97,7 +97,7 @@ type Mailer struct {
 
 	// What the running app resolved, guarded by mu.
 	mu        sync.Mutex
-	transport plug.MailSink
+	transport plug.MailSender
 	capture   plug.MailCaptureSource // the capture transport; nil with SMTP
 	// relay is what the SMTP transport was built from; problem, the last
 	// problem found with the URL since, logged once.
@@ -278,7 +278,8 @@ func (m *Mailer) enqueue(ctx context.Context, msg mail.Message) (string, error) 
 		msg.From = m.opts.from
 	}
 	if err := validateMail(msg); err != nil {
-		return "", Invalid(errs.PublicOf(err)).Wrap(err)
+		public, _ := errs.PublicOf(err)
+		return "", Invalid(public).Wrap(err)
 	}
 	m.mu.Lock()
 	spool, db := m.spool, m.outboxDB
@@ -543,7 +544,8 @@ func (m *Mailer) start(ctx context.Context, a *App) error {
 		// pprof label (dev) names them in the goroutine view and the
 		// profiles, which counted them in no loop.
 		if err := spool.Run(a.asLoop(ctx, loop.Name)); err != nil && ctx.Err() == nil {
-			a.problem(m.id, say("mailer.outbox-stopped", "mailer", m.id, "detail", errs.PublicOf(err)))
+			public, _ := errs.PublicOf(err)
+			a.problem(m.id, say("mailer.outbox-stopped", "mailer", m.id, "detail", public))
 			loop.died(a, err)
 		}
 	}()
@@ -594,7 +596,7 @@ func (m *Mailer) stop(ctx context.Context, a *App) error {
 // openTransport builds the transport the environment asks for: SMTP when
 // the SMTP URL is set, the capture transport otherwise. It runs once the
 // start found the mail subsystem.
-func (m *Mailer) openTransport(ctx context.Context, a *App) (transport plug.MailSink, full plug.MailCaptureSource, relay smtpRelay, err error) {
+func (m *Mailer) openTransport(ctx context.Context, a *App) (transport plug.MailSender, full plug.MailCaptureSource, relay smtpRelay, err error) {
 	v, _, err := a.frameworkSecret(ctx, smtpSecret)
 	switch {
 	case errors.Is(err, secret.NotFound):
@@ -620,14 +622,15 @@ func (m *Mailer) openTransport(ctx context.Context, a *App) (transport plug.Mail
 // smtpTransport builds the SMTP transport url names and the relay it
 // reaches — whose url the caller keeps —, or says what is wrong with url.
 // Building it dials nothing.
-func smtpTransport(url revealStringer) (transport plug.MailSink, relay smtpRelay, problem phrase, err error) {
+func smtpTransport(url revealStringer) (transport plug.MailSender, relay smtpRelay, problem phrase, err error) {
 	cfg, problem := parseSMTPURL(url.RevealString())
 	if !problem.empty() {
 		return nil, smtpRelay{}, problem, nil
 	}
 	t, err := plug.Mail.Load().NewSMTP(&cfg)
 	if err != nil {
-		return nil, smtpRelay{}, say("smtp.transport", "detail", errs.PublicOf(err)), err
+		public, _ := errs.PublicOf(err)
+		return nil, smtpRelay{}, say("smtp.transport", "detail", public), err
 	}
 	return t, smtpRelay{server: cfg.Server, tls: cfg.TLS}, phrase{}, nil
 }
@@ -640,7 +643,8 @@ func smtpProblem(url revealStringer) phrase {
 		return problem
 	}
 	if _, err := plug.Mail.Load().NewSMTP(&cfg); err != nil {
-		return say("smtp.transport", "detail", errs.PublicOf(err))
+		public, _ := errs.PublicOf(err)
+		return say("smtp.transport", "detail", public)
 	}
 	return phrase{}
 }
@@ -648,19 +652,20 @@ func smtpProblem(url revealStringer) phrase {
 // current is the SMTP transport for the URL as it is now: rebuilt when the
 // URL changed since the transport was built. A URL that went missing or no
 // longer builds a transport leaves the one in use, and is logged once.
-func (m *Mailer) current(ctx context.Context, a *App, transport plug.MailSink, relay smtpRelay) plug.MailSink {
+func (m *Mailer) current(ctx context.Context, a *App, transport plug.MailSender, relay smtpRelay) plug.MailSender {
 	v, _, err := a.frameworkSecret(ctx, smtpSecret)
 	if err == nil && v.Value.Equal(relay.url) {
 		return transport
 	}
 	var problem phrase
-	var rebuilt plug.MailSink
+	var rebuilt plug.MailSender
 	var next smtpRelay
 	switch {
 	case errors.Is(err, secret.NotFound):
 		problem = say("smtp.gone")
 	case err != nil:
-		problem = say("smtp.unreadable", "detail", errs.PublicOf(err))
+		public, _ := errs.PublicOf(err)
+		problem = say("smtp.unreadable", "detail", public)
 	default:
 		rebuilt, next, problem, err = smtpTransport(v.Value)
 		next.url = v.Value
@@ -672,7 +677,8 @@ func (m *Mailer) current(ctx context.Context, a *App, transport plug.MailSink, r
 			m.problem = problem.String()
 			fields := []logger.Attr{logger.String("node", m.id)}
 			if err != nil {
-				fields = append(fields, logger.String("error", errs.PublicOf(err)))
+				public, _ := errs.PublicOf(err)
+				fields = append(fields, logger.String("error", public))
 			}
 			logger.Warn(ctx, a.log, "the SMTP URL "+problem.String()+"; the mailer keeps the relay it had", fields...)
 		}
@@ -844,7 +850,7 @@ func publicText(err error) string {
 	if ke, ok := errors.AsType[*Error](err); ok {
 		return ke.Message
 	}
-	if p := errs.PublicOf(err); p != "" {
+	if p, ok := errs.PublicOf(err); ok {
 		return p
 	}
 	_, body := describe(err)
@@ -960,7 +966,8 @@ func traceIDOf(header string) (string, bool) {
 func parseSMTPURL(raw string) (plug.MailRelayValue, phrase) {
 	d := plug.Mail.Load()
 	if d == nil || d.ParseSMTP == nil {
-		return plug.MailRelayValue{}, say("smtp.refused", "detail", errs.PublicOf(mailsMissing()))
+		public, _ := errs.PublicOf(mailsMissing())
+		return plug.MailRelayValue{}, say("smtp.refused", "detail", public)
 	}
 	cfg, err := d.ParseSMTP(raw)
 	if err == nil {
@@ -972,13 +979,14 @@ func parseSMTPURL(raw string) (plug.MailRelayValue, phrase) {
 			clause = f.StringValue()
 		}
 	}
-	switch {
-	case mailRefused(err, plug.MailRefusalInvalidURL) && clause != "":
+	if mailRefused(err, plug.MailRefusalInvalidURL) && clause != "" {
 		return plug.MailRelayValue{}, say("smtp.unusable", "clause", clause)
-	case clause != "":
-		return plug.MailRelayValue{}, say("smtp.refused-because", "detail", errs.PublicOf(err), "clause", clause)
 	}
-	return plug.MailRelayValue{}, say("smtp.refused", "detail", errs.PublicOf(err))
+	public, _ := errs.PublicOf(err)
+	if clause != "" {
+		return plug.MailRelayValue{}, say("smtp.refused-because", "detail", public, "clause", clause)
+	}
+	return plug.MailRelayValue{}, say("smtp.refused", "detail", public)
 }
 
 // mailerProblems judges the mailers against the environment: capture outside
@@ -1017,7 +1025,8 @@ func (m *Mailer) senderProblem() phrase {
 	}
 	probe := mail.Message{From: from, To: []mail.Address{{Addr: "probe@example.com"}}, Text: "probe"}
 	if err := validateMail(probe); err != nil {
-		return say("mailer.sender", "name", m.name, "sender", clip(from.Addr), "detail", errs.PublicOf(err))
+		public, _ := errs.PublicOf(err)
+		return say("mailer.sender", "name", m.name, "sender", clip(from.Addr), "detail", public)
 	}
 	return phrase{}
 }
@@ -1029,7 +1038,8 @@ func (a *App) smtpState() (set bool, problem phrase) {
 	case err == nil:
 		return true, smtpProblem(v.Value)
 	case !errors.Is(err, secret.NotFound):
-		return true, say("smtp.unreadable", "detail", errs.PublicOf(err))
+		public, _ := errs.PublicOf(err)
+		return true, say("smtp.unreadable", "detail", public)
 	default:
 		return false, phrase{}
 	}

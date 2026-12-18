@@ -325,7 +325,7 @@ files:
     name: mail.go
   - decls:
       - MailSpool
-      - MailSink
+      - MailSender
       - MailCaptureSource
     name: mail_interface.go
   - decls:
@@ -614,7 +614,7 @@ types:
           Capture is a transport that delivers nothing and keeps the last
           message it composed (MailCaptureSource).
         name: Capture
-        type: func() MailSink
+        type: func() MailSender
       - doc: |-
           ParseSMTP reads an SMTP URL — smtp://user:password@host:port?tls=
           starttls|implicit|none, smtps:// for implicit TLS — as the SDK's
@@ -625,7 +625,7 @@ types:
           NewSMTP is the SDK's SMTP transport to relay, which dials nothing
           until a mail is sent.
         name: NewSMTP
-        type: func(relay *MailRelayValue) (MailSink, error)
+        type: func(relay *MailRelayValue) (MailSender, error)
       - doc: |-
           Refused reports whether err, or an error it wraps, is the spool's or
           the URL's refusal of kind: the SDK's sentinels stay in the subsystem,
@@ -840,7 +840,7 @@ types:
       	Close() error
       }
   - kind: named
-    name: MailSink
+    name: MailSender
     underlying: |-
       interface {
       	// Send delivers msg.

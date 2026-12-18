@@ -202,7 +202,8 @@ func startMessage(err error) string {
 	if isDiagnostics(err) {
 		return err.Error()
 	}
-	return errs.PublicOf(err)
+	public, _ := errs.PublicOf(err)
+	return public
 }
 
 // runCommand starts the app, runs c in its span and stops the app.
@@ -216,8 +217,9 @@ func (a *App) runCommand(ctx context.Context, c *CLI, args []string, stdio Stdio
 		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cliStopTimeout)
 		defer cancel()
 		if err := a.stop(stopCtx, "the command ended"); err != nil {
+			public, _ := errs.PublicOf(err)
 			logger.Warn(stopCtx, a.log, "the app did not stop cleanly after a command", logger.String("node", c.id),
-				logger.String("error", errs.PublicOf(err)))
+				logger.String("error", public))
 		}
 	}()
 	ctx, sp := a.begin(a.baseCtx, &spanStart{node: c.id, op: model.OpCLI, name: c.name})

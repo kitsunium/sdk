@@ -23,17 +23,17 @@ func (f *fakeProvider) Bytes() []byte {
 	return f.payload
 }
 
-// fakeAcceptor is the minimal BytesAcceptor used to exercise the
+// fakeSetter is the minimal BytesSetter used to exercise the
 // structured-target branch of Unmarshal.
-type fakeAcceptor struct {
+type fakeSetter struct {
 	got []byte
 }
 
-// compile-time check that fakeAcceptor satisfies BytesAcceptor.
-var _ BytesAcceptor = (*fakeAcceptor)(nil)
+// compile-time check that fakeSetter satisfies BytesSetter.
+var _ BytesSetter = (*fakeSetter)(nil)
 
 // SetBytes captures the buffer handed in by the codec.
-func (f *fakeAcceptor) SetBytes(data []byte) {
+func (f *fakeSetter) SetBytes(data []byte) {
 	//: store the slice verbatim; the test inspects this field afterwards.
 	f.got = data
 }
@@ -253,7 +253,7 @@ func Test_flatbuffersCodec_Unmarshal(t *testing.T) {
 	tests := []tc{
 		{"truncated buffer surfaces FLATBUFFERS_TRUNCATED", []byte{1, 2}, func() any { var b []byte; return &b }, "FLATBUFFERS_TRUNCATED"},
 		{"*[]byte fast-path zero-copy", canned, func() any { var b []byte; return &b }, ""},
-		{"BytesAcceptor sink receives payload", canned, func() any { return &fakeAcceptor{} }, ""},
+		{"BytesSetter sink receives payload", canned, func() any { return &fakeSetter{} }, ""},
 		{"unsupported target surfaces FLATBUFFERS_BAD_TARGET", canned, func() any { var s string; return &s }, "FLATBUFFERS_BAD_TARGET"},
 	}
 	runCase := func(t *testing.T, tc tc) {
@@ -284,10 +284,10 @@ func Test_flatbuffersCodec_Unmarshal(t *testing.T) {
 			if len(tc.data) > 0 && len(*dst) > 0 && &(*dst)[0] != &tc.data[0] {
 				t.Errorf("%s: *[]byte fast-path is not zero-copy (got new backing array)", tc.name)
 			}
-		case *fakeAcceptor:
+		case *fakeSetter:
 			//: full byte equality of the slice handed to the Acceptor.
 			if !bytes.Equal(dst.got, tc.data) {
-				t.Errorf("%s: fakeAcceptor.got=%v want %v", tc.name, dst.got, tc.data)
+				t.Errorf("%s: fakeSetter.got=%v want %v", tc.name, dst.got, tc.data)
 			}
 		default:
 			t.Errorf("%s: unexpected target shape %T", tc.name, target)

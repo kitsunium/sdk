@@ -98,7 +98,6 @@ go_library(
         "pool.go",
         "proxy.go",
         "ratelimit.go",
-        "raw_conn_provider_linux.go",
         "reply_queue.go",
         "reuseport_bsd.go",
         "reuseport_linux.go",
