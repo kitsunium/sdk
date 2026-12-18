@@ -7,18 +7,6 @@ import "reflect"
 // a shape nobody writes, so the hint is small on purpose.
 const initialSeenCapacity int = 16
 
-// visitedKey identifies a pointer already followed during one scan. The length
-// is carried for slices, mirroring encoding/json, so two slices sharing a
-// backing array are not mistaken for one.
-type visitedKey struct {
-	// typ is the static type at the visit site.
-	typ reflect.Type
-	// addr is the value's pointer.
-	addr uintptr
-	// extra is the slice length, or zero for every other kind.
-	extra int
-}
-
 // repeat reports whether value's pointer has already been followed in this
 // scan, and records it when it has not.
 //

@@ -156,6 +156,18 @@ func reachableStruct(typ reflect.Type, visiting map[reflect.Type]bool) bool {
 	return false
 }
 
+// visitedKey identifies a pointer already followed during one scan. The length
+// is carried for slices, mirroring encoding/json, so two slices sharing a
+// backing array are not mistaken for one.
+type visitedKey struct {
+	// typ is the static type at the visit site.
+	typ reflect.Type
+	// addr is the value's pointer.
+	addr uintptr
+	// extra is the slice length, or zero for every other kind.
+	extra int
+}
+
 // scanner carries the per-render walk state. It lives on the stack and its map
 // is allocated lazily, so a scan that never passes
 // [startDetectingCyclesAfter] allocates nothing.
