@@ -2302,7 +2302,7 @@ sequences:
       - bind: start
         eval:
           closure:
-            params: ctx context.Context
+            params: _ context.Context
             results: error
             steps:
               - opt:
@@ -2310,7 +2310,7 @@ sequences:
                     - return: err
                   init:
                     bind: err
-                    eval: r.start(ctx)
+                    eval: r.start()
                     to: r.start
                   when: err != nil
               - loop:
