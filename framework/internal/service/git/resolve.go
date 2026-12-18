@@ -66,6 +66,13 @@ func fullFallback(reason string) coregit.ResolutionValue {
 // returned an empty set for the second would make a review pass on a branch it
 // never looked at.
 func Resolve(ctx context.Context, cfg Config) coregit.ResolutionValue {
+	//: A named reference that is not a name is refused first, before any git
+	//: invocation and whatever the repository turns out to be, so the caller is
+	//: told its value was wrong rather than that the repository was unusable.
+	if cfg.BaseRef != "" && !isRefName(cfg.BaseRef) {
+		//: Degrade loudly, quoting the value as given.
+		return fullFallback(refusedBaseRef(cfg.BaseRef))
+	}
 	root, spelled, ok := repoTopLevel(ctx, cfg.Root)
 	//: No repository → everything in scope (the documented fallback).
 	if !ok {
@@ -269,7 +276,8 @@ func shallowState(ctx context.Context, root string) (shallow, known bool) {
 // chooseBaseRef returns the reference the branch is compared with, or the
 // reason none could be used. An empty request keeps the resolver's default; a
 // named one is the only candidate, so it never falls back to the default. A
-// named reference is returned as the full name it resolved to.
+// named reference is returned as the full name it resolved to; Resolve has
+// already refused one that is not a name.
 func chooseBaseRef(ctx context.Context, root, requested string) (ref, reason string) {
 	//: No request: today's behaviour, byte for byte.
 	if requested == "" {
@@ -280,12 +288,6 @@ func chooseBaseRef(ctx context.Context, root, requested string) (ref, reason str
 		}
 		//: Nothing to compare against.
 		return "", "default branch unresolved — everything in scope"
-	}
-	//: A value git could read as an option or a revision expression is never
-	//: handed to git at all.
-	if !isRefName(requested) {
-		//: Refused before any invocation; %q keeps a control byte out of the log.
-		return "", fmt.Sprintf("base ref %q refused: not a reference name — everything in scope", requested)
 	}
 	//: A name is looked up in git's namespaces in a fixed order, not through
 	//: rev-parse's own: there a tag outranks a branch, so a tag named develop
@@ -304,6 +306,13 @@ func chooseBaseRef(ctx context.Context, root, requested string) (ref, reason str
 	}
 	//: Named, so the caller sees which reference was missing; never main.
 	return "", fmt.Sprintf("base ref %q unresolved — everything in scope", requested)
+}
+
+// refusedBaseRef is the reason Resolve gives for a BaseRef that is not a
+// reference name. %q keeps a control byte out of the log.
+func refusedBaseRef(requested string) string {
+	//: The one wording both the early check and the tests rely on.
+	return fmt.Sprintf("base ref %q refused: not a reference name — everything in scope", requested)
 }
 
 // namedRefCandidates lists the full reference names a caller's name can mean,

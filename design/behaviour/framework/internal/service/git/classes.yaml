@@ -220,6 +220,7 @@ files:
       - trimRepoTail
       - shallowState
       - chooseBaseRef
+      - refusedBaseRef
       - namedRefCandidates
       - isRefName
       - isRevisionSyntax
@@ -552,10 +553,17 @@ functions:
       chooseBaseRef returns the reference the branch is compared with, or the
       reason none could be used. An empty request keeps the resolver's default; a
       named one is the only candidate, so it never falls back to the default. A
-      named reference is returned as the full name it resolved to.
+      named reference is returned as the full name it resolved to; Resolve has
+      already refused one that is not a name.
     name: chooseBaseRef
     params: ctx context.Context, root, requested string
     results: ref, reason string
+  - doc: |-
+      refusedBaseRef is the reason Resolve gives for a BaseRef that is not a
+      reference name. %q keeps a control byte out of the log.
+    name: refusedBaseRef
+    params: requested string
+    results: string
   - doc: |-
       namedRefCandidates lists the full reference names a caller's name can mean,
       in the order they are tried: a local branch, a remote-tracking branch, a tag.

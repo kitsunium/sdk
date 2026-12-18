@@ -254,3 +254,45 @@ func TestResolveBaseRefRefusesWhatGitCouldReadAsAnOption(t *testing.T) {
 		})
 	}
 }
+
+// TestResolveBaseRefIsJudgedBeforeTheRepository: the shape of a named reference
+// is checked first, so a value that is not a name is told so wherever Resolve
+// stands, and not answered with the repository's own reason.
+func TestResolveBaseRefIsJudgedBeforeTheRepository(t *testing.T) {
+	t.Parallel()
+
+	type tc struct {
+		name  string
+		ref   string
+		setup func(t *testing.T) string
+		want  string
+	}
+	runCase := func(t *testing.T, c tc) {
+		t.Helper()
+		res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: c.setup(t), BaseRef: c.ref})
+		//: Always a degrade, with the reason of the stage that judged it.
+		if !res.FullFallback || !strings.Contains(res.Reason, c.want) {
+			t.Fatalf("reason %q does not contain %q", res.Reason, c.want)
+		}
+	}
+	notRepo := func(t *testing.T) string { t.Helper(); return t.TempDir() }
+	shallow := func(t *testing.T) string {
+		t.Helper()
+		src := initStackedRepo(t)
+		dst := filepath.Join(t.TempDir(), "clone")
+		runGit(t, src, "clone", "-q", "--depth", "1", "file://"+src, dst)
+		return dst
+	}
+	cases := []tc{
+		{"expression outside a repository", "HEAD~0", notRepo, `base ref "HEAD~0" refused`},
+		{"expression in a shallow clone", "HEAD^{commit}", shallow, `base ref "HEAD^{commit}" refused`},
+		{"a name outside a repository keeps the repository's reason", "develop", notRepo, "not a git repository"},
+		{"no name in a shallow clone keeps the repository's reason", "", shallow, "shallow clone"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			runCase(t, c)
+		})
+	}
+}

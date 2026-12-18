@@ -1023,9 +1023,9 @@ sequences:
         kind: actor
       - id: Resolve
         kind: self
-      - id: repoTopLevel
-        kind: internal
       - id: fullFallback
+        kind: internal
+      - id: repoTopLevel
         kind: internal
       - id: shallowState
         kind: internal
@@ -1040,6 +1040,11 @@ sequences:
       - id: collectChanges
         kind: internal
     steps:
+      - opt:
+          do:
+            - return: fullFallback(refusedBaseRef(cfg.BaseRef))
+              to: fullFallback
+          when: cfg.BaseRef != "" && !isRefName(cfg.BaseRef)
       - bind: root, spelled, ok
         eval: repoTopLevel(ctx, cfg.Root)
         to: repoTopLevel
@@ -1266,10 +1271,6 @@ sequences:
                 when: ok
             - return: "\"\", \"default branch unresolved — everything in scope\""
           when: requested == ""
-      - opt:
-          do:
-            - return: "\"\", fmt.Sprintf(\"base ref %q refused: not a reference name — everything in scope\", requested)"
-          when: "!isRefName(requested)"
       - loop:
           do:
             - opt:
@@ -1282,6 +1283,17 @@ sequences:
           range: namedRefCandidates(requested)
           value: full
       - return: "\"\", fmt.Sprintf(\"base ref %q unresolved — everything in scope\", requested)"
+  - of: refusedBaseRef
+    participants:
+      - id: caller
+        kind: actor
+      - id: refusedBaseRef
+        kind: self
+      - id: fmt
+        kind: stdlib
+    steps:
+      - return: "fmt.Sprintf(\"base ref %q refused: not a reference name — everything in scope\", requested)"
+        to: fmt
   - of: namedRefCandidates
     steps:
       - opt:
