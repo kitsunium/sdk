@@ -32,9 +32,9 @@ func validate(msg plug.MailValue) error {
 // capture is the SDK's capture transport, keeping the last message it
 // composed.
 //
-// IFACE-PLUGIN: kit reaches a transport through plug.MailSink; this is
+// IFACE-PLUGIN: kit reaches a transport through plug.MailSender; this is
 // its implementation.
-func capture() plug.MailSink {
+func capture() plug.MailSender {
 	return &captured{t: mail.NewCapture(capturedMails)}
 }
 
@@ -52,9 +52,9 @@ func parseSMTP(url string) (plug.MailRelayValue, error) {
 // newSMTP is the SDK's SMTP transport to relay, as parseSMTP read it. It
 // dials nothing.
 //
-// IFACE-PLUGIN: kit reaches a transport through plug.MailSink; this is
+// IFACE-PLUGIN: kit reaches a transport through plug.MailSender; this is
 // its implementation.
-func newSMTP(relay *plug.MailRelayValue) (plug.MailSink, error) {
+func newSMTP(relay *plug.MailRelayValue) (plug.MailSender, error) {
 	cfg, ok := relay.Config.(mail.SMTPConfig)
 	if !ok {
 		return nil, errs.Wrap(mail.InvalidConfig, errs.WrapParams{}, errs.String("problem", "the relay was not read by the mail subsystem"))

@@ -97,7 +97,7 @@ type Mailer struct {
 
 	// What the running app resolved, guarded by mu.
 	mu        sync.Mutex
-	transport plug.MailSink
+	transport plug.MailSender
 	capture   plug.MailCaptureSource // the capture transport; nil with SMTP
 	// relay is what the SMTP transport was built from; problem, the last
 	// problem found with the URL since, logged once.
@@ -594,7 +594,7 @@ func (m *Mailer) stop(ctx context.Context, a *App) error {
 // openTransport builds the transport the environment asks for: SMTP when
 // the SMTP URL is set, the capture transport otherwise. It runs once the
 // start found the mail subsystem.
-func (m *Mailer) openTransport(ctx context.Context, a *App) (transport plug.MailSink, full plug.MailCaptureSource, relay smtpRelay, err error) {
+func (m *Mailer) openTransport(ctx context.Context, a *App) (transport plug.MailSender, full plug.MailCaptureSource, relay smtpRelay, err error) {
 	v, _, err := a.frameworkSecret(ctx, smtpSecret)
 	switch {
 	case errors.Is(err, secret.NotFound):
@@ -620,7 +620,7 @@ func (m *Mailer) openTransport(ctx context.Context, a *App) (transport plug.Mail
 // smtpTransport builds the SMTP transport url names and the relay it
 // reaches — whose url the caller keeps —, or says what is wrong with url.
 // Building it dials nothing.
-func smtpTransport(url revealStringer) (transport plug.MailSink, relay smtpRelay, problem phrase, err error) {
+func smtpTransport(url revealStringer) (transport plug.MailSender, relay smtpRelay, problem phrase, err error) {
 	cfg, problem := parseSMTPURL(url.RevealString())
 	if !problem.empty() {
 		return nil, smtpRelay{}, problem, nil
@@ -648,13 +648,13 @@ func smtpProblem(url revealStringer) phrase {
 // current is the SMTP transport for the URL as it is now: rebuilt when the
 // URL changed since the transport was built. A URL that went missing or no
 // longer builds a transport leaves the one in use, and is logged once.
-func (m *Mailer) current(ctx context.Context, a *App, transport plug.MailSink, relay smtpRelay) plug.MailSink {
+func (m *Mailer) current(ctx context.Context, a *App, transport plug.MailSender, relay smtpRelay) plug.MailSender {
 	v, _, err := a.frameworkSecret(ctx, smtpSecret)
 	if err == nil && v.Value.Equal(relay.url) {
 		return transport
 	}
 	var problem phrase
-	var rebuilt plug.MailSink
+	var rebuilt plug.MailSender
 	var next smtpRelay
 	switch {
 	case errors.Is(err, secret.NotFound):

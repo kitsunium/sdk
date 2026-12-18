@@ -7652,7 +7652,7 @@ functions:
       Building it dials nothing.
     name: smtpTransport
     params: url revealStringer
-    results: transport plug.MailSink, relay smtpRelay, problem phrase, err error
+    results: transport plug.MailSender, relay smtpRelay, problem phrase, err error
   - doc: |-
       smtpProblem is what is wrong with url as an SMTP URL: empty when it
       builds a transport.
@@ -18964,7 +18964,7 @@ types:
         name: mu
         type: sync.Mutex
       - name: transport
-        type: plug.MailSink
+        type: plug.MailSender
       - name: capture
         type: plug.MailCaptureSource
       - doc: |-
@@ -19112,15 +19112,15 @@ types:
         name: openTransport
         params: ctx context.Context, a *App
         recv: m *Mailer
-        results: transport plug.MailSink, full plug.MailCaptureSource, relay smtpRelay, err error
+        results: transport plug.MailSender, full plug.MailCaptureSource, relay smtpRelay, err error
       - doc: |-
           current is the SMTP transport for the URL as it is now: rebuilt when the
           URL changed since the transport was built. A URL that went missing or no
           longer builds a transport leaves the one in use, and is logged once.
         name: current
-        params: ctx context.Context, a *App, transport plug.MailSink, relay smtpRelay
+        params: ctx context.Context, a *App, transport plug.MailSender, relay smtpRelay
         recv: m *Mailer
-        results: plug.MailSink
+        results: plug.MailSender
       - doc: |-
           failed logs a failed attempt as a warning. Whether the spool retries it or
           gives the mail up — its last attempt, a permanent refusal, a mail too old —

@@ -79,7 +79,7 @@
       "dir": "codec/flatbuffers",
       "layer": "public",
       "family": "data",
-      "doc": "Package flatbuffers registers the FlatBuffers codec with the SDK's codec\nregistry — and no other codec — when it is imported (ADR 0134):\n\n\timport _ \"github.com/kitsunium/sdk/pkg/v1/data/codec/flatbuffers\"\n\nThe codec is a passthrough for payloads flatc-generated code already\nencoded: Marshal takes a []byte or a [BytesProvider] and hands the bytes\nback, Unmarshal fills a *[]byte or a [BytesAcceptor]. Reading the fields of\na buffer stays in the generated accessors; the codec checks only that the\nbuffer is long enough to hold a root offset and short enough to be read.\n\nEverything that dispatches through the registry by format name then\nreads and writes it: the codec package's Marshal and Unmarshal,\nconfig.FSSource and i18n.LoadFS. Importing\ngithub.com/kitsunium/sdk/pkg/v1/data/codec instead registers every\nformat the SDK ships; this package links this one codec, the core\npackage declaring its codes and the standard library, and nothing else.\nImporting both is harmless: a format is registered by the package that\nimplements it, which Go initialises once however many packages import it.\n\n# Errors\n\nFailures carry the range 0.3.23.*; match them with errs.HasCode, or the\nsentinels with errors.Is:\n\n\tCodeBadType    0.3.23.1  Marshal was given neither a []byte nor a BytesProvider\n\tCodeBadTarget  0.3.23.2  Unmarshal was given neither a *[]byte nor a BytesAcceptor\n\tCodeTruncated  0.3.23.3  the buffer is shorter than its root offset, or past 64 MiB\n\nNo error message quotes the input.\n"
+      "doc": "Package flatbuffers registers the FlatBuffers codec with the SDK's codec\nregistry — and no other codec — when it is imported (ADR 0134):\n\n\timport _ \"github.com/kitsunium/sdk/pkg/v1/data/codec/flatbuffers\"\n\nThe codec is a passthrough for payloads flatc-generated code already\nencoded: Marshal takes a []byte or a [BytesProvider] and hands the bytes\nback, Unmarshal fills a *[]byte or a [BytesSetter]. Reading the fields of\na buffer stays in the generated accessors; the codec checks only that the\nbuffer is long enough to hold a root offset and short enough to be read.\n\nEverything that dispatches through the registry by format name then\nreads and writes it: the codec package's Marshal and Unmarshal,\nconfig.FSSource and i18n.LoadFS. Importing\ngithub.com/kitsunium/sdk/pkg/v1/data/codec instead registers every\nformat the SDK ships; this package links this one codec, the core\npackage declaring its codes and the standard library, and nothing else.\nImporting both is harmless: a format is registered by the package that\nimplements it, which Go initialises once however many packages import it.\n\n# Errors\n\nFailures carry the range 0.3.23.*; match them with errs.HasCode, or the\nsentinels with errors.Is:\n\n\tCodeBadType    0.3.23.1  Marshal was given neither a []byte nor a BytesProvider\n\tCodeBadTarget  0.3.23.2  Unmarshal was given neither a *[]byte nor a BytesSetter\n\tCodeTruncated  0.3.23.3  the buffer is shorter than its root offset, or past 64 MiB\n\nNo error message quotes the input.\n"
     },
     {
       "path": "github.com/kitsunium/sdk/pkg/v1/data/codec/form",
@@ -3191,7 +3191,7 @@
       "code": {
         "value": "0.3.23.2",
         "reason": "FLATBUFFERS_BAD_TARGET",
-        "public": "FlatBuffers codec requires a *[]byte or BytesAcceptor target"
+        "public": "FlatBuffers codec requires a *[]byte or BytesSetter target"
       },
       "doc": "BadTarget is the sentinel of [CodeBadTarget].\n",
       "file": "codec/flatbuffers/gen_facade.go",
@@ -3217,19 +3217,6 @@
       "family": "data"
     },
     {
-      "id": "go:github.com/kitsunium/sdk/pkg/v1/data/codec/flatbuffers.BytesAcceptor",
-      "kind": "alias",
-      "package": "github.com/kitsunium/sdk/pkg/v1/data/codec/flatbuffers",
-      "name": "BytesAcceptor",
-      "spelled": "svcflatbuffers.BytesAcceptor",
-      "canonical": "github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers.BytesAcceptor",
-      "owner": "go:github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers.BytesAcceptor",
-      "doc": "BytesAcceptor is what an Unmarshal target may implement to receive the\nbuffer. The slice is the caller's input, passed by reference: an\nimplementation that keeps it copies it.\n",
-      "file": "codec/flatbuffers/gen_facade.go",
-      "layer": "public",
-      "family": "data"
-    },
-    {
       "id": "go:github.com/kitsunium/sdk/pkg/v1/data/codec/flatbuffers.BytesProvider",
       "kind": "alias",
       "package": "github.com/kitsunium/sdk/pkg/v1/data/codec/flatbuffers",
@@ -3238,6 +3225,19 @@
       "canonical": "github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers.BytesProvider",
       "owner": "go:github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers.BytesProvider",
       "doc": "BytesProvider is what a Marshal argument may implement to hand the codec\nits already-encoded FlatBuffer: the bytes are read, never copied, for the\nlength of the call.\n",
+      "file": "codec/flatbuffers/gen_facade.go",
+      "layer": "public",
+      "family": "data"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/data/codec/flatbuffers.BytesSetter",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/data/codec/flatbuffers",
+      "name": "BytesSetter",
+      "spelled": "svcflatbuffers.BytesSetter",
+      "canonical": "github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers.BytesSetter",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers.BytesSetter",
+      "doc": "BytesSetter is what an Unmarshal target may implement to receive the\nbuffer. The slice is the caller's input, passed by reference: an\nimplementation that keeps it copies it.\n",
       "file": "codec/flatbuffers/gen_facade.go",
       "layer": "public",
       "family": "data"
@@ -3254,7 +3254,7 @@
       "code": {
         "value": "0.3.23.2"
       },
-      "doc": "CodeBadTarget is 0.3.23.2: Unmarshal was given neither a *[]byte nor a\nBytesAcceptor.\n",
+      "doc": "CodeBadTarget is 0.3.23.2: Unmarshal was given neither a *[]byte nor a\nBytesSetter.\n",
       "file": "codec/flatbuffers/gen_facade.go",
       "layer": "public",
       "family": "data"

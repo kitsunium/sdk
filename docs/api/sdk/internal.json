@@ -18189,7 +18189,7 @@
       "name": "CheckTarget",
       "spelled": "func(v any) error",
       "canonical": "func(v any) error",
-      "doc": "CheckTarget refuses v as the target of an Unmarshal or a Decode unless it\nis a non-nil pointer: TargetInvalid, its \"target\" field naming v's type,\n\"nil\" for an untyped nil. Every codec calls it before reading a byte\n(#1101) — bson also takes a non-nil map, flatbuffers a BytesAcceptor that\nis not a pointer —, so a programmer's error is never reported as corrupt\ninput. It allocates only when it refuses.\n",
+      "doc": "CheckTarget refuses v as the target of an Unmarshal or a Decode unless it\nis a non-nil pointer: TargetInvalid, its \"target\" field naming v's type,\n\"nil\" for an untyped nil. Every codec calls it before reading a byte\n(#1101) — bson also takes a non-nil map, flatbuffers a BytesSetter that\nis not a pointer —, so a programmer's error is never reported as corrupt\ninput. It allocates only when it refuses.\n",
       "file": "core/data/codec/misuse.go",
       "layer": "core",
       "family": "data"
@@ -19718,7 +19718,7 @@
       "code": {
         "value": "0.3.23.2"
       },
-      "doc": "CodeFlatbuffersBadTarget identifies an Unmarshal call whose target is\nneither *[]byte nor an implementation of BytesAcceptor.\n",
+      "doc": "CodeFlatbuffersBadTarget identifies an Unmarshal call whose target is\nneither *[]byte nor an implementation of BytesSetter.\n",
       "file": "core/data/codec/flatbuffers/gen_codes.go",
       "layer": "core",
       "family": "data"
@@ -19765,9 +19765,9 @@
       "code": {
         "value": "0.3.23.2",
         "reason": "FLATBUFFERS_BAD_TARGET",
-        "public": "FlatBuffers codec requires a *[]byte or BytesAcceptor target"
+        "public": "FlatBuffers codec requires a *[]byte or BytesSetter target"
       },
-      "doc": "FlatbuffersBadTarget fires when Unmarshal cannot publish the payload\nthrough the target (not *[]byte, not a BytesAcceptor).\n",
+      "doc": "FlatbuffersBadTarget fires when Unmarshal cannot publish the payload\nthrough the target (not *[]byte, not a BytesSetter).\n",
       "file": "core/data/codec/flatbuffers/gen_codes.go",
       "layer": "core",
       "family": "data"
@@ -80958,37 +80958,13 @@
       "family": "data"
     },
     {
-      "id": "go:github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers.BytesAcceptor",
-      "kind": "type",
-      "package": "github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers",
-      "name": "BytesAcceptor",
-      "spelled": "interface{SetBytes(data []byte)}",
-      "canonical": "interface{SetBytes(data []byte)}",
-      "doc": "BytesAcceptor is the optional sink interface an Unmarshal target may\nsatisfy to receive the decoded FlatBuffer payload. The codec passes the\ncaller's data slice by reference; implementations that need ownership\nMUST copy the slice themselves.\n",
-      "file": "service/data/codec/flatbuffers/types.go",
-      "layer": "service",
-      "family": "data"
-    },
-    {
-      "id": "go:github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers.BytesAcceptor.SetBytes",
-      "kind": "method",
-      "package": "github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers",
-      "name": "SetBytes",
-      "recv": "BytesAcceptor",
-      "spelled": "func(data []byte)",
-      "canonical": "func(data []byte)",
-      "file": "service/data/codec/flatbuffers/types.go",
-      "layer": "service",
-      "family": "data"
-    },
-    {
       "id": "go:github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers.BytesProvider",
       "kind": "type",
       "package": "github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers",
       "name": "BytesProvider",
       "spelled": "interface{Bytes() []byte}",
       "canonical": "interface{Bytes() []byte}",
-      "doc": "BytesProvider is the optional source interface a Marshal argument may\nsatisfy to hand the codec its already-encoded FlatBuffer payload. The\nreturned slice MUST remain valid for the lifetime of the codec call;\nthe codec performs no copy and treats the buffer as read-only.\n\n`Provider`/`Acceptor` suffixes are registered as legitimate adapter-role\nvocabulary in `/workspace/.ktn-linter.yaml` (per kodflow/ktn-linter#337),\nso `KTN-INTERFACE-ERNAME` does not fire here.\n",
+      "doc": "BytesProvider is the optional source interface a Marshal argument may\nsatisfy to hand the codec its already-encoded FlatBuffer payload. The\nreturned slice MUST remain valid for the lifetime of the codec call;\nthe codec performs no copy and treats the buffer as read-only.\n",
       "file": "service/data/codec/flatbuffers/types.go",
       "layer": "service",
       "family": "data"
@@ -81001,6 +80977,30 @@
       "recv": "BytesProvider",
       "spelled": "func() []byte",
       "canonical": "func() []byte",
+      "file": "service/data/codec/flatbuffers/types.go",
+      "layer": "service",
+      "family": "data"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers.BytesSetter",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers",
+      "name": "BytesSetter",
+      "spelled": "interface{SetBytes(data []byte)}",
+      "canonical": "interface{SetBytes(data []byte)}",
+      "doc": "BytesSetter is the optional sink interface an Unmarshal target may\nsatisfy to receive the decoded FlatBuffer payload. The codec passes the\ncaller's data slice by reference; implementations that need ownership\nMUST copy the slice themselves.\n",
+      "file": "service/data/codec/flatbuffers/types.go",
+      "layer": "service",
+      "family": "data"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers.BytesSetter.SetBytes",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers",
+      "name": "SetBytes",
+      "recv": "BytesSetter",
+      "spelled": "func(data []byte)",
+      "canonical": "func(data []byte)",
       "file": "service/data/codec/flatbuffers/types.go",
       "layer": "service",
       "family": "data"

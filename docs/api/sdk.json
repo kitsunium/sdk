@@ -13982,7 +13982,7 @@
       "name": "MailCaptureSource",
       "spelled": "interface{Composed() []byte}",
       "canonical": "interface{Composed() []byte}",
-      "doc": "MailCaptureSource is a transport that keeps what it composed: the capture\ntransport, whose last message the Studio's mailbox shows. A sibling of\n[MailSink].\n",
+      "doc": "MailCaptureSource is a transport that keeps what it composed: the capture\ntransport, whose last message the Studio's mailbox shows. A sibling of\n[MailSender].\n",
       "file": "framework/internal/app/plug/mail_interface.go",
       "layer": "framework"
     },
@@ -14061,8 +14061,8 @@
       "kind": "type",
       "package": "github.com/kitsunium/sdk/framework/internal/app/plug",
       "name": "MailDriverConfig",
-      "spelled": "struct{Open func(cfg *MailSpoolConfig) (MailSpool, error); Validate func(msg MailValue) error; Capture func() MailSink; ParseSMTP func(url string) (MailRelayValue, error); NewSMTP func(relay *MailRelayValue) (MailSink, error); Refused func(err error, kind MailRefusal) bool}",
-      "canonical": "struct{Open func(cfg *github.com/kitsunium/sdk/framework/internal/app/plug.MailSpoolConfig) (github.com/kitsunium/sdk/framework/internal/app/plug.MailSpool, error); Validate func(msg github.com/kitsunium/sdk/framework/internal/app/plug.MailValue) error; Capture func() github.com/kitsunium/sdk/framework/internal/app/plug.MailSink; ParseSMTP func(url string) (github.com/kitsunium/sdk/framework/internal/app/plug.MailRelayValue, error); NewSMTP func(relay *github.com/kitsunium/sdk/framework/internal/app/plug.MailRelayValue) (github.com/kitsunium/sdk/framework/internal/app/plug.MailSink, error); Refused func(err error, kind github.com/kitsunium/sdk/framework/internal/app/plug.MailRefusal) bool}",
+      "spelled": "struct{Open func(cfg *MailSpoolConfig) (MailSpool, error); Validate func(msg MailValue) error; Capture func() MailSender; ParseSMTP func(url string) (MailRelayValue, error); NewSMTP func(relay *MailRelayValue) (MailSender, error); Refused func(err error, kind MailRefusal) bool}",
+      "canonical": "struct{Open func(cfg *github.com/kitsunium/sdk/framework/internal/app/plug.MailSpoolConfig) (github.com/kitsunium/sdk/framework/internal/app/plug.MailSpool, error); Validate func(msg github.com/kitsunium/sdk/framework/internal/app/plug.MailValue) error; Capture func() github.com/kitsunium/sdk/framework/internal/app/plug.MailSender; ParseSMTP func(url string) (github.com/kitsunium/sdk/framework/internal/app/plug.MailRelayValue, error); NewSMTP func(relay *github.com/kitsunium/sdk/framework/internal/app/plug.MailRelayValue) (github.com/kitsunium/sdk/framework/internal/app/plug.MailSender, error); Refused func(err error, kind github.com/kitsunium/sdk/framework/internal/app/plug.MailRefusal) bool}",
       "fields": [
         {
           "name": "Open",
@@ -14076,7 +14076,7 @@
         },
         {
           "name": "Capture",
-          "type": "func() MailSink",
+          "type": "func() MailSender",
           "doc": "Capture is a transport that delivers nothing and keeps the last\nmessage it composed (MailCaptureSource).\n"
         },
         {
@@ -14086,7 +14086,7 @@
         },
         {
           "name": "NewSMTP",
-          "type": "func(relay *MailRelayValue) (MailSink, error)",
+          "type": "func(relay *MailRelayValue) (MailSender, error)",
           "doc": "NewSMTP is the SDK's SMTP transport to relay, which dials nothing\nuntil a mail is sent.\n"
         },
         {
@@ -14380,22 +14380,22 @@
       "layer": "framework"
     },
     {
-      "id": "go:github.com/kitsunium/sdk/framework/internal/app/plug.MailSink",
+      "id": "go:github.com/kitsunium/sdk/framework/internal/app/plug.MailSender",
       "kind": "type",
       "package": "github.com/kitsunium/sdk/framework/internal/app/plug",
-      "name": "MailSink",
+      "name": "MailSender",
       "spelled": "interface{Send(ctx context.Context, msg MailValue) error}",
       "canonical": "interface{Send(ctx context.Context, msg github.com/kitsunium/sdk/framework/internal/app/plug.MailValue) error}",
-      "doc": "MailSink is what a mailer hands a mail to: the SDK's SMTP transport,\nor its capture transport, which delivers nothing. It grows by the sibling\nbelow.\n",
+      "doc": "MailSender is what a mailer hands a mail to: the SDK's SMTP transport,\nor its capture transport, which delivers nothing. It grows by the sibling\nbelow.\n",
       "file": "framework/internal/app/plug/mail_interface.go",
       "layer": "framework"
     },
     {
-      "id": "go:github.com/kitsunium/sdk/framework/internal/app/plug.MailSink.Send",
+      "id": "go:github.com/kitsunium/sdk/framework/internal/app/plug.MailSender.Send",
       "kind": "method",
       "package": "github.com/kitsunium/sdk/framework/internal/app/plug",
       "name": "Send",
-      "recv": "MailSink",
+      "recv": "MailSender",
       "spelled": "func(ctx context.Context, msg MailValue) error",
       "canonical": "func(ctx context.Context, msg github.com/kitsunium/sdk/framework/internal/app/plug.MailValue) error",
       "doc": "Send delivers msg.\n",

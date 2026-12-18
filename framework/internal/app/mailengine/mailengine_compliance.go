@@ -11,8 +11,8 @@ import (
 // the SDK's, and that the app's clock is the SDK's.
 var (
 	_ plug.MailSpool         = spool{}
-	_ plug.MailSink          = transport{}
-	_ plug.MailSink          = (*captured)(nil)
+	_ plug.MailSender        = transport{}
+	_ plug.MailSender        = (*captured)(nil)
 	_ plug.MailCaptureSource = (*captured)(nil)
 
 	_ mail.Transport = attempts{}

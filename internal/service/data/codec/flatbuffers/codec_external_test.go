@@ -20,14 +20,14 @@ func (f *flatProvider) Bytes() []byte {
 	return f.payload
 }
 
-// flatAcceptor is the minimal BytesAcceptor used to exercise the structured
+// flatSetter is the minimal BytesSetter used to exercise the structured
 // Unmarshal path through the public API.
-type flatAcceptor struct {
+type flatSetter struct {
 	got []byte
 }
 
 // SetBytes captures the buffer handed by the codec.
-func (f *flatAcceptor) SetBytes(data []byte) {
+func (f *flatSetter) SetBytes(data []byte) {
 	//: store the buffer verbatim; shared ownership per Unmarshal contract.
 	f.got = data
 }
@@ -110,7 +110,7 @@ func TestUnmarshal(t *testing.T) {
 	}
 	tests := []tc{
 		{"*[]byte zero-copy reference", canned, func() any { var b []byte; return &b }, ""},
-		{"BytesAcceptor sink", canned, func() any { return &flatAcceptor{} }, ""},
+		{"BytesSetter sink", canned, func() any { return &flatSetter{} }, ""},
 		{"truncated buffer surfaces FLATBUFFERS_TRUNCATED", []byte{1}, func() any { var b []byte; return &b }, "FLATBUFFERS_TRUNCATED"},
 		{"wrong target surfaces FLATBUFFERS_BAD_TARGET", canned, func() any { var s string; return &s }, "FLATBUFFERS_BAD_TARGET"},
 	}

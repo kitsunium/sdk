@@ -23330,7 +23330,7 @@ sequences:
           type: phrase
       - var:
           name: rebuilt
-          type: plug.MailSink
+          type: plug.MailSender
       - var:
           name: next
           type: smtpRelay
