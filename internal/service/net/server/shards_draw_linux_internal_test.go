@@ -467,7 +467,10 @@ func TestReuseport_enabledAfterBindAdmitsJoins(t *testing.T) {
 // reuseport socket bound on the port of a live Shards(4) group on 127.0.0.1
 // joins the group and takes its share of the datagrams, while the same socket
 // on drawLoopback does not, and the group keeps every datagram. This is why the
-// holders of TestShards_portZeroDrawsAPortNobodyHolds bind drawLoopback.
+// holders of TestShards_portZeroDrawsAPortNobodyHolds bind drawLoopback. The
+// group runs with KITSUNIUM_NET_DISABLE=reuseport-cbpf: its bounding program
+// (#1629) would keep the joined socket from reading, and this test measures
+// the kernel's grouping, which TestShards_foreignJoinReadsNothing bounds.
 func TestReuseport_loopbackSeparatesGroups(t *testing.T) {
 	type tc struct {
 		name string
@@ -483,7 +486,7 @@ func TestReuseport_loopbackSeparatesGroups(t *testing.T) {
 	runCase := func(t *testing.T, c tc) {
 		requireLoopback(t, c.host)
 		var seen atomic.Int64
-		srv := New()
+		srv := newServer(envOf(map[string]string{corenet.EnvDisable: string(corenet.CapabilityReuseportCBPF)}))
 		srv.PacketGroup("p", Listen("udp4", groupLoopback+":0"), Shards(4)).
 			HandleFunc(func(context.Context, corenet.Packet) error { seen.Add(1); return nil })
 		if err := srv.Start(t.Context()); err != nil {
