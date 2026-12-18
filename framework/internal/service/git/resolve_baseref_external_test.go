@@ -141,6 +141,19 @@ func TestResolveBaseRefExcludesWhatTheReferenceAlreadyHolds(t *testing.T) {
 			},
 			wantIn: []string{"feat.go"}, wantNo: []string{"dev.go"},
 		},
+		{
+			name: "a tag spelled like another namespace's ref does not shadow it",
+			ref:  "origin/develop",
+			setup: func(t *testing.T, root string) {
+				t.Helper()
+				runGit(t, root, "update-ref", "refs/remotes/origin/develop", "develop")
+				//: refs/tags/refs/heads/origin/develop: git's name expansion would
+				//: find it for the candidate refs/heads/origin/develop, ahead of the
+				//: real remote-tracking ref, and the set would be empty.
+				runGit(t, root, "tag", "refs/heads/origin/develop", "HEAD")
+			},
+			wantIn: []string{"feat.go"}, wantNo: []string{"dev.go"},
+		},
 		{name: "fully spelled reference", ref: "refs/heads/develop", wantIn: []string{"feat.go"}, wantNo: []string{"dev.go"}},
 	}
 	for _, c := range cases {

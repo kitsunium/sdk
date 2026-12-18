@@ -1275,7 +1275,9 @@ sequences:
             - opt:
                 do:
                   - return: full, ""
-                when: gitProbe(ctx, root, "rev-parse", "--verify", "--quiet", full+"^{commit}")
+                when: |-
+                  gitProbe(ctx, root, "show-ref", "--verify", "--quiet", full) &&
+                  			gitProbe(ctx, root, "rev-parse", "--verify", "--quiet", full+"^{commit}")
           key: _
           range: namedRefCandidates(requested)
           value: full

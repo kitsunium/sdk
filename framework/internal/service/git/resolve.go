@@ -291,9 +291,13 @@ func chooseBaseRef(ctx context.Context, root, requested string) (ref, reason str
 	//: rev-parse's own: there a tag outranks a branch, so a tag named develop
 	//: on HEAD would silently make the set empty.
 	for _, full := range namedRefCandidates(requested) {
-		//: ^{commit} makes a tag of a blob or a tree fail: only a commit can be
-		//: a merge-base.
-		if gitProbe(ctx, root, "rev-parse", "--verify", "--quiet", full+"^{commit}") {
+		//: show-ref --verify wants EXACTLY this ref: rev-parse would expand the
+		//: name again and find refs/tags/<full> for a full name, so a tag spelled
+		//: refs/heads/origin/develop would answer for a remote-tracking branch.
+		//: ^{commit} then makes a tag of a blob or a tree fail: only a commit can
+		//: be a merge-base.
+		if gitProbe(ctx, root, "show-ref", "--verify", "--quiet", full) &&
+			gitProbe(ctx, root, "rev-parse", "--verify", "--quiet", full+"^{commit}") {
 			//: The first namespace that holds the name; the full name is what git gets.
 			return full, ""
 		}
