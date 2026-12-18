@@ -183,6 +183,7 @@ files:
       - runGitBlob
       - blobFailure
       - gitProbe
+      - gitProbeStatus
     name: exec.go
   - decls:
       - gitEntry
@@ -406,6 +407,17 @@ functions:
     name: gitProbe
     params: ctx context.Context, repo string, args ...string
     results: bool
+  - doc: |-
+      gitProbeStatus is gitProbe for a probe whose exit status 1 means "no" and any
+      other failure means "could not tell": present is true on success, false with a
+      nil error on exit status 1, and false with the error on anything else — a
+      repository git cannot read (128), a git that is not there, a cancelled
+      context. gitProbe folds all of them into false, which is right where a
+      failure and an absence call for the same step and wrong where an absence
+      sends the caller on to a lower-priority candidate.
+    name: gitProbeStatus
+    params: ctx context.Context, repo string, args ...string
+    results: present bool, err error
   - name: GitDir
     params: ctx context.Context, root string
     results: gitDir string, err error
@@ -655,6 +667,7 @@ imports:
   bytes: bytes
   context: context
   coregit: github.com/kitsunium/sdk/framework/internal/core/git
+  errors: errors
   errs: github.com/kitsunium/sdk/internal/kernel/errs
   exec: os/exec
   filepath: path/filepath

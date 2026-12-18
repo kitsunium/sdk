@@ -649,6 +649,33 @@ sequences:
         eval: runGitOutput(ctx, repo, args...)
         to: runGitOutput
       - return: err == nil
+  - of: gitProbeStatus
+    participants:
+      - id: caller
+        kind: actor
+      - id: gitProbeStatus
+        kind: self
+      - id: runGitOutput
+        kind: internal
+    steps:
+      - bind: _, runErr
+        eval: runGitOutput(ctx, repo, args...)
+        to: runGitOutput
+      - opt:
+          do:
+            - return: true, nil
+          when: runErr == nil
+      - opt:
+          do:
+            - return: false, runErr
+          when: ctx.Err() != nil
+      - bind: exitErr, isExit
+        eval: errors.AsType[*exec.ExitError](runErr)
+      - opt:
+          do:
+            - return: false, nil
+          when: isExit && exitErr.ExitCode() == 1
+      - return: false, runErr
   - of: GitDir
     participants:
       - id: caller
@@ -1258,6 +1285,8 @@ sequences:
         kind: self
       - id: resolveBaseRef
         kind: internal
+      - id: gitProbeStatus
+        kind: internal
     steps:
       - opt:
           do:
@@ -1273,12 +1302,25 @@ sequences:
           when: requested == ""
       - loop:
           do:
+            - bind: present, err
+              eval: gitProbeStatus(ctx, root, "show-ref", "--verify", "--quiet", full)
+              to: gitProbeStatus
             - opt:
                 do:
-                  - return: full, ""
-                when: |-
-                  gitProbe(ctx, root, "show-ref", "--verify", "--quiet", full) &&
-                  			gitProbe(ctx, root, "rev-parse", "--verify", "--quiet", full+"^{commit}")
+                  - return: "\"\", fmt.Sprintf(\"base ref %q unreadable — everything in scope\", requested)"
+                when: err != nil
+            - opt:
+                do:
+                  - continue: true
+                when: "!present"
+            - bind: isCommit, err
+              eval: gitProbeStatus(ctx, root, "rev-parse", "--verify", "--quiet", full+"^{commit}")
+              to: gitProbeStatus
+            - opt:
+                do:
+                  - return: "\"\", fmt.Sprintf(\"base ref %q is not a readable commit — everything in scope\", requested)"
+                when: err != nil || !isCommit
+            - return: full, ""
           key: _
           range: namedRefCandidates(requested)
           value: full
