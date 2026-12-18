@@ -106,6 +106,14 @@ constants:
         value: "\"refs/remotes/origin/HEAD\""
     name: originHEAD
   - doc: |-
+      asciiDEL is the one control byte above the space, which a reference name may
+      not hold any more than it may hold the bytes below it.
+    items:
+      - name: asciiDEL
+        type: byte
+        value: "0x7f"
+    name: asciiDEL
+  - doc: |-
       separator is the OS path separator as a string, for the prefix and suffix
       tests that rewrite one spelling of the repository root into the other.
     items:
@@ -193,6 +201,7 @@ files:
     name: head.go
   - decls:
       - originHEAD
+      - asciiDEL
       - separator
       - defaultBranchCandidates
       - fullFallback

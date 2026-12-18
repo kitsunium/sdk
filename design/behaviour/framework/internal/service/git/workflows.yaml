@@ -30,7 +30,7 @@ workflows:
             - opt:
                 do:
                   - return: "false"
-                when: s[i] <= ' ' || s[i] == 0x7f
+                when: s[i] <= ' ' || s[i] == asciiDEL
           key: i
           range: len(s)
       - return: "true"

@@ -16,6 +16,10 @@ import (
 // repository planted higher in its search order.
 const originHEAD string = "refs/remotes/origin/HEAD"
 
+// asciiDEL is the one control byte above the space, which a reference name may
+// not hold any more than it may hold the bytes below it.
+const asciiDEL byte = 0x7f
+
 // separator is the OS path separator as a string, for the prefix and suffix
 // tests that rewrite one spelling of the repository root into the other.
 const separator string = string(filepath.Separator)
@@ -297,7 +301,7 @@ func isRefName(s string) bool {
 	//: Byte loop: every forbidden byte is ASCII, and UTF-8 never reuses one.
 	for i := range len(s) {
 		//: Space, control bytes and DEL cannot be part of a reference name.
-		if s[i] <= ' ' || s[i] == 0x7f {
+		if s[i] <= ' ' || s[i] == asciiDEL {
 			//: Not a reference.
 			return false
 		}
