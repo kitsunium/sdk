@@ -32,24 +32,41 @@ func initStackedRepo(t *testing.T) string {
 // whose develop is ahead of main still counts develop's commit as changed.
 func TestResolveBaseRefEmptyKeepsTheDefault(t *testing.T) {
 	t.Parallel()
-	root := initStackedRepo(t)
 
-	res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root})
-	//: The default reference is main, as before the field existed.
-	if res.FullFallback || res.BaseRef != "main" {
-		t.Fatalf("expected a resolution against main, got %+v", res)
+	type tc struct {
+		name string
+		cfg  func(root string) gitpkg.Config
 	}
-	//: Both commits are ahead of main.
-	for _, f := range []string{"dev.go", "feat.go"} {
-		//: Each file of the stack is in the set.
-		if !res.Set.ContainsFile(filepath.Join(root, f)) {
-			t.Errorf("%s missing from the set against main", f)
+	runCase := func(t *testing.T, c tc) {
+		t.Helper()
+		root := initStackedRepo(t)
+		res := gitpkg.Resolve(t.Context(), c.cfg(root))
+		//: The default reference is main, as before the field existed.
+		if res.FullFallback || res.BaseRef != "main" {
+			t.Fatalf("expected a resolution against main, got %+v", res)
+		}
+		//: Both commits are ahead of main.
+		for _, f := range []string{"dev.go", "feat.go"} {
+			//: Each file of the stack is in the set.
+			if !res.Set.ContainsFile(filepath.Join(root, f)) {
+				t.Errorf("%s missing from the set against main", f)
+			}
+		}
+		plain := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root})
+		//: The empty string is the zero value, not a request.
+		if plain.BaseSHA != res.BaseSHA || plain.BaseRef != res.BaseRef {
+			t.Errorf("answers differ: %+v vs %+v", plain, res)
 		}
 	}
-	explicit := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root, BaseRef: ""})
-	//: Naming the empty string is the zero value, not a request.
-	if explicit.BaseSHA != res.BaseSHA || explicit.BaseRef != res.BaseRef {
-		t.Errorf("empty BaseRef changed the answer: %+v vs %+v", explicit, res)
+	cases := []tc{
+		{"field left unset", func(root string) gitpkg.Config { return gitpkg.Config{Root: root} }},
+		{"field set to the empty string", func(root string) gitpkg.Config { return gitpkg.Config{Root: root, BaseRef: ""} }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			runCase(t, c)
+		})
 	}
 }
 
@@ -57,24 +74,70 @@ func TestResolveBaseRefEmptyKeepsTheDefault(t *testing.T) {
 // field: against develop, develop's own commit is not part of the change.
 func TestResolveBaseRefExcludesWhatTheReferenceAlreadyHolds(t *testing.T) {
 	t.Parallel()
-	root := initStackedRepo(t)
 
-	res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root, BaseRef: "develop"})
-	//: develop resolves, so this is a real answer and not a degrade.
-	if res.FullFallback || res.Set == nil {
-		t.Fatalf("unexpected fallback: %s", res.Reason)
+	type tc struct {
+		name   string
+		ref    string
+		setup  func(t *testing.T, root string)
+		wantIn []string
+		wantNo []string
 	}
-	//: The resolution reports the reference the caller named.
-	if res.BaseRef != "develop" {
-		t.Errorf("BaseRef = %q, want develop", res.BaseRef)
+	runCase := func(t *testing.T, c tc) {
+		t.Helper()
+		root := initStackedRepo(t)
+		//: Some cases add refs of their own around the stack.
+		if c.setup != nil {
+			c.setup(t, root)
+		}
+		res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root, BaseRef: c.ref})
+		//: The reference resolves, so this is a real answer and not a degrade.
+		if res.FullFallback || res.Set == nil {
+			t.Fatalf("unexpected fallback: %s", res.Reason)
+		}
+		//: The resolution reports the reference as the caller spelled it.
+		if res.BaseRef != c.ref {
+			t.Errorf("BaseRef = %q, want %q", res.BaseRef, c.ref)
+		}
+		for _, f := range c.wantIn {
+			//: The branch's own commit is the change.
+			if !res.Set.ContainsFile(filepath.Join(root, f)) {
+				t.Errorf("%s missing from the set against %s", f, c.ref)
+			}
+		}
+		for _, f := range c.wantNo {
+			//: What the reference already holds is not.
+			if res.Set.ContainsFile(filepath.Join(root, f)) {
+				t.Errorf("%s reported as changed against %s", f, c.ref)
+			}
+		}
 	}
-	//: feature's own commit is the change.
-	if !res.Set.ContainsFile(filepath.Join(root, "feat.go")) {
-		t.Error("feat.go missing from the set against develop")
+	cases := []tc{
+		{name: "local branch", ref: "develop", wantIn: []string{"feat.go"}, wantNo: []string{"dev.go"}},
+		{
+			name: "remote-tracking branch",
+			ref:  "origin/develop",
+			setup: func(t *testing.T, root string) {
+				t.Helper()
+				runGit(t, root, "update-ref", "refs/remotes/origin/develop", "develop")
+			},
+			wantIn: []string{"feat.go"}, wantNo: []string{"dev.go"},
+		},
+		{
+			name: "tag",
+			ref:  "v1",
+			setup: func(t *testing.T, root string) {
+				t.Helper()
+				runGit(t, root, "tag", "v1", "develop")
+			},
+			wantIn: []string{"feat.go"}, wantNo: []string{"dev.go"},
+		},
+		{name: "fully spelled reference", ref: "refs/heads/develop", wantIn: []string{"feat.go"}, wantNo: []string{"dev.go"}},
 	}
-	//: develop's commit is already in the reference — a different list from main's.
-	if res.Set.ContainsFile(filepath.Join(root, "dev.go")) {
-		t.Error("dev.go reported as changed against develop")
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			runCase(t, c)
+		})
 	}
 }
 
@@ -83,16 +146,33 @@ func TestResolveBaseRefExcludesWhatTheReferenceAlreadyHolds(t *testing.T) {
 // would answer a question the caller did not ask.
 func TestResolveBaseRefUnresolvedDegradesWithoutFallingBackToMain(t *testing.T) {
 	t.Parallel()
-	root := initStackedRepo(t)
 
-	res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root, BaseRef: "origin/develop"})
-	//: No such ref: a loud degrade, never a set computed against main.
-	if !res.FullFallback || res.Set != nil {
-		t.Fatalf("expected a degraded resolution, got %+v", res)
+	type tc struct {
+		name string
+		ref  string
 	}
-	//: The reason names the reference, so the caller can tell which one.
-	if !strings.Contains(res.Reason, "origin/develop") {
-		t.Errorf("reason does not name the reference: %q", res.Reason)
+	runCase := func(t *testing.T, c tc) {
+		t.Helper()
+		root := initStackedRepo(t)
+		res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root, BaseRef: c.ref})
+		//: No such ref: a loud degrade, never a set computed against main.
+		if !res.FullFallback || res.Set != nil {
+			t.Fatalf("expected a degraded resolution, got %+v", res)
+		}
+		//: The reason names the reference, so the caller can tell which one.
+		if !strings.Contains(res.Reason, c.ref) {
+			t.Errorf("reason does not name the reference: %q", res.Reason)
+		}
+	}
+	cases := []tc{
+		{"remote branch that was never fetched", "origin/develop"},
+		{"branch that does not exist", "nope"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			runCase(t, c)
+		})
 	}
 }
 
@@ -100,17 +180,38 @@ func TestResolveBaseRefUnresolvedDegradesWithoutFallingBackToMain(t *testing.T) 
 // ref name degrades before any git invocation sees it.
 func TestResolveBaseRefRefusesWhatGitCouldReadAsAnOption(t *testing.T) {
 	t.Parallel()
-	root := initStackedRepo(t)
 
-	for _, ref := range []string{"-x", "--help", "--output=out", "develop --all", "dev\nelop", "dev\x00elop", " develop"} {
-		res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root, BaseRef: ref})
-		//: Every one is refused as a degraded resolution with a reason.
+	type tc struct {
+		name string
+		ref  string
+	}
+	runCase := func(t *testing.T, c tc) {
+		t.Helper()
+		root := initStackedRepo(t)
+		res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root, BaseRef: c.ref})
+		//: Refused as a degraded resolution with a reason.
 		if !res.FullFallback || res.Set != nil || res.Reason == "" {
-			t.Errorf("BaseRef %q: expected a degraded resolution, got %+v", ref, res)
+			t.Fatalf("expected a degraded resolution, got %+v", res)
 		}
 		//: The reason says the value was refused, not that a ref was missing.
 		if !strings.Contains(res.Reason, "refused") {
-			t.Errorf("BaseRef %q: reason does not say refused: %q", ref, res.Reason)
+			t.Errorf("reason does not say refused: %q", res.Reason)
 		}
+	}
+	cases := []tc{
+		{"short option", "-x"},
+		{"long option", "--help"},
+		{"option with a value", "--output=out"},
+		{"two arguments", "develop --all"},
+		{"newline", "dev\nelop"},
+		{"NUL", "dev\x00elop"},
+		{"leading space", " develop"},
+		{"DEL", "dev\x7felop"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			runCase(t, c)
+		})
 	}
 }
