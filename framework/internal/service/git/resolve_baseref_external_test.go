@@ -150,10 +150,16 @@ func TestResolveBaseRefUnresolvedDegradesWithoutFallingBackToMain(t *testing.T) 
 	type tc struct {
 		name string
 		ref  string
+		// sha replaces ref with develop's full commit id.
+		sha bool
 	}
 	runCase := func(t *testing.T, c tc) {
 		t.Helper()
 		root := initStackedRepo(t)
+		//: A commit id is a revision, not a reference name (ADR 0254).
+		if c.sha {
+			c.ref = runGit(t, root, "rev-parse", "develop")
+		}
 		res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root, BaseRef: c.ref})
 		//: No such ref: a loud degrade, never a set computed against main.
 		if !res.FullFallback || res.Set != nil {
@@ -165,8 +171,8 @@ func TestResolveBaseRefUnresolvedDegradesWithoutFallingBackToMain(t *testing.T) 
 		}
 	}
 	cases := []tc{
-		{"remote branch that was never fetched", "origin/develop"},
-		{"branch that does not exist", "nope"},
+		{"remote branch that was never fetched", "origin/develop", false},
+		{"branch that does not exist", "nope", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -207,6 +213,14 @@ func TestResolveBaseRefRefusesWhatGitCouldReadAsAnOption(t *testing.T) {
 		{"NUL", "dev\x00elop"},
 		{"leading space", " develop"},
 		{"DEL", "dev\x7felop"},
+		{"ancestor of HEAD", "HEAD~0"},
+		{"peeled revision", "HEAD^{commit}"},
+		{"parent revision", "develop^"},
+		{"at sign alone", "@"},
+		{"reflog revision", "HEAD@{0}"},
+		{"range", "main..develop"},
+		{"path in a tree", "develop:base.go"},
+		{"glob", "dev*"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

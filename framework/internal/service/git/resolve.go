@@ -20,6 +20,10 @@ const originHEAD string = "refs/remotes/origin/HEAD"
 // not hold any more than it may hold the bytes below it.
 const asciiDEL byte = 0x7f
 
+// refSyntaxBytes are the printable bytes git-check-ref-format forbids in a
+// reference name, which revision syntax gives a meaning of its own.
+const refSyntaxBytes string = "~^:?*[\\"
+
 // separator is the OS path separator as a string, for the prefix and suffix
 // tests that rewrite one spelling of the repository root into the other.
 const separator string = string(filepath.Separator)
@@ -285,29 +289,41 @@ func chooseBaseRef(ctx context.Context, root, requested string) (ref, reason str
 	return requested, ""
 }
 
-// isRefName reports whether s can be handed to git as a reference.
+// isRefName reports whether s can be handed to git as a reference NAME, and not
+// as a revision expression or an option.
 //
-// It refuses what git would read as something else: a leading '-' is an option,
-// and a space or control byte cannot occur in a reference name at all (see
-// git-check-ref-format) while it can split a value into arguments or a log line
-// into two. It does not judge whether the reference exists; that is git's
-// answer to give.
+// It refuses what git would read as something else: a leading '-' is an option;
+// a space, a control byte or DEL cannot occur in a reference name at all, and
+// can split a value into arguments; and the characters git-check-ref-format
+// forbids — '~', '^', ':', '?', '*', '[', '\\', "..", "@{" and a lone '@' —
+// are exactly the ones that turn a name into an expression (HEAD~0,
+// HEAD^{commit}, a range, a path in a tree), which resolves to a commit without
+// being a branch and so would pass the existence probe. It does not judge
+// whether the reference exists; that is git's answer to give.
 func isRefName(s string) bool {
-	//: An option in disguise.
-	if s == "" || s[0] == '-' {
+	//: An option in disguise, nothing at all, or revision syntax.
+	if s == "" || s[0] == '-' || isRevisionSyntax(s) {
 		//: Not a reference.
 		return false
 	}
 	//: Byte loop: every forbidden byte is ASCII, and UTF-8 never reuses one.
 	for i := range len(s) {
 		//: Space, control bytes and DEL cannot be part of a reference name.
-		if s[i] <= ' ' || s[i] == asciiDEL {
+		if s[i] <= ' ' || s[i] == asciiDEL || strings.IndexByte(refSyntaxBytes, s[i]) >= 0 {
 			//: Not a reference.
 			return false
 		}
 	}
 	//: A plausible name; git decides whether it exists.
 	return true
+}
+
+// isRevisionSyntax reports the multi-byte spellings of a revision expression
+// that no single forbidden byte catches: the lone "@" (HEAD), a range ("..")
+// and a reflog selector ("@{").
+func isRevisionSyntax(s string) bool {
+	//: Each of the three is meaningful to rev-parse and illegal in a name.
+	return s == "@" || strings.Contains(s, "..") || strings.Contains(s, "@{")
 }
 
 // resolveBaseRef resolves the default-branch ref, preferring the symbolic

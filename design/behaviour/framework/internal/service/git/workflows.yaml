@@ -24,13 +24,13 @@ workflows:
       - opt:
           do:
             - return: "false"
-          when: s == "" || s[0] == '-'
+          when: s == "" || s[0] == '-' || isRevisionSyntax(s)
       - loop:
           do:
             - opt:
                 do:
                   - return: "false"
-                when: s[i] <= ' ' || s[i] == asciiDEL
+                when: s[i] <= ' ' || s[i] == asciiDEL || strings.IndexByte(refSyntaxBytes, s[i]) >= 0
           key: i
           range: len(s)
       - return: "true"

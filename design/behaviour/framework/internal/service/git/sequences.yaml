@@ -1268,6 +1268,9 @@ sequences:
             - return: "\"\", fmt.Sprintf(\"base ref %q unresolved — everything in scope\", requested)"
           when: "!gitProbe(ctx, root, \"rev-parse\", \"--verify\", \"--quiet\", requested+\"^{commit}\")"
       - return: requested, ""
+  - of: isRevisionSyntax
+    steps:
+      - return: s == "@" || strings.Contains(s, "..") || strings.Contains(s, "@{")
   - of: resolveBaseRef
     participants:
       - id: caller
