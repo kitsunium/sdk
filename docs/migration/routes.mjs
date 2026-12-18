@@ -113,8 +113,58 @@ const assembly = [
 
 const prefix = 'go:github.com/kitsunium/sdk/'
 
-export function splitSymbols(symbols) {
+// A public forwarder has no alias owner in genindex. Use kit's binding to
+// distinguish the wire protocol from the node and its storage operations.
+export function consensusBindings(design) {
+  const bindings = new Map()
+  for (const block of design.split('\n      - func:\n').slice(1)) {
+    const body = block.split(/\n(?= {0,7}\S)/, 1)[0]
+    const binding = body.match(/^          forward: (svcconsensus|wire)\.(\w+)(\[.*\])?$/m)
+    if (!binding) continue
+    const name = body.match(/^          name: (\w+)$/m)?.[1]
+    if (!name || bindings.has(name)) throw Error('ambiguous consensus binding ' + name)
+    const dir = binding[1] === 'wire' ? 'consensus/wire' : 'consensus'
+    bindings.set(name, 'internal/service/app/' + dir + '.' + binding[2] + (binding[3] ? '[...]' : ''))
+  }
+  return bindings
+}
+
+// genindex covers exported and interface methods. kit's file declarations
+// add private methods without attributing promoted methods to an embedding type.
+export function inheritMethods(byID, decisions, read) {
+  const packages = new Set()
+  for (const id of decisions.keys()) {
+    if (byID.get(id)?.kind === 'type') packages.add(id.split('.')[0])
+  }
+  function inherit(id, type) {
+    if (decisions.has(id) || !decisions.has(type) || byID.get(type)?.kind !== 'type') return
+    decisions.set(id, decisions.get(type))
+  }
+  const indexed = new Set()
+  for (const [id, symbol] of byID) {
+    const pkg = id.split('.')[0]
+    if (symbol.kind !== 'method' || !packages.has(pkg)) continue
+    // kit spells (*Command[...]).Allow as (*Command).Allow in the file list.
+    indexed.add(id.replace('[...]', ''))
+    inherit(id, pkg + '.' + symbol.recv)
+  }
+  for (const pkg of packages) {
+    const model = read('design/behaviour/' + pkg + '/classes.yaml')
+    const files = model.match(/^files:\n((?: +.*\n)+)/m)?.[1]
+    if (!files || !files.includes('  - decls:')) throw Error('missing file declarations for ' + pkg)
+    for (const [, method] of files.matchAll(/^      - (\S+\.\S+)$/gm)) {
+      const id = pkg + '.' + method
+      if (indexed.has(id)) continue
+      const match = method.match(/^(?:\(\*(\w+)\)|(\w+))\.\w+$/)
+      if (!match) throw Error('invalid method ID ' + id)
+      inherit(id, pkg + '.' + (match[1] ?? match[2]))
+    }
+  }
+}
+
+export function splitSymbols(symbols, read) {
   const byID = new Map(symbols.map(s => [s.id.slice(prefix.length), s]))
+  const bindings = consensusBindings(read('design/app/consensus.yaml'))
   const decisions = new Map()
   function set(id, target, ticket) {
     if (!byID.has(id)) throw Error('missing symbol ' + id)
@@ -138,15 +188,23 @@ export function splitSymbols(symbols) {
       }
     }
     if (/^internal\/service\/app\/consensus\./.test(id) &&
-        /^(backup|offline|datadir|filelog|initlog|snapshot|memlog|memsnap)$/.test(file)) {
+        (/^(backup|offline|datadir|filelog|initlog|preflight|snapshot|memlog|memsnap)$/.test(file) ||
+         (file === 'observed' && ['OpenSnapshot', 'ImportObserved', 'ImportParams'].includes(symbol.name)))) {
       set(id, 'consensus/storage', 'F24')
     }
-    if (/^pkg\/v1\/app\/consensus\./.test(id)) {
-      if (/^(DataDir|Backup|ClearQuarantine|Inspect|Offline|Snapshot|Restore|FileLog|Import|OpenDataDir|NewFileLog)/.test(symbol.name))
+    if (/^pkg\/v1\/app\/consensus\./.test(id) && symbol.kind !== 'func') {
+      if (/^(DataDir|Backup|Offline|Snapshot|Restore|FileLog|Import|Recover)/.test(symbol.name))
         set(id, 'consensus/storage', 'F24')
-      else if (/^(Node|TCP|NewTCP|NewNode|Transport|MemoryTransport|NewMemoryTransport|Bootstrap|Start|Config|Health|Init)/.test(symbol.name))
+      else if (/^(Node|TCP|Transport|MemoryTransport|MemoryNetwork|Bootstrap|Start|Config|Health)/.test(symbol.name))
         set(id, 'consensus/node', 'F25')
     }
+  }
+  for (const [id, symbol] of byID) {
+    if (!id.startsWith('pkg/v1/app/consensus.') || symbol.kind !== 'func') continue
+    const impl = bindings.get(symbol.name)
+    if (byID.get(impl)?.kind !== 'func') throw Error('missing consensus implementation for ' + id)
+    if (impl.startsWith('internal/service/app/consensus/wire.')) continue // F23 by default
+    set(id, ...(decisions.get(impl) ?? ['consensus/node', 'F25']))
   }
   // An alias exposes an implementation decision even when it has a new name.
   for (const [id, symbol] of byID) {
@@ -155,5 +213,6 @@ export function splitSymbols(symbols) {
     const [target, ticket] = decisions.get(owner)
     set(id, target.replace(/^internal\/(service|core)\//, ticket.startsWith('S') ? 'pkg/v1/' : ''), ticket)
   }
+  inheritMethods(byID, decisions, read)
   return decisions
 }

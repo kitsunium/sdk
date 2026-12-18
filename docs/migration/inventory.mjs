@@ -135,7 +135,7 @@ function tsv(header, rows) {
 export function inventory(root, files, graph) {
   const { packages, symbols, designs, codes } = indexOf(root, files, graph)
   const { assets, sources, outside } = group(root, files, graph)
-  const split = splitSymbols(symbols)
+  const split = splitSymbols(symbols, path => readFileSync(join(root, path), 'utf8'))
   const consumers = new Map()
   for (const edge of graph.rows) {
     const [from, , to] = edge.split('\t')
