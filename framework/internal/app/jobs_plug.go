@@ -69,8 +69,6 @@ func (a *App) openScheduler(jobs []*Job) (plug.JobScheduler, error) {
 type idleScheduler struct{}
 
 // Add refuses every entry: an app that declares no job adds none.
-//
-//ktn:allow-unused-param: plug.JobScheduler passes an entry this scheduler refuses whatever it is
 func (idleScheduler) Add(_ plug.JobEntryValue) error { return jobsMissing() }
 
 // Run waits for ctx to end.
