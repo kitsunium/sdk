@@ -1029,7 +1029,7 @@ sequences:
         kind: internal
       - id: shallowState
         kind: internal
-      - id: resolveBaseRef
+      - id: chooseBaseRef
         kind: internal
       - id: mergeBase
         kind: internal
@@ -1061,14 +1061,14 @@ sequences:
             - return: fullFallback("shallow clone — everything in scope")
               to: fullFallback
           when: shallow
-      - bind: baseRef, ok
-        eval: resolveBaseRef(ctx, root)
-        to: resolveBaseRef
+      - bind: baseRef, reason
+        eval: chooseBaseRef(ctx, root, cfg.BaseRef)
+        to: chooseBaseRef
       - opt:
           do:
-            - return: fullFallback("default branch unresolved — everything in scope")
+            - return: fullFallback(reason)
               to: fullFallback
-          when: "!ok"
+          when: reason != ""
       - bind: baseSHA, ok
         eval: mergeBase(ctx, root, baseRef)
         to: mergeBase
@@ -1238,6 +1238,36 @@ sequences:
               do:
                 - return: false, false
           "on": out
+  - of: chooseBaseRef
+    participants:
+      - id: caller
+        kind: actor
+      - id: chooseBaseRef
+        kind: self
+      - id: resolveBaseRef
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - opt:
+                do:
+                  - return: def, ""
+                init:
+                  bind: def, ok
+                  eval: resolveBaseRef(ctx, root)
+                  to: resolveBaseRef
+                when: ok
+            - return: "\"\", \"default branch unresolved — everything in scope\""
+          when: requested == ""
+      - opt:
+          do:
+            - return: "\"\", fmt.Sprintf(\"base ref %q refused: not a reference name — everything in scope\", requested)"
+          when: "!isRefName(requested)"
+      - opt:
+          do:
+            - return: "\"\", fmt.Sprintf(\"base ref %q unresolved — everything in scope\", requested)"
+          when: "!gitProbe(ctx, root, \"rev-parse\", \"--verify\", \"--quiet\", requested+\"^{commit}\")"
+      - return: requested, ""
   - of: resolveBaseRef
     participants:
       - id: caller

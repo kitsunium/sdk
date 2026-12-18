@@ -201,6 +201,8 @@ files:
       - spelledTopLevel
       - trimRepoTail
       - shallowState
+      - chooseBaseRef
+      - isRefName
       - resolveBaseRef
       - mergeBase
       - collectChanges
@@ -527,6 +529,24 @@ functions:
     params: ctx context.Context, root string
     results: shallow, known bool
   - doc: |-
+      chooseBaseRef returns the reference the branch is compared with, or the
+      reason none could be used. An empty request keeps the resolver's default; a
+      named one is the only candidate, so it never falls back to the default.
+    name: chooseBaseRef
+    params: ctx context.Context, root, requested string
+    results: ref, reason string
+  - doc: |-
+      isRefName reports whether s can be handed to git as a reference.
+
+      It refuses what git would read as something else: a leading '-' is an option,
+      and a space or control byte cannot occur in a reference name at all (see
+      git-check-ref-format) while it can split a value into arguments or a log line
+      into two. It does not judge whether the reference exists; that is git's
+      answer to give.
+    name: isRefName
+    params: s string
+    results: bool
+  - doc: |-
       resolveBaseRef resolves the default-branch ref, preferring the symbolic
       origin/HEAD and falling back to a fixed candidate list.
     name: resolveBaseRef
@@ -591,6 +611,7 @@ imports:
   errs: github.com/kitsunium/sdk/internal/kernel/errs
   exec: os/exec
   filepath: path/filepath
+  fmt: fmt
   fs: io/fs
   os: os
   slices: slices
@@ -702,6 +723,18 @@ types:
           that wants everything passes nil.
         name: Include
         type: IncludeFunc
+      - doc: |-
+          BaseRef names the reference the branch is compared with. Empty keeps the
+          resolver's own choice: origin/HEAD, then the conventional default branches.
+
+          A named reference is used alone, with no fallback to those candidates: a
+          caller that asked for develop must never be answered against main. One
+          that is not a ref name, or does not name a commit in this repository, makes
+          Resolve degrade with a reason that names it, like every other case it
+          cannot judge. Resolve reads the name as given — develop is the local
+          branch, origin/develop the remote-tracking one.
+        name: BaseRef
+        type: string
     kind: struct
     name: Config
   - kind: named

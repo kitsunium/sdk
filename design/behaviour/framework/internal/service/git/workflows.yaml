@@ -19,3 +19,18 @@ workflows:
           range: ranges
           value: r
       - return: "false"
+  - of: isRefName
+    steps:
+      - opt:
+          do:
+            - return: "false"
+          when: s == "" || s[0] == '-'
+      - loop:
+          do:
+            - opt:
+                do:
+                  - return: "false"
+                when: s[i] <= ' ' || s[i] == 0x7f
+          key: i
+          range: len(s)
+      - return: "true"

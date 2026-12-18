@@ -24,7 +24,7 @@ about a working tree, moved (ADR 0158 §6).
 | `ChangedSet` | type alias | `= coregit.ChangedSet` — the four-method port |
 | `LineRange` | type alias | `= coregit.LineRangeValue` |
 | `Resolution` | type alias | `= coregit.ResolutionValue` |
-| `Config` | type alias | `= svcgit.Config` — one engine's construction parameters (ADR 0074) |
+| `Config` | type alias | `= svcgit.Config` — one engine's construction parameters (ADR 0074): `Root`, `Include`, `BaseRef` (ADR 0254) |
 | `Include` | type alias | `= svcgit.IncludeFunc` — the caller's file policy |
 | `Resolve(ctx, cfg)` | func | delegates verbatim |
 | `GitDir(ctx, root)` | func | delegates verbatim |
@@ -62,6 +62,15 @@ changes without a commit; a caller asking often keeps its own answer.
 `CodeCommandFailed` — everything else. Match with `errs.HasCode`; the first is
 the one that lets a caller tell "deleted" from "emptied", and an empty file is a
 successful read of `""`.
+
+## `Config.BaseRef` names the reference, and a name is used alone
+
+Empty keeps the resolver's choice (`origin/HEAD`, then the candidates). A named
+reference never falls back to them — a caller that asked for `develop` is not
+answered against `main` — and one that is missing, names no commit, or is not a
+reference name (leading `-`, space, control byte) is a degraded `Resolution`
+whose `Reason` names it (ADR 0254). It is read as spelled: `develop` is the
+local branch, `origin/develop` the remote-tracking one.
 
 ## Check Degraded before reading Set
 

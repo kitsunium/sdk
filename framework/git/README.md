@@ -37,6 +37,8 @@ The distinction is the reason this package exists in this shape. "Nothing change
 
 The set spans four sources, because a review that ignored uncommitted work would contradict what the author sees: the three-dot merge-base delta to HEAD, the index, the working tree, and untracked files. Renames and copies are detected (-M -C); a pure rename or a deletion marks the file and its directory touched while contributing no line range, so ContainsFile answers true where ContainsLine answers false for every line.
 
+Config.BaseRef is the caller's choice of reference. Empty keeps the resolver's own: origin/HEAD, then main and master. A named one is used alone — a caller that asked for develop is never answered against main — and one that is not a reference name or names no commit degrades with a reason that names it (ADR 0254).
+
 Config.Include is the caller's policy for which files belong. A nil Include admits everything; a Go tool passes a ".go" suffix test and a generated-file probe. The source implementation hard-coded exactly that pair, and this package deliberately does not: it is one caller's policy, not the domain's.
 
 ### Which spelling of a path answers
@@ -230,7 +232,7 @@ IsEmpty reports whether nothing at all was touched — a clean branch, or one wh
 <a name="Config"></a>
 ## type [Config](<https://github.com/kitsunium/sdk/blob/main/framework/git/git.go>)
 
-Config is where the repository is and which files the caller counts as changed. It aliases the service type: these are one implementation's construction parameters, which is what ADR 0074 says belongs with the engine.
+Config is where the repository is, which files the caller counts as changed and, optionally, which reference the branch is compared with. It aliases the service type: these are one implementation's construction parameters, which is what ADR 0074 says belongs with the engine.
 
 ```go
 type Config = svcgit.Config
@@ -250,6 +252,16 @@ type Config struct {
 	// generated-file probe; a documentation tool passes something else; a tool
 	// that wants everything passes nil.
 	Include IncludeFunc
+	// BaseRef names the reference the branch is compared with. Empty keeps the
+	// resolver's own choice: origin/HEAD, then the conventional default branches.
+	//
+	// A named reference is used alone, with no fallback to those candidates: a
+	// caller that asked for develop must never be answered against main. One
+	// that is not a ref name, or does not name a commit in this repository, makes
+	// Resolve degrade with a reason that names it, like every other case it
+	// cannot judge. Resolve reads the name as given — develop is the local
+	// branch, origin/develop the remote-tracking one.
+	BaseRef string
 }
 ```
 

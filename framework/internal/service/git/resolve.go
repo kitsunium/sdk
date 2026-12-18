@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -74,11 +75,11 @@ func Resolve(ctx context.Context, cfg Config) coregit.ResolutionValue {
 		//: Degrade loudly rather than trust truncated history.
 		return fullFallback("shallow clone — everything in scope")
 	}
-	baseRef, ok := resolveBaseRef(ctx, root)
-	//: No default branch → cannot define "changed vs main".
-	if !ok {
+	baseRef, reason := chooseBaseRef(ctx, root, cfg.BaseRef)
+	//: No usable reference → cannot define "changed vs" anything.
+	if reason != "" {
 		//: Degrade loudly: everything is in scope.
-		return fullFallback("default branch unresolved — everything in scope")
+		return fullFallback(reason)
 	}
 	baseSHA, ok := mergeBase(ctx, root, baseRef)
 	//: Unrelated histories / unborn branch → no comparison point.
@@ -248,6 +249,61 @@ func shallowState(ctx context.Context, root string) (shallow, known bool) {
 		//: Unknown: Resolve degrades.
 		return false, false
 	}
+}
+
+// chooseBaseRef returns the reference the branch is compared with, or the
+// reason none could be used. An empty request keeps the resolver's default; a
+// named one is the only candidate, so it never falls back to the default.
+func chooseBaseRef(ctx context.Context, root, requested string) (ref, reason string) {
+	//: No request: today's behaviour, byte for byte.
+	if requested == "" {
+		//: The default branch, or the reason there is none.
+		if def, ok := resolveBaseRef(ctx, root); ok {
+			//: A verified default-branch ref.
+			return def, ""
+		}
+		//: Nothing to compare against.
+		return "", "default branch unresolved — everything in scope"
+	}
+	//: A value git could read as an option or a revision expression is never
+	//: handed to git at all.
+	if !isRefName(requested) {
+		//: Refused before any invocation; %q keeps a control byte out of the log.
+		return "", fmt.Sprintf("base ref %q refused: not a reference name — everything in scope", requested)
+	}
+	//: ^{commit} makes a tag or a blob answer as what it is: only a commit
+	//: can be a merge-base.
+	if !gitProbe(ctx, root, "rev-parse", "--verify", "--quiet", requested+"^{commit}") {
+		//: Named, so the caller sees which reference was missing; never main.
+		return "", fmt.Sprintf("base ref %q unresolved — everything in scope", requested)
+	}
+	//: The caller's reference, as spelled.
+	return requested, ""
+}
+
+// isRefName reports whether s can be handed to git as a reference.
+//
+// It refuses what git would read as something else: a leading '-' is an option,
+// and a space or control byte cannot occur in a reference name at all (see
+// git-check-ref-format) while it can split a value into arguments or a log line
+// into two. It does not judge whether the reference exists; that is git's
+// answer to give.
+func isRefName(s string) bool {
+	//: An option in disguise.
+	if s == "" || s[0] == '-' {
+		//: Not a reference.
+		return false
+	}
+	//: Byte loop: every forbidden byte is ASCII, and UTF-8 never reuses one.
+	for i := range len(s) {
+		//: Space, control bytes and DEL cannot be part of a reference name.
+		if s[i] <= ' ' || s[i] == 0x7f {
+			//: Not a reference.
+			return false
+		}
+	}
+	//: A plausible name; git decides whether it exists.
+	return true
 }
 
 // resolveBaseRef resolves the default-branch ref, preferring the symbolic

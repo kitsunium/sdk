@@ -18,8 +18,8 @@ packages:
         name: Resolution
         target: coregit.ResolutionValue
       - doc: |-
-          Config is where the repository is and which files the caller counts as
-          changed. It aliases the service type: these are one implementation's
+          Config is where the repository is, which files the caller counts as
+          changed and, optionally, which reference the branch is compared with. It aliases the service type: these are one implementation's
           construction parameters, which is what ADR 0074 says belongs with the engine.
         name: Config
         target: svcgit.Config
@@ -103,6 +103,12 @@ packages:
       detected (-M -C); a pure rename or a deletion marks the file and its directory
       touched while contributing no line range, so ContainsFile answers true where
       ContainsLine answers false for every line.
+
+      Config.BaseRef is the caller's choice of reference. Empty keeps the resolver's
+      own: origin/HEAD, then main and master. A named one is used alone — a caller
+      that asked for develop is never answered against main — and one that is not a
+      reference name or names no commit degrades with a reason that names it
+      (ADR 0254).
 
       Config.Include is the caller's policy for which files belong. A nil Include
       admits everything; a Go tool passes a ".go" suffix test and a generated-file
@@ -671,7 +677,7 @@ packages:
           Config is what Resolve needs to know: where the repository is, and which files
           the caller considers part of the change.
 
-          Both fields have a meaningful zero and neither is refused (ADR 0031): an empty
+          Every field has a meaningful zero and none is refused (ADR 0031): an empty
           Root resolves from the process working directory, which is what a tool run
           inside the repository wants, and a nil Include admits every file, which is the
           safe direction — a filter defaulting to "exclude" would under-report a diff.
@@ -692,6 +698,18 @@ packages:
                 that wants everything passes nil.
               name: Include
               type: IncludeFunc
+            - doc: |-
+                BaseRef names the reference the branch is compared with. Empty keeps the
+                resolver's own choice: origin/HEAD, then the conventional default branches.
+
+                A named reference is used alone, with no fallback to those candidates: a
+                caller that asked for develop must never be answered against main. One
+                that is not a ref name, or does not name a commit in this repository, makes
+                Resolve degrade with a reason that names it, like every other case it
+                cannot judge. Resolve reads the name as given — develop is the local
+                branch, origin/develop the remote-tracking one.
+              name: BaseRef
+              type: string
       - doc: |-
           IncludeFunc reports whether the file at absPath belongs in the changed set.
 

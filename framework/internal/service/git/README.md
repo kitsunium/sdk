@@ -157,7 +157,7 @@ IsEmpty reports whether the changed-set contains no touched files at all (clean 
 
 Config is what Resolve needs to know: where the repository is, and which files the caller considers part of the change.
 
-Both fields have a meaningful zero and neither is refused (ADR 0031): an empty Root resolves from the process working directory, which is what a tool run inside the repository wants, and a nil Include admits every file, which is the safe direction — a filter defaulting to "exclude" would under-report a diff.
+Every field has a meaningful zero and none is refused (ADR 0031): an empty Root resolves from the process working directory, which is what a tool run inside the repository wants, and a nil Include admits every file, which is the safe direction — a filter defaulting to "exclude" would under-report a diff.
 
 ```go
 type Config struct {
@@ -171,6 +171,16 @@ type Config struct {
 	// generated-file probe; a documentation tool passes something else; a tool
 	// that wants everything passes nil.
 	Include IncludeFunc
+	// BaseRef names the reference the branch is compared with. Empty keeps the
+	// resolver's own choice: origin/HEAD, then the conventional default branches.
+	//
+	// A named reference is used alone, with no fallback to those candidates: a
+	// caller that asked for develop must never be answered against main. One
+	// that is not a ref name, or does not name a commit in this repository, makes
+	// Resolve degrade with a reason that names it, like every other case it
+	// cannot judge. Resolve reads the name as given — develop is the local
+	// branch, origin/develop the remote-tracking one.
+	BaseRef string
 }
 ```
 
