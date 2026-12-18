@@ -50,7 +50,7 @@ A `branch.<name>.base` or a hosting-side setting is one more source that can dis
 
 ## Deferred
 
-- Naming a SHA or a tag as the reference: possible later, with its own rule for what a moving tag means.
+- Naming a commit by its SHA as the reference: possible later, with its own rule. (A tag already works, by decision 3.)
 - Reporting, in the resolution, whether the reference was the caller's or the default's: the caller already knows, since it set the field.
 
 ## References
