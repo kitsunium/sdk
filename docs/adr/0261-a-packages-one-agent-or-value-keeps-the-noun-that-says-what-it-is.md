@@ -1,6 +1,6 @@
 # ADR 0261 — a package's one agent or value keeps the noun that says what it is
 
-- **Status**: Proposed on 2026-12-18, awaiting signature — 3 assisted finding(s) of KTN-STRUCT-ROLE-STUTTER
+- **Status**: Accepted on 2026-12-18 — 3 assisted finding(s) of KTN-STRUCT-ROLE-STUTTER
 - **Date**: 2026-12-18
 - **Deciders**: SDK maintainers
 - **Area**: security
@@ -30,8 +30,8 @@ verdicts:
     occurrence: "type:SessionValue"
     pin: v1:df32ec4ffb47c7d1b3270b0a99276f76fe39c7fb0cc99770e24bd6a08c13e0a1
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-STRUCT-ROLE-STUTTER
     reason: heuristic
     path: internal/service/app/forward/forwarder.go
@@ -39,8 +39,8 @@ verdicts:
     occurrence: "type:Forwarder"
     pin: v1:70ee4c8c70d9026a68ad1202cffd00355234f4aae6119294d676abf4b2a3e62c
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-STRUCT-ROLE-STUTTER
     reason: heuristic
     path: internal/service/security/redact/redact.go
@@ -48,8 +48,8 @@ verdicts:
     occurrence: "type:Redactor"
     pin: v1:c006b05ddeacbfbba9958664ed645342cea2552cb7f3ef07e558c19bad893804
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
 ```
 
 ## Consequences

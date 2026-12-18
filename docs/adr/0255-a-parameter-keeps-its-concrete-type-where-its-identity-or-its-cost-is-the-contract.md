@@ -1,6 +1,6 @@
 # ADR 0255 — a parameter keeps its concrete type where its identity or its cost is the contract
 
-- **Status**: Proposed on 2026-12-18, awaiting signature — 6 assisted finding(s) of KTN-API-MINIF
+- **Status**: Accepted on 2026-12-18 — 6 assisted finding(s) of KTN-API-MINIF
 - **Date**: 2026-12-18
 - **Deciders**: SDK maintainers
 - **Area**: net
@@ -33,8 +33,8 @@ verdicts:
     occurrence: "param:a"
     pin: v1:adad81abdb7cd48b076b73609a20532a2042764b6359eed8966de68dd6cfd83e
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-API-MINIF
     reason: heuristic
     path: internal/service/net/loop/stats.go
@@ -42,8 +42,8 @@ verdicts:
     occurrence: "param:a"
     pin: v1:3f0a07e3e083d07e62980cfe1b029d5fdd12046da36a36d196a901b35d2871b3
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-API-MINIF
     reason: heuristic
     path: internal/service/net/loop/stats.go
@@ -51,8 +51,8 @@ verdicts:
     occurrence: "param:a"
     pin: v1:c7eb31059d572d63c7864079b5b65a4770d2bc808c4b52eafea875ff9e36aec9
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-API-MINIF
     reason: heuristic
     path: internal/service/observe/internal/otlp/sender.go
@@ -60,8 +60,8 @@ verdicts:
     occurrence: "param:dst"
     pin: v1:c6fcbfed38e6a89506eef16b78c37f8a1bce165a4917dcd58789333897cca918
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-API-MINIF
     reason: heuristic
     path: internal/service/observe/metrics/handler_prometheus.go
@@ -69,8 +69,8 @@ verdicts:
     occurrence: "param:doc"
     pin: v1:9897b565aeea98aab995ac77f979c772480290b3efb0fbef0eea3d167547f867
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-API-MINIF
     reason: heuristic
     path: internal/service/proc/exec/seal_unix.go
@@ -78,8 +78,8 @@ verdicts:
     occurrence: "param:missing"
     pin: v1:16372f9c397f7fe7fd4a86b8c263f5c23fb4da832fb3d4cbaababa83846091b2
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
 ```
 
 ## Consequences

@@ -1,6 +1,6 @@
 # ADR 0258 — an interface named after the noun its method returns keeps its role suffix
 
-- **Status**: Proposed on 2026-12-18, awaiting signature — 10 assisted finding(s) of KTN-INTERFACE-ERNAME
+- **Status**: Accepted on 2026-12-18 — 10 assisted finding(s) of KTN-INTERFACE-ERNAME
 - **Date**: 2026-12-18
 - **Deciders**: SDK maintainers
 - **Area**: framework
@@ -37,8 +37,8 @@ verdicts:
     occurrence: "type:AttrsProvider"
     pin: v1:608b8defe29e6d38201e83a1b1a9f3083a1908d701472cc5f0a0af81c76824ef
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-INTERFACE-ERNAME
     reason: heuristic
     path: framework/internal/app/classify_judge.go
@@ -46,8 +46,8 @@ verdicts:
     occurrence: "type:typeSource"
     pin: v1:e9558ebabaea2f06429d7aea230a7932ddc28998adbc826b7b2bb34eed9581ed
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-INTERFACE-ERNAME
     reason: heuristic
     path: framework/internal/app/history_view.go
@@ -55,8 +55,8 @@ verdicts:
     occurrence: "type:formerSource"
     pin: v1:78474e78e79e86dbfbf71547d24735b06599a7653d3557debf74776ebebe112c
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-INTERFACE-ERNAME
     reason: heuristic
     path: framework/internal/app/plug/mail_interface.go
@@ -64,8 +64,8 @@ verdicts:
     occurrence: "type:MailCaptureSource"
     pin: v1:d247fc3875ab75cd7ff959fa22e7e90e96e6d126e53d662f4114af129acdde2f
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-INTERFACE-ERNAME
     reason: heuristic
     path: framework/internal/app/plug/store_interface.go
@@ -73,8 +73,8 @@ verdicts:
     occurrence: "type:MigratorProvider"
     pin: v1:1e0955f41da1182e6dbaef60c793e83215f4cd2d5f18bd28b0908eb9fc7b50fb
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-INTERFACE-ERNAME
     reason: heuristic
     path: framework/internal/app/plug/store_interface.go
@@ -82,8 +82,8 @@ verdicts:
     occurrence: "type:EntrySource"
     pin: v1:d9f3b704a55d4cf40c7010aa0143da238ce388b720a76f92fc2d248505078326
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-INTERFACE-ERNAME
     reason: heuristic
     path: framework/internal/app/plug/store_interface.go
@@ -91,8 +91,8 @@ verdicts:
     occurrence: "type:DocumentSource"
     pin: v1:6a538865ba2d90fa7bd0dfda8bf2870a6f9152a3f6e41d9ba167001366c191f0
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-INTERFACE-ERNAME
     reason: heuristic
     path: framework/internal/app/trash_view.go
@@ -100,8 +100,8 @@ verdicts:
     occurrence: "type:trashSource"
     pin: v1:644d9144e0a570b8a31f148a7c9ee57091caad4d5f6d68fe0aab8c580550cfce
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-INTERFACE-ERNAME
     reason: heuristic
     path: internal/service/data/codec/flatbuffers/types.go
@@ -109,8 +109,8 @@ verdicts:
     occurrence: "type:BytesProvider"
     pin: v1:fa38fe1a5cd33dac511c0e07e441f358406b03cf9a886d915892693c9d438b8d
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-INTERFACE-ERNAME
     reason: heuristic
     path: internal/service/data/codec/multipart/codec.go
@@ -118,8 +118,8 @@ verdicts:
     occurrence: "type:BoundaryProvider"
     pin: v1:1a7e79c68ee7ba34591801d6c796cc764b90cf7321070888d799950de9c1baa1
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
 ```
 
 ## Consequences

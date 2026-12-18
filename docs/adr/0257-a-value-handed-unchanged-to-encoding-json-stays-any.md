@@ -1,6 +1,6 @@
 # ADR 0257 — a value handed unchanged to encoding/json stays `any`
 
-- **Status**: Proposed on 2026-12-18, awaiting signature — 5 assisted finding(s) of KTN-INTERFACE-ANYUSE
+- **Status**: Accepted on 2026-12-18 — 5 assisted finding(s) of KTN-INTERFACE-ANYUSE
 - **Date**: 2026-12-18
 - **Deciders**: SDK maintainers
 - **Area**: framework
@@ -32,8 +32,8 @@ verdicts:
     occurrence: "param:v"
     pin: v1:d0291ff03f19a05146de85d1bfdc769bf2d4723328d1157c694315b0c3c92d91
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-INTERFACE-ANYUSE
     reason: heuristic
     path: framework/internal/app/privacycmd_print.go
@@ -41,8 +41,8 @@ verdicts:
     occurrence: "param:v"
     pin: v1:859d60220df5a2ea33232d7d2bd8b6395c9dbdb769e5272e97cd2c691bf56ca4
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-INTERFACE-ANYUSE
     reason: heuristic
     path: framework/internal/service/selfupdate/transport.go
@@ -50,8 +50,8 @@ verdicts:
     occurrence: "param:into"
     pin: v1:07bf96d8071e1dd29e9991a50d13b06fd1107460a45f77b5ddafec9893aa2fa1
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-INTERFACE-ANYUSE
     reason: heuristic
     path: tools/genindex/apicheck.go
@@ -59,8 +59,8 @@ verdicts:
     occurrence: "param:rec"
     pin: v1:0abef1c131ad94c2462a050068d4c22551e69b8b687c4557de04b93501ab2452
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-INTERFACE-ANYUSE
     reason: heuristic
     path: tools/netgate/main.go
@@ -68,8 +68,8 @@ verdicts:
     occurrence: "param:v"
     pin: v1:9dc1272991a5ce61340a4a1a01d9885696a63c42b1c0aac236ea22d9f3eac7f0
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
 ```
 
 ## Consequences

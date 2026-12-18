@@ -1,6 +1,6 @@
 # ADR 0260 — independent settings stay named booleans
 
-- **Status**: Proposed on 2026-12-18, awaiting signature — 5 assisted finding(s) of KTN-STRUCT-FLAGS
+- **Status**: Accepted on 2026-12-18 — 5 assisted finding(s) of KTN-STRUCT-FLAGS
 - **Date**: 2026-12-18
 - **Deciders**: SDK maintainers
 - **Area**: framework
@@ -32,8 +32,8 @@ verdicts:
     occurrence: "type:commandOptions"
     pin: v1:d2775d0ea105592baf386ea7e7fd1f5a37a06b1fa5ab8bb0fcdf75b86cfb9ec7
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-STRUCT-FLAGS
     reason: heuristic
     path: framework/internal/app/secret.go
@@ -41,8 +41,8 @@ verdicts:
     occurrence: "type:secretOptions"
     pin: v1:eb390c3694a20d0e3ac171e13ccd8155c4a57cd06bf3410ff98543a96d9fff40
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-STRUCT-FLAGS
     reason: heuristic
     path: framework/internal/app/store.go
@@ -50,8 +50,8 @@ verdicts:
     occurrence: "type:storeOptions"
     pin: v1:39cb489c1134340f736567a018b4f8692be1a099a16383a3df73adf92fc7cf89
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-STRUCT-FLAGS
     reason: heuristic
     path: internal/service/app/consensus/raft/raft.go
@@ -59,8 +59,8 @@ verdicts:
     occurrence: "type:Config"
     pin: v1:d725a3dd9f411e239051521fed0342b5a3c56d4ae3dbcabf46a7b21d6e0afdd6
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-STRUCT-FLAGS
     reason: heuristic
     path: internal/service/data/codec/jsonshape/tag.go
@@ -68,8 +68,8 @@ verdicts:
     occurrence: "type:tagOptions"
     pin: v1:3e7d6038e49bc60021afabcc216e117b61b6b29ea35b7c5d480dec72e4f31933
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
 ```
 
 ## Consequences

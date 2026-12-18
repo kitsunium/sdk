@@ -1,6 +1,6 @@
 # ADR 0263 — a command table is keyed by the word the user types
 
-- **Status**: Proposed on 2026-12-18, awaiting signature — 3 assisted finding(s) of KTN-VAR-STRMAP
+- **Status**: Accepted on 2026-12-18 — 3 assisted finding(s) of KTN-VAR-STRMAP
 - **Date**: 2026-12-18
 - **Deciders**: SDK maintainers
 - **Area**: framework
@@ -30,8 +30,8 @@ verdicts:
     occurrence: "lit:14"
     pin: v1:4cdc95a41e0516f546e5fee72565b506d63e12ba1a1f53b4d9f9461143008330
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-VAR-STRMAP
     reason: heuristic
     path: framework/internal/app/privacycmd.go
@@ -39,8 +39,8 @@ verdicts:
     occurrence: "lit:8"
     pin: v1:87a4f42339ddc77e2b5ffa4a9f31731104f32d204158bca147fe98cff521979d
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-VAR-STRMAP
     reason: heuristic
     path: framework/internal/app/store_enable.go
@@ -48,8 +48,8 @@ verdicts:
     occurrence: "lit:5"
     pin: v1:9616ec8aead41f7c84df7e1d3fcf132c9c8411099c58db0c7837e731c34db103
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
 ```
 
 ## Consequences

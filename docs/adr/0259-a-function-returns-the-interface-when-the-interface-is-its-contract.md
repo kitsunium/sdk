@@ -1,6 +1,6 @@
 # ADR 0259 — a function returns the interface when the interface is its contract
 
-- **Status**: Proposed on 2026-12-18, awaiting signature — 5 assisted finding(s) of KTN-INTERFACE-RETURN-CONCRETE
+- **Status**: Accepted on 2026-12-18 — 5 assisted finding(s) of KTN-INTERFACE-RETURN-CONCRETE
 - **Date**: 2026-12-18
 - **Deciders**: SDK maintainers
 - **Area**: security
@@ -32,8 +32,8 @@ verdicts:
     occurrence: "result:app.ExposeConfigurer"
     pin: v1:f8eb0eb670825c8d0d7cdce96899af2d8570f60724124f7207553f3a1ad90f8d
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-INTERFACE-RETURN-CONCRETE
     reason: heuristic
     path: internal/kernel/clock/manual.go
@@ -41,8 +41,8 @@ verdicts:
     occurrence: "result:clock.Timer"
     pin: v1:fb1305f9f4a7830b8a25cb6b9d2498922abddda226a4d316e227c2df7dbf818e
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-INTERFACE-RETURN-CONCRETE
     reason: heuristic
     path: internal/service/security/token/jwkbridge.go
@@ -50,8 +50,8 @@ verdicts:
     occurrence: "result:token.verifyingKey"
     pin: v1:d2f9c7373cae6fcb62f675d988fe3c048f7e5c97536b6811da49cafe4d5fa0f3
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-INTERFACE-RETURN-CONCRETE
     reason: heuristic
     path: internal/service/security/token/jwkbridge.go
@@ -59,8 +59,8 @@ verdicts:
     occurrence: "result:token.verifyingKey"
     pin: v1:d2f9c7373cae6fcb62f675d988fe3c048f7e5c97536b6811da49cafe4d5fa0f3
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-INTERFACE-RETURN-CONCRETE
     reason: heuristic
     path: internal/service/security/token/jwkbridge.go
@@ -68,8 +68,8 @@ verdicts:
     occurrence: "result:token.verifyingKey"
     pin: v1:d2f9c7373cae6fcb62f675d988fe3c048f7e5c97536b6811da49cafe4d5fa0f3
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
 ```
 
 ## Consequences

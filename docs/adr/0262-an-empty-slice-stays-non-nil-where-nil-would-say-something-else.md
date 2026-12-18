@@ -1,6 +1,6 @@
 # ADR 0262 — an empty slice stays non-nil where nil would say something else
 
-- **Status**: Proposed on 2026-12-18, awaiting signature — 7 assisted finding(s) of KTN-VAR-NILSLICE
+- **Status**: Accepted on 2026-12-18 — 7 assisted finding(s) of KTN-VAR-NILSLICE
 - **Date**: 2026-12-18
 - **Deciders**: SDK maintainers
 - **Area**: framework
@@ -34,8 +34,8 @@ verdicts:
     occurrence: "node#30"
     pin: v1:4520f77d4d2e2b399f1d657fddb91fe8219aeffc462abafe978b029504471e51
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-VAR-NILSLICE
     reason: heuristic
     path: framework/internal/app/seal_json.go
@@ -43,8 +43,8 @@ verdicts:
     occurrence: "node#37"
     pin: v1:9523ec98b3dec0dfcf29446a823087ad7d519f7f449360b63f947f7b32d7bca3
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-VAR-NILSLICE
     reason: heuristic
     path: framework/internal/app/seal_json.go
@@ -52,8 +52,8 @@ verdicts:
     occurrence: "node#38"
     pin: v1:0bb5b4e3cc79f205a104b1260b9a4843f4a3a11b70ab9d0688e14b8b6b442a8c
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-VAR-NILSLICE
     reason: heuristic
     path: framework/internal/app/workflow.go
@@ -61,8 +61,8 @@ verdicts:
     occurrence: "node#31"
     pin: v1:9e5cd3deb772bdc1becd4bd8a2f27ba7399a1f2e2dbd86d0e16ed36eccf76d53
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-VAR-NILSLICE
     reason: heuristic
     path: internal/service/data/codec/jsonpatch/jsonpatch.go
@@ -70,8 +70,8 @@ verdicts:
     occurrence: "node#62"
     pin: v1:30cf48cfcfc88771251ac80540760db9fa58e0bbb064536f34c827870598f553
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-VAR-NILSLICE
     reason: heuristic
     path: internal/service/data/docstore/sql_page.go
@@ -79,8 +79,8 @@ verdicts:
     occurrence: "node#19"
     pin: v1:efe4b55b27d5815c1782586641823e44dabb98e299dc2336dee26fa3326e13ac
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
   - rule: KTN-VAR-NILSLICE
     reason: heuristic
     path: third-party/codec/protobuf/codec.go
@@ -88,8 +88,8 @@ verdicts:
     occurrence: "node#40"
     pin: v1:eb65e837017efd18a5ba0a3faa4d3e31ba11bd7344ff550fb5b40fb1cc863427
     reviewed_by: "ai:claude-opus-5-5"
-    decided_by: ""
-    decided_on: ""
+    decided_by: "human:kodflow"
+    decided_on: "2026-12-18"
 ```
 
 ## Consequences
