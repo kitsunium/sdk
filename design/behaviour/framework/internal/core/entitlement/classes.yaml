@@ -1,6 +1,70 @@
 # Derived from the code by kit design derive. DO NOT EDIT.
 apiVersion: design/behaviour/v1
 constants:
+  - doc: CIProviderGitHub names GitHub Actions in a CIAccountValue.
+    items:
+      - name: CIProviderGitHub
+        type: string
+        value: "\"github\""
+    name: CIProviderGitHub
+  - doc: CIProviderGitLab names GitLab CI/CD in a CIAccountValue.
+    items:
+      - name: CIProviderGitLab
+        type: string
+        value: "\"gitlab\""
+    name: CIProviderGitLab
+  - doc: ciKeySeparator separates the parts of a CI account key.
+    items:
+      - name: ciKeySeparator
+        type: string
+        value: "\":\""
+    name: ciKeySeparator
+  - doc: Prefixes of the two account keys a roster's CI block may carry.
+    grouped: true
+    items:
+      - doc: githubKeyPrefix opens "github:<id>".
+        name: githubKeyPrefix
+        type: string
+        value: CIProviderGitHub + ciKeySeparator
+      - doc: gitlabKeyPrefix opens "gitlab:<host>:<id>".
+        name: gitlabKeyPrefix
+        type: string
+        value: CIProviderGitLab + ciKeySeparator
+    name: githubKeyPrefix
+  - doc: Bounds on what an issuer and an id may spell.
+    grouped: true
+    items:
+      - doc: httpsScheme opens every issuer that may be listed.
+        name: httpsScheme
+        type: string
+        value: "\"https://\""
+      - doc: httpsPort is the port https implies, left out of a host's name.
+        name: httpsPort
+        type: string
+        value: "\"443\""
+      - doc: maxHostBytes is the longest DNS name.
+        name: maxHostBytes
+        type: int
+        value: "253"
+      - doc: maxPort is the last TCP port.
+        name: maxPort
+        type: int
+        value: "65535"
+      - doc: maxIDDigits holds any unsigned 64-bit id.
+        name: maxIDDigits
+        type: int
+        value: "20"
+      - doc: decimalBase is the base ids and ports are written in.
+        name: decimalBase
+        type: int
+        value: "10"
+    name: httpsScheme
+  - doc: hostLabelBytes are the bytes a label may hold.
+    items:
+      - name: hostLabelBytes
+        type: string
+        value: "\"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-\""
+    name: hostLabelBytes
   - doc: |-
       RosterLifetime bounds how long a verified grant survives without a fresh
       fetch. It is the single dial of the whole scheme: it caps both how long a
@@ -29,6 +93,23 @@ constants:
         value: "\"subject_lookup\""
     name: subjectLookupStage
 files:
+  - decls:
+      - CIProviderGitHub
+      - CIProviderGitLab
+      - ciKeySeparator
+      - githubKeyPrefix
+      - httpsScheme
+      - hostLabelBytes
+      - CIAccountValue
+      - CIAccountValue.Key
+      - GitLabHost
+      - hostName
+      - isHost
+      - notHostRune
+      - isPort
+      - isDecimal
+      - notDigit
+    name: ciaccount.go
   - decls: []
     name: doc.go
   - decls:
@@ -51,15 +132,46 @@ files:
       - RosterValue
       - CIEntitlementValue
       - (*RosterValue).CIEntitlementFor
+      - (*RosterValue).ciEntry
       - SubjectValue
       - (*RosterValue).SubjectFor
     name: roster.go
 functions:
+  - name: GitLabHost
+    params: issuer string
+    results: host string, usable bool
+  - doc: hostName normalises "host[:port]", refusing anything else.
+    name: hostName
+    params: authority string
+    results: name string, usable bool
+  - doc: isHost reports whether host is a plain ASCII DNS name with no empty label.
+    name: isHost
+    params: host string
+    results: bool
+  - doc: notHostRune reports whether r may not appear in a label.
+    name: notHostRune
+    params: r rune
+    results: bool
+  - doc: isPort reports whether port is a TCP port in its one decimal spelling.
+    name: isPort
+    params: port string
+    results: bool
+  - doc: |-
+      isDecimal reports whether text is a positive decimal number of at most
+      maxDigits digits, in its one spelling: no sign and no leading zero.
+    name: isDecimal
+    params: text string, maxDigits int
+    results: bool
+  - doc: notDigit reports whether r is not an ASCII digit.
+    name: notDigit
+    params: r rune
+    results: bool
   - name: GrantDeadline
     params: verifiedAt time.Time, bounds ...time.Time
     results: time.Time
 imports:
   errs: github.com/kitsunium/sdk/internal/kernel/errs
+  strings: strings
   time: time
 package:
   docFile: doc.go
@@ -67,6 +179,29 @@ package:
   name: entitlement
   purpose: Package entitlement — the error-code range this domain owns (framework/connectors/ssh block).
 types:
+  - fields:
+      - doc: |-
+          Provider is CIProviderGitHub or CIProviderGitLab, and empty when no CI run
+          was proven.
+        name: Provider
+        type: string
+      - doc: |-
+          Host is the forge's host: "github.com", or the GitLab instance's as
+          GitLabHost names it.
+        name: Host
+        type: string
+      - doc: |-
+          ID is the account's immutable id: GitHub's repository_owner_id, or
+          GitLab's namespace_id. Never a path or a login, which can be renamed and
+          then claimed by somebody else.
+        name: ID
+        type: string
+    kind: struct
+    methods:
+      - name: Key
+        recv: a CIAccountValue
+        results: string
+    name: CIAccountValue
   - kind: named
     name: Identity
     underlying: |-
@@ -122,7 +257,7 @@ types:
           NotAfter is the instant this grant stops authorising anything: the
           EARLIEST of the verification's own lifetime and every document the
           verification rested on — the roster's expiry, the subject's term, and
-          for a CI seat the expiry of the Actions token that proved the run.
+          for a CI seat the expiry of the CI token that proved the run.
           Each bounds something different, so the tightest is the only correct
           answer — a grant may not outlive the document that authorised it.
 
@@ -151,6 +286,13 @@ types:
           come apart, and the operator is the only party who can act on that.
         name: Offline
         type: bool
+      - doc: |-
+          CI is the account a CI seat was granted to, and the zero value for a
+          device. It is what the forge's signed token asserted and the roster
+          covers, so a caller can say which forge and which account authorised the
+          run without reading the token.
+        name: CI
+        type: CIAccountValue
     kind: struct
     methods:
       - name: Deadline
@@ -208,9 +350,16 @@ types:
         name: RequiredVersion
         type: string
       - doc: |-
-          CIAccounts maps a GitHub account's NUMERIC id to what the roster grants
-          its CI runs. A run inside that account's Actions may be authorised
-          without spending one of the licence's device seats.
+          CIAccounts maps a CI account's key to what the roster grants its runs. A
+          run proven to be that account's may be authorised without spending one of
+          the licence's device seats.
+
+          The key is "github:<id>" or "gitlab:<host>:<id>", as CIAccountValue.Key
+          spells it: one number under two forges is two accounts. A key with no
+          prefix is GitHub's, which is how every roster published before the prefix
+          existed reads. When both spellings of one GitHub account are present, the
+          earliest recorded term wins. Revoking an account by removing it means
+          removing both: the spelling left behind still grants the seat.
 
           Keyed by id and never by login: a login can be renamed, and a released
           one can be claimed by somebody else, so matching on the name would turn
@@ -222,7 +371,7 @@ types:
         name: CIAccounts
         type: map[string]CIEntitlementValue
       - doc: |-
-          CIRelaxed restores the historical fall-through: inside GitHub Actions a
+          CIRelaxed restores the historical fall-through: inside a CI run a
           failed CI seat stops being a refusal and the device path answers next.
 
           The DEFAULT is the strict direction, which is the inversion this field
@@ -232,7 +381,7 @@ types:
           open. Requiring the seat is now what happens unless this says otherwise.
 
           It lives in the signed roster, and that placement is the whole design.
-          "A run in Actions need not prove it is one" is a statement only the
+          "A CI run need not prove it is one" is a statement only the
           vendor is entitled to make, and it has to travel somewhere the party
           being checked cannot rewrite — a flag or an environment variable would
           be set by that very party. Note the direction: this field can only
@@ -240,17 +389,40 @@ types:
           thing the signature prevents; absence, which is what any tampering
           produces, is the strict reading.
 
-          The strictness applies only when InCI reports both runner variables
-          present. A laptop never had a seat to prove, and refusing one would be a
+          The strictness applies only where a seat could be proven: both GitHub
+          Actions runner variables are present, or the GitLab token variable the
+          product names. A laptop never had a seat to prove, and refusing one would be a
           far worse defect than the hole this closes.
         name: CIRelaxed
         type: bool
+      - doc: |-
+          GitLabIssuers lists the GitLab instances whose job tokens may prove a CI
+          run, each as the exact `iss` its tokens carry: "https://gitlab.com".
+
+          Anyone can run a GitLab instance and mint tokens naming any namespace, so
+          which instances count is the vendor's to say, in the document it signs. A
+          token's issuer is compared byte for byte, and the keys are fetched from the
+          listed entry. An entry GitLabHost does not accept is never used.
+
+          Listing an instance trusts the whole of it, since a forge's administrators
+          issue its tokens. A roster anyone can read also publishes the host of each
+          instance it lists.
+
+          Absent or empty accepts no GitLab token, which is how every roster
+          published before this field existed behaves.
+        name: GitLabIssuers
+        type: "[]string"
     kind: struct
     methods:
       - name: CIEntitlementFor
         params: accountID string, now time.Time
         recv: r *RosterValue
         results: entitlement CIEntitlementValue, err error
+      - doc: ciEntry looks an account key up, reading a bare id as GitHub's.
+        name: ciEntry
+        params: accountID string
+        recv: r *RosterValue
+        results: entry CIEntitlementValue, listed bool
       - name: SubjectFor
         params: uuid string
         recv: r *RosterValue

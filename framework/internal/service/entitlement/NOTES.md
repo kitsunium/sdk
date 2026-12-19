@@ -29,7 +29,8 @@ runs *before anything reads a date* after three that read dates.
 4. Apply the roster's mandatory-update floor. BEFORE the subject lookup on
    purpose: an out-of-date binary must be told to upgrade whether or not its
    licence is also in order.
-5. Try the CI seat: mint a GitHub Actions OIDC token, verify it against the
+5. Try the CI seat — for a GitLab job, ADR 0264 and `gitlab.go`; for GitHub
+   Actions: mint an OIDC token, verify it against the
    issuer's published RSA keys, then look the account up in the roster. It costs
    no device seat.
 6. Otherwise match the identity: compare the local `Fingerprint` against what the

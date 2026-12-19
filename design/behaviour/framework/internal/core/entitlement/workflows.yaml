@@ -1,0 +1,18 @@
+# Derived from the code by kit design derive. DO NOT EDIT.
+apiVersion: design/behaviour/v1
+workflows:
+  - of: isHost
+    steps:
+      - opt:
+          do:
+            - return: "false"
+          when: host == "" || len(host) > maxHostBytes
+      - loop:
+          do:
+            - opt:
+                do:
+                  - return: "false"
+                when: label == "" || strings.ContainsFunc(label, notHostRune)
+          key: label
+          range: strings.SplitSeq(host, ".")
+      - return: "true"

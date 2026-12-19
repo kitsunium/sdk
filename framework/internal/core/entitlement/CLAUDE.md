@@ -22,6 +22,7 @@ else (framework/CLAUDE.md rule 1).
 | `doc.go` | the package comment — kit writes it from the design (ADR 0167) |
 | `entitlement.go` | the `Identity` port and its `BoundProver` sibling |
 | `roster.go` | `RosterValue` (+ its lookups `SubjectFor` / `CIEntitlementFor`), `SubjectValue`, `CIEntitlementValue`, `RosterLifetime` |
+| `ciaccount.go` | `CIAccountValue` and its roster `Key` (`github:<id>`, `gitlab:<host>:<id>`), `GitLabHost` — which issuers name an instance (ADR 0264) |
 | `grant.go` | `GrantValue` (+ `Deadline` / `Expired`) — what a successful verification hands back — and `GrantDeadline` |
 | `origin.go` | `OriginValue` — one place a roster is published |
 | `gen_codes.go` | the range (fifteen codes) and its fourteen sentinels — written by kit gen from `design/framework/entitlement.yaml` (ADR 0164) |
@@ -130,7 +131,17 @@ else (framework/CLAUDE.md rule 1).
   both defects, and `TestNoParticularReachesThePublicSentence` asserts both
   directions.
 
+- **A CI account is keyed by its forge** (ADR 0264). `ciEntry` reads a bare key
+  as GitHub's and never as GitLab's; with both spellings present the earliest
+  recorded term wins, and revoking by removal means removing both. `CIAccountValue.Key` returns "" for an account with no
+  unambiguous key, which `CIEntitlementFor` refuses.
+- **`RosterValue` only gains fields.** `Test_RosterValue_isReadByTheDecoderOfV06215`
+  holds a frozen copy of the shape installed binaries decode with.
+
 ## Do NOT
+
+- Loosen `GitLabHost` to accept a path, or a GitLab id that is not a decimal
+  number: either lets two accounts share one key.
 
 - Add a key format, a file path, a URL scheme or an environment-variable name
   here. Those belong to one product's distribution and live in the service's
