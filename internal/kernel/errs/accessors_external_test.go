@@ -77,20 +77,22 @@ func TestReasonOf(t *testing.T) {
 func TestPublicOf(t *testing.T) {
 	t.Parallel()
 	type tc struct {
-		name string
-		in   func(tb testing.TB) error
-		want string
+		name   string
+		in     func(tb testing.TB) error
+		want   string
+		wantOK bool
 	}
 	tests := []tc{
-		{"sdk error", func(tb testing.TB) error { return newAccessorsSentinel(tb) }, "Log handler requires a non-nil writer"},
-		{"stdlib", func(tb testing.TB) error { return errors.New("plain") }, ""},
-		{"nil", func(tb testing.TB) error { return nil }, ""},
+		{"sdk error", func(tb testing.TB) error { return newAccessorsSentinel(tb) }, "Log handler requires a non-nil writer", true},
+		{"stdlib", func(tb testing.TB) error { return errors.New("plain") }, "", false},
+		{"nil", func(tb testing.TB) error { return nil }, "", false},
 	}
 	runCase := func(t *testing.T, c tc) {
 		t.Helper()
 		//: wire-safe public string must be returned verbatim.
-		if got, _ := errs.PublicOf(c.in(t)); got != c.want {
-			t.Errorf("PublicOf = %q, want %q", got, c.want)
+		got, ok := errs.PublicOf(c.in(t))
+		if got != c.want || ok != c.wantOK {
+			t.Errorf("PublicOf = (%q, %v), want (%q, %v)", got, ok, c.want, c.wantOK)
 		}
 	}
 	for _, c := range tests {
@@ -104,20 +106,22 @@ func TestPublicOf(t *testing.T) {
 func TestPrivateOf(t *testing.T) {
 	t.Parallel()
 	type tc struct {
-		name string
-		in   func(tb testing.TB) error
-		want string
+		name   string
+		in     func(tb testing.TB) error
+		want   string
+		wantOK bool
 	}
 	tests := []tc{
-		{"sdk error", func(tb testing.TB) error { return newAccessorsSentinel(tb) }, "service/observe/logger.NewTextHandler called with nil io.Writer (accessors test)"},
-		{"stdlib", func(tb testing.TB) error { return errors.New("plain") }, ""},
-		{"nil", func(tb testing.TB) error { return nil }, ""},
+		{"sdk error", func(tb testing.TB) error { return newAccessorsSentinel(tb) }, "service/observe/logger.NewTextHandler called with nil io.Writer (accessors test)", true},
+		{"stdlib", func(tb testing.TB) error { return errors.New("plain") }, "", false},
+		{"nil", func(tb testing.TB) error { return nil }, "", false},
 	}
 	runCase := func(t *testing.T, c tc) {
 		t.Helper()
 		//: diagnostic-only private string must be returned verbatim.
-		if got, _ := errs.PrivateOf(c.in(t)); got != c.want {
-			t.Errorf("PrivateOf = %q, want %q", got, c.want)
+		got, ok := errs.PrivateOf(c.in(t))
+		if got != c.want || ok != c.wantOK {
+			t.Errorf("PrivateOf = (%q, %v), want (%q, %v)", got, ok, c.want, c.wantOK)
 		}
 	}
 	for _, c := range tests {
