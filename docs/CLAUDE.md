@@ -44,6 +44,7 @@ The dotted-quad allocation table in `adr/0005-…` + the extension in `adr/0006-
 
 ## Subtree
 
+- `migration/` — pinned SDK capability and dependency inventory for MIG-S01. See its README for the serial checks and regeneration command.
 - `adr/` — Architecture Decision Records, listed in `adr/INDEX.md` (ADR 0251; the index is the count, so no separate number goes stale here)
 - `site/` — the documentation website (Astro) — see `site/CLAUDE.md`
 - `error-codes.yaml` — every error code a package declares, written from `api/` by `make error-codes` (see §Registry coupling)
