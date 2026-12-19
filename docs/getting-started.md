@@ -108,8 +108,10 @@ func main() {
     }
 
     if code, ok := errs.CodeOf(err); ok {
-        fmt.Printf("code=%s reason=%s\n", code, errs.ReasonOf(err))
-        fmt.Printf("safe to surface: %q\n", errs.PublicOf(err))
+        reason, _ := errs.ReasonOf(err)
+        public, _ := errs.PublicOf(err)
+        fmt.Printf("code=%s reason=%s\n", code, reason)
+        fmt.Printf("safe to surface: %q\n", public)
         // PrivateOf(err) is diagnostic-only — never put it in a user-facing channel.
     }
 }
