@@ -11659,6 +11659,10 @@ sequences:
         kind: internal
       - id: pool.Close
         kind: value
+      - id: errs
+        kind: package
+      - id: logger
+        kind: package
     steps:
       - bind: url, from, err
         eval: a.databaseURL(ctx, d)
@@ -11692,7 +11696,13 @@ sequences:
           do:
             - opt:
                 do:
-                  - return: nil, errors.Join(err, cerr)
+                  - bind: public, _
+                    eval: errs.PublicOf(cerr)
+                    to: errs
+                  - eval: |-
+                      logger.Warn(ctx, a.log, "a database that did not open could not be closed", logger.String("database", d.name),
+                      				logger.String("error", public))
+                    to: logger
                 init:
                   bind: cerr
                   eval: pool.Close()
