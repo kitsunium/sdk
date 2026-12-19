@@ -44,7 +44,7 @@ Two packages, one API:
 |---|---|
 | `model.go` | `Graph`, `App` (its `Build`), `Source`, `Edge` (its `Contract`), `Stats`, `Diagnostic`, `Analysis`, `Version` (5: binaries, roles, CLI commands, listeners, libraries, presentations, the `contracts`/`runs`/`imports`/`renders` edges; the Studio's mock modes and control event removed — D13) |
 | `node.go` | `Node` |
-| `node_kind.go`, `edge_kind.go`, `event_type.go` | the closed sets `NodeKind`, `EdgeKind`, `EventType`: strings, each marked `//ktn:wire-format` |
+| `node_kind.go`, `edge_kind.go`, `event_type.go` | the closed sets `NodeKind`, `EdgeKind`, `EventType`: string types, whose values are the names on the wire (ADR 0256) |
 | `id.go` | the ID grammar: `SegmentPattern`, `NamePattern`, `RoutePattern`, `ContractPattern`, `IDPattern` (one anchored expression, the one a JSON Schema publishes), `ID` + `ParseID` + `String`, `ValidSegment`/`ValidName`/`ValidContract`, `BinaryID`/`RoleID`/`LibraryID` |
 | `id_grammar.go` | the patterns' words matched by hand (`wordOf`, `validRoute`), never compiled: RE2 expands `{0,62}` into as many states, and the four compiled patterns cost 0.6 ms and 2 500 allocations at every start of every product, which declares its names before `main`; `TestTheMatchersAgreeWithThePatterns` holds them to the patterns |
 | `node_info.go` | kind-specific details (`SecretInfo`, `PortInfo` — its `Pipeline` of policies and `Idempotent` since issue #483, which make it no longer comparable with `==` —, `EndpointInfo`, `StoreInfo`, `CommandInfo`, `QueryInfo`, …), `Mechanic`, `Schema`, `Field` |
@@ -99,10 +99,11 @@ Two packages, one API:
   `VarStudioRemote`, `VarAnalyze` and `VarDevForced` are the tool's and keep
   their whole names. The model's own fields of personal data are tagged
   `app:"personal"`.
-- `NodeKind`, `EdgeKind` and `EventType` stay strings under
-  `//ktn:wire-format`: not an exclusion, the declaration KTN-CONST-STRENUM
-  provides for an enumeration that is a wire format — the graph's JSON and
-  the Studio's TypeScript unions.
+- `NodeKind`, `EdgeKind` and `EventType` stay string types: their values are
+  the graph's JSON and the Studio's TypeScript unions, and an int enum would
+  change the encoded values. No marker in the source says so — KTN-CONST-STRENUM
+  reports them as assisted findings, and ADR 0256 holds the signed verdict,
+  pinned to each declaration.
 - **The public names do not move.** A struct added to `internal/core` gets
   its role suffix there and its alias here, in the file of the same name;
   a constant is redeclared here typed, `= core.<Name>`.
