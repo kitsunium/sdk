@@ -6,7 +6,7 @@ The source is [12382916293b103da4751c8dd2f24e1276f8c65b](https://github.com/kits
 
 ## Reproduce the census
 
-Use a full Git checkout containing that object, tar, Node 22 and Go 1.27.4 with the modules available from the cache or proxy. Run from the repository root in order.
+Use a full Git checkout containing that object, tar, Node 22 and Go 1.27.5 with the modules available from the cache or proxy. The original source used Go 1.27.4. The current tree requires 1.27.5. Run from the repository root in order.
 
 ```sh
 node --test --test-concurrency=1 docs/migration/inventory.test.mjs
@@ -32,6 +32,14 @@ node docs/migration/run.mjs --current
 | Error codes | 1,028 | Unique code values joined to their allocating declarations in docs/api |
 | Direct SDK edges | 3,259 | 1,291 production, 392 in-package test, 1,576 external test. 105 depend on the selection |
 | Test files | 3,066 | 26 paths rely on consumers, integration drivers or probes for coverage |
+
+## Changes on main before the first transfer
+
+The tables keep the source SHA above. The comparison point is [212054be0](https://github.com/kitsunium/sdk/commit/212054be012bfc289d5fd6aa60371326bca40ad9), before adding the inventory itself. The scanner and inventory builder found 11,546 tracked files, 33 modules and the same 424 package assignments. All 1,169 symbol exceptions, 3,259 import edges and 21 unselected files match the original tables byte for byte.
+
+- [#1680](https://github.com/kitsunium/sdk/pull/1680) added ADRs 0255–0263 and replaced the private Linux `rawConnProvider` interface with `syscall.Conn`. The `docs` asset count went from 301 to 310 and `internal/service/net/server` went from 274 to 273 files.
+- [#1709](https://github.com/kitsunium/sdk/pull/1709) added the database close-error regression test in `framework/internal/app`. The package went from 382 to 383 files and from 166 to 167 test files. Carry this test with `openDatabase` to F14. A failed close must be logged without leaking the driver's diagnostic through either the returned error or the log. The follow-up also tests the boolean results of the two error accessors and how the process launcher remembers a refused cgroup clone.
+- For S02, capture the current behaviour alongside the original fixtures. Consumers of `errs.PublicOf` and `errs.PrivateOf` now read a message and a presence flag. The [renamed types](https://github.com/kitsunium/sdk/pull/1680) include `ssh.Identity`, `encwrite.Writer`, `tee.Sink`, `plug.MailSender` and `flatbuffers.BytesSetter`. These API changes leave the handoff owners unchanged.
 
 ## Reading the tables
 
