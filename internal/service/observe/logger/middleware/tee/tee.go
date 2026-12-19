@@ -10,25 +10,25 @@ import (
 	"github.com/kitsunium/sdk/internal/kernel/errs"
 )
 
-// TeeSink fans every record out to all primary sinks. When — and only when —
+// Sink fans every record out to all primary sinks. When — and only when —
 // every primary rejects the record, it routes that record to the optional
 // spill (dead-letter) sink. A record accepted by at least one primary is
 // never spilled.
-type TeeSink struct {
+type Sink struct {
 	// primaries receive every Write; a record they all reject is spilled.
 	primaries []corelogger.Sink
 	// spill is the optional dead-letter sink; nil disables the spill seam.
 	spill corelogger.Sink
 }
 
-// NewTeeSink builds a TeeSink from cfg. The primaries slice is copied so
+// New builds a Sink from cfg. The primaries slice is copied so
 // later caller mutation cannot affect the sink. A nil cfg.Spill disables the
 // dead-letter seam.
-func NewTeeSink(cfg Config) *TeeSink {
+func New(cfg Config) *Sink {
 	//: defensive copy so post-construction mutation by the caller is harmless.
 	cp := slices.Clone(cfg.Primaries)
 	//: hand back the fan-out sink wrapping the configured primaries and spill.
-	return &TeeSink{primaries: cp, spill: cfg.Spill}
+	return &Sink{primaries: cp, spill: cfg.Spill}
 }
 
 // Write fans r out to every primary sink. It returns the byte count of the
@@ -36,7 +36,7 @@ func NewTeeSink(cfg Config) *TeeSink {
 // is routed to the spill sink and a CodeTeeAllBranchesFailed error wrapping
 // the joined causes is returned; if the spill also fails, CodeSpillFailed is
 // returned instead.
-func (t *TeeSink) Write(ctx context.Context, r corelogger.RecordEvent, p []byte) (n int, err error) {
+func (t *Sink) Write(ctx context.Context, r corelogger.RecordEvent, p []byte) (n int, err error) {
 	n, accepted, causes := t.fanOut(ctx, r, p)
 	//: at least one primary accepted the record — no spill needed.
 	if accepted {
@@ -49,7 +49,7 @@ func (t *TeeSink) Write(ctx context.Context, r corelogger.RecordEvent, p []byte)
 
 // WantsAttrs answers corelogger.AttrsRequester: true when a primary or the
 // spill sink reads RecordEvent.Attrs, since each receives the record.
-func (t *TeeSink) WantsAttrs() bool {
+func (t *Sink) WantsAttrs() bool {
 	//: the spill sink receives the record a primary refused.
 	if t.spill != nil && corelogger.SinkWantsAttrs(t.spill) {
 		return true
@@ -60,7 +60,7 @@ func (t *TeeSink) WantsAttrs() bool {
 
 // fanOut delivers the record to every primary, returning the first accepted
 // byte count, whether any primary accepted it, and the collected causes.
-func (t *TeeSink) fanOut(ctx context.Context, r corelogger.RecordEvent, p []byte) (n int, accepted bool, causes []error) {
+func (t *Sink) fanOut(ctx context.Context, r corelogger.RecordEvent, p []byte) (n int, accepted bool, causes []error) {
 	//: deliver to every primary; collect errors without short-circuiting.
 	for _, s := range t.primaries {
 		written, werr := s.Write(ctx, r, p)
@@ -81,7 +81,7 @@ func (t *TeeSink) fanOut(ctx context.Context, r corelogger.RecordEvent, p []byte
 
 // handleAllFailed routes a record that every primary rejected to the spill
 // sink and maps the outcome to a typed error.
-func (t *TeeSink) handleAllFailed(ctx context.Context, r corelogger.RecordEvent, p []byte, joined error) error {
+func (t *Sink) handleAllFailed(ctx context.Context, r corelogger.RecordEvent, p []byte, joined error) error {
 	//: with no spill configured the joined primary causes are surfaced.
 	if t.spill == nil {
 		//: surface the all-branches sentinel wrapping the joined causes.
@@ -122,7 +122,7 @@ func wrapSpillFailed(cause error) error {
 
 // Flush forwards the flush to every primary and the spill sink, aggregating
 // any errors with errors.Join.
-func (t *TeeSink) Flush(ctx context.Context) error {
+func (t *Sink) Flush(ctx context.Context) error {
 	var causes []error
 	//: flush every primary; collect rather than short-circuit.
 	for _, s := range t.primaries {
@@ -144,7 +144,7 @@ func (t *TeeSink) Flush(ctx context.Context) error {
 
 // Close closes every primary and the spill sink, aggregating any errors with
 // errors.Join.
-func (t *TeeSink) Close() error {
+func (t *Sink) Close() error {
 	var causes []error
 	//: close every primary; collect rather than short-circuit.
 	for _, s := range t.primaries {

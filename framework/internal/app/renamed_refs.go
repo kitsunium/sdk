@@ -72,8 +72,9 @@ func (a *App) relabel(ctx context.Context) {
 			logger.Int("moved", moved))
 	}
 	if err != nil {
+		public, _ := errs.PublicOf(err)
 		logger.Warn(ctx, a.log, "some of what a former release sealed could not be sealed again: it reads where it lies, and the next start moves it",
-			logger.String("error", errs.PublicOf(err)))
+			logger.String("error", public))
 	}
 }
 

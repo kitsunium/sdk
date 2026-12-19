@@ -17,7 +17,7 @@ by format name then reads and writes it: `codec.Marshal` / `codec.Unmarshal`,
 |---|---|
 | `Format` | the untyped constant `"flatbuffers"` |
 | `Code*`, and the sentinels of the same names | the `0.3.23.*` codes, aliased from `internal/core/data/codec/flatbuffers`, where they are declared (ADR 0160, ADR 0074) |
-| `BytesProvider`, `BytesAcceptor` | the adapter interfaces a typed wrapper implements to hand its buffer to `Marshal` or take one from `Unmarshal` — aliases of the service package's, which owns them (ADR 0074) |
+| `BytesProvider`, `BytesSetter` | the adapter interfaces a typed wrapper implements to hand its buffer to `Marshal` or take one from `Unmarshal` — aliases of the service package's, which owns them (ADR 0074) |
 
 ## Why-this-shape
 

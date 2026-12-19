@@ -135,52 +135,51 @@ func startsWithMarker(s string) bool {
 	return strings.HasPrefix(s, "---") || strings.HasPrefix(s, "...")
 }
 
-// appendDoubleQuoted writes s as a double-quoted scalar, escaping what must
-// be: the quote, the backslash, and every character printable rejects.
-func appendDoubleQuoted(buf *bytes.Buffer, s string) {
-	buf.WriteByte('"')
+// appendDoubleQuoted appends s to dst as a double-quoted scalar, escaping
+// what must be: the quote, the backslash, and every character printable
+// rejects. It returns the extended slice, as strconv's Append functions do;
+// the encoder hands it its buffer's AvailableBuffer and writes the result.
+func appendDoubleQuoted(dst []byte, s string) []byte {
+	dst = append(dst, '"')
 	//: every character.
 	for _, r := range s {
-		appendQuotedRune(buf, r)
+		dst = appendQuotedRune(dst, r)
 	}
-	buf.WriteByte('"')
+	return append(dst, '"')
 }
 
-// appendQuotedRune writes r inside a double-quoted scalar: its short escape,
-// a hexadecimal escape, or itself.
-func appendQuotedRune(buf *bytes.Buffer, r rune) {
+// appendQuotedRune appends r as it reads inside a double-quoted scalar: its
+// short escape, a hexadecimal escape, or itself.
+func appendQuotedRune(dst []byte, r rune) []byte {
 	//: an escape by name.
 	if escape, ok := shortEscapes[r]; ok {
-		buf.WriteString(escape)
-		return
+		return append(dst, escape...)
 	}
 	//: a character with no short escape.
 	if !printable(r) {
-		appendHexEscape(buf, r)
-		return
+		return appendHexEscape(dst, r)
 	}
-	buf.WriteRune(r)
+	return utf8.AppendRune(dst, r)
 }
 
-// appendHexEscape writes r as \xXX when it fits a byte, \uXXXX otherwise. A
+// appendHexEscape appends r as \xXX when it fits a byte, \uXXXX otherwise. A
 // character printable rejects is always within the first plane.
-func appendHexEscape(buf *bytes.Buffer, r rune) {
+func appendHexEscape(dst []byte, r rune) []byte {
 	//: two digits.
 	if r <= maxByteEscape {
-		buf.WriteString(`\x`)
-		appendHexDigits(buf, r, hexByteDigits)
-		return
+		return appendHexDigits(append(dst, `\x`...), r, hexByteDigits)
 	}
-	buf.WriteString(`\u`)
-	appendHexDigits(buf, r, hexBMPDigits)
+	return appendHexDigits(append(dst, `\u`...), r, hexBMPDigits)
 }
 
-// appendHexDigits writes the low digits hexadecimal digits of r.
-func appendHexDigits(buf *bytes.Buffer, r rune, digits int) {
+// appendHexDigits appends the low digits hexadecimal digits of r to dst and
+// returns the extended slice, as strconv's Append functions do.
+func appendHexDigits(dst []byte, r rune, digits int) []byte {
 	//: the most significant digit first.
 	for i := digits - 1; i >= 0; i-- {
-		buf.WriteByte(hexDigitsUpper[(r>>(nibbleBits*i))&nibbleMask])
+		dst = append(dst, hexDigitsUpper[(r>>(nibbleBits*i))&nibbleMask])
 	}
+	return dst
 }
 
 // appendFloat writes f so that every reader reads it back as a float: .inf,

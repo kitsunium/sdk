@@ -2717,12 +2717,18 @@ sequences:
       - bind: reason, _
         eval: errs.ReasonOf(sentinel)
         to: errs
+      - bind: private, _
+        eval: errs.PrivateOf(sentinel)
+        to: errs
+      - bind: public, _
+        eval: errs.PublicOf(sentinel)
+        to: errs
       - return: |-
           errs.Wrap(cause, errs.WrapParams{
           		Code:     code,
           		Reason:   reason,
-          		Public:   errs.PublicOf(sentinel),
-          		Private:  errs.PrivateOf(sentinel),
+          		Public:   public,
+          		Private:  private,
           		ExitCode: errs.ExitCodeOf(sentinel),
           	}, fields...)
         to: errs

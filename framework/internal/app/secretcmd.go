@@ -202,7 +202,8 @@ func (st *secretStores) secretLine(ctx context.Context, m *managedSecret) (line 
 		}
 		m.versionLine(ctx, store, name, from, &line)
 	case !errors.Is(err, secret.NotFound):
-		line.found, failed = "unreadable: "+errs.PublicOf(err), true
+		public, _ := errs.PublicOf(err)
+		line.found, failed = "unreadable: "+public, true
 	case m.generated() && st.kept != nil:
 		line.found = "not made yet"
 	case m.optional():
@@ -247,31 +248,15 @@ func (a *App) setSecret(ctx context.Context, all []managedSecret, name string, s
 		fmt.Fprintf(stderr, "%s is made once and never replaced: every reference the framework keeps — a person's records, the holds, the journal, the data keys' names, a database's index rows — is made under it; set it only where the store holds none, to bring back the one a lost store held\n", managed.name)
 		return 2
 	}
-	if f, ok := stdin.(*os.File); ok {
-		if info, err := f.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
-			fmt.Fprintf(stderr, "the value is read from standard input, not typed: %s secrets set %s < file\n", a.name, name)
-			return 2
-		}
-	}
-	raw, err := io.ReadAll(io.LimitReader(stdin, maxSecretInput+1))
+	raw, value, status := a.readSecretValue(stdin, name, stderr)
 	defer clear(raw)
-	if err != nil {
-		fmt.Fprintln(stderr, "standard input cannot be read:", err)
-		return 1
-	}
-	if int64(len(raw)) > maxSecretInput {
-		fmt.Fprintf(stderr, "a secret holds at most %d KiB\n", maxSecretInput>>10)
-		return 1
-	}
-	// One trailing line ending is the file's or echo's, not the secret's.
-	value := bytes.TrimSuffix(bytes.TrimSuffix(raw, []byte("\n")), []byte("\r"))
-	if len(value) == 0 {
-		fmt.Fprintln(stderr, "standard input is empty: a secret has a value")
-		return 1
+	if status != 0 {
+		return status
 	}
 	v, err := st.kept.Put(ctx, managed.stored, secret.New(value))
 	if err != nil {
-		fmt.Fprintln(stderr, "the store refused it:", errs.PublicOf(err))
+		public, _ := errs.PublicOf(err)
+		fmt.Fprintln(stderr, "the store refused it:", public)
 		return 1
 	}
 	fmt.Fprintf(stdout, "%s: version %d\n", managed.name, v.Version)
@@ -279,6 +264,36 @@ func (a *App) setSecret(ctx context.Context, all []managedSecret, name string, s
 		fmt.Fprintf(stderr, "%s is set: the environment wins over the store until it is unset\n", managed.variable)
 	}
 	return 0
+}
+
+// readSecretValue reads the value setSecret keeps from standard input: raw
+// is every byte read, which the caller clears once the value is kept, and
+// value is raw without one trailing line ending. A non-zero status says why
+// there is none — a terminal, which would echo what is typed, an unreadable
+// or oversized input, or an empty one — once said on stderr.
+func (a *App) readSecretValue(stdin io.Reader, name string, stderr io.Writer) (raw, value []byte, status int) {
+	if f, ok := stdin.(*os.File); ok {
+		if info, err := f.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
+			fmt.Fprintf(stderr, "the value is read from standard input, not typed: %s secrets set %s < file\n", a.name, name)
+			return nil, nil, 2
+		}
+	}
+	raw, err := io.ReadAll(io.LimitReader(stdin, maxSecretInput+1))
+	if err != nil {
+		fmt.Fprintln(stderr, "standard input cannot be read:", err)
+		return raw, nil, 1
+	}
+	if int64(len(raw)) > maxSecretInput {
+		fmt.Fprintf(stderr, "a secret holds at most %d KiB\n", maxSecretInput>>10)
+		return raw, nil, 1
+	}
+	// One trailing line ending is the file's or echo's, not the secret's.
+	value = bytes.TrimSuffix(bytes.TrimSuffix(raw, []byte("\n")), []byte("\r"))
+	if len(value) == 0 {
+		fmt.Fprintln(stderr, "standard input is empty: a secret has a value")
+		return raw, nil, 1
+	}
+	return raw, value, 0
 }
 
 // rotateSecrets makes a new version of one generated secret, or of every
@@ -364,7 +379,8 @@ func (a *App) rotateOne(ctx context.Context, st *secretStores, m *managedSecret,
 		fmt.Fprintf(stdout, "%s: version %d\n", m.name, v.Version)
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "%s: %s\n", m.name, errs.PublicOf(err))
+		public, _ := errs.PublicOf(err)
+		fmt.Fprintf(stderr, "%s: %s\n", m.name, public)
 		return false
 	}
 	return true

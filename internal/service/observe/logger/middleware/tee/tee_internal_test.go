@@ -42,7 +42,7 @@ type fanCase struct {
 
 func runFanCase(t *testing.T, primaries []corelogger.Sink, wantN int, wantAccepted bool, wantCauses int) {
 	t.Helper()
-	ts := NewTeeSink(Config{Primaries: primaries})
+	ts := New(Config{Primaries: primaries})
 	n, accepted, causes := ts.fanOut(t.Context(), corelogger.RecordEvent{}, nil)
 	//: the first accepted byte count must match.
 	if n != wantN {
@@ -58,7 +58,7 @@ func runFanCase(t *testing.T, primaries []corelogger.Sink, wantN int, wantAccept
 	}
 }
 
-func Test_TeeSink_fanOut(t *testing.T) {
+func Test_Sink_fanOut(t *testing.T) {
 	t.Parallel()
 	//: table of fan-out scenarios over the primary list.
 	tests := []fanCase{
@@ -101,7 +101,7 @@ type handleCase struct {
 
 func runHandleCase(t *testing.T, spill corelogger.Sink, wantErr errs.Code) {
 	t.Helper()
-	ts := NewTeeSink(Config{Spill: spill})
+	ts := New(Config{Spill: spill})
 	joined := errors.Join(errors.New("p1"), errors.New("p2"))
 	err := ts.handleAllFailed(t.Context(), corelogger.RecordEvent{}, nil, joined)
 	//: the typed code must match the expected outcome.
@@ -110,7 +110,7 @@ func runHandleCase(t *testing.T, spill corelogger.Sink, wantErr errs.Code) {
 	}
 }
 
-func Test_TeeSink_handleAllFailed(t *testing.T) {
+func Test_Sink_handleAllFailed(t *testing.T) {
 	t.Parallel()
 	//: table of spill outcomes for an all-primaries-failed record.
 	tests := []handleCase{

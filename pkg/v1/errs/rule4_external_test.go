@@ -19,7 +19,9 @@ func TestNewRefusesABadReasonWithinRule4(t *testing.T) {
 	if code, _ := errs.CodeOf(err); code != errs.Pack(0, 0, 0, 2) {
 		t.Fatalf("CodeOf = %s, want the INVALID_REASON meta-code 0.0.0.2", code)
 	}
-	public, private := errs.PublicOf(err), errs.PrivateOf(err)
+	privateText, _ := errs.PrivateOf(err)
+	publicText, _ := errs.PublicOf(err)
+	public, private := publicText, privateText
 	if n := utf8.RuneCountInString(public); n > 120 {
 		t.Errorf("Public is %d runes, want at most 120", n)
 	}

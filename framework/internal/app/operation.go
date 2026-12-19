@@ -59,7 +59,8 @@ func (p *pipeline[Req, Resp]) ready(s *Service, decl pos, id string, invalid fun
 	if reqType.Kind() == reflect.Struct && hasRules(reqType, map[reflect.Type]bool{}) {
 		c, err := validation.Struct[Req](validation.StructConfig{})
 		if err != nil {
-			s.problemSaid(decl, id, invalid(reqType, errs.PublicOf(err)))
+			public, _ := errs.PublicOf(err)
+			s.problemSaid(decl, id, invalid(reqType, public))
 		} else {
 			p.check = c
 		}

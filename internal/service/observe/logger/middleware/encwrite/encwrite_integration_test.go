@@ -20,7 +20,7 @@ import (
 )
 
 // tcpSink is a terminal Sink that writes each framed sealed box to a live TCP
-// connection — the real I/O boundary the EncWriter feeds in production.
+// connection — the real I/O boundary the Writer feeds in production.
 type tcpSink struct {
 	// conn is the live client connection to the in-process echo server.
 	conn net.Conn
@@ -41,7 +41,7 @@ func (s *tcpSink) Close() error {
 	return s.conn.Close()
 }
 
-func Test_EncWriter_Integration_RealSocket(t *testing.T) {
+func Test_Writer_Integration_RealSocket(t *testing.T) {
 	t.Parallel()
 	//: a real in-process TCP listener is the end-to-end I/O boundary.
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -91,10 +91,10 @@ func Test_EncWriter_Integration_RealSocket(t *testing.T) {
 		t.Fatalf("Dial: %v", derr)
 	}
 
-	s, nerr := encwrite.NewEncWriter(encwrite.Config{Sink: &tcpSink{conn: conn}, Key: newKey(t), Info: info})
+	s, nerr := encwrite.New(encwrite.Config{Sink: &tcpSink{conn: conn}, Key: newKey(t), Info: info})
 	//: a valid config must construct without error.
 	if nerr != nil {
-		t.Fatalf("NewEncWriter: %v", nerr)
+		t.Fatalf("New: %v", nerr)
 	}
 	//: drive the production Write end-to-end across the real socket.
 	if _, werr := s.Write(t.Context(), corelogger.RecordEvent{}, plaintext); werr != nil {

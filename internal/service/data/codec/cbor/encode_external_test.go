@@ -200,7 +200,8 @@ func TestMarshal_golden(t *testing.T) {
 		t.Helper()
 		got, err := cbor.New().Marshal(tc.in)
 		if err != nil {
-			t.Fatalf("%s: Marshal err = %v (%s)", tc.name, err, errs.PrivateOf(err))
+			private, _ := errs.PrivateOf(err)
+			t.Fatalf("%s: Marshal err = %v (%s)", tc.name, err, private)
 		}
 		if hex.EncodeToString(got) != tc.want {
 			t.Errorf("%s: Marshal = %x, want %s", tc.name, got, tc.want)
@@ -322,8 +323,9 @@ func TestMarshal_refusals(t *testing.T) {
 		if !errs.HasReason(err, "MARSHAL_FAILED") {
 			t.Fatalf("%s: err = %v, want MARSHAL_FAILED", tc.name, err)
 		}
-		if !strings.Contains(errs.PrivateOf(err), tc.detail) {
-			t.Errorf("%s: Private = %q, want it to mention %q", tc.name, errs.PrivateOf(err), tc.detail)
+		private, _ := errs.PrivateOf(err)
+		if !strings.Contains(private, tc.detail) {
+			t.Errorf("%s: Private = %q, want it to mention %q", tc.name, private, tc.detail)
 		}
 	}
 	for _, tc := range tests {

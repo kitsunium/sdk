@@ -110,7 +110,7 @@ func TestVerifyFallsBackToTheCachedRoster(t *testing.T) {
 				ExpiresAt: expiry,
 				Subjects:  subjects,
 			})}
-			svc := svcent.NewServiceWithOrigins(getter, sshid.NewSSHIdentity(dir), vendorPub, testOrigins("solo")).
+			svc := svcent.NewServiceWithOrigins(getter, sshid.NewIdentity(dir), vendorPub, testOrigins("solo")).
 				WithCache(cacheDir)
 
 			//: A successful online verification is the ONLY thing that fills
@@ -300,7 +300,7 @@ func TestOfflineFallbackKeepsEveryOtherGate(t *testing.T) {
 			//: Warm the cache with a binary that clears the floor and with
 			//: the key in place, so the ONLY thing each row changes is what
 			//: happens on the offline attempt.
-			warm := svcent.NewServiceWithOrigins(getter, sshid.NewSSHIdentity(dir), vendorPub, testOrigins("solo")).
+			warm := svcent.NewServiceWithOrigins(getter, sshid.NewIdentity(dir), vendorPub, testOrigins("solo")).
 				WithCache(cacheDir).
 				WithVersion("v9.9.9")
 			//: A revoked subject cannot warm its own cache through a
@@ -318,7 +318,7 @@ func TestOfflineFallbackKeepsEveryOtherGate(t *testing.T) {
 			}
 			getter.fail = true
 
-			svc := svcent.NewServiceWithOrigins(getter, sshid.NewSSHIdentity(dir), vendorPub, testOrigins("solo")).
+			svc := svcent.NewServiceWithOrigins(getter, sshid.NewIdentity(dir), vendorPub, testOrigins("solo")).
 				WithCache(cacheDir).
 				WithVersion(tt.version)
 
@@ -397,7 +397,7 @@ func Test_Service_WithCache(t *testing.T) {
 				armed = cacheDir
 			}
 			svc := svcent.NewServiceWithOrigins(
-				&stubGetter{bundle: bundle, fail: true}, sshid.NewSSHIdentity(dir), vendorPub, testOrigins("solo"),
+				&stubGetter{bundle: bundle, fail: true}, sshid.NewIdentity(dir), vendorPub, testOrigins("solo"),
 			)
 			//: Chainable: the return must be the same svcent.Service, or a
 			//: construction expression would silently drop the setting.
@@ -527,7 +527,7 @@ func TestVerifyRefusesARegressedClock(t *testing.T) {
 				ExpiresAt: now.Add(20 * time.Hour),
 				Subjects:  map[string]coreent.SubjectValue{sampleUUID: {Fingerprint: fingerprint}},
 			})}
-			svc := svcent.NewServiceWithOrigins(getter, sshid.NewSSHIdentity(dir), vendorPub, testOrigins("solo")).
+			svc := svcent.NewServiceWithOrigins(getter, sshid.NewIdentity(dir), vendorPub, testOrigins("solo")).
 				WithCache(cacheDir)
 
 			//: The first verification is what records the mark. Without it
@@ -600,7 +600,7 @@ func TestTheRatchetSurvivesAnOlderGenuineRoster(t *testing.T) {
 				ExpiresAt: now.Add(20 * time.Hour),
 				Subjects:  subjects,
 			})}
-			svc := svcent.NewServiceWithOrigins(getter, sshid.NewSSHIdentity(dir), vendorPub, testOrigins("solo")).
+			svc := svcent.NewServiceWithOrigins(getter, sshid.NewIdentity(dir), vendorPub, testOrigins("solo")).
 				WithCache(cacheDir)
 			if _, warmErr := svc.Verify(now); warmErr != nil {
 				t.Fatalf("warming verification: %v", warmErr)

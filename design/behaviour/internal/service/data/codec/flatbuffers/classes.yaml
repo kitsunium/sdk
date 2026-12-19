@@ -60,7 +60,7 @@ files:
     name: doc.go
   - decls:
       - BytesProvider
-      - BytesAcceptor
+      - BytesSetter
     name: types.go
 functions:
   - name: New
@@ -73,7 +73,7 @@ functions:
     params: v any
     results: src []byte, err error
   - doc: |-
-      checkTarget is core/data/codec.CheckTarget, except that a BytesAcceptor
+      checkTarget is core/data/codec.CheckTarget, except that a BytesSetter
       that is not a pointer is a target too: SetBytes is how it receives the
       buffer (#1101).
     name: checkTarget
@@ -127,7 +127,7 @@ types:
       - doc: |-
           Unmarshal publishes the (validated) FlatBuffer payload to v. Either the
           caller passes a `*[]byte` (zero-copy reference) or a value implementing
-          BytesAcceptor (the codec hands the slice off via SetBytes).
+          BytesSetter (the codec hands the slice off via SetBytes).
         name: Unmarshal
         params: data []byte, v any
         recv: "*flatbuffersCodec"
@@ -149,7 +149,7 @@ types:
       	Bytes() []byte
       }
   - kind: named
-    name: BytesAcceptor
+    name: BytesSetter
     underlying: |-
       interface {
       	SetBytes(data []byte)

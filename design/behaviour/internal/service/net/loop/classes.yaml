@@ -4808,7 +4808,7 @@ types:
         recv: el *epollLoop
       - doc: run is the loop's thread.
         name: run
-        params: wg *sync.WaitGroup, ready chan<- error
+        params: ready chan<- error
         recv: el *epollLoop
       - doc: |-
           wait blocks for the next batch of events, a tick at most while anything is
@@ -7494,7 +7494,7 @@ types:
         recv: ul *uLoop
       - doc: run is the loop's thread.
         name: run
-        params: wg *sync.WaitGroup, ready chan<- error, rings int
+        params: ready chan<- error, rings int
         recv: ul *uLoop
       - doc: setup runs the staged probe on this thread, then builds the rings.
         name: setup

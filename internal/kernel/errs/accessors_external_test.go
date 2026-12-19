@@ -89,7 +89,7 @@ func TestPublicOf(t *testing.T) {
 	runCase := func(t *testing.T, c tc) {
 		t.Helper()
 		//: wire-safe public string must be returned verbatim.
-		if got := errs.PublicOf(c.in(t)); got != c.want {
+		if got, _ := errs.PublicOf(c.in(t)); got != c.want {
 			t.Errorf("PublicOf = %q, want %q", got, c.want)
 		}
 	}
@@ -116,7 +116,7 @@ func TestPrivateOf(t *testing.T) {
 	runCase := func(t *testing.T, c tc) {
 		t.Helper()
 		//: diagnostic-only private string must be returned verbatim.
-		if got := errs.PrivateOf(c.in(t)); got != c.want {
+		if got, _ := errs.PrivateOf(c.in(t)); got != c.want {
 			t.Errorf("PrivateOf = %q, want %q", got, c.want)
 		}
 	}

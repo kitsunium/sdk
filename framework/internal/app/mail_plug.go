@@ -9,7 +9,7 @@ import (
 // kit's mailers through the mail subsystem (ADR 0179 §1, step 6): the core
 // opens every mailer's outbox — the SDK's mail spool over a transport kit
 // runs each attempt through — with a plug.MailSpoolConfig and holds it as a
-// plug.MailSpool, and hands its mail to the plug.MailSink the subsystem
+// plug.MailSpool, and hands its mail to the plug.MailSender the subsystem
 // builds, SMTP or capture; framework/app/mail plugs them in. The core names
 // the SDK's mail types, which Mailer.Send takes, and imports neither its
 // spool nor a transport.

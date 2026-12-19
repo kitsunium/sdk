@@ -745,6 +745,11 @@ types:
       - doc: names is the duplicate-name index.
         name: names
         type: map[string]bool
+      - doc: |-
+          jobs counts the runs a Run started; its deferred Wait joins them. One
+          Run at a time uses it, and a Run starts after the previous one waited.
+        name: jobs
+        type: sync.WaitGroup
     kind: struct
     methods:
       - doc: |-
@@ -761,7 +766,7 @@ types:
         results: error
       - doc: loop waits for the earliest deadline, fires what is due, and re-arms.
         name: loop
-        params: ctx context.Context, entries []*entry, wg *sync.WaitGroup
+        params: ctx context.Context, entries []*entry
         recv: s *scheduler
         results: error
       - doc: idle waits for cancellation with nothing left to fire.
@@ -772,12 +777,12 @@ types:
       - doc: |-
           fire starts every entry that is due at now, or reports it skipped.
 
-          Lifecycle: one goroutine per fired entry, registered on wg before it starts
-          and released when the job returns. Run's deferred wg.Wait is the single join
+          Lifecycle: one goroutine per fired entry, registered on s.jobs before it
+          starts and released when the job returns. Run's deferred jobs.Wait is the single join
           point, so nothing started here outlives Run — a job that ignores ctx delays
           the return rather than escaping it.
         name: fire
-        params: ctx context.Context, entries []*entry, wg *sync.WaitGroup, now time.Time
+        params: ctx context.Context, entries []*entry, now time.Time
         recv: s *scheduler
       - doc: |-
           replace starts the fire of an OverlapReplace entry: it becomes the entry's
@@ -785,21 +790,21 @@ types:
           and its context cancelled, and the new run waits for that one to return
           before it starts, so two runs of the entry never overlap.
 
-          Lifecycle: one goroutine, registered on wg like every other run, so Run's
-          deferred wg.Wait joins it.
+          Lifecycle: one goroutine, registered on s.jobs like every other run, so
+          Run's deferred jobs.Wait joins it.
         name: replace
-        params: ctx context.Context, wg *sync.WaitGroup, e *entry, scheduled time.Time, missed int
+        params: ctx context.Context, e *entry, scheduled time.Time, missed int
         recv: s *scheduler
       - doc: |-
           runReplacing runs one fire of an OverlapReplace entry once the run it
           replaced has returned and published its result. A run replaced while it
           was still waiting never starts, and is reported Replaced.
         name: runReplacing
-        params: ctx context.Context, wg *sync.WaitGroup, r replacement
+        params: ctx context.Context, r replacement
         recv: s *scheduler
       - doc: run executes one job and publishes its result.
         name: run
-        params: ctx context.Context, wg *sync.WaitGroup, e *entry, scheduled time.Time, missed int
+        params: ctx context.Context, e *entry, scheduled time.Time, missed int
         recv: s *scheduler
       - doc: Add registers an entry, refusing anything that could not run.
         name: Add

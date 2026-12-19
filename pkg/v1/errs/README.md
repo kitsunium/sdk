@@ -20,15 +20,15 @@ Consumers receive \[error] values from the SDK and query them via the Of-family 
 
 ### What's shipped
 
-Seven accessors, four predicates, two code helpers, four mask presets, one matcher constructor, and the two methods that read a [Field](#Field). Each function forwards to internal/kernel/errs — a function, never a variable a consumer could reassign for the whole process — and HasAnyCode and HasAnyReason are composed here from HasCode and HasReason. One exception: [ReasonOf](#ReasonOf) is still a variable bound to the kernel accessor, because its forwarder measured slower; never assign to it.
+Seven accessors, four predicates, two code helpers, four mask presets, one matcher constructor, and the two methods that read a [Field](#Field). Each function forwards to internal/kernel/errs — a function, never a variable a consumer could reassign for the whole process — and HasAnyCode and HasAnyReason are composed here from HasCode and HasReason. Three exceptions: [ReasonOf](#ReasonOf), [PublicOf](#PublicOf) and [PrivateOf](#PrivateOf) are variables bound to the kernel accessors, because their forwarders do not inline (ReasonOf's also measured slower); never assign to them.
 
 ```
 | Symbol                                | Kind       | Returns / role                                            |
 |---------------------------------------|------------|------------------------------------------------------------|
 | errs.CodeOf(err)                      | accessor   | (Code, bool) — typed dotted-quad, 0/false if none          |
 | errs.ReasonOf(err)                    | accessor   | (string, bool) — SCREAMING_SNAKE reason                    |
-| errs.PublicOf(err)                    | accessor   | string — wire-safe message (≤120 runes)                    |
-| errs.PrivateOf(err)                   | accessor   | string — DIAGNOSTIC ONLY, never surface                    |
+| errs.PublicOf(err)                    | accessor   | (string, bool) — wire-safe message (≤120 runes)            |
+| errs.PrivateOf(err)                   | accessor   | (string, bool) — DIAGNOSTIC ONLY, never surface            |
 | errs.HTTPStatusOf(err)                | accessor   | int — HTTP status, default 500                             |
 | errs.ExitCodeOf(err)                  | accessor   | int — POSIX exit code, default 70 (EX_SOFTWARE)            |
 | errs.FieldsOf(err)                    | accessor   | []Field — the chain's fields, oldest first; nil if none    |
@@ -54,8 +54,8 @@ Accessors walk the Unwrap chain (both \`Unwrap() error\` and \`Unwrap() \[]error
 ```
 func CodeOf(err error)       (Code, bool)    // 0 / false if none — typed dotted-quad
 func ReasonOf(err error)     (string, bool)  // "" / false if none
-func PublicOf(err error)     string          // "" if none
-func PrivateOf(err error)    string          // "" if none — DIAGNOSTIC ONLY
+func PublicOf(err error)     (string, bool)  // "" / false if none
+func PrivateOf(err error)    (string, bool)  // "" / false if none — DIAGNOSTIC ONLY
 func HTTPStatusOf(err error) int             // 500 default
 func ExitCodeOf(err error)   int             // 70 (EX_SOFTWARE) default
 func FieldsOf(err error)     []Field         // nil if none — oldest cause first
@@ -78,7 +78,9 @@ _, err := logger.NewText(logger.Config{})  // nil Writer → fails
 if errs.HasCode(err, 0x01_01_00_01) {
     // configuration problem on our side
 }
-fmt.Println("wire-safe message:", errs.PublicOf(err))
+if public, ok := errs.PublicOf(err); ok {
+    fmt.Println("wire-safe message:", public)
+}
 if code, ok := errs.CodeOf(err); ok {
     fmt.Println("layer:", code.Layer())
 }
@@ -90,6 +92,8 @@ fmt.Println("HTTP status:", errs.HTTPStatusOf(err))
 [PublicOf](#PublicOf) returns the wire-safe message (≤120 runes, literal, no interpolation). Send it in HTTP/gRPC responses, error pages, and user-facing surfaces.
 
 [PrivateOf](#PrivateOf) returns the detailed log-only message. DIAGNOSTIC ONLY. Never put it in a response, an error page, or anything the end user can see. It exists so observability tooling can correlate a request ID with a detailed server-side explanation in the log backend without re-logging the entire chain.
+
+Both return the text and whether an SDK error was found, as [ReasonOf](#ReasonOf) does: ("", false) when the chain holds no SDK error. An SDK error always carries both texts — construction refuses an empty one — so ok is false exactly when the text is empty. The pair is declared in internal/kernel/errs (module github.com/kitsunium/sdk/internal); this package, the module github.com/kitsunium/sdk/pkg/v1/errs, re-exports both as forwarders with the same signature, so a consumer imports pkg/v1/errs and never the internal module.
 
 ### Reading the fields an error carries
 
@@ -168,8 +172,6 @@ The Major ceiling is 0x7F because every Code must round-trip through a positive 
 - [func NewPrefixMatcher\(prefix Code, mask Code\) \*PrefixMatcher](<#NewPrefixMatcher>)
 - [func Pack\(major Major, layer Layer, pkg PkgCode, serial Serial\) Code](<#Pack>)
 - [func ParseCode\(text string\) \(code Code, err error\)](<#ParseCode>)
-- [func PrivateOf\(err error\) string](<#PrivateOf>)
-- [func PublicOf\(err error\) string](<#PublicOf>)
 - [func String\(key string, val string\) Field](<#String>)
 - [func Wrap\(cause error, params WrapParams, fields ...Field\) error](<#Wrap>)
 - [type Code](<#Code>)
@@ -254,6 +256,28 @@ const MinAppMajor Major = 64
 MinAppMajor is the lowest Major octet reserved for third-party / application error codes. The SDK only ever allocates Major \< MinAppMajor (0 = internal, 1.. = the public semver major). A consumer that builds every Code with a Major in \[MinAppMajor, MaxMajor] is guaranteed never to collide with an SDK code, now or in any future SDK release. See ADR 0019.
 
 ## Variables
+
+<a name="PrivateOf"></a>
+```go
+var PrivateOf func(err error) (private string, ok bool)
+```
+
+PrivateOf returns the deepest \*errs.Error Private message in err's chain, or ("", false) when no \*errs.Error is in the chain. DIAGNOSTIC-ONLY.
+
+Like ReasonOf, it is a variable bound to the kernel accessor: the forwarder costs 88 of the inliner's 80. Assigning to it would change it for every caller in the process: never do.
+
+Initialised with `github.com/kitsunium/sdk/internal/kernel/errs.PrivateOf`.
+
+<a name="PublicOf"></a>
+```go
+var PublicOf func(err error) (public string, ok bool)
+```
+
+PublicOf returns the deepest \*errs.Error Public message in err's chain, or ("", false) when no \*errs.Error is in the chain.
+
+Like ReasonOf, it is a variable bound to the kernel accessor: the forwarder costs 88 of the inliner's 80. Assigning to it would change it for every caller in the process: never do.
+
+Initialised with `github.com/kitsunium/sdk/internal/kernel/errs.PublicOf`.
 
 <a name="ReasonOf"></a>
 ```go
@@ -448,24 +472,6 @@ func ParseCode(text string) (code Code, err error)
 ```
 
 ParseCode parses the canonical "M.L.P.S" textual form.
-
-<a name="PrivateOf"></a>
-## func [PrivateOf](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/errs/gen_facade.go>)
-
-```go
-func PrivateOf(err error) string
-```
-
-PrivateOf returns the deepest \*errs.Error Private message. DIAGNOSTIC-ONLY.
-
-<a name="PublicOf"></a>
-## func [PublicOf](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/errs/gen_facade.go>)
-
-```go
-func PublicOf(err error) string
-```
-
-PublicOf returns the deepest \*errs.Error Public message, or "" when no \*errs.Error is in the chain.
 
 <a name="String"></a>
 ## func [String](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/errs/gen_facade.go>)

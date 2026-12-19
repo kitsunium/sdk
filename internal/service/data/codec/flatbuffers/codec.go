@@ -106,7 +106,7 @@ func (*flatbuffersCodec) Marshal(v any) (encoded []byte, err error) {
 
 // Unmarshal publishes the (validated) FlatBuffer payload to v. Either the
 // caller passes a `*[]byte` (zero-copy reference) or a value implementing
-// BytesAcceptor (the codec hands the slice off via SetBytes).
+// BytesSetter (the codec hands the slice off via SetBytes).
 func (*flatbuffersCodec) Unmarshal(data []byte, v any) error {
 	//: a nil or non-pointer target is the caller's error, refused first (#1101).
 	if terr := checkTarget(v); terr != nil {
@@ -124,8 +124,8 @@ func (*flatbuffersCodec) Unmarshal(data []byte, v any) error {
 		//: nothing else to do.
 		return nil
 	}
-	//: structured-target path: caller implements BytesAcceptor.
-	if acc, ok := v.(BytesAcceptor); ok {
+	//: structured-target path: caller implements BytesSetter.
+	if acc, ok := v.(BytesSetter); ok {
 		//: hand the buffer off; the implementation chooses copy semantics.
 		acc.SetBytes(data)
 		//: nothing else to do.
@@ -135,8 +135,8 @@ func (*flatbuffersCodec) Unmarshal(data []byte, v any) error {
 	return errs.Wrap(nil, errs.WrapParams{
 		Code:    coreflatbuffers.CodeFlatbuffersBadTarget,
 		Reason:  "FLATBUFFERS_BAD_TARGET",
-		Public:  "FlatBuffers codec requires a *[]byte or BytesAcceptor target",
-		Private: "service/data/codec/flatbuffers.Unmarshal: target is not *[]byte and does not implement BytesAcceptor",
+		Public:  "FlatBuffers codec requires a *[]byte or BytesSetter target",
+		Private: "service/data/codec/flatbuffers.Unmarshal: target is not *[]byte and does not implement BytesSetter",
 	})
 }
 
@@ -179,14 +179,14 @@ func resolveSourceBytes(v any) (src []byte, err error) {
 	})
 }
 
-// checkTarget is core/data/codec.CheckTarget, except that a BytesAcceptor
+// checkTarget is core/data/codec.CheckTarget, except that a BytesSetter
 // that is not a pointer is a target too: SetBytes is how it receives the
 // buffer (#1101).
 func checkTarget(v any) error {
 	//: an acceptor, or any other target.
 	switch acc := v.(type) {
 	//: by value — a map or a func type, say — it needs no pointer.
-	case BytesAcceptor:
+	case BytesSetter:
 		//: a pointer acceptor is checked like any pointer.
 		if reflect.TypeOf(acc).Kind() != reflect.Pointer {
 			return nil

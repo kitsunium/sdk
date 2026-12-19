@@ -104,7 +104,7 @@ func TestDoNotRetryMarksTheFailureAndKeepsTheCauseItsOrigin(t *testing.T) {
 			if reason, _ := errs.ReasonOf(marked); reason != testCase.wantReason {
 				t.Errorf("reason = %q, want %q", reason, testCase.wantReason)
 			}
-			if public := errs.PublicOf(marked); public != testCase.wantPublic {
+			if public, _ := errs.PublicOf(marked); public != testCase.wantPublic {
 				t.Errorf("public = %q, want %q", public, testCase.wantPublic)
 			}
 			if code, _ := errs.CodeOf(marked); code != testCase.wantCode {

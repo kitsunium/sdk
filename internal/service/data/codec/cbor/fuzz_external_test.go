@@ -93,18 +93,22 @@ func fuzzAssertConverges(t *testing.T, data []byte, untyped any) {
 	t.Helper()
 	first, err := cbor.New().Marshal(untyped)
 	if err != nil {
-		if strings.Contains(errs.PrivateOf(err), "same CBOR key") {
+		private, _ := errs.PrivateOf(err)
+		if strings.Contains(private, "same CBOR key") {
 			return
 		}
-		t.Fatalf("re-encoding what %x decoded to failed: %v (%s)", data, err, errs.PrivateOf(err))
+		privateText, _ := errs.PrivateOf(err)
+		t.Fatalf("re-encoding what %x decoded to failed: %v (%s)", data, err, privateText)
 	}
 	var again any
 	if uerr := cbor.New().Unmarshal(first, &again); uerr != nil {
-		t.Fatalf("decoding the codec's own %x failed: %v (%s)", first, uerr, errs.PrivateOf(uerr))
+		private2, _ := errs.PrivateOf(uerr)
+		t.Fatalf("decoding the codec's own %x failed: %v (%s)", first, uerr, private2)
 	}
 	second, err := cbor.New().Marshal(again)
 	if err != nil {
-		if strings.Contains(errs.PrivateOf(err), "same CBOR key") {
+		private3, _ := errs.PrivateOf(err)
+		if strings.Contains(private3, "same CBOR key") {
 			return
 		}
 		t.Fatalf("second re-encoding of %x failed: %v", data, err)
@@ -185,6 +189,7 @@ func fuzzAssertReadsItsOwn(t *testing.T, c codec.Codec, data []byte, value any) 
 	}
 	var back any
 	if uerr := c.Unmarshal(written, &back); uerr != nil {
-		t.Fatalf("the codec refused its own %x (from %x): %v (%s)", written, data, uerr, errs.PrivateOf(uerr))
+		private, _ := errs.PrivateOf(uerr)
+		t.Fatalf("the codec refused its own %x (from %x): %v (%s)", written, data, uerr, private)
 	}
 }

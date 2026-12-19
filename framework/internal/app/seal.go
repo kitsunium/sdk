@@ -591,8 +591,9 @@ func (a *App) rewrapDataKeys(ctx context.Context) {
 			a.retireFormerDataKey(ctx, z, report)
 			return
 		}
+		public, _ := errs.PublicOf(err)
 		logger.Warn(ctx, a.log, "some of the framework's data keys could not be re-wrapped", logger.Int("unreadable", report.Unreadable),
-			logger.Int("rewrapped", report.Rewrapped), logger.String("error", errs.PublicOf(err)))
+			logger.Int("rewrapped", report.Rewrapped), logger.String("error", public))
 	}
 	if keys := a.privacyKeyStore(); keys != nil {
 		a.problem(keys.id, say("seal.rewrap", "secret", privacyService+"/secret/"+dataKeySecret, "detail", describeText(

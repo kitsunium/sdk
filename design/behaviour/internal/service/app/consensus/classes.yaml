@@ -1993,6 +1993,7 @@ files:
       - (*Node).Close
       - (*Node).releaseDir
       - (*Node).handOff
+      - (*Node).transferWithin
       - (*Node).handOffTarget
       - (*Node).HardClose
       - (*Node).Status
@@ -9873,6 +9874,13 @@ types:
         name: handOff
         params: ctx context.Context
         recv: n *Node
+      - doc: |-
+          transferWithin hands the leadership to the voter to within bound of ctx,
+          the deadline cancelled as soon as the transfer answers.
+        name: transferWithin
+        params: ctx context.Context, to coreconsensus.NodeID, bound time.Duration
+        recv: n *Node
+        results: error
       - doc: |-
           handOffTarget is the voter other than this node with the highest
           acknowledged index, the first of the configuration on a tie, among those

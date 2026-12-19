@@ -98,8 +98,8 @@ The package imports the standard library and the framework's model only, so that
 - [type MailGiveUp](<#MailGiveUp>)
 - [type MailRefusal](<#MailRefusal>)
 - [type MailRelayValue](<#MailRelayValue>)
-- [type MailSink](<#MailSink>)
-  - [func \(MailSink\) Send\(ctx context.Context, msg MailValue\) error](<#MailSink.Send>)
+- [type MailSender](<#MailSender>)
+  - [func \(MailSender\) Send\(ctx context.Context, msg MailValue\) error](<#MailSender.Send>)
 - [type MailSpool](<#MailSpool>)
   - [func \(MailSpool\) Close\(\) error](<#MailSpool.Close>)
   - [func \(MailSpool\) DeadLetters\(ctx context.Context, maxLetters int\) \(\[\]MailDeadLetterValue, error\)](<#MailSpool.DeadLetters>)
@@ -1855,7 +1855,7 @@ type MailAttemptValue struct {
 <a name="MailCaptureSource"></a>
 ## type [MailCaptureSource](<https://github.com/kitsunium/sdk/blob/main/framework/internal/app/plug/mail_interface.go>)
 
-MailCaptureSource is a transport that keeps what it composed: the capture transport, whose last message the Studio's mailbox shows. A sibling of [MailSink](#MailSink).
+MailCaptureSource is a transport that keeps what it composed: the capture transport, whose last message the Studio's mailbox shows. A sibling of [MailSender](#MailSender).
 
 ```go
 type MailCaptureSource interface {
@@ -1917,14 +1917,14 @@ type MailDriverConfig struct {
 	Validate  func(msg MailValue) error
 	// Capture is a transport that delivers nothing and keeps the last
 	// message it composed (MailCaptureSource).
-	Capture   func() MailSink
+	Capture   func() MailSender
 	// ParseSMTP reads an SMTP URL — smtp://user:password@host:port?tls=
 	// starttls|implicit|none, smtps:// for implicit TLS — as the SDK's
 	// SMTP transport would take it.
 	ParseSMTP func(url string) (MailRelayValue, error)
 	// NewSMTP is the SDK's SMTP transport to relay, which dials nothing
 	// until a mail is sent.
-	NewSMTP   func(relay *MailRelayValue) (MailSink, error)
+	NewSMTP   func(relay *MailRelayValue) (MailSender, error)
 	// Refused reports whether err, or an error it wraps, is the spool's or
 	// the URL's refusal of kind: the SDK's sentinels stay in the subsystem,
 	// and the error keeps the fields the SDK gave it.
@@ -2006,23 +2006,23 @@ type MailRelayValue struct {
 }
 ```
 
-<a name="MailSink"></a>
-## type [MailSink](<https://github.com/kitsunium/sdk/blob/main/framework/internal/app/plug/mail_interface.go>)
+<a name="MailSender"></a>
+## type [MailSender](<https://github.com/kitsunium/sdk/blob/main/framework/internal/app/plug/mail_interface.go>)
 
-MailSink is what a mailer hands a mail to: the SDK's SMTP transport, or its capture transport, which delivers nothing. It grows by the sibling below.
+MailSender is what a mailer hands a mail to: the SDK's SMTP transport, or its capture transport, which delivers nothing. It grows by the sibling below.
 
 ```go
-type MailSink interface {
+type MailSender interface {
 	// Send delivers msg.
 	Send(ctx context.Context, msg MailValue) error
 }
 ```
 
-<a name="MailSink.Send"></a>
-### func \(MailSink\) [Send](<https://github.com/kitsunium/sdk/blob/main/framework/internal/app/plug/mail_interface.go>)
+<a name="MailSender.Send"></a>
+### func \(MailSender\) [Send](<https://github.com/kitsunium/sdk/blob/main/framework/internal/app/plug/mail_interface.go>)
 
 ```go
-func (MailSink) Send(ctx context.Context, msg MailValue) error
+func (MailSender) Send(ctx context.Context, msg MailValue) error
 ```
 
 Send delivers msg.

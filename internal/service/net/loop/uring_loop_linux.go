@@ -478,8 +478,7 @@ func startIOURing(g *Group, cfg *Config) error {
 		ul.rep.apply(rows)
 		runner.loops = append(runner.loops, ul)
 		g.loops = append(g.loops, lp)
-		runner.wg.Add(1)
-		go ul.run(&runner.wg, ready, g.sz.rings)
+		runner.wg.Go(func() { ul.run(ready, g.sz.rings) })
 	}
 	var first error
 	//: every loop reports.
@@ -525,8 +524,7 @@ func probeError(stage string, errno syscall.Errno) error {
 }
 
 // run is the loop's thread.
-func (ul *uLoop) run(wg *sync.WaitGroup, ready chan<- error, rings int) {
-	defer wg.Done()
+func (ul *uLoop) run(ready chan<- error, rings int) {
 	runtime.LockOSThread()
 	ul.tid = syscall.Gettid()
 	ul.lp.threadOK = threadCheck(ul.tid)

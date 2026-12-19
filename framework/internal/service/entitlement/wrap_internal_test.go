@@ -317,7 +317,8 @@ func Test_diagnose(t *testing.T) {
 			}
 			//: Never the public half: foreignCause walks past our own errors
 			//: precisely so the line below is not the line above.
-			if strings.Contains(got, "cause="+errs.PublicOf(tt.err)) {
+			publicText, _ := errs.PublicOf(tt.err)
+			if strings.Contains(got, "cause="+publicText) {
 				t.Errorf("diagnose() = %q, want our own Public OUT of the cause (%s)", got, tt.reason)
 			}
 		})

@@ -83,7 +83,7 @@ WHICH assertion the product failed.
 ### Identity
 
 `NewService` takes a `coreent.Identity` — three methods, none of which says
-"ssh". The ssh implementation is `framework/connectors/ssh.NewSSHIdentity(dir)`
+"ssh". The ssh implementation is `framework/connectors/ssh.NewIdentity(dir)`
 and lives in a module of its own because `golang.org/x/crypto/ssh` reaches
 `golang.org/x/sys` (ADR 0079, ADR 0158).
 

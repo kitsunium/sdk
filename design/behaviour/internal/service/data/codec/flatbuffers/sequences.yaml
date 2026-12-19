@@ -97,14 +97,14 @@ sequences:
             - return: nil
           init:
             bind: acc, ok
-            eval: v.(BytesAcceptor)
+            eval: v.(BytesSetter)
           when: ok
       - return: |-
           errs.Wrap(nil, errs.WrapParams{
           		Code:    coreflatbuffers.CodeFlatbuffersBadTarget,
           		Reason:  "FLATBUFFERS_BAD_TARGET",
-          		Public:  "FlatBuffers codec requires a *[]byte or BytesAcceptor target",
-          		Private: "service/data/codec/flatbuffers.Unmarshal: target is not *[]byte and does not implement BytesAcceptor",
+          		Public:  "FlatBuffers codec requires a *[]byte or BytesSetter target",
+          		Private: "service/data/codec/flatbuffers.Unmarshal: target is not *[]byte and does not implement BytesSetter",
           	})
         to: errs
   - of: (*flatbuffersCodec).Append
@@ -174,7 +174,7 @@ sequences:
                     when: reflect.TypeOf(acc).Kind() != reflect.Pointer
                 - return: codec.CheckTarget(v)
                   to: codec
-              types: BytesAcceptor
+              types: BytesSetter
             - default: true
               do:
                 - return: codec.CheckTarget(v)

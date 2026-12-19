@@ -64,14 +64,16 @@ func (a *App) studioDatabases(ctx context.Context) []model.Database {
 		}
 		// The check records its verdict on the run, which the answer shows.
 		if err := a.checkDatabase(ctx, run); err != nil {
+			public, _ := errs.PublicOf(err)
 			logger.Debug(ctx, a.log, "a database did not answer the Studio's check", logger.String("database", run.d.name),
-				logger.String("error", errs.PublicOf(err)))
+				logger.String("error", public))
 		}
 		var sets []model.MigrationSet
 		for _, set := range a.migrationSets(run.d) {
 			m, err := migratorOf(db, set)
 			if err != nil {
-				sets = append(sets, model.MigrationSet{Name: set.name, Table: set.table, Problem: errs.PublicOf(err)})
+				public, _ := errs.PublicOf(err)
+				sets = append(sets, model.MigrationSet{Name: set.name, Table: set.table, Problem: public})
 				continue
 			}
 			sets = append(sets, readSet(ctx, set, m))

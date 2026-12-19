@@ -232,7 +232,7 @@ var conformanceRows = []conformanceRow{
 	{
 		pkg: "middleware/encwrite",
 		build: overCount(func(t *testing.T, down *countSink) corelogger.Sink {
-			s, err := encwrite.NewEncWriter(encwrite.Config{Sink: down, Key: conformanceKey(t), Info: "conformance"})
+			s, err := encwrite.New(encwrite.Config{Sink: down, Key: conformanceKey(t), Info: "conformance"})
 			return must(t, s, err)
 		}),
 		refused:   func(err error) bool { return isRefusal(err) },
@@ -284,7 +284,7 @@ var conformanceRows = []conformanceRow{
 	{
 		pkg: "middleware/tee",
 		build: overCount(func(_ *testing.T, down *countSink) corelogger.Sink {
-			return tee.NewTeeSink(tee.Config{Primaries: []corelogger.Sink{down}})
+			return tee.New(tee.Config{Primaries: []corelogger.Sink{down}})
 		}),
 		refused:   func(err error) bool { return isRefusal(err) },
 		skipBound: noBound,

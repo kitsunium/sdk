@@ -545,8 +545,9 @@ func (s *Secret) rotate(ctx context.Context, a *App, r *secretRun) {
 		}
 		if err != nil {
 			failures++
+			public, _ := errs.PublicOf(err)
 			logger.Warn(ctx, a.log, "a secret's rotation failed; the framework tries again", logger.String("node", s.id),
-				logger.String("after", backoff(failures).String()), logger.String("error", errs.PublicOf(err)))
+				logger.String("after", backoff(failures).String()), logger.String("error", public))
 		} else {
 			failures = 0
 		}
@@ -699,7 +700,8 @@ func (st *secretStores) secretProblem(s *Secret, variable string) (severity stri
 func (st *secretStores) missing(s *Secret, variable string, err error) phrase {
 	switch {
 	case !errors.Is(err, secret.NotFound):
-		return say("secret.unreadable", "secret", s.id, "detail", errs.PublicOf(err))
+		public, _ := errs.PublicOf(err)
+		return say("secret.unreadable", "secret", s.id, "detail", public)
 	case s.opts.generated:
 		return say("secret.generated-env", "secret", s.id, "variable", variable, "prefix", st.prefix)
 	case st.from == model.SecretFromFile:

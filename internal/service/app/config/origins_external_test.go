@@ -172,7 +172,8 @@ func TestASecretNeverReachesAnError(t *testing.T) {
 		t.Fatalf("LoadWithOrigins = %v, want CONFIG_DECODE_FAILED", err)
 	}
 	var rendered strings.Builder
-	rendered.WriteString(err.Error() + errs.PrivateOf(err))
+	private, _ := errs.PrivateOf(err)
+	rendered.WriteString(err.Error() + private)
 	for _, field := range errs.FieldsOf(err) {
 		rendered.WriteString(field.Key() + "=" + field.StringValue())
 	}

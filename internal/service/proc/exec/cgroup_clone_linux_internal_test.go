@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"testing"
 
@@ -86,11 +85,7 @@ func Test_cloneSpawnError(t *testing.T) {
 	for _, c := range tests {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			var refused atomic.Bool
-			retry, err := cloneSpawnError(c.err, "/sys/fs/cgroup/x", "/bin/true", &refused)
-			if refused.Load() != c.wantRetry {
-				t.Errorf("refusal remembered = %v, want %v", refused.Load(), c.wantRetry)
-			}
+			retry, err := cloneSpawnError(c.err, "/sys/fs/cgroup/x", "/bin/true")
 			if retry != c.wantRetry {
 				t.Fatalf("retry = %v, want %v", retry, c.wantRetry)
 			}

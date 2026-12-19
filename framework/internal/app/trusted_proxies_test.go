@@ -126,8 +126,9 @@ func TestTheTrustedProxiesAreRequiredAndChecked(t *testing.T) {
 			if !errs.HasCode(err, app.CodeAppConfig) || !errs.HasReason(err, c.reason) {
 				t.Errorf("refused with %v, want %s under CodeAppConfig", err, c.reason)
 			}
-			if !strings.Contains(errs.PublicOf(err), "EDGE_TRUSTED_PROXIES") {
-				t.Errorf("the refusal does not name EDGE_TRUSTED_PROXIES: %q", errs.PublicOf(err))
+			public, _ := errs.PublicOf(err)
+			if !strings.Contains(public, "EDGE_TRUSTED_PROXIES") {
+				t.Errorf("the refusal does not name EDGE_TRUSTED_PROXIES: %q", public)
 			}
 		})
 	}

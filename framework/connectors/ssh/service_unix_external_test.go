@@ -52,7 +52,7 @@ func TestService_VerifyRefusesALooseKey(t *testing.T) {
 				map[string]coreent.SubjectValue{sampleUUID: {Fingerprint: fingerprint}},
 				now.Add(-time.Hour), now.Add(coreent.RosterLifetime-time.Hour))
 
-			_, err := svcent.NewServiceWithGetter(getter, sshid.NewSSHIdentity(dir), vendor, &testProduct).Verify(now)
+			_, err := svcent.NewServiceWithGetter(getter, sshid.NewIdentity(dir), vendor, &testProduct).Verify(now)
 			//: The roster lists this subject and the fingerprint matches; only
 			//: the mode makes it unusable, which is the point.
 			if !errors.Is(err, coreent.ErrNoPossession) {

@@ -4,7 +4,8 @@
 //
 //	var in CreateItem
 //	if err := httpbody.DecodeRequest(w, r, &in, 1<<20); err != nil {
-//		http.Error(w, errs.PublicOf(err), errs.HTTPStatusOf(err)) // 400, 413 or 415
+//		public, _ := errs.PublicOf(err) // every error it returns is an SDK error
+//		http.Error(w, public, errs.HTTPStatusOf(err)) // 400, 413 or 415
 //		return
 //	}
 //

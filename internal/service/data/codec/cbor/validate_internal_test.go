@@ -97,8 +97,9 @@ func Test_validateItem(t *testing.T) {
 			t.Fatalf("%s: validateItem accepted %x", tc.name, data)
 		}
 		//: a decode failure by code — a bound's under SIZE_EXCEEDED or DEPTH_EXCEEDED (#894).
-		if !errs.HasCode(verr, corecbor.CodeCBORUnmarshalFailed) || !strings.Contains(errs.PrivateOf(verr), tc.wantErr) {
-			t.Errorf("%s: refusal %v (%s), want one mentioning %q", tc.name, verr, errs.PrivateOf(verr), tc.wantErr)
+		private, _ := errs.PrivateOf(verr)
+		if !errs.HasCode(verr, corecbor.CodeCBORUnmarshalFailed) || !strings.Contains(private, tc.wantErr) {
+			t.Errorf("%s: refusal %v (%s), want one mentioning %q", tc.name, verr, private, tc.wantErr)
 		}
 	}
 	for _, tc := range tests {
@@ -187,8 +188,9 @@ func Test_validateItem_indefiniteBounds(t *testing.T) {
 			}
 			return
 		}
-		if err == nil || !strings.Contains(errs.PrivateOf(err), tc.wantErr) {
-			t.Errorf("%s: err = %v (%s), want %q", tc.name, err, errs.PrivateOf(err), tc.wantErr)
+		private, _ := errs.PrivateOf(err)
+		if err == nil || !strings.Contains(private, tc.wantErr) {
+			t.Errorf("%s: err = %v (%s), want %q", tc.name, err, private, tc.wantErr)
 		}
 	}
 	for _, tc := range tests {
@@ -239,8 +241,9 @@ func Test_validator_countChild(t *testing.T) {
 			return
 		}
 		//: refused, naming the bound.
-		if err == nil || !strings.Contains(errs.PrivateOf(err), tc.wantErr) {
-			t.Errorf("%s: err = %v (%s), want %q", tc.name, err, errs.PrivateOf(err), tc.wantErr)
+		private, _ := errs.PrivateOf(err)
+		if err == nil || !strings.Contains(private, tc.wantErr) {
+			t.Errorf("%s: err = %v (%s), want %q", tc.name, err, private, tc.wantErr)
 		}
 	}
 	for _, tc := range tests {

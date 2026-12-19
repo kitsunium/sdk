@@ -48,9 +48,12 @@ sequences:
           do:
             - opt:
                 do:
+                  - bind: public, _
+                    eval: kerrs.PublicOf(addrErr)
+                    to: kerrs
                   - return: |-
                       kerrs.Wrap(corespool.SpoolMisconfigured, kerrs.WrapParams{},
-                      				kerrs.String("setting", "From"), kerrs.String("problem", kerrs.PublicOf(addrErr)))
+                      				kerrs.String("setting", "From"), kerrs.String("problem", public))
                     to: kerrs
                 init:
                   bind: addrErr

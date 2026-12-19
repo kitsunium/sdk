@@ -278,8 +278,6 @@ type workflowJournal struct {
 }
 
 // Load reads the transitions the journal kept.
-//
-//ktn:allow-unused-param: the plug.WorkflowJournal interface passes a context the local journal does not take
 func (j *workflowJournal) Load(_ context.Context) ([]plug.WorkflowRecordValue, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -308,8 +306,6 @@ func (j *workflowJournal) Load(_ context.Context) ([]plug.WorkflowRecordValue, e
 }
 
 // Save keeps records in the journal.
-//
-//ktn:allow-unused-param: the plug.WorkflowJournal interface passes a context the local journal does not take
 func (j *workflowJournal) Save(_ context.Context, records ...plug.WorkflowRecordValue) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -320,8 +316,6 @@ func (j *workflowJournal) Save(_ context.Context, records ...plug.WorkflowRecord
 }
 
 // Delete forgets the journal's records of keys.
-//
-//ktn:allow-unused-param: the plug.WorkflowJournal interface passes a context the local journal does not take
 func (j *workflowJournal) Delete(_ context.Context, keys ...string) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()

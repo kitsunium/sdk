@@ -201,13 +201,14 @@ func describe(err error) (int, wireBody) {
 // "internal error" for a server's failure.
 func describeSDK(err error, reason string) (int, wireBody) {
 	status := errs.HTTPStatusOf(err)
+	public, _ := errs.PublicOf(err)
 	if code, known := sdkCodes[reason]; known {
-		return status, wireBody{Code: code, Message: errs.PublicOf(err)}
+		return status, wireBody{Code: code, Message: public}
 	}
 	if status >= http.StatusInternalServerError {
 		return status, wireBody{Code: WireInternal, Message: "internal error"}
 	}
-	return status, wireBody{Code: strings.ToLower(reason), Message: errs.PublicOf(err)}
+	return status, wireBody{Code: strings.ToLower(reason), Message: public}
 }
 
 // NewError is an error answered with the HTTP status, carrying the wire code

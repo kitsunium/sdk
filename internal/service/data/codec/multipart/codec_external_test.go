@@ -859,7 +859,9 @@ func assertHeaderRefused(t *testing.T, name, field string, err error) {
 		return
 	}
 	named := false
-	renderings := []string{err.Error(), errs.PublicOf(err), errs.PrivateOf(err)}
+	private, _ := errs.PrivateOf(err)
+	public, _ := errs.PublicOf(err)
+	renderings := []string{err.Error(), public, private}
 	for _, f := range errs.FieldsOf(err) {
 		named = named || (f.Key() == "field" && f.StringValue() == field)
 		renderings = append(renderings, f.StringValue())

@@ -56,8 +56,9 @@ func TestABodyDecodesOrIsRefused(t *testing.T) {
 			t.Fatalf("DecodeRequest() = %v (status %d), want code %v and %d", err, errs.HTTPStatusOf(err), c.wantCode, c.wantStatus)
 		}
 		//: and never repeats a value of the body.
-		if strings.Contains(errs.PublicOf(err), "admin") {
-			t.Errorf("the refusal repeated a value: %q", errs.PublicOf(err))
+		public, _ := errs.PublicOf(err)
+		if strings.Contains(public, "admin") {
+			t.Errorf("the refusal repeated a value: %q", public)
 		}
 	}
 	for _, c := range tests {

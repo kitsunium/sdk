@@ -193,12 +193,13 @@ func (a *App) onData(ctx context.Context, stderr io.Writer, fn func(context.Cont
 		return 0
 	}
 	declaredWrong := isDiagnostics(err)
+	public, ok := errs.PublicOf(err)
 	switch {
 	case declaredWrong:
 		fmt.Fprintln(stderr, err)
 		return exitConfig
-	case errs.PublicOf(err) != "":
-		fmt.Fprintln(stderr, errs.PublicOf(err))
+	case ok:
+		fmt.Fprintln(stderr, public)
 	default:
 		fmt.Fprintln(stderr, describeText(err))
 	}

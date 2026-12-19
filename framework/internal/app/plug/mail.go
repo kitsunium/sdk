@@ -77,14 +77,14 @@ type MailDriverConfig struct {
 	Validate func(msg MailValue) error
 	// Capture is a transport that delivers nothing and keeps the last
 	// message it composed (MailCaptureSource).
-	Capture func() MailSink
+	Capture func() MailSender
 	// ParseSMTP reads an SMTP URL — smtp://user:password@host:port?tls=
 	// starttls|implicit|none, smtps:// for implicit TLS — as the SDK's
 	// SMTP transport would take it.
 	ParseSMTP func(url string) (MailRelayValue, error)
 	// NewSMTP is the SDK's SMTP transport to relay, which dials nothing
 	// until a mail is sent.
-	NewSMTP func(relay *MailRelayValue) (MailSink, error)
+	NewSMTP func(relay *MailRelayValue) (MailSender, error)
 	// Refused reports whether err, or an error it wraps, is the spool's or
 	// the URL's refusal of kind: the SDK's sentinels stay in the subsystem,
 	// and the error keeps the fields the SDK gave it.

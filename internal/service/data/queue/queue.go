@@ -77,7 +77,8 @@ func describeCause(cause error) causeValue {
 		//: named, so the absence is legible as a decision.
 		return causeValue{reason: reasonUnreported}
 	}
-	described := causeValue{public: kerrs.PublicOf(cause)}
+	public, _ := kerrs.PublicOf(cause)
+	described := causeValue{public: public}
 	reason, named := kerrs.ReasonOf(cause)
 	//: a typed SDK error carries both halves; a stdlib error carries neither.
 	if named {
