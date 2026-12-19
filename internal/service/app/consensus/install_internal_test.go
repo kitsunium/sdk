@@ -207,12 +207,21 @@ func proposeAnywhere(nodes []*testNode, kv string, stop <-chan struct{}) bool {
 	}
 }
 
-// holdOnlyTheLeadersNewest leaves f's stopped store holding one snapshot,
+// holdOnlyTheLeadersNewest stops f and leaves its store holding one snapshot,
 // the leader's newest, its bytes flipped so its checksums fail: the state of
 // a node that joined by installing it and has not cut since, whose copy then
 // rotted. It returns that snapshot's id.
-func holdOnlyTheLeadersNewest(t *testing.T, l, f *testNode) string {
+func holdOnlyTheLeadersNewest(t *testing.T, c *cluster, l, f *testNode) string {
 	t.Helper()
+	// Applied can cover the install while its compaction still waits on
+	// the storage actor. HardClose can drop that write, leaving a log
+	// replayable from index 1 and a node that starts with a table.
+	waitFor(t, "the install to compact the follower's log", func() bool {
+		first, _ := f.log.Bounds()
+		return first > 1
+	})
+	c.net.Isolate(f.id, true)
+	c.kill(f)
 	newest := leaderSnapshots(t, l)[0]
 	l.snaps.mu.Lock()
 	src := l.snaps.done[newest.ID]
@@ -243,9 +252,7 @@ func TestANodeWithNoTableKeepsItsMembersThroughAFailedReplacement(t *testing.T) 
 
 	// The installed copy rots; the node restarts with no table and every
 	// replacement fails its Restore.
-	c.net.Isolate(f.id, true)
-	c.kill(f)
-	held := holdOnlyTheLeadersNewest(t, l, f)
+	held := holdOnlyTheLeadersNewest(t, c, l, f)
 	refuse.Store(uint64(f.id))
 	c.start(f)
 	if !holdsNoTable(t, f) {
@@ -618,9 +625,7 @@ func TestANodeWithNoTableKeepsItsCopyThroughAnEngineRefusal(t *testing.T) {
 		c.net.Isolate(f.id, false)
 		c.waitApplied(tok.Index, 10*time.Second)
 		// The installed copy rots; the node restarts with no table.
-		c.net.Isolate(f.id, true)
-		c.kill(f)
-		held := holdOnlyTheLeadersNewest(t, l, f)
+		held := holdOnlyTheLeadersNewest(t, c, l, f)
 		fID.Store(uint64(f.id))
 		c.start(f)
 		//: the setup starts the node with no table.
