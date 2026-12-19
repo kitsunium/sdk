@@ -7,21 +7,21 @@ files:
   - decls: []
     name: doc.go
   - decls:
-      - TeeSink
-      - NewTeeSink
-      - (*TeeSink).Write
-      - (*TeeSink).WantsAttrs
-      - (*TeeSink).fanOut
-      - (*TeeSink).handleAllFailed
+      - Sink
+      - New
+      - (*Sink).Write
+      - (*Sink).WantsAttrs
+      - (*Sink).fanOut
+      - (*Sink).handleAllFailed
       - wrapAllBranchesFailed
       - wrapSpillFailed
-      - (*TeeSink).Flush
-      - (*TeeSink).Close
+      - (*Sink).Flush
+      - (*Sink).Close
     name: tee.go
 functions:
-  - name: NewTeeSink
+  - name: New
     params: cfg Config
-    results: "*TeeSink"
+    results: "*Sink"
   - doc: |-
       wrapAllBranchesFailed wraps cause under CodeTeeAllBranchesFailed so callers
       can match it with errs.HasCode(err, CodeTeeAllBranchesFailed).
@@ -69,30 +69,30 @@ types:
     methods:
       - name: Write
         params: ctx context.Context, r corelogger.RecordEvent, p []byte
-        recv: t *TeeSink
+        recv: t *Sink
         results: n int, err error
       - name: WantsAttrs
-        recv: t *TeeSink
+        recv: t *Sink
         results: bool
       - doc: |-
           fanOut delivers the record to every primary, returning the first accepted
           byte count, whether any primary accepted it, and the collected causes.
         name: fanOut
         params: ctx context.Context, r corelogger.RecordEvent, p []byte
-        recv: t *TeeSink
+        recv: t *Sink
         results: n int, accepted bool, causes []error
       - doc: |-
           handleAllFailed routes a record that every primary rejected to the spill
           sink and maps the outcome to a typed error.
         name: handleAllFailed
         params: ctx context.Context, r corelogger.RecordEvent, p []byte, joined error
-        recv: t *TeeSink
+        recv: t *Sink
         results: error
       - name: Flush
         params: ctx context.Context
-        recv: t *TeeSink
+        recv: t *Sink
         results: error
       - name: Close
-        recv: t *TeeSink
+        recv: t *Sink
         results: error
-    name: TeeSink
+    name: Sink

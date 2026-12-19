@@ -432,8 +432,9 @@ func TestRefusalsKeepTheirSentinelIdentity(t *testing.T) {
 				}
 				//: The wire-safe sentence is the sentinel's own, unchanged by
 				//: any of the three wrappers.
-				if got := errs.PublicOf(err); got != errs.PublicOf(tt.want) {
-					t.Errorf("PublicOf() = %q, want %q", got, errs.PublicOf(tt.want))
+				public, _ := errs.PublicOf(tt.want)
+				if got, _ := errs.PublicOf(err); got != public {
+					t.Errorf("PublicOf() = %q, want %q", got, public)
 				}
 			})
 		}

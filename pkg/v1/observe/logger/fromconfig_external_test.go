@@ -251,7 +251,8 @@ func TestFromConfigRedacts(t *testing.T) {
 		//: neither the rendered error nor the public message may contain the secret
 		//: (Error() never renders Private/Fields by ADR 0005, so this covers the
 		//: full consumer-visible surface).
-		if contains(err.Error(), secret) || contains(errs.PublicOf(err), secret) {
+		publicText, _ := errs.PublicOf(err)
+		if contains(err.Error(), secret) || contains(publicText, secret) {
 			t.Errorf("error leaked the secret option value")
 		}
 	}

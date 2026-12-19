@@ -4,7 +4,7 @@ This page walks you from "I have a fresh Go project" to running code that uses *
 
 ## Requirements
 
-- Go **1.27.4 or newer — mandatory**. Every module of the SDK declares `go 1.27.4` and `MODULE.bazel` pins the toolchain to 1.27.4. An older `go` command (1.21 or later) with the default `GOTOOLCHAIN=auto` downloads and runs Go 1.27.4 itself; with `GOTOOLCHAIN=local`, or where it cannot download, it refuses the build — the `go` directive is the requirement, not any single language feature. (The features the SDK does use — `for b.Loop()`, `b.Context()`, range-over-int — landed in 1.22/1.24 and are not what sets the floor.)
+- Go **1.27.5 or newer — mandatory**. Every module of the SDK declares `go 1.27.5` and `MODULE.bazel` pins the toolchain to 1.27.5. An older `go` command (1.21 or later) with the default `GOTOOLCHAIN=auto` downloads and runs Go 1.27.5 itself; with `GOTOOLCHAIN=local`, or where it cannot download, it refuses the build — the `go` directive is the requirement, not any single language feature. (The features the SDK does use — `for b.Loop()`, `b.Context()`, range-over-int — landed in 1.22/1.24 and are not what sets the floor.)
 - A Go module to import from: `go mod init github.com/<you>/<project>` if you don't have one yet
 
 ## Install
@@ -108,8 +108,10 @@ func main() {
     }
 
     if code, ok := errs.CodeOf(err); ok {
-        fmt.Printf("code=%s reason=%s\n", code, errs.ReasonOf(err))
-        fmt.Printf("safe to surface: %q\n", errs.PublicOf(err))
+        reason, _ := errs.ReasonOf(err)
+        public, _ := errs.PublicOf(err)
+        fmt.Printf("code=%s reason=%s\n", code, reason)
+        fmt.Printf("safe to surface: %q\n", public)
         // PrivateOf(err) is diagnostic-only — never put it in a user-facing channel.
     }
 }

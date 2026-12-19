@@ -5126,6 +5126,7 @@ files:
       - (*secretStores).secretLine
       - (*managedSecret).versionLine
       - (*App).setSecret
+      - (*App).readSecretValue
       - (*App).rotateSecrets
       - generatedTargets
       - (*App).rotationTargets
@@ -5673,6 +5674,7 @@ files:
       - hold
       - atEnd
       - (*txn).join
+      - letWithin
       - (*txn).let
       - letOne
       - (*txn).releasing
@@ -7651,7 +7653,7 @@ functions:
       Building it dials nothing.
     name: smtpTransport
     params: url revealStringer
-    results: transport plug.MailSink, relay smtpRelay, problem phrase, err error
+    results: transport plug.MailSender, relay smtpRelay, problem phrase, err error
   - doc: |-
       smtpProblem is what is wrong with url as an SMTP URL: empty when it
       builds a transport.
@@ -10291,6 +10293,12 @@ functions:
     name: atEnd
     params: ctx context.Context, fn func()
     results: bool
+  - doc: |-
+      letWithin releases one held effect within timeout of ctx: the deadline
+      join gives each publication, cancelled as soon as the release returns.
+    name: letWithin
+    params: ctx context.Context, timeout time.Duration, release func(ctx context.Context) error
+    results: error
   - doc: letOne releases one effect with ctx, a panic said as its failure.
     name: letOne
     params: ctx context.Context, e heldEffect
@@ -13903,7 +13911,9 @@ types:
         results: "[]model.Diagnostic"
       - doc: |-
           mockList is every replacement a test gave the app, by node — the Studio
-          shows each on its node and never edits one; nil without any.
+          shows each on its node and never edits one. Without any it is nil: the
+          runtime keeps the list only when it holds a mock, and Runtime.Mocks is
+          omitted from the JSON when empty.
         name: mockList
         recv: a *App
         results: "[]model.Mock"
@@ -14179,6 +14189,16 @@ types:
         params: ctx context.Context, all []managedSecret, name string, stdin io.Reader, stdout, stderr io.Writer
         recv: a *App
         results: int
+      - doc: |-
+          readSecretValue reads the value setSecret keeps from standard input: raw
+          is every byte read, which the caller clears once the value is kept, and
+          value is raw without one trailing line ending. A non-zero status says why
+          there is none — a terminal, which would echo what is typed, an unreadable
+          or oversized input, or an empty one — once said on stderr.
+        name: readSecretValue
+        params: stdin io.Reader, name string, stderr io.Writer
+        recv: a *App
+        results: raw, value []byte, status int
       - doc: |-
           rotateSecrets makes a new version of one generated secret, or of every
           one, now.
@@ -16486,7 +16506,6 @@ types:
     methods:
       - doc: start runs the scheduler until stop.
         name: start
-        params: _ context.Context
         recv: r *schedRunner
         results: error
       - doc: |-
@@ -18957,7 +18976,7 @@ types:
         name: mu
         type: sync.Mutex
       - name: transport
-        type: plug.MailSink
+        type: plug.MailSender
       - name: capture
         type: plug.MailCaptureSource
       - doc: |-
@@ -19105,15 +19124,15 @@ types:
         name: openTransport
         params: ctx context.Context, a *App
         recv: m *Mailer
-        results: transport plug.MailSink, full plug.MailCaptureSource, relay smtpRelay, err error
+        results: transport plug.MailSender, full plug.MailCaptureSource, relay smtpRelay, err error
       - doc: |-
           current is the SMTP transport for the URL as it is now: rebuilt when the
           URL changed since the transport was built. A URL that went missing or no
           longer builds a transport leaves the one in use, and is logged once.
         name: current
-        params: ctx context.Context, a *App, transport plug.MailSink, relay smtpRelay
+        params: ctx context.Context, a *App, transport plug.MailSender, relay smtpRelay
         recv: m *Mailer
-        results: plug.MailSink
+        results: plug.MailSender
       - doc: |-
           failed logs a failed attempt as a warning. Whether the spool retries it or
           gives the mail up — its last attempt, a permanent refusal, a mail too old —

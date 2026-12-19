@@ -1079,7 +1079,7 @@ sequences:
       - bind: reason, _
         eval: errs.ReasonOf(err)
         to: errs
-      - bind: public
+      - bind: public, _
         eval: errs.PublicOf(err)
         to: errs
       - opt:
@@ -1546,7 +1546,7 @@ sequences:
                 when: err != nil
             - eval: conns.Add(1)
               to: conns.Add
-            - go: s.serveAccepted(&conns, c)
+            - go: s.serveAccepted(conns.Done, c)
               to: s.serveAccepted
           forever: true
   - of: (*Server).serveAccepted
@@ -1555,13 +1555,10 @@ sequences:
         kind: actor
       - id: (*Server).serveAccepted
         kind: self
-      - id: conns.Done
-        kind: value
       - id: swallowErr
         kind: internal
     steps:
-      - defer: conns.Done()
-        to: conns.Done
+      - defer: done()
       - eval: swallowErr(s.ServeConn(s.ctx, c))
         to: swallowErr
   - of: (*Server).acceptErr

@@ -88,29 +88,6 @@ type TransitionValue[S comparable] struct {
 	Delay time.Duration
 }
 
-// ChangeValue describes one stored transition, as an OnTransition hook
-// receives it.
-type ChangeValue[E any, S comparable] struct {
-	// Entity is the entity as stored after the transition.
-	Entity E
-	// At is when the transition was stored.
-	At time.Time
-	// Key is the entity's key in the store.
-	Key string
-	// Event is the transition's name; core/app/statemachine.CreateEvent for a
-	// creation.
-	Event string
-	// Actor is who fired it, as Config.Actor read it from the caller's
-	// context; empty when the machine's loop fired it.
-	Actor string
-	// From is the state left: the zero S for a creation.
-	From S
-	// To is the state entered.
-	To S
-	// Trigger says what fired it.
-	Trigger corestm.Trigger
-}
-
 // NewMachineSpec starts the declaration of a machine over entities of type E.
 // state returns a pointer to the entity's state field: the engine reads the
 // state through it and writes the new state through it, so the store stays

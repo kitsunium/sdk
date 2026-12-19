@@ -74,28 +74,28 @@ packages:
 
       # Concurrency
 
-      A TeeSink is safe for concurrent producers when its primary and spill
+      A Sink is safe for concurrent producers when its primary and spill
       sinks are. It holds no mutable per-record state.
 
-      Package tee — the TeeSink decorator that fans each record out to every
+      Package tee — the Sink decorator that fans each record out to every
       primary sink and spills to a dead-letter sink only when all primaries fail.
     functions:
       - doc: |-
-          NewTeeSink builds a TeeSink from cfg. The primaries slice is copied so
+          New builds a Sink from cfg. The primaries slice is copied so
           later caller mutation cannot affect the sink. A nil cfg.Spill disables the
           dead-letter seam.
         in:
           - name: cfg
             type: Config
-        name: NewTeeSink
+        name: New
         out:
-          - type: "*TeeSink"
+          - type: "*Sink"
     imports:
       corelogger: github.com/kitsunium/sdk/internal/core/observe/logger
     path: github.com/kitsunium/sdk/internal/service/observe/logger/middleware/tee
     types:
       - doc: |-
-          Config configures a TeeSink: the primary sinks every record is fanned out
+          Config configures a Sink: the primary sinks every record is fanned out
           to, plus an optional spill sink that receives a record only when every
           primary rejected it.
         name: Config
@@ -110,7 +110,7 @@ packages:
               name: Spill
               type: corelogger.Sink
       - doc: |-
-          TeeSink fans every record out to all primary sinks. When — and only when —
+          Sink fans every record out to all primary sinks. When — and only when —
           every primary rejects the record, it routes that record to the optional
           spill (dead-letter) sink. A record accepted by at least one primary is
           never spilled.
@@ -159,6 +159,6 @@ packages:
             out:
               - type: bool
             recv: pointer
-        name: TeeSink
+        name: Sink
         struct:
           unexported: true

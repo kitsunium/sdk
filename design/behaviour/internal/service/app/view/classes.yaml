@@ -63,7 +63,6 @@ constants:
 files:
   - decls:
       - initialSeenCapacity
-      - visitedKey
       - (*scanner).repeat
     name: cycles.go
   - decls: []
@@ -114,6 +113,7 @@ files:
       - reachable
       - reachableKind
       - reachableStruct
+      - visitedKey
       - scanner
       - scanUnsafe
       - (*scanner).walk
@@ -278,22 +278,6 @@ package:
   name: view
   purpose: Package view — the cycle detection the trust-type scan needs, kept in its own file so scan.go holds the walk and nothing else.
 types:
-  - doc: |-
-      visitedKey identifies a pointer already followed during one scan. The length
-      is carried for slices, mirroring encoding/json, so two slices sharing a
-      backing array are not mistaken for one.
-    fields:
-      - doc: typ is the static type at the visit site.
-        name: typ
-        type: reflect.Type
-      - doc: addr is the value's pointer.
-        name: addr
-        type: uintptr
-      - doc: extra is the slice length, or zero for every other kind.
-        name: extra
-        type: int
-    kind: struct
-    name: visitedKey
   - doc: |-
       htmlFactory builds html/template renderers. Empty struct: every parameter
       lives in the [coreview.Config] handed to New, so the factory itself is a
@@ -497,6 +481,22 @@ types:
         recv: r *renderer
         results: document []byte, err error
     name: renderer
+  - doc: |-
+      visitedKey identifies a pointer already followed during one scan. The length
+      is carried for slices, mirroring encoding/json, so two slices sharing a
+      backing array are not mistaken for one.
+    fields:
+      - doc: typ is the static type at the visit site.
+        name: typ
+        type: reflect.Type
+      - doc: addr is the value's pointer.
+        name: addr
+        type: uintptr
+      - doc: extra is the slice length, or zero for every other kind.
+        name: extra
+        type: int
+    kind: struct
+    name: visitedKey
   - doc: |-
       scanner carries the per-render walk state. It lives on the stack and its map
       is allocated lazily, so a scan that never passes

@@ -454,5 +454,6 @@ func TestMarshalIsDeterministic(t *testing.T) {
 // privateOf returns an SDK error's log-only message.
 func privateOf(err error) string {
 	//: the accessor walks the chain.
-	return errs.PrivateOf(err)
+	private, _ := errs.PrivateOf(err)
+	return private
 }

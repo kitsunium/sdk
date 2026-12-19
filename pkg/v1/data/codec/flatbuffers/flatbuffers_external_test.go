@@ -36,7 +36,7 @@ func (p *payload) SetBytes(data []byte) { p.raw = slices.Clone(data) }
 // The wrapper satisfies both adapter interfaces the facade names.
 var (
 	_ flatbuffers.BytesProvider = (*payload)(nil)
-	_ flatbuffers.BytesAcceptor = (*payload)(nil)
+	_ flatbuffers.BytesSetter   = (*payload)(nil)
 )
 
 // marshal encodes v through the registry under format.

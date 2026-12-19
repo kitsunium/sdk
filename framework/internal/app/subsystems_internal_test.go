@@ -127,7 +127,8 @@ func TestADeclarationWithoutItsSubsystemIsRefused(t *testing.T) {
 	if !errs.HasCode(err, CodeSubsystemMissing) {
 		t.Errorf("the refusal does not carry CodeSubsystemMissing: %v", err)
 	}
-	if got, want := errs.PublicOf(err), "a declaration needs a subsystem this program does not import"; got != want {
+	publicText, _ := errs.PublicOf(err)
+	if got, want := publicText, "a declaration needs a subsystem this program does not import"; got != want {
 		t.Errorf("the refusal's public text is %q, want %q", got, want)
 	}
 	if c, _ := errs.CodeOf(err); c.String() != "0.4.2.83" {
@@ -334,7 +335,8 @@ func TestAQueueOpenedWithoutItsSubsystemNamesTheImport(t *testing.T) {
 	withoutQueues(t)
 	a := NewApp("bare", NewService("bare", "Runs.")).With(InMemory(), Logs(io.Discard))
 	_, err := a.openQueue(&nodeBase{id: "bare/subscription/read"}, "", consumerPolicy(1))
-	if !errs.HasCode(err, CodeSubsystemMissing) || !strings.Contains(errs.PrivateOf(err), queuePackage) {
+	private, _ := errs.PrivateOf(err)
+	if !errs.HasCode(err, CodeSubsystemMissing) || !strings.Contains(private, queuePackage) {
 		t.Errorf("a queue opened without framework/app/queue: %v", err)
 	}
 }
@@ -429,7 +431,8 @@ func TestAWorkflowStartedWithoutItsSubsystemNamesTheImport(t *testing.T) {
 	tickets := svc.Store[probeTicket]("tickets", func(p probeTicket) string { return p.ID })
 	w := svc.Workflow("triage", tickets, func(p *probeTicket) *string { return &p.State }).Initial("new")
 	err := w.start(context.Background(), NewApp("desk", svc).With(InMemory(), Logs(io.Discard)))
-	if !errs.HasCode(err, CodeSubsystemMissing) || !strings.Contains(errs.PrivateOf(err), workflowPackage) {
+	private, _ := errs.PrivateOf(err)
+	if !errs.HasCode(err, CodeSubsystemMissing) || !strings.Contains(private, workflowPackage) {
 		t.Errorf("a workflow started without framework/app/workflow: %v", err)
 	}
 }
@@ -540,7 +543,8 @@ func TestAMailerWithoutItsSubsystemIsRefused(t *testing.T) {
 func TestAMailerStartedWithoutItsSubsystemNamesTheImport(t *testing.T) {
 	withoutMail(t)
 	err := NewMailer().start(context.Background(), nil)
-	if !errs.HasCode(err, CodeSubsystemMissing) || !strings.Contains(errs.PrivateOf(err), mailPackage) {
+	private, _ := errs.PrivateOf(err)
+	if !errs.HasCode(err, CodeSubsystemMissing) || !strings.Contains(private, mailPackage) {
 		t.Errorf("a mailer started without framework/app/mail: %v", err)
 	}
 }
@@ -645,8 +649,10 @@ func TestAJobIsJudgedAtTheStartThroughItsSubsystem(t *testing.T) {
 		}
 	}
 	app := NewApp("audit", svc).With(InMemory(), Logs(io.Discard))
-	if _, err := app.openScheduler([]*Job{every}); !errs.HasCode(err, CodeSubsystemMissing) || !strings.Contains(errs.PrivateOf(err), jobsPackage) {
-		t.Errorf("a scheduler opened without framework/app/jobs: %v", err)
+	_, openErr := app.openScheduler([]*Job{every})
+	private, _ := errs.PrivateOf(openErr)
+	if !errs.HasCode(openErr, CodeSubsystemMissing) || !strings.Contains(private, jobsPackage) {
+		t.Errorf("a scheduler opened without framework/app/jobs: %v", openErr)
 	}
 	refuse := &plug.JobDriverConfig{
 		Every: func(time.Duration) (plug.JobScheduleFunc, error) { return nil, errors.New("not positive") },

@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"testing"
 
@@ -86,16 +85,55 @@ func Test_cloneSpawnError(t *testing.T) {
 	for _, c := range tests {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			var refused atomic.Bool
-			retry, err := cloneSpawnError(c.err, "/sys/fs/cgroup/x", "/bin/true", &refused)
-			if refused.Load() != c.wantRetry {
-				t.Errorf("refusal remembered = %v, want %v", refused.Load(), c.wantRetry)
-			}
+			retry, err := cloneSpawnError(c.err, "/sys/fs/cgroup/x", "/bin/true")
 			if retry != c.wantRetry {
 				t.Fatalf("retry = %v, want %v", retry, c.wantRetry)
 			}
 			if !c.wantRetry && !errs.HasCode(err, c.wantCode) {
 				t.Errorf("err = %v, want code %v", err, c.wantCode)
+			}
+		})
+	}
+}
+
+// Test_forkFailed_remembersTheRefusedClone pins that a clone into a group
+// answered by ENOSYS is remembered, so every later spawn goes through the
+// trampoline, and that a refusal of another kind is not. It runs alone: the
+// flag is process-wide, and a parallel test would read it while it is set.
+func Test_forkFailed_remembersTheRefusedClone(t *testing.T) {
+	type tc struct {
+		name         string
+		cause        error
+		wantRefused  bool
+		wantSpawnErr bool
+	}
+	tests := []tc{
+		{"clone3 filtered", syscall.ENOSYS, true, false},
+		{"a group not delegated", syscall.EACCES, false, true},
+	}
+	for _, c := range tests {
+		t.Run(c.name, func(t *testing.T) {
+			restore := cloneIntoCgroupRefused.Load()
+			cloneIntoCgroupRefused.Store(false)
+			t.Cleanup(func() { cloneIntoCgroupRefused.Store(restore) })
+			spec := coreproc.Spec{Path: shellPath, Args: []string{"sh", "-c", "exit 0"}}
+			sio, err := buildStdio(spec)
+			if err != nil {
+				t.Fatalf("buildStdio = %v, want nil", err)
+			}
+			started, claim, ferr := forkFailed(spec, sio, true, c.cause)
+			if got := cloneIntoCgroupRefused.Load(); got != c.wantRefused {
+				t.Errorf("refusal remembered = %v, want %v", got, c.wantRefused)
+			}
+			if (ferr != nil) != c.wantSpawnErr {
+				t.Errorf("forkFailed error = %v, want an error: %v", ferr, c.wantSpawnErr)
+			}
+			if started != nil {
+				//: the retry spawned a real child: reap it through its claim.
+				if _, _, werr := collectExit(started, claim); werr != nil {
+					t.Logf("reaping the child: %v", werr)
+				}
+				sio.closeAll()
 			}
 		})
 	}

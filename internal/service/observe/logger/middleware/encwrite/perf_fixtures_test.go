@@ -53,9 +53,9 @@ func perfWrite(tb testing.TB) func() {
 	if err != nil {
 		tb.Fatalf("NewKey: %v", err)
 	}
-	w, err := encwrite.NewEncWriter(encwrite.Config{Sink: perfDiscard{}, Key: key})
+	w, err := encwrite.New(encwrite.Config{Sink: perfDiscard{}, Key: key})
 	if err != nil {
-		tb.Fatalf("NewEncWriter: %v", err)
+		tb.Fatalf("New: %v", err)
 	}
 	ctx := context.Background()
 	record := []byte(`time=2026-11-11T12:00:00Z level=INFO msg="request served" method=GET path=/v1/items status=200 dur=1.2ms`)

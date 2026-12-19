@@ -40,9 +40,9 @@ var keyBytes func(k corecrypto.Key) []byte = func(k corecrypto.Key) []byte {
 	return k.Bytes()
 }
 
-// EncWriter seals each record's bytes under a per-sink subkey and writes the
+// Writer seals each record's bytes under a per-sink subkey and writes the
 // length-prefixed sealed box to the downstream sink. Safe for concurrent use.
-type EncWriter struct {
+type Writer struct {
 	// mu serializes Write / Flush / Close against concurrent producers.
 	mu sync.Mutex
 	// downstream receives the framed sealed box plus the originating record.
@@ -58,10 +58,10 @@ type EncWriter struct {
 	sealer corecrypto.Sealer
 }
 
-// NewEncWriter builds an EncWriter from cfg, deriving the per-sink subkey
+// New builds an Writer from cfg, deriving the per-sink subkey
 // via HKDF-SHA256. It returns an error wrapping EncWriteSealFailed when the
 // subkey cannot be derived from cfg.Key.
-func NewEncWriter(cfg Config) (writer *EncWriter, err error) {
+func New(cfg Config) (writer *Writer, err error) {
 	//: pick the configured info label or fall back to the purpose default.
 	info := cfg.Info
 	//: an empty label would leave the subkey unbound to a purpose.
@@ -84,7 +84,7 @@ func NewEncWriter(cfg Config) (writer *EncWriter, err error) {
 		sealer = nil
 	}
 	//: hand back the ready sink wrapping the configured downstream.
-	return &EncWriter{downstream: cfg.Sink, key: cfg.Key, subkey: subkey, sealer: sealer}, nil
+	return &Writer{downstream: cfg.Sink, key: cfg.Key, subkey: subkey, sealer: sealer}, nil
 }
 
 // deriveSubkey derives the per-sink subkey from master via HKDF-SHA256 under the
@@ -128,7 +128,7 @@ func deriveSubkey(master corecrypto.Key, info string) (subkey corecrypto.Key, er
 
 // Write seals p under the per-sink subkey, frames it with a length prefix, and
 // delivers it to the downstream sink. It returns the downstream byte count.
-func (s *EncWriter) Write(ctx context.Context, r corelogger.RecordEvent, p []byte) (n int, err error) {
+func (s *Writer) Write(ctx context.Context, r corelogger.RecordEvent, p []byte) (n int, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	bp := buffer.GetSize(lenPrefixBytes + len(p) + sealOverhead)
@@ -146,7 +146,7 @@ func (s *EncWriter) Write(ctx context.Context, r corelogger.RecordEvent, p []byt
 
 // WantsAttrs answers corelogger.AttrsRequester for the downstream sink,
 // which receives the record unchanged.
-func (s *EncWriter) WantsAttrs() bool {
+func (s *Writer) WantsAttrs() bool {
 	//: the record reaches the wrapped sink as it came.
 	return corelogger.SinkWantsAttrs(s.downstream)
 }
@@ -154,7 +154,7 @@ func (s *EncWriter) WantsAttrs() bool {
 // sealFramed appends to dst the 4-byte length prefix and the box of p sealed
 // under the per-sink subkey (nonce hidden in the box), then writes the box's
 // length into the prefix.
-func (s *EncWriter) sealFramed(dst, p []byte) (framed []byte, err error) {
+func (s *Writer) sealFramed(dst, p []byte) (framed []byte, err error) {
 	framed, serr := s.sealTo(append(dst, 0, 0, 0, 0), p)
 	//: a seal fault (entropy / unknown scheme) aborts before delivery.
 	if serr != nil {
@@ -172,7 +172,7 @@ func (s *EncWriter) sealFramed(dst, p []byte) (framed []byte, err error) {
 
 // sealTo appends the box of p to dst: through the sealer bound at
 // construction, or crypto.Seal when there is none.
-func (s *EncWriter) sealTo(dst, p []byte) (sealed []byte, err error) {
+func (s *Writer) sealTo(dst, p []byte) (sealed []byte, err error) {
 	//: the cipher built once.
 	if s.sealer != nil {
 		//: the box after dst's prefix.
@@ -190,7 +190,7 @@ func (s *EncWriter) sealTo(dst, p []byte) (sealed []byte, err error) {
 
 // Flush forwards the flush to the downstream sink; this middleware buffers
 // nothing of its own.
-func (s *EncWriter) Flush(ctx context.Context) error {
+func (s *Writer) Flush(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	//: delegate straight to the downstream sink.
@@ -199,7 +199,7 @@ func (s *EncWriter) Flush(ctx context.Context) error {
 
 // Close zeroizes the master key and the derived subkey on every path, then
 // closes the downstream sink.
-func (s *EncWriter) Close() error {
+func (s *Writer) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	//: clear the master key material before returning, regardless of outcome.

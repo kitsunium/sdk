@@ -53,7 +53,7 @@
 // which reaches no ssh code, while golang.org/x/crypto/ssh, and the
 // golang.org/x/sys it brings, are required by this module and nothing else.
 //
-//	identity := ssh.NewSSHIdentity("") // the user's ~/.ssh
+//	identity := ssh.NewIdentity("") // the user's ~/.ssh
 //	service := entitlement.New(identity, vendorKey, &product)
 //	grant, err := service.Verify(time.Now())
 //

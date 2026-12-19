@@ -229,7 +229,7 @@ func parseHello(f frameValue) (peerMax int, err error) {
 func errorFrame(id uint64, err error) []byte {
 	code, ok := errs.CodeOf(err)
 	reason, _ := errs.ReasonOf(err)
-	public := errs.PublicOf(err)
+	public, _ := errs.PublicOf(err)
 	//: an error without a code, or with a reason the wire cannot carry.
 	if !ok || reason == "" || len(reason) > maxNameBytes {
 		code, reason, public = corerpc.CodeRemoteFailed, corerpc.RemoteFailed.Reason(), corerpc.RemoteFailed.Public()

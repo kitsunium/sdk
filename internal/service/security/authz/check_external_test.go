@@ -69,13 +69,13 @@ func TestEveryRefusalRendersTheSameSentence(t *testing.T) {
 		svcauthz.Check(t.Context(), failing(coreauthz.AttributeMissing), anyRequest()),
 	}
 	wantMessage := refusals[0].Error()
-	wantPublic := errs.PublicOf(refusals[0])
+	wantPublic, _ := errs.PublicOf(refusals[0])
 	for index, err := range refusals[1:] {
 		if got := err.Error(); got != wantMessage {
 			t.Errorf("refusal %d renders %q, want %q — the wire form must not vary",
 				index+1, got, wantMessage)
 		}
-		if got := errs.PublicOf(err); got != wantPublic {
+		if got, _ := errs.PublicOf(err); got != wantPublic {
 			t.Errorf("refusal %d public = %q, want %q", index+1, got, wantPublic)
 		}
 		if status := errs.HTTPStatusOf(err); status != 403 {

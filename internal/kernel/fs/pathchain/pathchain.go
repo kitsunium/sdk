@@ -349,15 +349,14 @@ func rootOf(target, fallback string) string {
 
 // split breaks a path into its non-empty components.
 func split(path string) []string {
-	parts := strings.FieldsFunc(path, isSeparator)
 	//: FieldsFunc drops empty fields, so repeated and trailing separators need
-	//: no second pass — and a path that is nothing but separators yields an
-	//: EMPTY slice rather than one empty component, which is the answer the
+	//: no second pass — and a path that is nothing but separators yields no
+	//: component rather than one empty component, which is the answer the
 	//: walk wants: "/" has no components below its root.
+	parts := strings.FieldsFunc(path, isSeparator)
+	//: no component at all: nil, which the walk reads by its length only.
 	if len(parts) == 0 {
-		//: an explicit empty slice, so no caller has to decide whether a nil
-		//: means "no components" or "not computed".
-		return []string{}
+		return nil
 	}
 	return parts
 }

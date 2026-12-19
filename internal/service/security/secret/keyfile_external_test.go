@@ -90,7 +90,8 @@ func TestKeyFileRefusesWhatIsNotOneKey(t *testing.T) {
 		if !errs.HasCode(err, coresecret.CodeKeyFileInvalid) {
 			t.Fatalf("%s: KeyFile = %v, want KEY_FILE_INVALID", c.name, err)
 		}
-		if strings.Contains(err.Error()+errs.PrivateOf(err)+fieldText(err), "kkkk") {
+		private, _ := errs.PrivateOf(err)
+		if strings.Contains(err.Error()+private+fieldText(err), "kkkk") {
 			t.Errorf("%s: the refusal repeats the file's content", c.name)
 		}
 		after, readErr := os.ReadFile(path)

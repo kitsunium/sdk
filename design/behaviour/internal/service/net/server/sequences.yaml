@@ -2053,7 +2053,7 @@ sequences:
         kind: internal
     steps:
       - bind: raw, ok
-        eval: pc.(rawConnProvider)
+        eval: pc.(syscall.Conn)
       - opt:
           do:
             - return: "&portableReader{pc: pc}"
@@ -2090,7 +2090,7 @@ sequences:
           name: pin
           type: "*pinWriter"
       - bind: raw, hasRaw
-        eval: pc.(rawConnProvider)
+        eval: pc.(syscall.Conn)
       - opt:
           do:
             - set: pin
@@ -10149,7 +10149,7 @@ sequences:
       - id: newMultiReader
         kind: self
       - id: sc.SyscallConn
-        kind: internal
+        kind: value
     steps:
       - bind: raw, rerr
         eval: sc.SyscallConn()
@@ -10735,7 +10735,7 @@ sequences:
       - id: newMultiWriter
         kind: self
       - id: sc.SyscallConn
-        kind: internal
+        kind: value
       - id: raw.Control
         kind: value
       - id: w.gso.Store
@@ -13645,7 +13645,7 @@ sequences:
       - id: newPinWriter
         kind: self
       - id: sc.SyscallConn
-        kind: internal
+        kind: value
       - id: socketFamily
         kind: internal
       - id: sendmmsg

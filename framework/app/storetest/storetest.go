@@ -305,7 +305,7 @@ func (s *suite) start(t *testing.T) {
 }
 
 // stop stops the case's product, once.
-func (s *suite) stop(t *testing.T) {
+func (s *suite) stop(t testing.TB) {
 	t.Helper()
 	if s.stopped {
 		return
@@ -341,7 +341,7 @@ func message(err error) string {
 }
 
 // expect fails the test when err's code is not want.
-func expect(t *testing.T, what string, err error, want string) {
+func expect(t testing.TB, what string, err error, want string) {
 	t.Helper()
 	if code(err) != want {
 		t.Errorf("%s: %v", what, err)
@@ -349,7 +349,7 @@ func expect(t *testing.T, what string, err error, want string) {
 }
 
 // must stops the test on err.
-func must(t *testing.T, err error) {
+func must(t testing.TB, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
@@ -357,7 +357,7 @@ func must(t *testing.T, err error) {
 }
 
 // eventually waits up to five seconds for cond.
-func eventually(t *testing.T, what string, cond func() bool) {
+func eventually(t testing.TB, what string, cond func() bool) {
 	t.Helper()
 	for deadline := time.Now().Add(waitFor); time.Now().Before(deadline); time.Sleep(pollEvery) {
 		if cond() {
@@ -692,7 +692,7 @@ func hooksAfterTheCommit(t *testing.T, s *suite) {
 }
 
 // ns are the numbers and the N of a page's versions, newest first.
-func ns(t *testing.T, s *suite, key string) []string {
+func ns(t testing.TB, s *suite, key string) []string {
 	t.Helper()
 	revs, err := s.pages.Revisions(t.Context(), key)
 	if err != nil {
@@ -924,7 +924,7 @@ func trashNeedsRevisions(t *testing.T, s *suite) {
 }
 
 // expectTrash checks what the pages' trash holds.
-func expectTrash(t *testing.T, s *suite, what string, want []app.Tombstone) {
+func expectTrash(t testing.TB, s *suite, what string, want []app.Tombstone) {
 	t.Helper()
 	got, err := s.pages.Trashed(t.Context())
 	if err != nil {

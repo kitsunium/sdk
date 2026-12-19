@@ -34,7 +34,8 @@ func placeTyped(data []byte, err error) error {
 		return placed(err, cap(data)-cap(rest))
 	}
 	//: the wire is whole but longer than one record: the first trailing byte.
-	if werr == nil && len(rest) != 0 && errs.PrivateOf(err) == privateTrailing {
+	private, _ := errs.PrivateOf(err)
+	if werr == nil && len(rest) != 0 && private == privateTrailing {
 		return placed(err, len(data)-len(rest))
 	}
 	//: not a wire fault the walk can place.

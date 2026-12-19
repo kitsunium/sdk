@@ -96,7 +96,7 @@ func BenchmarkPublicOf(b *testing.B) {
 	b.ResetTimer()
 	for b.Loop() {
 		//: return the deepest *Error's wire-safe Public string.
-		sinkOfString = PublicOf(errBenchChain)
+		sinkOfString, _ = PublicOf(errBenchChain)
 	}
 }
 
@@ -106,7 +106,7 @@ func BenchmarkPublicOf_Parallel(b *testing.B) {
 	b.RunParallel(func(pb *testing.PB) {
 		//: each P reads the shared chain's Public without mutation.
 		for pb.Next() {
-			sinkOfString = PublicOf(errBenchChain)
+			sinkOfString, _ = PublicOf(errBenchChain)
 		}
 	})
 }
@@ -118,7 +118,7 @@ func BenchmarkPrivateOf(b *testing.B) {
 	b.ResetTimer()
 	for b.Loop() {
 		//: return the deepest *Error's log-only Private string.
-		sinkOfString = PrivateOf(errBenchChain)
+		sinkOfString, _ = PrivateOf(errBenchChain)
 	}
 }
 
@@ -128,7 +128,7 @@ func BenchmarkPrivateOf_Parallel(b *testing.B) {
 	b.RunParallel(func(pb *testing.PB) {
 		//: immutable Private read across all P goroutines.
 		for pb.Next() {
-			sinkOfString = PrivateOf(errBenchChain)
+			sinkOfString, _ = PrivateOf(errBenchChain)
 		}
 	})
 }

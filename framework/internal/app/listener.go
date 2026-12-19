@@ -235,7 +235,8 @@ func (l *Listener) accept(ctx context.Context, a *App, ln accepter) {
 		conn, err := ln.Accept()
 		if err != nil {
 			if !errs.HasCode(err, ipc.CodeClosed) {
-				logger.Warn(a.baseCtx, a.log, "a listener stopped accepting", logger.String("node", l.id), logger.String("error", errs.PublicOf(err)))
+				public, _ := errs.PublicOf(err)
+				logger.Warn(a.baseCtx, a.log, "a listener stopped accepting", logger.String("node", l.id), logger.String("error", public))
 			}
 			return
 		}
@@ -321,7 +322,8 @@ func (l *Listener) stop(ctx context.Context, a *App) error {
 // closed is not worth a line.
 func closeLogged(a *App, id string, c io.Closer) {
 	if err := c.Close(); err != nil && !errs.HasCode(err, ipc.CodeClosed) && !errors.Is(err, net.ErrClosed) {
-		logger.Debug(a.baseCtx, a.log, "closing a connection", logger.String("node", id), logger.String("error", errs.PublicOf(err)))
+		public, _ := errs.PublicOf(err)
+		logger.Debug(a.baseCtx, a.log, "closing a connection", logger.String("node", id), logger.String("error", public))
 	}
 }
 

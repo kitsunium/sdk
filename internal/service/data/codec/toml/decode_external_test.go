@@ -493,7 +493,8 @@ func TestRefusalNeverQuotesTheDocument(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%q decoded", doc)
 		}
-		rendered := err.Error() + errs.PrivateOf(err)
+		private, _ := errs.PrivateOf(err)
+		rendered := err.Error() + private
 		//: every field too.
 		for _, f := range errs.FieldsOf(err) {
 			rendered += f.Key() + "=" + f.StringValue()

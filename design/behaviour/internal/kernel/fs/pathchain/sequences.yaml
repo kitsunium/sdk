@@ -315,7 +315,7 @@ sequences:
         to: strings
       - opt:
           do:
-            - return: "[]string{}"
+            - return: nil
           when: len(parts) == 0
       - return: parts
   - of: isSeparator

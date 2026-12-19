@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"runtime/debug"
-	"sync"
 	"time"
 
 	coresched "github.com/kitsunium/sdk/internal/core/app/scheduler"
@@ -27,9 +26,8 @@ func (s *scheduler) Run(ctx context.Context) error {
 	}
 	//: released last, so a caller may Add and Run again afterwards.
 	defer s.finish()
-	var wg sync.WaitGroup
 	//: the graceful drain. Deferred so it also covers the early returns below.
-	defer wg.Wait()
+	defer s.jobs.Wait()
 	now := s.clk.Now()
 	//: every entry is armed from ONE reading, so two entries with the same
 	//: schedule get the same first deadline.
@@ -37,11 +35,11 @@ func (s *scheduler) Run(ctx context.Context) error {
 		e.arm(now)
 	}
 	//: the loop owns the timer and the firing from here.
-	return s.loop(ctx, entries, &wg)
+	return s.loop(ctx, entries)
 }
 
 // loop waits for the earliest deadline, fires what is due, and re-arms.
-func (s *scheduler) loop(ctx context.Context, entries []*entry, wg *sync.WaitGroup) error {
+func (s *scheduler) loop(ctx context.Context, entries []*entry) error {
 	due, ok := earliest(entries)
 	//: no entry will ever fire — including the legitimate case of a scheduler
 	//: with no entries at all, which waits for ctx exactly like a busy one.
@@ -66,13 +64,13 @@ func (s *scheduler) loop(ctx context.Context, entries []*entry, wg *sync.WaitGro
 		select {
 		//: cancellation is a clean stop; the drain happens in Run.
 		case <-ctx.Done():
-			//: Run's deferred wg.Wait does the draining.
+			//: Run's deferred jobs.Wait does the draining.
 			return nil
 		//: read the clock AFTER waking, never the delivered instant: on a
 		//: machine that slept the wake is late, and HOW late is exactly what
 		//: the missed-deadline rule needs to see.
 		case <-fires:
-			s.fire(ctx, entries, wg, s.clk.Now())
+			s.fire(ctx, entries, s.clk.Now())
 		}
 		due, ok = earliest(entries)
 		//: every entry became exhausted while we were firing.
@@ -115,11 +113,11 @@ func earliest(entries []*entry) (due time.Time, found bool) {
 
 // fire starts every entry that is due at now, or reports it skipped.
 //
-// Lifecycle: one goroutine per fired entry, registered on wg before it starts
-// and released when the job returns. Run's deferred wg.Wait is the single join
+// Lifecycle: one goroutine per fired entry, registered on s.jobs before it
+// starts and released when the job returns. Run's deferred jobs.Wait is the single join
 // point, so nothing started here outlives Run — a job that ignores ctx delays
 // the return rather than escaping it.
-func (s *scheduler) fire(ctx context.Context, entries []*entry, wg *sync.WaitGroup, now time.Time) {
+func (s *scheduler) fire(ctx context.Context, entries []*entry, now time.Time) {
 	//: registration order, so two entries due at the same instant start in an
 	//: order the caller can predict.
 	for _, e := range entries {
@@ -137,7 +135,7 @@ func (s *scheduler) fire(ctx context.Context, entries []*entry, wg *sync.WaitGro
 		}
 		//: the newest fire replaces the run still going.
 		if e.overlap == coresched.OverlapReplace {
-			s.replace(ctx, wg, e, scheduled, missed)
+			s.replace(ctx, e, scheduled, missed)
 			//: next entry.
 			continue
 		}
@@ -155,11 +153,11 @@ func (s *scheduler) fire(ctx context.Context, entries []*entry, wg *sync.WaitGro
 			continue
 		}
 		e.busy.Store(true)
-		wg.Add(1)
 		//: each job runs on its own goroutine so a slow one never delays
 		//: another entry's deadline — which is what makes overlap a question
 		//: worth answering in the first place.
-		go s.run(ctx, wg, e, scheduled, missed)
+		s.jobs.Add(1)
+		go s.run(ctx, e, scheduled, missed)
 	}
 }
 
@@ -168,9 +166,9 @@ func (s *scheduler) fire(ctx context.Context, entries []*entry, wg *sync.WaitGro
 // and its context cancelled, and the new run waits for that one to return
 // before it starts, so two runs of the entry never overlap.
 //
-// Lifecycle: one goroutine, registered on wg like every other run, so Run's
-// deferred wg.Wait joins it.
-func (s *scheduler) replace(ctx context.Context, wg *sync.WaitGroup, e *entry, scheduled time.Time, missed int) {
+// Lifecycle: one goroutine, registered on s.jobs like every other run, so
+// Run's deferred jobs.Wait joins it.
+func (s *scheduler) replace(ctx context.Context, e *entry, scheduled time.Time, missed int) {
 	runCtx, cancel := context.WithCancel(ctx)
 	next := &replaceable{cancel: cancel}
 	//: released by the run's goroutine once its result is published.
@@ -181,8 +179,8 @@ func (s *scheduler) replace(ctx context.Context, wg *sync.WaitGroup, e *entry, s
 		prev.replaced.Store(true)
 		prev.cancel()
 	}
-	wg.Add(1)
-	go s.runReplacing(runCtx, wg, replacement{entry: e, mine: next, prev: prev, scheduled: scheduled, missed: missed})
+	s.jobs.Add(1)
+	go s.runReplacing(runCtx, replacement{entry: e, mine: next, prev: prev, scheduled: scheduled, missed: missed})
 }
 
 // replacement is one fire of an OverlapReplace entry, as runReplacing runs
@@ -199,8 +197,8 @@ type replacement struct {
 // runReplacing runs one fire of an OverlapReplace entry once the run it
 // replaced has returned and published its result. A run replaced while it
 // was still waiting never starts, and is reported Replaced.
-func (s *scheduler) runReplacing(ctx context.Context, wg *sync.WaitGroup, r replacement) {
-	defer wg.Done()
+func (s *scheduler) runReplacing(ctx context.Context, r replacement) {
+	defer s.jobs.Done()
 	e, mine := r.entry, r.mine
 	//: released after the result is published, so the run after this one
 	//: starts after its predecessor's result.
@@ -228,8 +226,8 @@ func (s *scheduler) runReplacing(ctx context.Context, wg *sync.WaitGroup, r repl
 }
 
 // run executes one job and publishes its result.
-func (s *scheduler) run(ctx context.Context, wg *sync.WaitGroup, e *entry, scheduled time.Time, missed int) {
-	defer wg.Done()
+func (s *scheduler) run(ctx context.Context, e *entry, scheduled time.Time, missed int) {
+	defer s.jobs.Done()
 	started := s.clk.Now()
 	jobErr := invoke(ctx, e)
 	result := coresched.ResultValue{

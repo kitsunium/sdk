@@ -132,7 +132,8 @@ func TestUnmarshal_appendixA(t *testing.T) {
 		t.Helper()
 		var got any
 		if err := cbor.New().Unmarshal(mustHex(t, tc.data), &got); err != nil {
-			t.Fatalf("%s: Unmarshal err = %v (%s)", tc.name, err, errs.PrivateOf(err))
+			private, _ := errs.PrivateOf(err)
+			t.Fatalf("%s: Unmarshal err = %v (%s)", tc.name, err, private)
 		}
 		if !sameDeep(got, tc.want) {
 			t.Errorf("%s: got %#v (%T), want %#v (%T)", tc.name, got, got, tc.want, tc.want)
@@ -198,8 +199,9 @@ func TestUnmarshal_untypedRefusals(t *testing.T) {
 		t.Helper()
 		var got any
 		err := cbor.New().Unmarshal(mustHex(t, tc.data), &got)
-		if !errs.HasReason(err, "UNMARSHAL_FAILED") || !strings.Contains(errs.PrivateOf(err), tc.detail) {
-			t.Errorf("%s: err = %v (%s), want %q", tc.name, err, errs.PrivateOf(err), tc.detail)
+		private, _ := errs.PrivateOf(err)
+		if !errs.HasReason(err, "UNMARSHAL_FAILED") || !strings.Contains(private, tc.detail) {
+			t.Errorf("%s: err = %v (%s), want %q", tc.name, err, private, tc.detail)
 		}
 	}
 	for _, tc := range tests {
@@ -235,7 +237,7 @@ func TestUnmarshal_documentRefusals(t *testing.T) {
 	runCase := func(t *testing.T, tc tc) {
 		t.Helper()
 		err := cbor.New().Unmarshal(mustHex(t, tc.data), tc.target)
-		got := errs.PrivateOf(err)
+		got, _ := errs.PrivateOf(err)
 		//: a misuse names the target's type in a field, not in the text.
 		if tc.reason == "TARGET_INVALID" {
 			got = fieldValue(err, "target")

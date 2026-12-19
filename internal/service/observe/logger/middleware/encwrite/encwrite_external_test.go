@@ -68,18 +68,18 @@ func newKey(t *testing.T) corecrypto.Key {
 	return key
 }
 
-// newSink builds an EncWriter over down with a fresh key and fixed info.
-func newSink(t *testing.T, down corelogger.Sink) *encwrite.EncWriter {
+// newSink builds an Writer over down with a fresh key and fixed info.
+func newSink(t *testing.T, down corelogger.Sink) *encwrite.Writer {
 	t.Helper()
-	s, err := encwrite.NewEncWriter(encwrite.Config{Sink: down, Key: newKey(t), Info: "test"})
+	s, err := encwrite.New(encwrite.Config{Sink: down, Key: newKey(t), Info: "test"})
 	//: a valid config must construct without error.
 	if err != nil {
-		t.Fatalf("NewEncWriter: %v", err)
+		t.Fatalf("New: %v", err)
 	}
 	return s
 }
 
-func Test_NewEncWriter(t *testing.T) {
+func Test_New(t *testing.T) {
 	t.Parallel()
 	//: table of construction scenarios.
 	tests := []struct {
@@ -92,10 +92,10 @@ func Test_NewEncWriter(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			s, err := encwrite.NewEncWriter(encwrite.Config{Sink: &recordingSink{}, Key: newKey(t), Info: tc.info})
+			s, err := encwrite.New(encwrite.Config{Sink: &recordingSink{}, Key: newKey(t), Info: tc.info})
 			//: both an explicit and an empty info must construct cleanly.
 			if err != nil || s == nil {
-				t.Fatalf("NewEncWriter=(%v,%v)", s, err)
+				t.Fatalf("New=(%v,%v)", s, err)
 			}
 		})
 	}
@@ -124,7 +124,7 @@ func runWriteCase(t *testing.T, writeErr error, wantErr bool) {
 	}
 }
 
-func Test_EncWriter_Write(t *testing.T) {
+func Test_Writer_Write(t *testing.T) {
 	t.Parallel()
 	//: table of write scenarios.
 	tests := []struct {
@@ -159,7 +159,7 @@ func runFlushCase(t *testing.T, flushErr error, wantErr bool) {
 	}
 }
 
-func Test_EncWriter_Flush(t *testing.T) {
+func Test_Writer_Flush(t *testing.T) {
 	t.Parallel()
 	//: table of flush scenarios.
 	tests := []struct {
@@ -194,7 +194,7 @@ func runCloseCase(t *testing.T, closeErr error, wantErr bool) {
 	}
 }
 
-func Test_EncWriter_Close(t *testing.T) {
+func Test_Writer_Close(t *testing.T) {
 	t.Parallel()
 	//: table of close scenarios.
 	tests := []struct {
@@ -218,10 +218,10 @@ func Test_EncWriter_Close(t *testing.T) {
 func runRoundTripCase(t *testing.T, info string, plaintext []byte) {
 	t.Helper()
 	down := &recordingSink{}
-	s, err := encwrite.NewEncWriter(encwrite.Config{Sink: down, Key: newKey(t), Info: info})
+	s, err := encwrite.New(encwrite.Config{Sink: down, Key: newKey(t), Info: info})
 	//: construction must succeed for the round-trip.
 	if err != nil {
-		t.Fatalf("NewEncWriter: %v", err)
+		t.Fatalf("New: %v", err)
 	}
 	//: a write seals + frames the plaintext into down.last.
 	if _, werr := s.Write(t.Context(), corelogger.RecordEvent{}, plaintext); werr != nil {
@@ -247,7 +247,7 @@ func runRoundTripCase(t *testing.T, info string, plaintext []byte) {
 	}
 }
 
-func Test_EncWriter_RoundTrip(t *testing.T) {
+func Test_Writer_RoundTrip(t *testing.T) {
 	t.Parallel()
 	//: table of round-trip payloads.
 	tests := []struct {
@@ -266,9 +266,9 @@ func Test_EncWriter_RoundTrip(t *testing.T) {
 	}
 }
 
-func Test_EncWriter_writeAfterClose(t *testing.T) {
+func Test_Writer_writeAfterClose(t *testing.T) {
 	t.Parallel()
-	//: the post-Close contract: EncWriter adds no guard, so a Write after Close
+	//: the post-Close contract: Writer adds no guard, so a Write after Close
 	//: still reaches the (now closed) downstream exactly once.
 	tests := []struct {
 		name    string
@@ -285,7 +285,7 @@ func Test_EncWriter_writeAfterClose(t *testing.T) {
 			if cerr := s.Close(); cerr != nil {
 				t.Fatalf("Close: %v", cerr)
 			}
-			//: EncWriter does not guard post-Close writes — the call still reaches
+			//: Writer does not guard post-Close writes — the call still reaches
 			//: the (now closed) downstream. This documents the current contract.
 			if _, err := s.Write(t.Context(), corelogger.RecordEvent{}, []byte(tc.payload)); err != nil {
 				t.Fatalf("Write after Close: %v", err)

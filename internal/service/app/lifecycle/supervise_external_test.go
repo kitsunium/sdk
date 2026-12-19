@@ -170,7 +170,7 @@ func TestTheSupervisorRestartsAfterEveryEarlyEnd(t *testing.T) {
 	if !kerrs.HasCode(ended[1].Err, corelc.CodeRunPanicked) {
 		t.Errorf("run 2 ended with %v, want RunPanicked", ended[1].Err)
 	}
-	if public := kerrs.PublicOf(ended[1].Err); public != "The supervised function panicked and was recovered" {
+	if public, _ := kerrs.PublicOf(ended[1].Err); public != "The supervised function panicked and was recovered" {
 		t.Errorf("the panic's Public text is %q", public)
 	}
 	if ended[2].Err != nil || ended[2].Stopping {

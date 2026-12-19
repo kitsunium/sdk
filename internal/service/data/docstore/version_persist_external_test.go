@@ -318,7 +318,9 @@ func TestVersionsFilesThatAreNotAStores(t *testing.T) {
 			}
 			_, err := openWith(versionedConfig(fsys, 2, nil))
 			requireCode(t, err, coredocstore.CodeLoadFailed, c.name)
-			if quotes(err.Error()+errs.PublicOf(err)+errs.PrivateOf(err)+fieldsText(err), secret, "acc_9") {
+			private, _ := errs.PrivateOf(err)
+			public, _ := errs.PublicOf(err)
+			if quotes(err.Error()+public+private+fieldsText(err), secret, "acc_9") {
 				t.Errorf("%s: the refusal quotes the file: %s", c.name, fieldsText(err))
 			}
 		})

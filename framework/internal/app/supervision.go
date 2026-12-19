@@ -198,9 +198,10 @@ func (a *App) gaveUp(l *loopState, node string, g lifecycle.GiveUp, err error) {
 	l.givenUp(a, err)
 	a.problem(node, say("supervision.gave-up", "node", node, "restarts", g.Restarts, "within", g.Within.String(),
 		"check", supervisedCheck+node))
+	public, _ := errs.PublicOf(err)
 	logger.Error(context.Background(), a.log, "the framework gave up restarting "+node+": the product is no longer live",
 		logger.String("node", node), logger.Int("restarts", g.Restarts), logger.String("within", g.Within.String()),
-		logger.String("error", errs.PublicOf(err)))
+		logger.String("error", public))
 	a.reportGaveUp(node, err)
 }
 
@@ -211,7 +212,8 @@ func loopGaveUp(node string, g lifecycle.GiveUp, last error) error {
 		errs.String("loop", node), errs.Int("restarts", g.Restarts), errs.String("within", g.Within.String()),
 	}
 	if last != nil {
-		fields = append(fields, errs.String("last", errs.PublicOf(last)))
+		public, _ := errs.PublicOf(last)
+		fields = append(fields, errs.String("last", public))
 	}
 	return failure(CodeGaveUp, "GAVE_UP", "a loop failed too often and the framework stopped running it", nil, fields...)
 }

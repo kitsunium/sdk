@@ -537,8 +537,19 @@ budgets:
   # 0.035) and +5.13 % (p = 0.043) over four benchstat runs of ten samples,
   # +2.91 % pooled over the forty (p < 0.001). So kit writes it as
   # kerrs.ReasonOf's variable until the accessor inlines within the budget.
+  # errs.PublicOf and errs.PrivateOf joined it when they took ReasonOf's
+  # (string, bool) form (kodflow/ktn-linter#1361, KTN-FUNC-EMPTYSENTINEL):
+  # their kernel accessors now cost 75 like ReasonOf's, their forwarders 88
+  # where the string forms cost 77 and inlined, and kit refuses a generation
+  # that turns an inlined forwarder into a call. A single-return accessor was
+  # tried and costs 90. Same shape, same cost as ReasonOf, so the same form:
+  # a variable until the kernel accessors inline within the budget.
   # Every other forwarder is a function, whatever it costs.
   - fn: go:github.com/kitsunium/sdk/pkg/v1/errs.ReasonOf
+    inline: true
+  - fn: go:github.com/kitsunium/sdk/pkg/v1/errs.PublicOf
+    inline: true
+  - fn: go:github.com/kitsunium/sdk/pkg/v1/errs.PrivateOf
     inline: true
   - fn: go:github.com/kitsunium/sdk/internal/kernel/errs.(*Error).Code
     inline: true
@@ -826,7 +837,7 @@ budgets:
   # at construction (crypto.NewSealer), the box sealed straight after its
   # length prefix into a frame borrowed from the kernel's buffer pool, the
   # nonce drawn into its place in the box. Nothing a record — it was 6.
-  - fn: go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.(*EncWriter).Write
+  - fn: go:github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.(*Writer).Write
     allocs: 0
     fixture: Write
   # An OTLP/JSON export (#813): the tree's attributes and values come from

@@ -49,9 +49,9 @@ sequences:
         to: deepestError
       - opt:
           do:
-            - return: "\"\""
+            - return: "\"\", false"
           when: deepest == nil
-      - return: deepest.public
+      - return: deepest.public, true
   - of: PrivateOf
     participants:
       - id: caller
@@ -66,9 +66,9 @@ sequences:
         to: deepestError
       - opt:
           do:
-            - return: "\"\""
+            - return: "\"\", false"
           when: deepest == nil
-      - return: deepest.private
+      - return: deepest.private, true
   - of: FieldsOf
     participants:
       - id: caller

@@ -175,5 +175,6 @@ func (w *Watch) lost(store string, err error) {
 	}
 	lost := failure(CodeWatchQueue, "WATCH_NOTICE_LOST", "the watch's queue refused the notice", err,
 		errs.String("watch", w.id), errs.String("store", store))
-	a.problem(w.id, say("watch.lost", "watch", w.id, "store", store, "detail", errs.PublicOf(lost)))
+	public, _ := errs.PublicOf(lost)
+	a.problem(w.id, say("watch.lost", "watch", w.id, "store", store, "detail", public))
 }

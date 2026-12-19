@@ -156,7 +156,7 @@ func TestAnUnsupportedLanguageIsRefusedRatherThanApproximated(t *testing.T) {
 	// The supported set travels as a log-only field, which pkg/v1/errs
 	// deliberately does not expose — the refusal a consumer READS is the
 	// Public sentence, and the diagnosis is for the operator's log.
-	if public := errs.PublicOf(err); public == "" {
+	if public, _ := errs.PublicOf(err); public == "" {
 		t.Error("the refusal carries no Public sentence")
 	}
 }

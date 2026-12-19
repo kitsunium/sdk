@@ -100,7 +100,7 @@ type multiReader struct {
 }
 
 // newMultiReader builds a batched reader over pc.
-func newMultiReader(pc stdnet.PacketConn, sc rawConnProvider) (reader *multiReader, err error) {
+func newMultiReader(pc stdnet.PacketConn, sc syscall.Conn) (reader *multiReader, err error) {
 	raw, rerr := sc.SyscallConn()
 	//: without the raw descriptor there is nothing to batch on.
 	if rerr != nil {

@@ -93,15 +93,19 @@ if errors.Is(err, codecRange) {
 **Best for:** rendering an SDK error to a consumer-facing channel (HTTP body, gRPC status, CLI). `PublicOf` is wire-safe (≤120 runes, no newline); `PrivateOf` is diagnostic-only — never surface it.
 
 ```go
-// Wire-safe message for the API caller. HTTPStatusOf / PublicOf / PrivateOf
-// return a single value, so they compose inline.
+// Wire-safe message for the API caller. HTTPStatusOf returns a single value,
+// so it composes inline.
 w.WriteHeader(errs.HTTPStatusOf(err))
-fmt.Fprintln(w, errs.PublicOf(err))
+if public, ok := errs.PublicOf(err); ok {
+    fmt.Fprintln(w, public)
+}
 
-// CodeOf and ReasonOf return (value, ok) — the ok reports whether the chain
-// carried an SDK error at all. Destructure them; they cannot be passed inline.
+// CodeOf, ReasonOf, PublicOf and PrivateOf return (value, ok) — the ok
+// reports whether the chain carried an SDK error at all. Destructure them;
+// they cannot be passed inline.
 code, hasCode := errs.CodeOf(err)
 reason, hasReason := errs.ReasonOf(err)
+private, _ := errs.PrivateOf(err)
 
 // Diagnostic — log only, never expose.
 log.Error("internal failure",
@@ -109,7 +113,7 @@ log.Error("internal failure",
     "has_code",   hasCode,
     "reason",     reason,
     "has_reason", hasReason,
-    "private",    errs.PrivateOf(err),
+    "private",    private,
 )
 ```
 

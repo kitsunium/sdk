@@ -2,6 +2,8 @@
 
 package server
 
+import "syscall"
+
 var (
 	// The batched reader must satisfy the seam the read loop is written
 	// against; a drift here would be silent until the first datagram arrived.
@@ -12,5 +14,5 @@ var (
 	_ datagramSink = (*multiWriter)(nil)
 	// The connection a group with no bound hands out reaches its socket's
 	// RawConn as a datagram socket's does (#970).
-	_ rawConnProvider = (*rawView)(nil)
+	_ syscall.Conn = (*rawView)(nil)
 )

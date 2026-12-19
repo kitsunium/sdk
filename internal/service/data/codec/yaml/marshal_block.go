@@ -517,7 +517,7 @@ func (e *encoder) appendStringKey(key string, flow bool) error {
 		//: written.
 		return nil
 	}
-	appendDoubleQuoted(e.buf, key)
+	e.buf.Write(appendDoubleQuoted(e.buf.AvailableBuffer(), key))
 	//: written.
 	return nil
 }
@@ -751,7 +751,7 @@ func (e *encoder) writeString(s string, col int, at place) error {
 	if plainSafe(s, false) {
 		e.buf.WriteString(s)
 	} else {
-		appendDoubleQuoted(e.buf, s)
+		e.buf.Write(appendDoubleQuoted(e.buf.AvailableBuffer(), s))
 	}
 	e.buf.WriteByte('\n')
 	//: written.

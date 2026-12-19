@@ -1,6 +1,6 @@
 module github.com/kitsunium/sdk/pkg/v1/concur
 
-go 1.27.4
+go 1.27.5
 
 replace github.com/kitsunium/sdk/internal => ../../../internal
 

@@ -75,7 +75,7 @@ packages:
       which reaches no ssh code, while golang.org/x/crypto/ssh, and the
       golang.org/x/sys it brings, are required by this module and nothing else.
 
-      	identity := ssh.NewSSHIdentity("") // the user's ~/.ssh
+      	identity := ssh.NewIdentity("") // the user's ~/.ssh
       	service := entitlement.New(identity, vendorKey, &product)
       	grant, err := service.Verify(time.Now())
 
@@ -248,14 +248,14 @@ packages:
           - name: err
             type: error
       - doc: |-
-          NewSSHIdentity returns an Identity reading from dir. An empty dir resolves to
+          NewIdentity returns an Identity reading from dir. An empty dir resolves to
           the user's conventional key directory.
         in:
           - name: dir
             type: string
-        name: NewSSHIdentity
+        name: NewIdentity
         out:
-          - type: "*SSHIdentity"
+          - type: "*Identity"
     imports:
       entitlement: github.com/kitsunium/sdk/framework/entitlement
       errs: github.com/kitsunium/sdk/internal/kernel/errs
@@ -279,7 +279,7 @@ packages:
             reason: ENROLMENT_FAILED
     types:
       - doc: |-
-          SSHIdentity proves a machine's identity from the ssh key material already in
+          Identity proves a machine's identity from the ssh key material already in
           a user's key directory.
 
           It is a module of its own, framework/connectors/ssh, because
@@ -361,6 +361,6 @@ packages:
             out:
               - type: error
             recv: pointer
-        name: SSHIdentity
+        name: Identity
         struct:
           unexported: true

@@ -287,7 +287,8 @@ func TestJSONRefusesWhatIsNotOneDocument(t *testing.T) {
 		if !errs.HasCode(err, coreredact.CodeDocumentInvalid) {
 			t.Errorf("JSON(%q) = %v, want DOCUMENT_INVALID", document, err)
 		}
-		if strings.Contains(err.Error(), "hunter2") || strings.Contains(errs.PrivateOf(err), "hunter2") {
+		private, _ := errs.PrivateOf(err)
+		if strings.Contains(err.Error(), "hunter2") || strings.Contains(private, "hunter2") {
 			t.Errorf("the refusal repeated the document: %v", err)
 		}
 	}

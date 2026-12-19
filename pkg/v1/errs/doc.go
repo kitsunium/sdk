@@ -39,16 +39,17 @@
 // matcher constructor, and the two methods that read a [Field]. Each function
 // forwards to internal/kernel/errs — a function, never a variable a consumer
 // could reassign for the whole process — and HasAnyCode and HasAnyReason are
-// composed here from HasCode and HasReason. One exception: [ReasonOf] is still
-// a variable bound to the kernel accessor, because its forwarder measured
-// slower; never assign to it.
+// composed here from HasCode and HasReason. Three exceptions: [ReasonOf],
+// [PublicOf] and [PrivateOf] are variables bound to the kernel accessors,
+// because their forwarders do not inline (ReasonOf's also measured slower);
+// never assign to them.
 //
 //	| Symbol                                | Kind       | Returns / role                                            |
 //	|---------------------------------------|------------|------------------------------------------------------------|
 //	| errs.CodeOf(err)                      | accessor   | (Code, bool) — typed dotted-quad, 0/false if none          |
 //	| errs.ReasonOf(err)                    | accessor   | (string, bool) — SCREAMING_SNAKE reason                    |
-//	| errs.PublicOf(err)                    | accessor   | string — wire-safe message (≤120 runes)                    |
-//	| errs.PrivateOf(err)                   | accessor   | string — DIAGNOSTIC ONLY, never surface                    |
+//	| errs.PublicOf(err)                    | accessor   | (string, bool) — wire-safe message (≤120 runes)            |
+//	| errs.PrivateOf(err)                   | accessor   | (string, bool) — DIAGNOSTIC ONLY, never surface            |
 //	| errs.HTTPStatusOf(err)                | accessor   | int — HTTP status, default 500                             |
 //	| errs.ExitCodeOf(err)                  | accessor   | int — POSIX exit code, default 70 (EX_SOFTWARE)            |
 //	| errs.FieldsOf(err)                    | accessor   | []Field — the chain's fields, oldest first; nil if none    |
@@ -76,8 +77,8 @@
 //
 //	func CodeOf(err error)       (Code, bool)    // 0 / false if none — typed dotted-quad
 //	func ReasonOf(err error)     (string, bool)  // "" / false if none
-//	func PublicOf(err error)     string          // "" if none
-//	func PrivateOf(err error)    string          // "" if none — DIAGNOSTIC ONLY
+//	func PublicOf(err error)     (string, bool)  // "" / false if none
+//	func PrivateOf(err error)    (string, bool)  // "" / false if none — DIAGNOSTIC ONLY
 //	func HTTPStatusOf(err error) int             // 500 default
 //	func ExitCodeOf(err error)   int             // 70 (EX_SOFTWARE) default
 //	func FieldsOf(err error)     []Field         // nil if none — oldest cause first
@@ -101,7 +102,9 @@
 //	if errs.HasCode(err, 0x01_01_00_01) {
 //	    // configuration problem on our side
 //	}
-//	fmt.Println("wire-safe message:", errs.PublicOf(err))
+//	if public, ok := errs.PublicOf(err); ok {
+//	    fmt.Println("wire-safe message:", public)
+//	}
 //	if code, ok := errs.CodeOf(err); ok {
 //	    fmt.Println("layer:", code.Layer())
 //	}
@@ -118,6 +121,15 @@
 // can see. It exists so observability tooling can correlate a request
 // ID with a detailed server-side explanation in the log backend
 // without re-logging the entire chain.
+//
+// Both return the text and whether an SDK error was found, as [ReasonOf]
+// does: ("", false) when the chain holds no SDK error. An SDK error always
+// carries both texts — construction refuses an empty one — so ok is false
+// exactly when the text is empty. The pair is declared in
+// internal/kernel/errs (module github.com/kitsunium/sdk/internal); this
+// package, the module github.com/kitsunium/sdk/pkg/v1/errs, re-exports
+// both as forwarders with the same signature, so a consumer imports
+// pkg/v1/errs and never the internal module.
 //
 // # Reading the fields an error carries
 //

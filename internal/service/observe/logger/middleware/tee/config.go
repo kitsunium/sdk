@@ -2,7 +2,7 @@ package tee
 
 import corelogger "github.com/kitsunium/sdk/internal/core/observe/logger"
 
-// Config configures a TeeSink: the primary sinks every record is fanned out
+// Config configures a Sink: the primary sinks every record is fanned out
 // to, plus an optional spill sink that receives a record only when every
 // primary rejected it.
 type Config struct {

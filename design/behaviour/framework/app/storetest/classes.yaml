@@ -180,7 +180,7 @@ files:
 functions:
   - doc: durable skips the case on a backend that keeps nothing past a stop.
     name: durable
-    params: t *testing.T, s *suite
+    params: t testing.TB, s *suite
   - doc: |-
       watchCatchUp checks a watch's replay on the backend (ADR 0178 C6): memos
       written while no watch heard them — a run that mounted none and stopped
@@ -209,7 +209,7 @@ functions:
     params: t *testing.T, s *suite
   - doc: expectCopied checks that the copied memos read back from the database.
     name: expectCopied
-    params: t *testing.T, s *suite
+    params: t testing.TB, s *suite
   - doc: |-
       otlpTables checks the OTLP export's queues on the backend's database
       (otlp-database, #537): a batch a collector that is down refused waits in
@@ -249,13 +249,13 @@ functions:
     results: string
   - doc: expect fails the test when err's code is not want.
     name: expect
-    params: t *testing.T, what string, err error, want string
+    params: t testing.TB, what string, err error, want string
   - doc: must stops the test on err.
     name: must
-    params: t *testing.T, err error
+    params: t testing.TB, err error
   - doc: eventually waits up to five seconds for cond.
     name: eventually
-    params: t *testing.T, what string, cond func() bool
+    params: t testing.TB, what string, cond func() bool
   - doc: idsOf are the documents' keys, in their order.
     name: idsOf
     params: docs []doc
@@ -354,7 +354,7 @@ functions:
     params: t *testing.T, s *suite
   - doc: ns are the numbers and the N of a page's versions, newest first.
     name: ns
-    params: t *testing.T, s *suite, key string
+    params: t testing.TB, s *suite, key string
     results: "[]string"
   - doc: expectVersions fails the test when a page's versions are not want.
     name: expectVersions
@@ -422,7 +422,7 @@ functions:
     params: t *testing.T, s *suite
   - doc: expectTrash checks what the pages' trash holds.
     name: expectTrash
-    params: t *testing.T, s *suite, what string, want []app.Tombstone
+    params: t testing.TB, s *suite, what string, want []app.Tombstone
   - doc: |-
       declareQueues declares what the queues' cases read: a queued command, keyed
       by the document's ID — a dispatch whose key waits is not queued again —,
@@ -673,7 +673,7 @@ types:
         recv: s *suite
       - doc: stop stops the case's product, once.
         name: stop
-        params: t *testing.T
+        params: t testing.TB
         recv: s *suite
       - doc: |-
           settle writes the memo id and waits for its notice: one watch hears its

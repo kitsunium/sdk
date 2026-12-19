@@ -235,7 +235,9 @@ func TestRefusalsNeverQuoteTheDocument(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s: Unmarshal succeeded, want a refusal", tc.name)
 		}
-		renderings := []string{err.Error(), errs.PublicOf(err), errs.PrivateOf(err)}
+		private, _ := errs.PrivateOf(err)
+		public, _ := errs.PublicOf(err)
+		renderings := []string{err.Error(), public, private}
 		for _, field := range errs.FieldsOf(err) {
 			renderings = append(renderings, field.StringValue())
 		}

@@ -3323,8 +3323,8 @@ sequences:
         kind: internal
       - id: e.buf.WriteString
         kind: value
-      - id: appendDoubleQuoted
-        kind: internal
+      - id: e.buf.Write
+        kind: value
     steps:
       - opt:
           do:
@@ -3337,8 +3337,8 @@ sequences:
               to: e.buf.WriteString
             - return: nil
           when: plainSafe(key, flow)
-      - eval: appendDoubleQuoted(e.buf, key)
-        to: appendDoubleQuoted
+      - eval: e.buf.Write(appendDoubleQuoted(e.buf.AvailableBuffer(), key))
+        to: e.buf.Write
       - return: nil
   - of: (*encoder).writeKeyValueThen
     participants:
@@ -3599,8 +3599,8 @@ sequences:
         kind: internal
       - id: e.buf.WriteString
         kind: value
-      - id: appendDoubleQuoted
-        kind: internal
+      - id: e.buf.Write
+        kind: value
       - id: e.buf.WriteByte
         kind: value
     steps:
@@ -3623,8 +3623,8 @@ sequences:
                 to: e.buf.WriteString
             when: plainSafe(s, false)
           - do:
-              - eval: appendDoubleQuoted(e.buf, s)
-                to: appendDoubleQuoted
+              - eval: e.buf.Write(appendDoubleQuoted(e.buf.AvailableBuffer(), s))
+                to: e.buf.Write
             else: true
       - eval: e.buf.WriteByte('\n')
         to: e.buf.WriteByte
@@ -3840,8 +3840,8 @@ sequences:
         kind: internal
       - id: e.buf.WriteString
         kind: value
-      - id: appendDoubleQuoted
-        kind: internal
+      - id: e.buf.Write
+        kind: value
     steps:
       - opt:
           do:
@@ -3854,8 +3854,8 @@ sequences:
               to: e.buf.WriteString
             - return: nil
           when: plainSafe(s, true)
-      - eval: appendDoubleQuoted(e.buf, s)
-        to: appendDoubleQuoted
+      - eval: e.buf.Write(appendDoubleQuoted(e.buf.AvailableBuffer(), s))
+        to: e.buf.Write
       - return: nil
   - of: (*encoder).writeFlowValue
     participants:
@@ -4394,91 +4394,71 @@ sequences:
         kind: actor
       - id: appendDoubleQuoted
         kind: self
-      - id: buf.WriteByte
-        kind: value
       - id: appendQuotedRune
         kind: internal
     steps:
-      - eval: buf.WriteByte('"')
-        to: buf.WriteByte
+      - set: dst
+        value: append(dst, '"')
       - loop:
           do:
-            - eval: appendQuotedRune(buf, r)
+            - set: dst
               to: appendQuotedRune
+              value: appendQuotedRune(dst, r)
           key: _
           range: s
           value: r
-      - eval: buf.WriteByte('"')
-        to: buf.WriteByte
+      - return: append(dst, '"')
   - of: appendQuotedRune
     participants:
       - id: caller
         kind: actor
       - id: appendQuotedRune
         kind: self
-      - id: buf.WriteString
-        kind: value
       - id: appendHexEscape
         kind: internal
-      - id: buf.WriteRune
-        kind: value
+      - id: utf8
+        kind: stdlib
     steps:
       - opt:
           do:
-            - eval: buf.WriteString(escape)
-              to: buf.WriteString
-            - return: ""
+            - return: append(dst, escape...)
           init:
             bind: escape, ok
             eval: shortEscapes[r]
           when: ok
       - opt:
           do:
-            - eval: appendHexEscape(buf, r)
+            - return: appendHexEscape(dst, r)
               to: appendHexEscape
-            - return: ""
           when: "!printable(r)"
-      - eval: buf.WriteRune(r)
-        to: buf.WriteRune
+      - return: utf8.AppendRune(dst, r)
+        to: utf8
   - of: appendHexEscape
     participants:
       - id: caller
         kind: actor
       - id: appendHexEscape
         kind: self
-      - id: buf.WriteString
-        kind: value
       - id: appendHexDigits
         kind: internal
     steps:
       - opt:
           do:
-            - eval: buf.WriteString(`\x`)
-              to: buf.WriteString
-            - eval: appendHexDigits(buf, r, hexByteDigits)
+            - return: appendHexDigits(append(dst, `\x`...), r, hexByteDigits)
               to: appendHexDigits
-            - return: ""
           when: r <= maxByteEscape
-      - eval: buf.WriteString(`\u`)
-        to: buf.WriteString
-      - eval: appendHexDigits(buf, r, hexBMPDigits)
+      - return: appendHexDigits(append(dst, `\u`...), r, hexBMPDigits)
         to: appendHexDigits
   - of: appendHexDigits
-    participants:
-      - id: caller
-        kind: actor
-      - id: appendHexDigits
-        kind: self
-      - id: buf.WriteByte
-        kind: value
     steps:
       - loop:
           cond: i >= 0
           do:
-            - eval: buf.WriteByte(hexDigitsUpper[(r>>(nibbleBits*i))&nibbleMask])
-              to: buf.WriteByte
+            - set: dst
+              value: append(dst, hexDigitsUpper[(r>>(nibbleBits*i))&nibbleMask])
           init: i := digits - 1
           post: i--
+      - return: dst
   - of: appendFloat
     participants:
       - id: caller

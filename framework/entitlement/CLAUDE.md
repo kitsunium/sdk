@@ -88,7 +88,7 @@ so widening would break every implementation at compile time — and would not e
 guarantee the binding, since a signature can be satisfied and its argument
 ignored. ADR 0039, ADR 0040 §4, ADR 0092.
 
-The framework's own ssh implementation is `framework/connectors/ssh.NewSSHIdentity(dir)`
+The framework's own ssh implementation is `framework/connectors/ssh.NewIdentity(dir)`
 and is a connector module of its own, because `golang.org/x/crypto/ssh` reaches
 `golang.org/x/sys` — which is why importing THIS package brings neither into a
 consumer's graph (ADR 0079 §3, ADR 0158 §3).

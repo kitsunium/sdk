@@ -28,7 +28,7 @@ No third-party dependency — pure stdlib.
 | Interface | Used by | Purpose |
 |---|---|---|
 | `BytesProvider` (`Bytes() []byte`)     | Marshal / Append | lets generated FlatBuffer types expose their underlying buffer without exporting it as `[]byte` |
-| `BytesAcceptor` (`SetBytes([]byte)`)   | Unmarshal        | lets generated FlatBuffer types accept the buffer with their own ownership semantics |
+| `BytesSetter` (`SetBytes([]byte)`)   | Unmarshal        | lets generated FlatBuffer types accept the buffer with their own ownership semantics |
 
 The `Provider` / `Acceptor` suffixes are registered as legitimate
 adapter-role vocabulary in the root `.ktn-linter.yaml`
@@ -37,7 +37,7 @@ on these names.
 
 `Marshal` accepts `[]byte` directly OR any `BytesProvider`. `Unmarshal`
 accepts `*[]byte` directly (zero-copy reference; caller takes shared
-ownership) OR any `BytesAcceptor`.
+ownership) OR any `BytesSetter`.
 
 ## Error codes (range `0.3.23.*`)
 
@@ -49,7 +49,7 @@ package always emitted; only the declaration moved.
 | Code         | Var                     | Reason                  | Trigger |
 |---|---|---|---|
 | `0.3.23.1`   | `FlatbuffersBadType`    | `FLATBUFFERS_BAD_TYPE`   | Marshal value is neither `[]byte` nor a `BytesProvider` |
-| `0.3.23.2`   | `FlatbuffersBadTarget`  | `FLATBUFFERS_BAD_TARGET` | Unmarshal target is neither `*[]byte` nor a `BytesAcceptor` |
+| `0.3.23.2`   | `FlatbuffersBadTarget`  | `FLATBUFFERS_BAD_TARGET` | Unmarshal target is neither `*[]byte` nor a `BytesSetter` |
 | `0.3.23.3`   | `FlatbuffersTruncated`  | `FLATBUFFERS_TRUNCATED`  | Buffer shorter than the 4-byte root-offset header OR larger than `maxFlatBuffersBytes` (64 MiB) |
 
 Reason strings are the screaming-snake of the (Go) variable name — the

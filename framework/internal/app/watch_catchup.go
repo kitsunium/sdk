@@ -41,7 +41,8 @@ func (w *Watch) catchUp(ctx context.Context, a *App, r *watchRun, feeders []feed
 	if _, err := fs.Stat(a.data, mark); err == nil {
 		queued, err := w.replay(ctx, r, feeders)
 		if err != nil {
-			a.problem(w.id, say("watch.catch-up", "watch", w.id, "detail", errs.PublicOf(err)))
+			public, _ := errs.PublicOf(err)
+			a.problem(w.id, say("watch.catch-up", "watch", w.id, "detail", public))
 			return
 		}
 		logger.Info(ctx, a.log, "a watch caught up after a stop that was not clean",

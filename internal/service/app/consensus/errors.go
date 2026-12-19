@@ -195,8 +195,8 @@ func TokenOf(err error) (coreconsensus.TokenValue, bool) {
 // nothing the authorizer did not choose to say.
 func joinReasonOf(err error) string {
 	msg := err.Error()
-	if _, ok := errs.CodeOf(err); ok {
-		msg = errs.PublicOf(err)
+	if public, ok := errs.PublicOf(err); ok {
+		msg = public
 	}
 	return sanitizeReason(msg)
 }

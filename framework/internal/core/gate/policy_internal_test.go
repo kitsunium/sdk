@@ -300,7 +300,7 @@ func TestPolicyValue_Validate(t *testing.T) {
 			if !errs.HasCode(err, CodePolicyInvalid) {
 				t.Errorf("Validate() error carries no CodePolicyInvalid: %v", err)
 			}
-			message := errs.PrivateOf(err)
+			message, _ := errs.PrivateOf(err)
 			//: each expected fault must be named; a joined error that reports
 			//: only the first is the defect this row exists for.
 			for _, want := range tt.wantSubs {

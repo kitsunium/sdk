@@ -177,7 +177,9 @@ func TestFieldsOfReadsTheClauseAnEmitterAttached(t *testing.T) {
 		if problem != c.want {
 			t.Fatalf("problem = %q, want %q", problem, c.want)
 		}
-		for _, text := range []string{wrapped.Error(), errs.PublicOf(wrapped), errs.PrivateOf(wrapped)} {
+		private, _ := errs.PrivateOf(wrapped)
+		public, _ := errs.PublicOf(wrapped)
+		for _, text := range []string{wrapped.Error(), public, private} {
 			if strings.Contains(text, password) {
 				t.Errorf("a rendering carries the password: %q", text)
 			}

@@ -261,7 +261,7 @@ func TestSMTPReportsARefusedRecipient(t *testing.T) {
 	if !errs.HasCode(err, coremail.CodeSendRefused) {
 		t.Fatalf("Send = %v, want CodeSendRefused", err)
 	}
-	if public := errs.PublicOf(err); strings.Contains(public, "no such user") {
+	if public, _ := errs.PublicOf(err); strings.Contains(public, "no such user") {
 		t.Fatalf("Public = %q — a server reply is third-party text and belongs in a field", public)
 	}
 }

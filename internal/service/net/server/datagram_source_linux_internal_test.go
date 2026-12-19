@@ -32,10 +32,10 @@ type brokenRawConn struct {
 	stdnet.PacketConn
 }
 
-// brokenRawConn is a rawConnProvider, which is the whole point of the double.
-var _ rawConnProvider = (*brokenRawConn)(nil)
+// brokenRawConn is a syscall.Conn, which is the whole point of the double.
+var _ syscall.Conn = (*brokenRawConn)(nil)
 
-// SyscallConn implements rawConnProvider by failing.
+// SyscallConn implements syscall.Conn by failing.
 func (brokenRawConn) SyscallConn() (syscall.RawConn, error) {
 	//: the descriptor cannot be reached, so there is nothing to batch on.
 	return nil, syscall.EBADF

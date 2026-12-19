@@ -1,11 +1,11 @@
 # Derived from the code by kit design derive. DO NOT EDIT.
 apiVersion: design/behaviour/v1
 sequences:
-  - of: NewTeeSink
+  - of: New
     participants:
       - id: caller
         kind: actor
-      - id: NewTeeSink
+      - id: New
         kind: self
       - id: slices
         kind: stdlib
@@ -13,12 +13,12 @@ sequences:
       - bind: cp
         eval: slices.Clone(cfg.Primaries)
         to: slices
-      - return: "&TeeSink{primaries: cp, spill: cfg.Spill}"
-  - of: (*TeeSink).Write
+      - return: "&Sink{primaries: cp, spill: cfg.Spill}"
+  - of: (*Sink).Write
     participants:
       - id: caller
         kind: actor
-      - id: (*TeeSink).Write
+      - id: (*Sink).Write
         kind: self
       - id: t.fanOut
         kind: internal
@@ -31,11 +31,11 @@ sequences:
             - return: n, nil
           when: accepted
       - return: 0, t.handleAllFailed(ctx, r, p, errors.Join(causes...))
-  - of: (*TeeSink).WantsAttrs
+  - of: (*Sink).WantsAttrs
     participants:
       - id: caller
         kind: actor
-      - id: (*TeeSink).WantsAttrs
+      - id: (*Sink).WantsAttrs
         kind: self
       - id: slices
         kind: stdlib
@@ -46,11 +46,11 @@ sequences:
           when: t.spill != nil && corelogger.SinkWantsAttrs(t.spill)
       - return: slices.ContainsFunc(t.primaries, corelogger.SinkWantsAttrs)
         to: slices
-  - of: (*TeeSink).fanOut
+  - of: (*Sink).fanOut
     participants:
       - id: caller
         kind: actor
-      - id: (*TeeSink).fanOut
+      - id: (*Sink).fanOut
         kind: self
       - id: s.Write
         kind: value
@@ -77,11 +77,11 @@ sequences:
           range: t.primaries
           value: s
       - return: n, accepted, causes
-  - of: (*TeeSink).handleAllFailed
+  - of: (*Sink).handleAllFailed
     participants:
       - id: caller
         kind: actor
-      - id: (*TeeSink).handleAllFailed
+      - id: (*Sink).handleAllFailed
         kind: self
       - id: wrapAllBranchesFailed
         kind: internal
@@ -140,11 +140,11 @@ sequences:
           		Private: "service/observe/logger/middleware/tee: the dead-letter spill sink rejected the record",
           	})
         to: errs
-  - of: (*TeeSink).Flush
+  - of: (*Sink).Flush
     participants:
       - id: caller
         kind: actor
-      - id: (*TeeSink).Flush
+      - id: (*Sink).Flush
         kind: self
       - id: s.Flush
         kind: value
@@ -184,11 +184,11 @@ sequences:
           when: t.spill != nil
       - return: errors.Join(causes...)
         to: errors
-  - of: (*TeeSink).Close
+  - of: (*Sink).Close
     participants:
       - id: caller
         kind: actor
-      - id: (*TeeSink).Close
+      - id: (*Sink).Close
         kind: self
       - id: s.Close
         kind: value

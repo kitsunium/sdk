@@ -2737,9 +2737,7 @@ func (n *Node) handOff(ctx context.Context) {
 		if to == 0 {
 			return
 		}
-		tctx, cancel := context.WithTimeout(ctx, bound)
-		err := n.transferLocal(tctx, to)
-		cancel()
+		err := n.transferWithin(ctx, to, bound)
 		if err == nil {
 			return
 		}
@@ -2749,6 +2747,14 @@ func (n *Node) handOff(ctx context.Context) {
 		n.obs.info("consensus: leadership hand-off did not complete", lattr("to", uint64(to)), lstr("error", err.Error()))
 		tried = append(tried, to)
 	}
+}
+
+// transferWithin hands the leadership to the voter to within bound of ctx,
+// the deadline cancelled as soon as the transfer answers.
+func (n *Node) transferWithin(ctx context.Context, to coreconsensus.NodeID, bound time.Duration) error {
+	tctx, cancel := context.WithTimeout(ctx, bound)
+	defer cancel()
+	return n.transferLocal(tctx, to)
 }
 
 // handOffTarget is the voter other than this node with the highest

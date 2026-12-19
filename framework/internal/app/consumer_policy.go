@@ -191,8 +191,9 @@ func (a *App) drainers() []drainer {
 func (a *App) beginDrains() {
 	for _, d := range a.drainers() {
 		if err := d.beginDrain(); err != nil {
+			public, _ := errs.PublicOf(err)
 			logger.Warn(context.Background(), a.log, "a consumer was not told of the stop at once: its component's stop tells it",
-				logger.String("error", errs.PublicOf(err)))
+				logger.String("error", public))
 		}
 	}
 }

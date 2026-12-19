@@ -187,7 +187,7 @@ type pinWriter struct {
 // newPinWriter builds a writer over pc, or nil when the descriptor cannot be
 // reached or is of no family this writer addresses: a reply then leaves as
 // before.
-func newPinWriter(pc stdnet.PacketConn, sc rawConnProvider) *pinWriter {
+func newPinWriter(pc stdnet.PacketConn, sc syscall.Conn) *pinWriter {
 	raw, err := sc.SyscallConn()
 	//: without the descriptor there is nothing to sendmsg on.
 	if err != nil {

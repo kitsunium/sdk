@@ -101,14 +101,14 @@ func (s *Server) Serve(ln coreipc.Listener) error {
 			return s.acceptErr(err)
 		}
 		conns.Add(1)
-		go s.serveAccepted(&conns, c)
+		go s.serveAccepted(conns.Done, c)
 	}
 }
 
-// serveAccepted serves one accepted connection, then tells Serve, which waits
-// for it; its verdict was the peer's to read.
-func (s *Server) serveAccepted(conns *sync.WaitGroup, c *coreipc.Conn) {
-	defer conns.Done()
+// serveAccepted serves one accepted connection, then calls done, which tells
+// Serve, waiting for it; its verdict was the peer's to read.
+func (s *Server) serveAccepted(done func(), c *coreipc.Conn) {
+	defer done()
 	swallowErr(s.ServeConn(s.ctx, c))
 }
 

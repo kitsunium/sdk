@@ -47,11 +47,13 @@ func runTyped(t *testing.T, tests []typedCase) {
 		target := tc.target()
 		err := cbor.New().Unmarshal(mustHex(t, tc.data), target)
 		if tc.wantErr != "" {
-			if !errs.HasReason(err, "UNMARSHAL_FAILED") || !strings.Contains(errs.PrivateOf(err), tc.wantErr) {
-				t.Fatalf("%s: err = %v (%s), want %q", tc.name, err, errs.PrivateOf(err), tc.wantErr)
+			private, _ := errs.PrivateOf(err)
+			if !errs.HasReason(err, "UNMARSHAL_FAILED") || !strings.Contains(private, tc.wantErr) {
+				t.Fatalf("%s: err = %v (%s), want %q", tc.name, err, private, tc.wantErr)
 			}
 		} else if err != nil {
-			t.Fatalf("%s: err = %v (%s)", tc.name, err, errs.PrivateOf(err))
+			private, _ := errs.PrivateOf(err)
+			t.Fatalf("%s: err = %v (%s)", tc.name, err, private)
 		}
 		if tc.want == nil {
 			return
