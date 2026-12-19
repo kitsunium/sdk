@@ -896,7 +896,7 @@ packages:
       exactly when the text is empty. The pair is declared in
       internal/kernel/errs (module github.com/kitsunium/sdk/internal); this
       package, the module github.com/kitsunium/sdk/pkg/v1/errs, re-exports
-      both as forwarders with the same signature, so a consumer imports
+      both as variables bound to the kernel accessors, so a consumer imports
       pkg/v1/errs and never the internal module.
 
       # Reading the fields an error carries

@@ -5,7 +5,7 @@ import (
 	corelogger "github.com/kitsunium/sdk/internal/core/observe/logger"
 )
 
-// Config configures an Writer: the downstream sink, the master key the
+// Config configures a Writer: the downstream sink, the master key the
 // per-sink subkey is derived from, and the HKDF info label that binds that
 // subkey to a purpose.
 type Config struct {
