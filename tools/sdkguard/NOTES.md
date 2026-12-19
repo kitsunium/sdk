@@ -98,7 +98,7 @@ and `make lint` must not depend on network egress.
 | `main.go` | CLI entry, flags (`-tests`, `-rules`, `-level`, `-version-check`, `-list`), exit codes |
 | `analyze.go` | walking, parsing, import-alias resolution, shadowed names (`shadowedNames`, which skips a type's members — `memberFields`), suppression directives |
 | `file_ctx.go` | `fileCtx` — what every rule reads about one parsed file: its path, the local name of each import, the lines carrying an exemption |
-| `rules.go` | the rule table and the six checks |
+| `rules.go` | the rule table, the six checks and the `findingEntity` diagnostics returned by `ruleEntity.Check` |
 | `pipeline_call.go` | the `log/slog` entry points SDK001 watches, in reporting order |
 | `version.go` | the freshness probe: go.mod reading for the SDK module and, before it, `…/pkg` (ADR 0162), GOPROXY resolution, semver ordering, the floor of the SDK module's releases, the tombstones that are no half-migration, the migration and half-migration notices and their one removal |
 | `probe.go` | the module-proxy client behind the probe, its proxy and HTTP client fields so a test points it at `httptest` |

@@ -460,21 +460,41 @@ func TestConformance_maxConns(t *testing.T) {
 	})
 }
 
-// TestConformance_idle pins IdleTimeout: an idle connection closes with the
-// deadline error, an active one does not.
+// idleClockH records the batch times at which the loop admits and closes
+// the single silent connection. The loop can admit it before Dial returns,
+// and the client may be scheduled long after either event.
+type idleClockH struct {
+	lineH
+	opened, closed time.Duration
+}
+
+func (h *idleClockH) OnOpen(lio corenet.LoopIO, ref corenet.LoopConnRef) {
+	h.opened = lio.(*loop).started
+	h.lineH.OnOpen(lio, ref)
+}
+
+func (h *idleClockH) OnClose(lio corenet.LoopIO, ref corenet.LoopConnRef, err error) {
+	h.closed = lio.(*loop).started
+	h.lineH.OnClose(lio, ref, err)
+}
+
+// TestConformance_idle pins the idle bound and the deadline error on close.
 func TestConformance_idle(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b backendCase) {
-		h := &lineH{}
-		_, addr := serve(t, b, h, func(c *Config) { c.IdleTimeout = 100 * time.Millisecond })
+		const idle = 100 * time.Millisecond
+		h := &idleClockH{}
+		_, addr := serve(t, b, h, func(c *Config) { c.IdleTimeout = idle })
 		c := dial(t, addr)
-		start := time.Now()
 		if _, err := c.Read(make([]byte, 1)); err == nil {
 			t.Fatal("read data from an idle connection")
+		} else if errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatal("the client's read deadline expired before the peer closed")
 		}
-		if d := time.Since(start); d < 90*time.Millisecond {
+		waitFor(t, "one open and close", func() bool { o, n := h.counts(); return o == 1 && n == 1 })
+		// The idle timer counts from the start of the accepting 10 ms tick.
+		if d := h.closed - h.opened; d < 90*time.Millisecond {
 			t.Fatalf("closed after %v, before its idle bound", d)
 		}
-		waitFor(t, "OnClose", func() bool { _, n := h.counts(); return n == 1 })
 		if !errors.Is(h.closes[0], os.ErrDeadlineExceeded) {
 			t.Fatalf("OnClose err = %v", h.closes[0])
 		}

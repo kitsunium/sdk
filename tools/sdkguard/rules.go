@@ -166,6 +166,25 @@ type ruleEntity struct {
 	Check func(fc *fileCtx, file *ast.File) []findingEntity
 }
 
+// findingEntity is one rule violation, positioned for the standard diagnostic format.
+type findingEntity struct {
+	// File is the path the diagnostic points into.
+	//
+	// Kept flat rather than holding a token.Position: that struct carries an
+	// Offset nothing here reads, and the four extra words pushed the finding
+	// past the width at which passing it by value stops being free — which
+	// matters because the sort comparator takes one by value per comparison.
+	File string
+	// Rule is the violated rule's ID (e.g. "SDK001").
+	Rule string
+	// Message states what was found and what to do instead.
+	Message string
+	// Line is the 1-based line the diagnostic points at.
+	Line int
+	// Column is the 1-based column the diagnostic points at.
+	Column int
+}
+
 // checkSlogPipeline implements SDK001.
 func checkSlogPipeline(fc *fileCtx, file *ast.File) []findingEntity {
 	//: a dot import hides every selector, so say so instead of passing quietly.
