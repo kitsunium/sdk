@@ -52,7 +52,7 @@ Go SDK providing a normed, performant toolbox for downstream applications: the m
 | `gate` | framework (ADR 0158) | Whether an invocation is subject to the check: a policy value and a decision that performs nothing | 0080 |
 | `git` | framework (ADR 0158) | What a branch changed and what a working tree is at, through hardened git invocations; it degrades, never empties | 0076, 0087, 0100 |
 
-**Repository**: `github.com/kitsunium/sdk` · **Modules**: the root (the framework), `…/internal`, one `…/pkg/v1/<family>` per family, and the vendor modules (ADR 0171) · **Go**: 1.27.4 (pinned in `MODULE.bazel`)
+**Repository**: `github.com/kitsunium/sdk` · **Modules**: the root (the framework), `…/internal`, one `…/pkg/v1/<family>` per family, and the vendor modules (ADR 0171) · **Go**: 1.27.5 (pinned in `MODULE.bazel`)
 
 ## Architecture at a glance
 

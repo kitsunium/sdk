@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+	"time"
 
 	corestm "github.com/kitsunium/sdk/internal/core/app/statemachine"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
@@ -15,6 +16,29 @@ const (
 	hookOnEnter      string = "on-enter"
 	hookOnTransition string = "on-transition"
 )
+
+// ChangeValue describes one stored transition, as an OnTransition hook
+// receives it.
+type ChangeValue[E any, S comparable] struct {
+	// Entity is the entity as stored after the transition.
+	Entity E
+	// At is when the transition was stored.
+	At time.Time
+	// Key is the entity's key in the store.
+	Key string
+	// Event is the transition's name; core/app/statemachine.CreateEvent for a
+	// creation.
+	Event string
+	// Actor is who fired it, as Config.Actor read it from the caller's
+	// context; empty when the machine's loop fired it.
+	Actor string
+	// From is the state left: the zero S for a creation.
+	From S
+	// To is the state entered.
+	To S
+	// Trigger says what fired it.
+	Trigger corestm.Trigger
+}
 
 // landing is what the locked part of a transition hands back: the change
 // stored, whether the store no longer held the entity, and the failures it

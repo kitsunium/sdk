@@ -41,25 +41,6 @@ var (
 	}
 )
 
-// findingEntity is one rule violation, positioned for the standard diagnostic format.
-type findingEntity struct {
-	// File is the path the diagnostic points into.
-	//
-	// Kept flat rather than holding a token.Position: that struct carries an
-	// Offset nothing here reads, and the four extra words pushed the finding
-	// past the width at which passing it by value stops being free — which
-	// matters because the sort comparator takes one by value per comparison.
-	File string
-	// Rule is the violated rule's ID (e.g. "SDK001").
-	Rule string
-	// Message states what was found and what to do instead.
-	Message string
-	// Line is the 1-based line the diagnostic points at.
-	Line int
-	// Column is the 1-based column the diagnostic points at.
-	Column int
-}
-
 // scanDir walks dir and runs every rule over every Go file it finds.
 func scanDir(dir string, rules []ruleEntity, withTests bool) (findings []findingEntity, err error) {
 	err = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, walkErr error) error {

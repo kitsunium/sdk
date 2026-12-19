@@ -655,6 +655,13 @@ func TestLoopHTTP2_drainLatePreface(t *testing.T) {
 			t.Fatal(err)
 		}
 		c := &rawH2{t: t, conn: conn, br: bufio.NewReaderSize(conn, 1<<16)}
+		// Dial can return while the socket is still in the listen queue,
+		// which Windows cannot drain (ADR 0196). The loop must own this
+		// silent connection before shutdown closes the listener.
+		waitFor(t, func() bool {
+			opened, closed := ringCounts(srv)
+			return opened == 1 && closed == 0
+		})
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		shut := make(chan error, 1)
