@@ -178,7 +178,9 @@ func (a *App) openDatabase(ctx context.Context, d *database) (*opened, error) {
 	db, err := a.tune(d, pool, &desc)
 	if err != nil {
 		if cerr := pool.Close(); cerr != nil {
-			return nil, errors.Join(err, cerr)
+			public, _ := errs.PublicOf(cerr)
+			logger.Warn(ctx, a.log, "a database that did not open could not be closed", logger.String("database", d.name),
+				logger.String("error", public))
 		}
 		return nil, err
 	}
