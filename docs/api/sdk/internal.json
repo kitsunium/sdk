@@ -77698,7 +77698,7 @@
         }
       ],
       "doc": "ChangeValue describes one stored transition, as an OnTransition hook\nreceives it.\n",
-      "file": "service/app/statemachine/definition.go",
+      "file": "service/app/statemachine/transition.go",
       "layer": "service",
       "family": "app"
     },

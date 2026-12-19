@@ -172,7 +172,6 @@ files:
       - arrow
       - MachineSpec
       - TransitionValue
-      - ChangeValue
       - NewMachineSpec
       - (*MachineSpec).Initial
       - (*MachineSpec).On
@@ -256,6 +255,7 @@ files:
     name: notify.go
   - decls:
       - hookOnEnter
+      - ChangeValue
       - landing
       - pending
       - (*StateMachine).Start
@@ -1110,38 +1110,6 @@ types:
     kind: struct
     name: TransitionValue
     typeParams: S comparable
-  - fields:
-      - doc: Entity is the entity as stored after the transition.
-        name: Entity
-        type: E
-      - doc: At is when the transition was stored.
-        name: At
-        type: time.Time
-      - doc: Key is the entity's key in the store.
-        name: Key
-        type: string
-      - doc: |-
-          Event is the transition's name; core/app/statemachine.CreateEvent for a
-          creation.
-        name: Event
-        type: string
-      - doc: |-
-          Actor is who fired it, as Config.Actor read it from the caller's
-          context; empty when the machine's loop fired it.
-        name: Actor
-        type: string
-      - doc: "From is the state left: the zero S for a creation."
-        name: From
-        type: S
-      - doc: To is the state entered.
-        name: To
-        type: S
-      - doc: Trigger says what fired it.
-        name: Trigger
-        type: corestm.Trigger
-    kind: struct
-    name: ChangeValue
-    typeParams: E any, S comparable
   - doc: |-
       keyLock serialises the transitions of one entity. It is a one-token
       channel rather than a mutex so a caller whose context ends stops waiting.
@@ -1537,6 +1505,38 @@ types:
         recv: m *StateMachine[E, S]
         results: err error
     name: StateMachine
+    typeParams: E any, S comparable
+  - fields:
+      - doc: Entity is the entity as stored after the transition.
+        name: Entity
+        type: E
+      - doc: At is when the transition was stored.
+        name: At
+        type: time.Time
+      - doc: Key is the entity's key in the store.
+        name: Key
+        type: string
+      - doc: |-
+          Event is the transition's name; core/app/statemachine.CreateEvent for a
+          creation.
+        name: Event
+        type: string
+      - doc: |-
+          Actor is who fired it, as Config.Actor read it from the caller's
+          context; empty when the machine's loop fired it.
+        name: Actor
+        type: string
+      - doc: "From is the state left: the zero S for a creation."
+        name: From
+        type: S
+      - doc: To is the state entered.
+        name: To
+        type: S
+      - doc: Trigger says what fired it.
+        name: Trigger
+        type: corestm.Trigger
+    kind: struct
+    name: ChangeValue
     typeParams: E any, S comparable
   - doc: |-
       landing is what the locked part of a transition hands back: the change
