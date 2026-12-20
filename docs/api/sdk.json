@@ -120,7 +120,7 @@
       "name": "entitlement",
       "dir": "framework/entitlement",
       "layer": "framework",
-      "doc": "Package entitlement verifies a machine's entitlement to run a product:\nlocal key material plus a vendor-signed roster, turned into a grant or a\ntyped refusal.\n\nIt is the framework's public package over framework/internal/service/entitlement\n(ADR 0158): a distribution mechanism, built on pkg/v1 and nothing below it.\n\n# The trust model, and its ceiling\n\nOne signer: the vendor. What the consuming binary links in is that signer's\ned25519 public key, or — while a key is being rotated — an ordered list of the\nkeys it accepts. Everything else — the roster, the per-subject keys, the host\nserving them — is untrusted input. A hostile endpoint can serve what it likes;\nit cannot forge a signature made with the vendor's private half.\n\nWhat that cannot survive is a patched binary. A check running on someone\nelse's machine is removable by definition. This stops casual sharing and\nmakes revocation real for cooperative installs, and it is deliberately not\nbuilt as if it were more.\n\n# The anchor is a list, because one key has no way out\n\nA binary linking in exactly one anchor cannot be moved to another: rosters\nsigned by a new key are refused against the anchor it holds — before anything\nreads the version floor that would have told it to upgrade — and the release\ncarrying the new anchor is refused by the installation that needs it. Blocked\nfrom both sides, with no path left in band.\n\nNewWithAnchors takes an ORDERED list and a roster is authentic when it verifies\nagainst any entry, which is all rotation needs: publish under B, installations\ncarrying {A, B} take it, installations carrying only {A} keep reading A until\nthey are updated. A bundle already cached under either key is still a valid\nproof of time, so the anti-rollback ratchet is not reset by a rotation.\n\nThe cost is real and is not hidden: an anchor on the list is a key whose\ncompromise is accepted while it is listed. The list is therefore capped and is\na BUILD decision — nothing at runtime can extend it — and an empty one refuses\nevery document rather than accepting every document.\n\n# Identity is yours to supply\n\nProving possession needs key material in a format the standard library\ncannot parse. Rather than pull golang.org/x/crypto/ssh — and through it\ngolang.org/x/sys, which the SDK and its framework ban — into every consumer's\ngraph, the machine's half of the proof is a PORT:\n\n\ttype Identity interface {\n\t\tDiscover() (subject string, err error)\n\t\tFingerprint(subject string) (fingerprint string, err error)\n\t\tProvePossession(subject string) error\n\t}\n\nAn ssh implementation ships as the connector module framework/connectors/ssh,\nfor consumers who want one and accept the dependency: requiring it is what\nbrings golang.org/x/crypto and golang.org/x/sys into a graph. A consumer that\nalready handles its own key material — which is the common case for a product\nthat enrols its users — implements three methods instead and never requires\nthat module. ADR 0078 has the original measurement, ADR 0079 the split and\nADR 0158 the move into the framework.\n\n# A proof can be bound to the key the roster authorised\n\nIdentity's three methods cannot express \"prove possession of the key the roster\napproved\": the engine asks what you present, compares that answer itself, and\nthen asks for a proof, so the authorised value never reaches your code. Anything\nthat replaced the material in between is signed for.\n\nBoundProver is the sibling that carries it. Implement\nProvePossessionFor(subject, authorised) and the verifier prefers it; do not, and\nnothing changes — the three-method port is frozen and stays supported. The SDK's\nown ssh implementation implements both.\n\n# Cannot decide is never no\n\nA cold Verify reaches the network FIRST. Only when no origin answers does the\ncached bundle substitute, and it goes back through the signature check on\nevery read, so a frozen copy stops authorising at its own expiry. Failure\nwith nothing cached reports RosterUnreachable and names the NETWORK, because\nreporting an outage as a revocation is the one wrong answer.\n\nWhat is NOT answered, and cannot be locally, is a frozen CLOCK: every source\nof time an offline process can read belongs to the party being checked. The\nratchet raises the cost; it does not close the hole.\n\n# An older genuine roster cannot undo a newer decision\n\nThe ratchet also bears on ACCEPTANCE, not only on what gets cached. A roster\nthe vendor signed but has since replaced is refused before it reaches the\ndecision, so a lagging mirror or a substituted origin cannot restore a revoked\nsubject, a rotated-out fingerprint, a lower mandatory-update floor, a withdrawn\nCI account or a relaxed CI policy. Equal signing instants are accepted when the\nsigned payload is identical — which is every ordinary re-verification — and\nrefused when it is not.\n\nIt is CONDITIONAL on the cached bundle persisting, because that bundle IS the\nmark: the guarantee lapses for a Service built with no cache, for an install\nthe filesystem refused, and for one that stood down on a contended lock. None\nof the three refuses instead; a contended lock turned into a refused licence\nwould be worse than the replay it would prevent.\n\n# Honouring the deadline is the consumer's job\n\nVerify computes a Grant, hands it back and keeps no reference to it. There is\nno goroutine, no timer and no callback in this SDK that revokes anything when\na grant's deadline passes, and a process holding an expired grant is not\ninterrupted. Whatever gates work on a grant has to ask.\n\nSo a grant expiring a second after a check keeps authorising until you look\nagain, and how long that is, is your tick rather than a property of this\npackage. What the package owes you is a deadline you can act on WITHOUT\npolling, and that is Grant.Deadline(): the EFFECTIVE instant, with the\nzero-NotAfter fallback already resolved. Schedule on it — a timer, a context\ndeadline — and the question gets asked when the answer changes instead of on a\ncadence. Grant.Expired(now) is the same rule asked the other way round.\n\n# A CI seat cannot outlive its token\n\nBEHAVIOUR CHANGE. A grant issued for a proven GitHub Actions run is now bounded\nby the Actions token's own expiry as well as by the roster's window and the\naccount's term. The effective bound on a CI seat therefore drops from up to 24 h\nto at most 30 minutes — maxTokenLifetime, and in practice the few minutes a real\ntoken carries. A long-running process on a runner that aged against a CI grant\nfor hours must now re-verify inside that window.\n\nNo clock skew is added to the bound. The two-minute allowance exists to ADMIT a\ntoken whose clock disagrees slightly, which is permissive and correct; applying\nit to a bound would extend the grant past the proof. Together they are what makes\nthe exposure of a leaked token statable at all: one free seat PER VERIFIER for up\nto 32 minutes. A short token bounds the DURATION a stolen proof keeps working,\nnever the NUMBER of verifiers that will accept it at once.\n"
+      "doc": "Package entitlement verifies a machine's entitlement to run a product:\nlocal key material plus a vendor-signed roster, turned into a grant or a\ntyped refusal.\n\nIt is the framework's public package over framework/internal/service/entitlement\n(ADR 0158): a distribution mechanism, built on pkg/v1 and nothing below it.\n\n# The trust model, and its ceiling\n\nOne signer: the vendor. What the consuming binary links in is that signer's\ned25519 public key, or — while a key is being rotated — an ordered list of the\nkeys it accepts. Everything else — the roster, the per-subject keys, the host\nserving them — is untrusted input. A hostile endpoint can serve what it likes;\nit cannot forge a signature made with the vendor's private half.\n\nWhat that cannot survive is a patched binary. A check running on someone\nelse's machine is removable by definition. This stops casual sharing and\nmakes revocation real for cooperative installs, and it is deliberately not\nbuilt as if it were more.\n\n# The anchor is a list, because one key has no way out\n\nA binary linking in exactly one anchor cannot be moved to another: rosters\nsigned by a new key are refused against the anchor it holds — before anything\nreads the version floor that would have told it to upgrade — and the release\ncarrying the new anchor is refused by the installation that needs it. Blocked\nfrom both sides, with no path left in band.\n\nNewWithAnchors takes an ORDERED list and a roster is authentic when it verifies\nagainst any entry, which is all rotation needs: publish under B, installations\ncarrying {A, B} take it, installations carrying only {A} keep reading A until\nthey are updated. A bundle already cached under either key is still a valid\nproof of time, so the anti-rollback ratchet is not reset by a rotation.\n\nThe cost is real and is not hidden: an anchor on the list is a key whose\ncompromise is accepted while it is listed. The list is therefore capped and is\na BUILD decision — nothing at runtime can extend it — and an empty one refuses\nevery document rather than accepting every document.\n\n# Identity is yours to supply\n\nProving possession needs key material in a format the standard library\ncannot parse. Rather than pull golang.org/x/crypto/ssh — and through it\ngolang.org/x/sys, which the SDK and its framework ban — into every consumer's\ngraph, the machine's half of the proof is a PORT:\n\n\ttype Identity interface {\n\t\tDiscover() (subject string, err error)\n\t\tFingerprint(subject string) (fingerprint string, err error)\n\t\tProvePossession(subject string) error\n\t}\n\nAn ssh implementation ships as the connector module framework/connectors/ssh,\nfor consumers who want one and accept the dependency: requiring it is what\nbrings golang.org/x/crypto and golang.org/x/sys into a graph. A consumer that\nalready handles its own key material — which is the common case for a product\nthat enrols its users — implements three methods instead and never requires\nthat module. ADR 0078 has the original measurement, ADR 0079 the split and\nADR 0158 the move into the framework.\n\n# A proof can be bound to the key the roster authorised\n\nIdentity's three methods cannot express \"prove possession of the key the roster\napproved\": the engine asks what you present, compares that answer itself, and\nthen asks for a proof, so the authorised value never reaches your code. Anything\nthat replaced the material in between is signed for.\n\nBoundProver is the sibling that carries it. Implement\nProvePossessionFor(subject, authorised) and the verifier prefers it; do not, and\nnothing changes — the three-method port is frozen and stays supported. The SDK's\nown ssh implementation implements both.\n\n# Cannot decide is never no\n\nA cold Verify reaches the network FIRST. Only when no origin answers does the\ncached bundle substitute, and it goes back through the signature check on\nevery read, so a frozen copy stops authorising at its own expiry. Failure\nwith nothing cached reports RosterUnreachable and names the NETWORK, because\nreporting an outage as a revocation is the one wrong answer.\n\nWhat is NOT answered, and cannot be locally, is a frozen CLOCK: every source\nof time an offline process can read belongs to the party being checked. The\nratchet raises the cost; it does not close the hole.\n\n# An older genuine roster cannot undo a newer decision\n\nThe ratchet also bears on ACCEPTANCE, not only on what gets cached. A roster\nthe vendor signed but has since replaced is refused before it reaches the\ndecision, so a lagging mirror or a substituted origin cannot restore a revoked\nsubject, a rotated-out fingerprint, a lower mandatory-update floor, a withdrawn\nCI account or a relaxed CI policy. Equal signing instants are accepted when the\nsigned payload is identical — which is every ordinary re-verification — and\nrefused when it is not.\n\nIt is CONDITIONAL on the cached bundle persisting, because that bundle IS the\nmark: the guarantee lapses for a Service built with no cache, for an install\nthe filesystem refused, and for one that stood down on a contended lock. None\nof the three refuses instead; a contended lock turned into a refused licence\nwould be worse than the replay it would prevent.\n\n# Honouring the deadline is the consumer's job\n\nVerify computes a Grant, hands it back and keeps no reference to it. There is\nno goroutine, no timer and no callback in this SDK that revokes anything when\na grant's deadline passes, and a process holding an expired grant is not\ninterrupted. Whatever gates work on a grant has to ask.\n\nSo a grant expiring a second after a check keeps authorising until you look\nagain, and how long that is, is your tick rather than a property of this\npackage. What the package owes you is a deadline you can act on WITHOUT\npolling, and that is Grant.Deadline(): the EFFECTIVE instant, with the\nzero-NotAfter fallback already resolved. Schedule on it — a timer, a context\ndeadline — and the question gets asked when the answer changes instead of on a\ncadence. Grant.Expired(now) is the same rule asked the other way round.\n\n# A CI seat is GitHub's or GitLab's\n\nA GitHub Actions run granted `id-token: write` proves itself with no\nconfiguration but CIAudience. A GitLab job does once Product.GitLabTokenVariable\nnames the variable its `id_tokens:` block declares, and the roster's\nGitLabIssuers lists its instance: anyone can run one, so which instances count is\nsigned by the vendor. Grant.CI says which account was proven, and no login, email\nor path of a GitLab token is ever read. A GitLab token may claim up to 3 hours, and\nits instance must run GitLab 18.4 or later.\n\n# A CI seat cannot outlive its token\n\nBEHAVIOUR CHANGE. A grant issued for a proven GitHub Actions run is now bounded\nby the Actions token's own expiry as well as by the roster's window and the\naccount's term. The effective bound on a CI seat therefore drops from up to 24 h\nto at most 30 minutes — maxTokenLifetime, and in practice the few minutes a real\ntoken carries. A long-running process on a runner that aged against a CI grant\nfor hours must now re-verify inside that window.\n\nNo clock skew is added to the bound. The two-minute allowance exists to ADMIT a\ntoken whose clock disagrees slightly, which is permissive and correct; applying\nit to a bound would extend the grant past the proof. Together they are what makes\nthe exposure of a leaked token statable at all: one free seat PER VERIFIER for up\nto 32 minutes. A short token bounds the DURATION a stolen proof keeps working,\nnever the NUMBER of verifiers that will accept it at once.\n"
     },
     {
       "path": "github.com/kitsunium/sdk/framework/gate",
@@ -5144,6 +5144,18 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.CIAccount",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/framework/entitlement",
+      "name": "CIAccount",
+      "spelled": "coreent.CIAccountValue",
+      "canonical": "github.com/kitsunium/sdk/framework/internal/core/entitlement.CIAccountValue",
+      "owner": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.CIAccountValue",
+      "doc": "CIAccount is the account a CI seat was granted to, in Grant.CI: which forge,\nwhich host and which id. Its Key is the roster key that covers it.\n",
+      "file": "framework/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/entitlement.CIEntitlement",
       "kind": "alias",
       "package": "github.com/kitsunium/sdk/framework/entitlement",
@@ -5152,6 +5164,32 @@
       "canonical": "github.com/kitsunium/sdk/framework/internal/core/entitlement.CIEntitlementValue",
       "owner": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.CIEntitlementValue",
       "doc": "CIEntitlement is a roster's seat for a continuous-integration account.\n",
+      "file": "framework/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.CIProviderGitHub",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/entitlement",
+      "name": "CIProviderGitHub",
+      "spelled": "string",
+      "canonical": "string",
+      "value": "\"github\"",
+      "init": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.CIProviderGitHub",
+      "doc": "CIProviderGitHub is the CIAccount provider of a GitHub Actions run.\n",
+      "file": "framework/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.CIProviderGitLab",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/entitlement",
+      "name": "CIProviderGitLab",
+      "spelled": "string",
+      "canonical": "string",
+      "value": "\"gitlab\"",
+      "init": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.CIProviderGitLab",
+      "doc": "CIProviderGitLab is the CIAccount provider of a GitLab job.\n",
       "file": "framework/entitlement/entitlement.go",
       "layer": "framework"
     },
@@ -18612,6 +18650,46 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.CIAccountValue",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "CIAccountValue",
+      "spelled": "struct{Provider string; Host string; ID string}",
+      "canonical": "struct{Provider string; Host string; ID string}",
+      "fields": [
+        {
+          "name": "Provider",
+          "type": "string",
+          "doc": "Provider is CIProviderGitHub or CIProviderGitLab, and empty when no CI run\nwas proven.\n"
+        },
+        {
+          "name": "Host",
+          "type": "string",
+          "doc": "Host is the forge's host: \"github.com\", or the GitLab instance's as\nGitLabHost names it.\n"
+        },
+        {
+          "name": "ID",
+          "type": "string",
+          "doc": "ID is the account's immutable id: GitHub's repository_owner_id, or\nGitLab's namespace_id. Never a path or a login, which can be renamed and\nthen claimed by somebody else.\n"
+        }
+      ],
+      "doc": "CIAccountValue is the account a CI run was proven to belong to: the forge, the\ninstance and the id the forge gave it.\n\nThe three travel together because an id means nothing alone: two forges, and\ntwo GitLab instances, number their accounts independently.\n",
+      "file": "framework/internal/core/entitlement/ciaccount.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.CIAccountValue.Key",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "Key",
+      "recv": "CIAccountValue",
+      "spelled": "func() string",
+      "canonical": "func() string",
+      "doc": "Key returns the roster key of this account: \"github:<id>\" or\n\"gitlab:<host>:<id>\".\n\nIt returns the empty string for an account that has no unambiguous key — an\nunknown provider, a missing part, an id that carries a separator, a GitLab id\nthat is not a decimal number. CIEntitlementFor refuses the empty string.\n",
+      "file": "framework/internal/core/entitlement/ciaccount.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.CIEntitlementValue",
       "kind": "type",
       "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
@@ -18628,6 +18706,30 @@
       ],
       "doc": "CIEntitlementValue is what the roster grants one account's CI.\n",
       "file": "framework/internal/core/entitlement/roster.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.CIProviderGitHub",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "CIProviderGitHub",
+      "spelled": "string",
+      "canonical": "string",
+      "value": "\"github\"",
+      "doc": "CIProviderGitHub names GitHub Actions in a CIAccountValue.\n",
+      "file": "framework/internal/core/entitlement/ciaccount.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.CIProviderGitLab",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "CIProviderGitLab",
+      "spelled": "string",
+      "canonical": "string",
+      "value": "\"gitlab\"",
+      "doc": "CIProviderGitLab names GitLab CI/CD in a CIAccountValue.\n",
+      "file": "framework/internal/core/entitlement/ciaccount.go",
       "layer": "framework"
     },
     {
@@ -19080,6 +19182,17 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.GitLabHost",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "GitLabHost",
+      "spelled": "func(issuer string) (host string, usable bool)",
+      "canonical": "func(issuer string) (host string, usable bool)",
+      "doc": "GitLabHost returns the host a GitLab issuer names, as an account key spells\nit, and whether the issuer can be used at all.\n\nThe host is lower-cased and loses a default port; any other port stays, since\nit is another instance. Only \"https://host[:port]\" is usable: a path, a query,\na fragment or userinfo is refused, because the host alone would then not say\nwhich instance it is.\n",
+      "file": "framework/internal/core/entitlement/ciaccount.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.GrantDeadline",
       "kind": "func",
       "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
@@ -19095,8 +19208,8 @@
       "kind": "type",
       "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
       "name": "GrantValue",
-      "spelled": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool}",
-      "canonical": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool}",
+      "spelled": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool; CI CIAccountValue}",
+      "canonical": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool; CI github.com/kitsunium/sdk/framework/internal/core/entitlement.CIAccountValue}",
       "fields": [
         {
           "name": "Subject",
@@ -19111,12 +19224,17 @@
         {
           "name": "NotAfter",
           "type": "time.Time",
-          "doc": "NotAfter is the instant this grant stops authorising anything: the\nEARLIEST of the verification's own lifetime and every document the\nverification rested on — the roster's expiry, the subject's term, and\nfor a CI seat the expiry of the Actions token that proved the run.\nEach bounds something different, so the tightest is the only correct\nanswer — a grant may not outlive the document that authorised it.\n\nThe zero value means \"no deadline was computed\", which is how a grant\nseeded from a bare timestamp behaves: serve.go does exactly that at\nstart-up, from the root gate's verification, with no roster in scope.\nThe fallback is the verification's own lifetime rather than reading a\nzero deadline as already-past, which would refuse a daemon at the very\ninstant it starts.\n\nWhich is why a caller that wants to ACT on the deadline should read\nDeadline() and not this field: the method resolves that fallback and the\nfield cannot. Honouring either is the consumer's job — nothing in this\nSDK revokes anything when the instant passes. See Expired.\n"
+          "doc": "NotAfter is the instant this grant stops authorising anything: the\nEARLIEST of the verification's own lifetime and every document the\nverification rested on — the roster's expiry, the subject's term, and\nfor a CI seat the expiry of the CI token that proved the run.\nEach bounds something different, so the tightest is the only correct\nanswer — a grant may not outlive the document that authorised it.\n\nThe zero value means \"no deadline was computed\", which is how a grant\nseeded from a bare timestamp behaves: serve.go does exactly that at\nstart-up, from the root gate's verification, with no roster in scope.\nThe fallback is the verification's own lifetime rather than reading a\nzero deadline as already-past, which would refuse a daemon at the very\ninstant it starts.\n\nWhich is why a caller that wants to ACT on the deadline should read\nDeadline() and not this field: the method resolves that fallback and the\nfield cannot. Honouring either is the consumer's job — nothing in this\nSDK revokes anything when the instant passes. See Expired.\n"
         },
         {
           "name": "Offline",
           "type": "bool",
           "doc": "Offline records that no origin answered and the decision rested on the\nlast bundle this machine authenticated.\n\nIt changes nothing about the grant's authority: an offline roster\npassed the identical signature and window checks, and NotAfter above\nalready bounds it by that roster's own expiry. It exists so the fact can\nbe SAID. A binary quietly running on a copy of a document it can no\nlonger fetch is the one state where \"it worked\" and \"it is still true\"\ncome apart, and the operator is the only party who can act on that.\n"
+        },
+        {
+          "name": "CI",
+          "type": "CIAccountValue",
+          "doc": "CI is the account a CI seat was granted to, and the zero value for a\ndevice. It is what the forge's signed token asserted and the roster\ncovers, so a caller can say which forge and which account authorised the\nrun without reading the token.\n"
         }
       ],
       "doc": "GrantValue records a verification that succeeded, and how long that\nverification may be remembered.\n\nThe timestamp alone is not enough to age against, which is the defect this\ntype carried until NotAfter existed. A grant used to expire at\nVerifiedAt+RosterLifetime and nothing else, so a daemon that happened to\nverify late in a roster's window kept serving for a further 24 hours after\nthat window closed — up to 47 hours after the vendor last signed anything,\nin a scheme whose single dial is a 24-hour bound. It outlived the subject's\nOWN term too: a licence expiring at noon left a daemon that verified at\n11:59 serving until the following day.\n",
@@ -19234,8 +19352,8 @@
       "kind": "type",
       "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
       "name": "RosterValue",
-      "spelled": "struct{IssuedAt time.Time \"json:\\\"iat\\\"\"; ExpiresAt time.Time \"json:\\\"exp\\\"\"; Subjects map[string]SubjectValue \"json:\\\"subjects\\\"\"; RequiredVersion string \"json:\\\"minv,omitempty\\\"\"; CIAccounts map[string]CIEntitlementValue \"json:\\\"ci,omitempty\\\"\"; CIRelaxed bool \"json:\\\"cilax,omitempty\\\"\"}",
-      "canonical": "struct{IssuedAt time.Time \"json:\\\"iat\\\"\"; ExpiresAt time.Time \"json:\\\"exp\\\"\"; Subjects map[string]github.com/kitsunium/sdk/framework/internal/core/entitlement.SubjectValue \"json:\\\"subjects\\\"\"; RequiredVersion string \"json:\\\"minv,omitempty\\\"\"; CIAccounts map[string]github.com/kitsunium/sdk/framework/internal/core/entitlement.CIEntitlementValue \"json:\\\"ci,omitempty\\\"\"; CIRelaxed bool \"json:\\\"cilax,omitempty\\\"\"}",
+      "spelled": "struct{IssuedAt time.Time \"json:\\\"iat\\\"\"; ExpiresAt time.Time \"json:\\\"exp\\\"\"; Subjects map[string]SubjectValue \"json:\\\"subjects\\\"\"; RequiredVersion string \"json:\\\"minv,omitempty\\\"\"; CIAccounts map[string]CIEntitlementValue \"json:\\\"ci,omitempty\\\"\"; CIRelaxed bool \"json:\\\"cilax,omitempty\\\"\"; GitLabIssuers []string \"json:\\\"gitlab_issuers,omitempty\\\"\"}",
+      "canonical": "struct{IssuedAt time.Time \"json:\\\"iat\\\"\"; ExpiresAt time.Time \"json:\\\"exp\\\"\"; Subjects map[string]github.com/kitsunium/sdk/framework/internal/core/entitlement.SubjectValue \"json:\\\"subjects\\\"\"; RequiredVersion string \"json:\\\"minv,omitempty\\\"\"; CIAccounts map[string]github.com/kitsunium/sdk/framework/internal/core/entitlement.CIEntitlementValue \"json:\\\"ci,omitempty\\\"\"; CIRelaxed bool \"json:\\\"cilax,omitempty\\\"\"; GitLabIssuers []string \"json:\\\"gitlab_issuers,omitempty\\\"\"}",
       "fields": [
         {
           "name": "IssuedAt",
@@ -19265,13 +19383,19 @@
           "name": "CIAccounts",
           "type": "map[string]CIEntitlementValue",
           "tag": "json:\"ci,omitempty\"",
-          "doc": "CIAccounts maps a GitHub account's NUMERIC id to what the roster grants\nits CI runs. A run inside that account's Actions may be authorised\nwithout spending one of the licence's device seats.\n\nKeyed by id and never by login: a login can be renamed, and a released\none can be claimed by somebody else, so matching on the name would turn\na freed handle into a way in.\n\nAbsent for a roster that grants no CI entitlement, which is also how\nevery roster published before this field existed behaves — absence must\nnot be read as anything but \"no CI seat\".\n"
+          "doc": "CIAccounts maps a CI account's key to what the roster grants its runs. A\nrun proven to be that account's may be authorised without spending one of\nthe licence's device seats.\n\nThe key is \"github:<id>\" or \"gitlab:<host>:<id>\", as CIAccountValue.Key\nspells it: one number under two forges is two accounts. A key with no\nprefix is GitHub's, which is how every roster published before the prefix\nexisted reads. When both spellings of one GitHub account are present, the\nearliest recorded term wins. Revoking an account by removing it means\nremoving both: the spelling left behind still grants the seat.\n\nKeyed by id and never by login: a login can be renamed, and a released\none can be claimed by somebody else, so matching on the name would turn\na freed handle into a way in.\n\nAbsent for a roster that grants no CI entitlement, which is also how\nevery roster published before this field existed behaves — absence must\nnot be read as anything but \"no CI seat\".\n"
         },
         {
           "name": "CIRelaxed",
           "type": "bool",
           "tag": "json:\"cilax,omitempty\"",
-          "doc": "CIRelaxed restores the historical fall-through: inside GitHub Actions a\nfailed CI seat stops being a refusal and the device path answers next.\n\nThe DEFAULT is the strict direction, which is the inversion this field\nrecords. A CI seat used to be tried first and every failure swallowed,\nso a device key dropped onto a runner bought unlimited CI without any CI\nentitlement — the one hole a licence scheme aimed at CI cannot leave\nopen. Requiring the seat is now what happens unless this says otherwise.\n\nIt lives in the signed roster, and that placement is the whole design.\n\"A run in Actions need not prove it is one\" is a statement only the\nvendor is entitled to make, and it has to travel somewhere the party\nbeing checked cannot rewrite — a flag or an environment variable would\nbe set by that very party. Note the direction: this field can only\nRELAX, so forging it is the one thing an attacker would want and the one\nthing the signature prevents; absence, which is what any tampering\nproduces, is the strict reading.\n\nThe strictness applies only when InCI reports both runner variables\npresent. A laptop never had a seat to prove, and refusing one would be a\nfar worse defect than the hole this closes.\n"
+          "doc": "CIRelaxed restores the historical fall-through: inside a CI run a\nfailed CI seat stops being a refusal and the device path answers next.\n\nThe DEFAULT is the strict direction, which is the inversion this field\nrecords. A CI seat used to be tried first and every failure swallowed,\nso a device key dropped onto a runner bought unlimited CI without any CI\nentitlement — the one hole a licence scheme aimed at CI cannot leave\nopen. Requiring the seat is now what happens unless this says otherwise.\n\nIt lives in the signed roster, and that placement is the whole design.\n\"A CI run need not prove it is one\" is a statement only the\nvendor is entitled to make, and it has to travel somewhere the party\nbeing checked cannot rewrite — a flag or an environment variable would\nbe set by that very party. Note the direction: this field can only\nRELAX, so forging it is the one thing an attacker would want and the one\nthing the signature prevents; absence, which is what any tampering\nproduces, is the strict reading.\n\nThe strictness applies only where a seat could be proven: both GitHub\nActions runner variables are present, or the GitLab token variable the\nproduct names. A laptop never had a seat to prove, and refusing one would be a\nfar worse defect than the hole this closes.\n"
+        },
+        {
+          "name": "GitLabIssuers",
+          "type": "[]string",
+          "tag": "json:\"gitlab_issuers,omitempty\"",
+          "doc": "GitLabIssuers lists the GitLab instances whose job tokens may prove a CI\nrun, each as the exact `iss` its tokens carry: \"https://gitlab.com\".\n\nAnyone can run a GitLab instance and mint tokens naming any namespace, so\nwhich instances count is the vendor's to say, in the document it signs. A\ntoken's issuer is compared byte for byte, and the keys are fetched from the\nlisted entry. An entry GitLabHost does not accept is never used.\n\nListing an instance trusts the whole of it, since a forge's administrators\nissue its tokens. A roster anyone can read also publishes the host of each\ninstance it lists.\n\nAbsent or empty accepts no GitLab token, which is how every roster\npublished before this field existed behaves.\n"
         }
       ],
       "doc": "RosterValue is the signed statement of who may run the linter. It carries\nno secret: every field is publishable, which is why it can live in a public\nrepository. Authority comes from the detached signature, never from the\norigin that served the bytes.\n",
@@ -19286,7 +19410,7 @@
       "recv": "RosterValue",
       "spelled": "func(accountID string, now time.Time) (entitlement CIEntitlementValue, err error)",
       "canonical": "func(accountID string, now time.Time) (entitlement github.com/kitsunium/sdk/framework/internal/core/entitlement.CIEntitlementValue, err error)",
-      "doc": "CIEntitlementFor returns what the roster grants an account's CI runs.\n\nAbsence is not an error worth distinguishing from a refusal here: either\nway the caller falls back to the device path, which is what an\nunentitled CI run should do.\n\nAll four refusals render the SAME sentence, which is deliberate: a refusal\nnaming the account it refused hands the party being kept out a way to read\nthe roster one probe at a time. Which account, and which deadline, travel as\nFIELDS — errs.FieldsOf reaches them, err.Error() does not — and the condition\nfield is what keeps \"no roster at all\" distinguishable from \"this account has\nno seat\" for the operator who is entitled to the difference.\n",
+      "doc": "CIEntitlementFor returns what the roster grants an account's CI runs.\n\naccountID is the key CIAccountValue.Key spells; a bare id is GitHub's. An\naccount of one forge never matches an entry of another.\n\nAbsence is not an error worth distinguishing from a refusal here: either\nway the caller falls back to the device path, which is what an\nunentitled CI run should do.\n\nAll four refusals render the SAME sentence, which is deliberate: a refusal\nnaming the account it refused hands the party being kept out a way to read\nthe roster one probe at a time. Which account, and which deadline, travel as\nFIELDS — errs.FieldsOf reaches them, err.Error() does not — and the condition\nfield is what keeps \"no roster at all\" distinguishable from \"this account has\nno seat\" for the operator who is entitled to the difference.\n",
       "file": "framework/internal/core/entitlement/roster.go",
       "layer": "framework"
     },
@@ -20924,8 +21048,8 @@
       "kind": "type",
       "package": "github.com/kitsunium/sdk/framework/internal/service/entitlement",
       "name": "ProductValue",
-      "spelled": "struct{Name string; Origins []coreent.OriginValue; CIAudience string; EnrolURL string}",
-      "canonical": "struct{Name string; Origins []github.com/kitsunium/sdk/framework/internal/core/entitlement.OriginValue; CIAudience string; EnrolURL string}",
+      "spelled": "struct{Name string; Origins []coreent.OriginValue; CIAudience string; EnrolURL string; GitLabTokenVariable string}",
+      "canonical": "struct{Name string; Origins []github.com/kitsunium/sdk/framework/internal/core/entitlement.OriginValue; CIAudience string; EnrolURL string; GitLabTokenVariable string}",
       "fields": [
         {
           "name": "Name",
@@ -20946,6 +21070,11 @@
           "name": "EnrolURL",
           "type": "string",
           "doc": "EnrolURL is where a new subject is directed to request enrolment. Empty\nmeans the product offers no self-service path.\n"
+        },
+        {
+          "name": "GitLabTokenVariable",
+          "type": "string",
+          "doc": "GitLabTokenVariable is the environment variable a GitLab job's ID token\narrives in: the name the job declares under `id_tokens:`, with CIAudience\nas its `aud`. Empty, the default, switches the GitLab CI seat off. A\nprocess that has it set is a CI run, and is held to the CI seat as one.\n"
         }
       ],
       "doc": "ProductValue names the product whose entitlement is being verified, and where\nits roster is published.\n\nIt is the whole of what the source implementation kept as package constants:\nthe publication origins, the cache directory name, the OIDC audience, and the\nenrolment issue URL. Every one is a property of one vendor's distribution\nrather than of the verification mechanism, and together they are the only\nreason a correct implementation served exactly one binary.\n\nThe zero value is usable and inert in the safe direction: no origins means\nnothing to fetch, so Verify refuses with RosterUnreachable rather than\nsilently trusting anything.\n",
@@ -20972,7 +21101,7 @@
       "recv": "ProductValue",
       "spelled": "func() string",
       "canonical": "func() string",
-      "doc": "Label is the name this product is known by, falling back to the package name\nwhen no product was configured.\n\nThe receiver is a pointer on every method here because ProductValue is 72\nbytes — four strings and a slice header — and copying all of it to read one\nfield is what KTN-VAR-BIGSTRUCT exists to catch. Hold the product in a\nvariable and call on that.\n\nIt tolerates a nil receiver, as every method here does: the one code path\nthat runs when nothing else is working must not be the one that panics.\n\nIt returns the product's name, or \"entitlement\" when there is none.\n",
+      "doc": "Label is the name this product is known by, falling back to the package name\nwhen no product was configured.\n\nThe receiver is a pointer on every method here because ProductValue is 88\nbytes — five strings and a slice header — and copying all of it to read one\nfield is what KTN-VAR-BIGSTRUCT exists to catch. Hold the product in a\nvariable and call on that.\n\nIt tolerates a nil receiver, as every method here does: the one code path\nthat runs when nothing else is working must not be the one that panics.\n\nIt returns the product's name, or \"entitlement\" when there is none.\n",
       "file": "framework/internal/service/entitlement/product.go",
       "layer": "framework"
     },

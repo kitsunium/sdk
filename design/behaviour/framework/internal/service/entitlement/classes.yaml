@@ -154,12 +154,46 @@ constants:
         type: int64
         value: 64 << 10
     name: maxTokenResponseBytes
+  - doc: githubHost is the one host whose Actions tokens are accepted.
+    items:
+      - name: githubHost
+        type: string
+        value: "\"github.com\""
+    name: githubHost
+  - grouped: true
+    items:
+      - doc: ciNone is a process no forge offers a token to.
+        name: ciNone
+        type: ciProvider
+        value: iota
+      - doc: "ciGitHub is a GitHub Actions run granted `id-token: write`."
+        name: ciGitHub
+      - doc: ciGitLab is a GitLab job that declares the token the product names.
+        name: ciGitLab
+    name: ciNone
   - doc: sha256Size is the width of a SHA-256 digest, in bytes.
     items:
       - name: sha256Size
         type: int
         value: "32"
     name: sha256Size
+  - doc: |-
+      maxGitLabTokenLifetime bounds how long a GitLab job token may claim to be
+      valid. GitLab sets a token's expiry to its job's timeout, so GitHub's bound
+      would refuse ordinary jobs. ADR 0264 §5: to be confirmed on a real job.
+    items:
+      - name: maxGitLabTokenLifetime
+        type: time.Duration
+        value: 3 * time.Hour
+    name: maxGitLabTokenLifetime
+  - doc: |-
+      gitLabKeysPath is where every GitLab instance publishes its signing keys,
+      under its issuer.
+    items:
+      - name: gitLabKeysPath
+        type: string
+        value: "\"/oauth/discovery/keys\""
+    name: gitLabKeysPath
   - doc: |-
       ActionsJWKSURL is where GitHub publishes the keys. Fixed, https, and never
       taken from a token: letting the thing being verified choose its own key
@@ -520,6 +554,7 @@ files:
       - actionsTokenURLEnv
       - actionsTokenHostSuffix
       - maxTokenResponseBytes
+      - githubHost
       - InCI
       - checkTokenURL
       - RequestActionsToken
@@ -528,10 +563,17 @@ files:
       - DefaultBearerFetch
       - actionsTokenResponse
       - VerifyCI
+      - githubAccount
     name: ci.go
   - decls:
+      - ciProvider
+      - ciNone
+      - ciProof
+      - (*Service).provider
       - (*Service).ciSeat
+      - (*Service).githubProof
       - (*Service).publishedJWKS
+      - (*Service).publishedKeys
       - ciRefusalIsFinal
       - ciContext
     name: ciseat.go
@@ -544,6 +586,19 @@ files:
     name: crypto.go
   - decls: []
     name: doc.go
+  - decls:
+      - maxGitLabTokenLifetime
+      - gitLabKeysPath
+      - gitLabClaims
+      - issuerClaim
+      - (*Service).gitLabToken
+      - (*Service).gitLabProof
+      - signedGitLabIssuer
+      - verifyGitLabToken
+      - checkNamespace
+      - directGetter
+      - directGetter.Get
+    name: gitlab.go
   - decls:
       - nameFrame
       - checkNoDuplicateNames
@@ -586,7 +641,11 @@ files:
       - verifySignature
       - checkTokenWindow
       - checkTiming
+      - tokenTimes
+      - tokenTimes.check
+      - checkAudience
       - checkClaims
+      - authenticatedPayload
       - VerifyActionsToken
       - jwkNumbers
       - jwkExponent
@@ -674,6 +733,7 @@ files:
       - regularFile
       - closeBestEffort
       - (*Service).fetch
+      - fetchWith
       - readBounded
     name: service.go
   - decls:
@@ -998,17 +1058,21 @@ functions:
   - name: VerifyCI
     params: get BearerFetch, keys map[string]*rsa.PublicKey, roster *coreent.RosterValue, audience string, now time.Time
     results: claims *ActionsClaimsValue, err error
+  - doc: githubAccount names the account an Actions token belongs to.
+    name: githubAccount
+    params: claims *ActionsClaimsValue
+    results: coreent.CIAccountValue
   - doc: |-
       ciRefusalIsFinal reports whether a ciSeat failure must be REPORTED rather
       than fallen through.
 
-      Inside GitHub Actions it is final by DEFAULT, which is the inversion this
+      Inside a CI run it is final by DEFAULT, which is the inversion this
       function carries. Falling through used to be unconditional: a runner that
       also held a device key could use it, so a single copied key bought unlimited
       CI without any CI entitlement. For a scheme whose whole point is to meter CI,
       that is the hole, and it was open by construction rather than by oversight.
 
-      Two conditions still gate it, both load-bearing. InCI, because a laptop never
+      Two conditions still gate it, both load-bearing. inCI, because a laptop never
       had a seat to prove and refusing one would be a far worse defect than the
       hole being closed. And the roster's CIRelaxed, because a self-hosted runner
       legitimately carrying a device key is a real deployment the vendor may want
@@ -1024,7 +1088,7 @@ functions:
       one re-signature undoes it. It is also the deployment step that has to happen
       before the next release ships.
     name: ciRefusalIsFinal
-    params: roster *coreent.RosterValue
+    params: roster *coreent.RosterValue, inCI bool
     results: bool
   - doc: |-
       ciContext annotates a device refusal with the CI failure that preceded it.
@@ -1062,10 +1126,10 @@ functions:
       refusals that have no table entry. Making an advice table CI-aware is a
       change to that table, not to this function.
 
-      Outside Actions there is nothing to add: the seat was never attempted, and
-      "not running in GitHub Actions" is noise on a laptop.
+      Outside CI there is nothing to add: the seat was never attempted, and "not
+      running in CI" is noise on a laptop.
     name: ciContext
-    params: deviceErr, ciErr error
+    params: deviceErr, ciErr error, inCI bool
     results: error
   - doc: |-
       verifiedBy reports whether signature is key's ed25519 signature over message.
@@ -1106,6 +1170,26 @@ functions:
     name: sha512Prefix
     params: data []byte, size int
     results: "[]byte"
+  - doc: |-
+      signedGitLabIssuer returns the roster's entry for the instance the token names
+      and that instance's host, refusing a token of any other.
+
+      The claim is read before the signature can be checked, so it is used for one
+      thing only: choosing which signed entry to check the token against. A forged
+      one chooses an instance whose keys did not sign it.
+    name: signedGitLabIssuer
+    params: raw string, roster *coreent.RosterValue
+    results: issuer, host string, err error
+  - doc: |-
+      verifyGitLabToken authenticates a GitLab job token of one instance and returns
+      the claims this package acts on.
+    name: verifyGitLabToken
+    params: raw string, keys map[string]*rsa.PublicKey, issuer, audience string, now time.Time
+    results: claims *gitLabClaims, err error
+  - doc: checkNamespace refuses a token whose namespace cannot carry an entitlement.
+    name: checkNamespace
+    params: claims *gitLabClaims
+    results: error
   - doc: |-
       checkNoDuplicateNames reports the first member name declared twice in one
       JSON object, at ANY depth.
@@ -1214,22 +1298,32 @@ functions:
     results: error
   - doc: |-
       checkTokenWindow refuses a window that is not one: inverted, or wider than
-      GitHub ever issues.
+      limit, the ceiling of the forge that issued it.
 
       The width bound is what keeps the clock-skew allowance from becoming an
       unbounded replay window, and the inversion check has to come first — a
       negative duration sails straight past a "greater than" comparison.
     name: checkTokenWindow
-    params: issued, expires time.Time
+    params: issued, expires time.Time, limit time.Duration
     results: error
-  - doc: checkTiming refuses a token outside its own validity window.
+  - doc: checkTiming refuses an Actions token outside its own validity window.
     name: checkTiming
     params: claims *ActionsClaimsValue, now time.Time
+    results: error
+  - doc: checkAudience refuses a token that was not minted for audience.
+    name: checkAudience
+    params: claimed *audienceClaim, audience string
     results: error
   - doc: checkClaims refuses a token that is authentic but not addressed to us.
     name: checkClaims
     params: claims *ActionsClaimsValue, audience string, now time.Time
     results: error
+  - doc: |-
+      authenticatedPayload returns a token's payload once its signature verified
+      against the key its kid selects, for whichever forge the keys belong to.
+    name: authenticatedPayload
+    params: raw string, keys map[string]*rsa.PublicKey
+    results: payload []byte, err error
   - name: VerifyActionsToken
     params: raw string, keys map[string]*rsa.PublicKey, audience string, now time.Time
     results: claims *ActionsClaimsValue, err error
@@ -1490,6 +1584,12 @@ functions:
   - doc: closeBestEffort releases a reader without masking the caller's own error.
     name: closeBestEffort
     params: c io.Closer, what string
+  - doc: |-
+      fetchWith is fetch over a given client, which the GitLab key set needs: its
+      address must answer for itself.
+    name: fetchWith
+    params: client Getter, url string
+    results: body []byte, err error
   - doc: |-
       readBounded reads at most maxArtefactBytes from r, refusing anything larger
       rather than buffering it.
@@ -1757,6 +1857,83 @@ types:
         type: string
     kind: struct
     name: actionsTokenResponse
+  - doc: ciProvider names which forge could prove this run.
+    kind: named
+    name: ciProvider
+    underlying: uint8
+  - doc: ciProof is what a verified CI token established, whichever forge signed it.
+    fields:
+      - doc: account is the roster's entitlement key.
+        name: account
+        type: coreent.CIAccountValue
+      - doc: subject names the run in the grant, after "ci:".
+        name: subject
+        type: string
+      - doc: expiresAt is the token's own expiry, which the grant may not outlive.
+        name: expiresAt
+        type: time.Time
+    kind: struct
+    name: ciProof
+  - doc: |-
+      gitLabClaims is the part of a GitLab job token this package reads.
+
+      GitLab also sends the login, the email and the identities of whoever started
+      the job, and paths that are a login for a personal namespace. None is declared
+      here, `sub` included, so none can be kept, logged or put in a refusal.
+    fields:
+      - doc: Issuer is the instance that signed the token.
+        name: Issuer
+        type: string
+      - doc: Audience is who the token was minted for.
+        name: Audience
+        type: audienceClaim
+      - doc: |-
+          NamespaceID is the entitlement key: the id of the project's namespace,
+          which a rename does not change.
+        name: NamespaceID
+        type: string
+      - doc: |-
+          JobNamespaceID is the namespace of the project running the job. GitLab
+          sends it since 18.4; a token without it is refused.
+        name: JobNamespaceID
+        type: string
+      - doc: ExpiresAt, IssuedAt and NotBefore are NumericDate seconds.
+        name: ExpiresAt
+        type: int64
+      - doc: IssuedAt is when the instance minted the token.
+        name: IssuedAt
+        type: int64
+      - doc: NotBefore is when the token becomes usable.
+        name: NotBefore
+        type: int64
+    kind: struct
+    name: gitLabClaims
+  - doc: |-
+      issuerClaim is the one claim read before a signature is checked: it chooses
+      which signed entry to check the token against, and nothing else.
+    fields:
+      - doc: Issuer is what the token says of itself.
+        name: Issuer
+        type: string
+    kind: struct
+    name: issuerClaim
+  - doc: |-
+      directGetter performs a GET that must be answered by the address it names.
+
+      The key set's address comes from the signed roster; a redirect would replace it
+      with one nobody signed.
+    fields:
+      - doc: client performs the request.
+        name: client
+        type: Getter
+    kind: struct
+    methods:
+      - doc: Get retrieves a URL, refusing an answer that came from another one.
+        name: Get
+        params: url string
+        recv: d directGetter
+        results: resp *http.Response, err error
+    name: directGetter
   - doc: |-
       nameFrame is one open JSON container during the scan.
 
@@ -1932,6 +2109,25 @@ types:
         type: string
     kind: struct
     name: jwtHeader
+  - doc: tokenTimes are the three NumericDate claims that bound a token, in seconds.
+    fields:
+      - doc: expiresAt is `exp`.
+        name: expiresAt
+        type: int64
+      - doc: issuedAt is `iat`.
+        name: issuedAt
+        type: int64
+      - doc: notBefore is `nbf`, zero when absent.
+        name: notBefore
+        type: int64
+    kind: struct
+    methods:
+      - doc: check refuses a token outside its window, or whose window is wider than limit.
+        name: check
+        params: limit time.Duration, now time.Time
+        recv: t tokenTimes
+        results: error
+    name: tokenTimes
   - fields:
       - doc: |-
           Name is the product's binary name. It scopes the cache directory and
@@ -1953,6 +2149,13 @@ types:
           EnrolURL is where a new subject is directed to request enrolment. Empty
           means the product offers no self-service path.
         name: EnrolURL
+        type: string
+      - doc: |-
+          GitLabTokenVariable is the environment variable a GitLab job's ID token
+          arrives in: the name the job declares under `id_tokens:`, with CIAudience
+          as its `aud`. Empty, the default, switches the GitLab CI seat off. A
+          process that has it set is a CI run, and is held to the CI seat as one.
+        name: GitLabTokenVariable
         type: string
     kind: struct
     methods:
@@ -2500,6 +2703,12 @@ types:
         params: fn func()
         recv: s *Service
       - doc: |-
+          provider reports which forge this process could be proven by. Like InCI it is
+          no proof: anyone can set a variable.
+        name: provider
+        recv: s *Service
+        results: ciProvider
+      - doc: |-
           ciSeat authorises a proven CI run, or explains why it cannot.
 
           Every failure is silent to the caller by design: not being in CI, not having
@@ -2510,6 +2719,11 @@ types:
         params: roster *coreent.RosterValue, now time.Time
         recv: s *Service
         results: grant coreent.GrantValue, err error
+      - doc: githubProof mints and verifies this run's GitHub Actions token.
+        name: githubProof
+        params: roster *coreent.RosterValue, now time.Time
+        recv: s *Service
+        results: proof ciProof, err error
       - doc: |-
           publishedJWKS fetches GitHub's signing keys.
 
@@ -2560,6 +2774,30 @@ types:
         name: publishedJWKS
         recv: s *Service
         results: keys map[string]*rsa.PublicKey, err error
+      - doc: |-
+          publishedKeys fetches a forge's key set from url, reporting an outage as a CI
+          failure and never as a roster one — publishedJWKS says why.
+        name: publishedKeys
+        params: client Getter, url string
+        recv: s *Service
+        results: keys map[string]*rsa.PublicKey, err error
+      - doc: |-
+          gitLabToken returns the job's ID token, from the variable the product names,
+          or the empty string when this is not a GitLab job that declares one.
+        name: gitLabToken
+        recv: s *Service
+        results: string
+      - doc: |-
+          gitLabProof authenticates the job's token against the instance the vendor
+          signed for.
+
+          The order is the security property: the token's issuer is matched to the
+          signed list before any request leaves, and the keys are fetched from the
+          list's entry.
+        name: gitLabProof
+        params: roster *coreent.RosterValue, now time.Time
+        recv: s *Service
+        results: proof ciProof, err error
       - doc: |-
           checkNetworkTime refuses a local clock that disagrees with a signed network
           time by more than maxClockSkew.

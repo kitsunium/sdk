@@ -21,7 +21,7 @@ type GrantValue struct {
 	// NotAfter is the instant this grant stops authorising anything: the
 	// EARLIEST of the verification's own lifetime and every document the
 	// verification rested on — the roster's expiry, the subject's term, and
-	// for a CI seat the expiry of the Actions token that proved the run.
+	// for a CI seat the expiry of the CI token that proved the run.
 	// Each bounds something different, so the tightest is the only correct
 	// answer — a grant may not outlive the document that authorised it.
 	//
@@ -47,6 +47,11 @@ type GrantValue struct {
 	// longer fetch is the one state where "it worked" and "it is still true"
 	// come apart, and the operator is the only party who can act on that.
 	Offline bool
+	// CI is the account a CI seat was granted to, and the zero value for a
+	// device. It is what the forge's signed token asserted and the roster
+	// covers, so a caller can say which forge and which account authorised the
+	// run without reading the token.
+	CI CIAccountValue
 }
 
 // GrantDeadline computes NotAfter from the verification's own lifetime and

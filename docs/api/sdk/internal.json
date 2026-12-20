@@ -92083,7 +92083,7 @@
           "doc": "Info is the HKDF info label for per-sink domain separation; empty falls\nback to a package default that binds the subkey to the sink purpose.\n"
         }
       ],
-      "doc": "Config configures an Writer: the downstream sink, the master key the\nper-sink subkey is derived from, and the HKDF info label that binds that\nsubkey to a purpose.\n",
+      "doc": "Config configures a Writer: the downstream sink, the master key the\nper-sink subkey is derived from, and the HKDF info label that binds that\nsubkey to a purpose.\n",
       "file": "service/observe/logger/middleware/encwrite/config.go",
       "layer": "service",
       "family": "observe"
@@ -92095,7 +92095,7 @@
       "name": "New",
       "spelled": "func(cfg Config) (writer *Writer, err error)",
       "canonical": "func(cfg github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.Config) (writer *github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite.Writer, err error)",
-      "doc": "New builds an Writer from cfg, deriving the per-sink subkey\nvia HKDF-SHA256. It returns an error wrapping EncWriteSealFailed when the\nsubkey cannot be derived from cfg.Key.\n",
+      "doc": "New builds a Writer from cfg, deriving the per-sink subkey\nvia HKDF-SHA256. It returns an error wrapping EncWriteSealFailed when the\nsubkey cannot be derived from cfg.Key.\n",
       "file": "service/observe/logger/middleware/encwrite/encwrite.go",
       "layer": "service",
       "family": "observe"
