@@ -1,0 +1,16 @@
+id	owner	package	test	expected
+cli-missing	F14	framework/app	TestAProductThatDeclaresAStoreWithoutItsImportIsRefused	A store without its provider exits 78, names the missing import and writes no stdout.
+tcp-drain	F08	pkg/v1/net/server	TestServeStartsBlocksAndDrains	Start accepts an echo and drains on cancellation, reaching the stopped phase.
+http-tls	F09	pkg/v1/net/server	TestPlainDialAgainstATLSGroupFails	A plaintext client cannot use a TLS-only group.
+json-golden	F07	pkg/v1/data/codec	TestComplexRTJSONIsGolden	Encoding and round trip obey the checked-in JSON golden vectors.
+queue-lease	F16	internal/service/data/queue	TestAnAcknowledgementFromALapsedLeaseIsRefusedAndRemovesNothing	An expired receipt cannot remove a new delivery.
+store-journal	S07	internal/kernel/fs/seglog	TestATailIsTornOrDamaged	Classify a partial last record separately from corrupt data.
+wire-frame	F23	internal/service/app/consensus/wire	TestAHeaderThenItsEntriesAreTheMessagesBytes	Split writes and the single-frame representation are byte-identical.
+snapshot-v2	F24	internal/service/app/consensus/wire	TestASnapshotMetaOfVersion2IsRead	Older metadata can be decoded.
+snapshot-v3	F24	internal/service/app/consensus/wire	TestEveryBitFlippedInAVersion3MetaIsRefused	Reject corrupt v3 metadata.
+snapshot-v4	F24	internal/service/app/consensus/wire	TestASnapshotMetaOfVersion4CarriesTheSessions	Restore v4 session data.
+cluster-election	F25	internal/service/app/consensus	TestClusterElectsReplicatesAndSurvivesLeaderLoss	Commit, lose the leader and recover under another leader.
+cluster-partition	F27	internal/service/app/consensus	TestLeaderKilledAgainAfterKillsRestartsAndPartitionsElectsInTime	Re-elect within the reference bound after restart and partition in virtual time.
+cluster-storage	F24	internal/service/app/consensus	TestStorageFailureStopsTheNode	A failed store must stop the node.
+cluster-install	F24	internal/service/app/consensus	TestInstallResumesAfterACrashAtPublication	Resume the snapshot installation after a crash at publication.
+cluster-tcp	F27	pkg/v1/app/consensus	TestFacadeThreeNodesOverPEMAndDataDirs	Three SDK nodes use separate data directories and a loopback transport with synthetic certificates.
