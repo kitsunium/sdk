@@ -1,6 +1,7 @@
 package entitlement
 
 import (
+	"strings"
 	"time"
 
 	"github.com/kitsunium/sdk/internal/kernel/errs"
@@ -49,9 +50,16 @@ type RosterValue struct {
 	// signature is checked first). A version read from an unauthenticated
 	// API would be defeated by one line in /etc/hosts.
 	RequiredVersion string `json:"minv,omitempty"`
-	// CIAccounts maps a GitHub account's NUMERIC id to what the roster grants
-	// its CI runs. A run inside that account's Actions may be authorised
-	// without spending one of the licence's device seats.
+	// CIAccounts maps a CI account's key to what the roster grants its runs. A
+	// run proven to be that account's may be authorised without spending one of
+	// the licence's device seats.
+	//
+	// The key is "github:<id>" or "gitlab:<host>:<id>", as CIAccountValue.Key
+	// spells it: one number under two forges is two accounts. A key with no
+	// prefix is GitHub's, which is how every roster published before the prefix
+	// existed reads. When both spellings of one GitHub account are present, the
+	// earliest recorded term wins. Revoking an account by removing it means
+	// removing both: the spelling left behind still grants the seat.
 	//
 	// Keyed by id and never by login: a login can be renamed, and a released
 	// one can be claimed by somebody else, so matching on the name would turn
@@ -61,7 +69,7 @@ type RosterValue struct {
 	// every roster published before this field existed behaves — absence must
 	// not be read as anything but "no CI seat".
 	CIAccounts map[string]CIEntitlementValue `json:"ci,omitempty"`
-	// CIRelaxed restores the historical fall-through: inside GitHub Actions a
+	// CIRelaxed restores the historical fall-through: inside a CI run a
 	// failed CI seat stops being a refusal and the device path answers next.
 	//
 	// The DEFAULT is the strict direction, which is the inversion this field
@@ -71,7 +79,7 @@ type RosterValue struct {
 	// open. Requiring the seat is now what happens unless this says otherwise.
 	//
 	// It lives in the signed roster, and that placement is the whole design.
-	// "A run in Actions need not prove it is one" is a statement only the
+	// "A CI run need not prove it is one" is a statement only the
 	// vendor is entitled to make, and it has to travel somewhere the party
 	// being checked cannot rewrite — a flag or an environment variable would
 	// be set by that very party. Note the direction: this field can only
@@ -79,10 +87,26 @@ type RosterValue struct {
 	// thing the signature prevents; absence, which is what any tampering
 	// produces, is the strict reading.
 	//
-	// The strictness applies only when InCI reports both runner variables
-	// present. A laptop never had a seat to prove, and refusing one would be a
+	// The strictness applies only where a seat could be proven: both GitHub
+	// Actions runner variables are present, or the GitLab token variable the
+	// product names. A laptop never had a seat to prove, and refusing one would be a
 	// far worse defect than the hole this closes.
 	CIRelaxed bool `json:"cilax,omitempty"`
+	// GitLabIssuers lists the GitLab instances whose job tokens may prove a CI
+	// run, each as the exact `iss` its tokens carry: "https://gitlab.com".
+	//
+	// Anyone can run a GitLab instance and mint tokens naming any namespace, so
+	// which instances count is the vendor's to say, in the document it signs. A
+	// token's issuer is compared byte for byte, and the keys are fetched from the
+	// listed entry. An entry GitLabHost does not accept is never used.
+	//
+	// Listing an instance trusts the whole of it, since a forge's administrators
+	// issue its tokens. A roster anyone can read also publishes the host of each
+	// instance it lists.
+	//
+	// Absent or empty accepts no GitLab token, which is how every roster
+	// published before this field existed behaves.
+	GitLabIssuers []string `json:"gitlab_issuers,omitempty"`
 }
 
 // CIEntitlementValue is what the roster grants one account's CI.
@@ -95,6 +119,9 @@ type CIEntitlementValue struct {
 }
 
 // CIEntitlementFor returns what the roster grants an account's CI runs.
+//
+// accountID is the key CIAccountValue.Key spells; a bare id is GitHub's. An
+// account of one forge never matches an entry of another.
 //
 // Absence is not an error worth distinguishing from a refusal here: either
 // way the caller falls back to the device path, which is what an
@@ -125,7 +152,7 @@ func (r *RosterValue) CIEntitlementFor(accountID string, now time.Time) (entitle
 			errs.String("stage", ciEntitlementStage),
 			errs.String("condition", "no account id to match"))
 	}
-	recorded, listed := r.CIAccounts[accountID]
+	recorded, listed := r.ciEntry(accountID)
 	//: An account the roster does not list gets no free seat. That covers a
 	//: licence whose last device was revoked, one that never recorded an id,
 	//: and an account with no licence at all.
@@ -151,6 +178,44 @@ func (r *RosterValue) CIEntitlementFor(accountID string, now time.Time) (entitle
 	}
 	//: Entitled, for as long as the licence is.
 	return recorded, nil
+}
+
+// ciEntry looks an account key up, reading a bare id as GitHub's.
+func (r *RosterValue) ciEntry(accountID string) (entry CIEntitlementValue, listed bool) {
+	//: A GitLab account has one spelling, so it matches its own key or nothing.
+	if strings.HasPrefix(accountID, gitlabKeyPrefix) {
+		entry, listed = r.CIAccounts[accountID]
+		//: Never the bare number: that one is GitHub's.
+		return entry, listed
+	}
+	id := strings.TrimPrefix(accountID, githubKeyPrefix)
+	//: A separator left over is an unknown forge, or a GitHub id spelling
+	//: another forge's key.
+	if id == "" || strings.Contains(id, ciKeySeparator) {
+		//: No such account.
+		return CIEntitlementValue{}, false
+	}
+	prefixed, hasPrefixed := r.CIAccounts[githubKeyPrefix+id]
+	legacy, hasLegacy := r.CIAccounts[id]
+	//: The ordinary case: one spelling, or none.
+	if !hasPrefixed || !hasLegacy {
+		//: The absent one is the zero value, so only the listed one answers.
+		if hasLegacy {
+			//: Published before the prefix existed.
+			return legacy, true
+		}
+		//: The prefixed entry, or nothing.
+		return prefixed, hasPrefixed
+	}
+	//: Both: the tightest term, and a zero one is "none recorded" rather than
+	//: the earliest.
+	if prefixed.ExpiresAt.IsZero() ||
+		(!legacy.ExpiresAt.IsZero() && legacy.ExpiresAt.Before(prefixed.ExpiresAt)) {
+		//: The legacy entry ends first, or is the only one with a term.
+		return legacy, true
+	}
+	//: The prefixed entry ends first.
+	return prefixed, true
 }
 
 // SubjectValue is one enrolled client's entry: the fingerprint that proves

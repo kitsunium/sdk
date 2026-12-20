@@ -255,7 +255,7 @@ func Test_ciRefusalIsFinal(t *testing.T) {
 			t.Setenv(actionsTokenURLEnv, url)
 			t.Setenv(actionsTokenBearerEnv, bearer)
 
-			if got := ciRefusalIsFinal(tt.roster); got != tt.want {
+			if got := ciRefusalIsFinal(tt.roster, InCI()); got != tt.want {
 				t.Errorf("ciRefusalIsFinal() = %v, want %v (%s)", got, tt.want, tt.reason)
 			}
 		})
@@ -329,7 +329,7 @@ func Test_ciContext(t *testing.T) {
 			t.Setenv(actionsTokenURLEnv, url)
 			t.Setenv(actionsTokenBearerEnv, bearer)
 
-			got := ciContext(tt.deviceErr, tt.ciErr)
+			got := ciContext(tt.deviceErr, tt.ciErr, InCI())
 			//: The device sentinel is what every dispatch downstream matches
 			//: on; losing it would reroute the refusal.
 			if !errors.Is(got, tt.deviceErr) {
@@ -412,7 +412,7 @@ func Test_ciContext_carriesTheSeatsOwnParticulars(t *testing.T) {
 			t.Setenv(actionsTokenURLEnv, "https://x.actions.githubusercontent.com/token")
 			t.Setenv(actionsTokenBearerEnv, "runner-secret")
 
-			got := ciContext(coreent.ErrNoLicense, tt.seat)
+			got := ciContext(coreent.ErrNoLicense, tt.seat, InCI())
 			//: The device sentinel is what every dispatch downstream matches on.
 			if !errors.Is(got, coreent.ErrNoLicense) {
 				t.Fatalf("ciContext() = %v, want it to wrap ErrNoLicense (%s)", got, tt.reason)

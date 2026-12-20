@@ -93,7 +93,7 @@ fmt.Println("HTTP status:", errs.HTTPStatusOf(err))
 
 [PrivateOf](#PrivateOf) returns the detailed log-only message. DIAGNOSTIC ONLY. Never put it in a response, an error page, or anything the end user can see. It exists so observability tooling can correlate a request ID with a detailed server-side explanation in the log backend without re-logging the entire chain.
 
-Both return the text and whether an SDK error was found, as [ReasonOf](#ReasonOf) does: ("", false) when the chain holds no SDK error. An SDK error always carries both texts — construction refuses an empty one — so ok is false exactly when the text is empty. The pair is declared in internal/kernel/errs (module github.com/kitsunium/sdk/internal); this package, the module github.com/kitsunium/sdk/pkg/v1/errs, re-exports both as forwarders with the same signature, so a consumer imports pkg/v1/errs and never the internal module.
+Both return the text and whether an SDK error was found, as [ReasonOf](#ReasonOf) does: ("", false) when the chain holds no SDK error. An SDK error always carries both texts — construction refuses an empty one — so ok is false exactly when the text is empty. The pair is declared in internal/kernel/errs (module github.com/kitsunium/sdk/internal); this package, the module github.com/kitsunium/sdk/pkg/v1/errs, re-exports both as variables bound to the kernel accessors, so a consumer imports pkg/v1/errs and never the internal module.
 
 ### Reading the fields an error carries
 

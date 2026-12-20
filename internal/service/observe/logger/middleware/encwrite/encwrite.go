@@ -58,7 +58,7 @@ type Writer struct {
 	sealer corecrypto.Sealer
 }
 
-// New builds an Writer from cfg, deriving the per-sink subkey
+// New builds a Writer from cfg, deriving the per-sink subkey
 // via HKDF-SHA256. It returns an error wrapping EncWriteSealFailed when the
 // subkey cannot be derived from cfg.Key.
 func New(cfg Config) (writer *Writer, err error) {

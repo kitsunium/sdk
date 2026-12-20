@@ -21,6 +21,7 @@ Every code keeps its value (ADR 0160).
 | `Identity` | type alias | `= coreent.Identity` — the three-method port, FROZEN |
 | `BoundProver` | type alias | `= coreent.BoundProver` — the opt-in sibling that binds a proof to the authorised fingerprint (ADR 0092) |
 | `Roster` / `Subject` / `CIEntitlement` | type alias | what a signed roster carries |
+| `CIAccount`, `CIProviderGitHub`, `CIProviderGitLab` | type alias, constants | `Grant.CI`: the forge, host and id a CI seat was granted to (ADR 0264) |
 | `Grant` | type alias | what a successful verification hands back — read `Deadline()`, not the `NotAfter` field, to act on it |
 | `Origin` | type alias | one place a roster is published |
 | `Product` | type alias | `= svcent.ProductValue` — one engine's parameters (ADR 0074) |
@@ -175,7 +176,9 @@ device-path test inherits the CI path from the job, not from its own setup.
 The rotation test clears both with `t.Setenv(…, "")` per row, which is why it is sequential; it failed `CI_NOT_ENTITLED` the first time a job held the grant. A test of the CI path sets both variables itself with `t.Setenv`. Reproduce
 the hostile environment with
 `ACTIONS_ID_TOKEN_REQUEST_URL=https://x ACTIONS_ID_TOKEN_REQUEST_TOKEN=y GITHUB_ACTIONS=true`
-in front of the `go test` below.
+in front of the `go test` below. A GitLab job takes the CI path when the variable
+`Product.GitLabTokenVariable` names is set; a product that names none ignores it. The seat needs GitLab 18.4 or
+later (ADR 0264 §10).
 
 ```sh
 bazel test --config=race //framework/entitlement:entitlement_test

@@ -113,6 +113,16 @@
 // deadline — and the question gets asked when the answer changes instead of on a
 // cadence. Grant.Expired(now) is the same rule asked the other way round.
 //
+// # A CI seat is GitHub's or GitLab's
+//
+// A GitHub Actions run granted `id-token: write` proves itself with no
+// configuration but CIAudience. A GitLab job does once Product.GitLabTokenVariable
+// names the variable its `id_tokens:` block declares, and the roster's
+// GitLabIssuers lists its instance: anyone can run one, so which instances count is
+// signed by the vendor. Grant.CI says which account was proven, and no login, email
+// or path of a GitLab token is ever read. A GitLab token may claim up to 3 hours, and
+// its instance must run GitLab 18.4 or later.
+//
 // # A CI seat cannot outlive its token
 //
 // BEHAVIOUR CHANGE. A grant issued for a proven GitHub Actions run is now bounded

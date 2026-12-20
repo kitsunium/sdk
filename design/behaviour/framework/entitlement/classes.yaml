@@ -10,6 +10,18 @@ constants:
         type: time.Duration
         value: coreent.RosterLifetime
     name: RosterLifetime
+  - doc: CIProviderGitHub is the CIAccount provider of a GitHub Actions run.
+    items:
+      - name: CIProviderGitHub
+        type: string
+        value: coreent.CIProviderGitHub
+    name: CIProviderGitHub
+  - doc: CIProviderGitLab is the CIAccount provider of a GitLab job.
+    items:
+      - name: CIProviderGitLab
+        type: string
+        value: coreent.CIProviderGitLab
+    name: CIProviderGitLab
   - doc: CodeNoLicence identifies a machine with no entitlement key at all.
     items:
       - name: CodeNoLicence
@@ -120,6 +132,8 @@ files:
     name: doc.go
   - decls:
       - RosterLifetime
+      - CIProviderGitHub
+      - CIProviderGitLab
       - CodeNoLicence
       - CodeRosterUnsigned
       - CodeRosterStale
@@ -141,6 +155,7 @@ files:
       - Roster
       - Subject
       - CIEntitlement
+      - CIAccount
       - Grant
       - Origin
       - Product
@@ -229,6 +244,13 @@ types:
     kind: alias
     name: CIEntitlement
     underlying: coreent.CIEntitlementValue
+  - alias: true
+    doc: |-
+      CIAccount is the account a CI seat was granted to, in Grant.CI: which forge,
+      which host and which id. Its Key is the roster key that covers it.
+    kind: alias
+    name: CIAccount
+    underlying: coreent.CIAccountValue
   - alias: true
     doc: |-
       Grant is a verified entitlement, with the deadline past which it must be

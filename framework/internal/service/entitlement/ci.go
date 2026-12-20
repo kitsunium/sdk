@@ -35,6 +35,9 @@ const actionsTokenHostSuffix string = ".actions.githubusercontent.com"
 // of kilobytes; anything past this is not one.
 const maxTokenResponseBytes int64 = 64 << 10
 
+// githubHost is the one host whose Actions tokens are accepted.
+const githubHost string = "github.com"
+
 // InCI reports whether this process can even attempt to prove it is a CI run.
 //
 // It is deliberately NOT an entitlement check: both variables being present
@@ -290,10 +293,16 @@ func VerifyCI(get BearerFetch, keys map[string]*rsa.PublicKey, roster *coreent.R
 	//: Authentic is not entitled: the roster decides which accounts get a
 	//: free seat, and it is the only document with the vendor's signature on
 	//: it. GitHub's word is that the run is real, not that it is paid for.
-	if _, entitlementErr := roster.CIEntitlementFor(verified.RepositoryOwnerID, now); entitlementErr != nil {
+	if _, entitlementErr := roster.CIEntitlementFor(githubAccount(verified).Key(), now); entitlementErr != nil {
 		//: Propagate the entitlement refusal.
 		return nil, entitlementErr
 	}
 	//: A genuine CI run, for an account the vendor covers.
 	return verified, nil
+}
+
+// githubAccount names the account an Actions token belongs to.
+func githubAccount(claims *ActionsClaimsValue) coreent.CIAccountValue {
+	//: The id, never the login: a login can be renamed and claimed again.
+	return coreent.CIAccountValue{Provider: coreent.CIProviderGitHub, Host: githubHost, ID: claims.RepositoryOwnerID}
 }

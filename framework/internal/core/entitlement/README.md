@@ -36,9 +36,12 @@ Package entitlement - the signed roster: the only statement the binary trusts, a
 
 - [Constants](<#constants>)
 - [Variables](<#variables>)
+- [func GitLabHost\(issuer string\) \(host string, usable bool\)](<#GitLabHost>)
 - [func GrantDeadline\(verifiedAt time.Time, bounds ...time.Time\) time.Time](<#GrantDeadline>)
 - [type BoundProver](<#BoundProver>)
   - [func \(BoundProver\) ProvePossessionFor\(subject string, authorised string\) error](<#BoundProver.ProvePossessionFor>)
+- [type CIAccountValue](<#CIAccountValue>)
+  - [func \(CIAccountValue\) Key\(\) string](<#CIAccountValue.Key>)
 - [type CIEntitlementValue](<#CIEntitlementValue>)
 - [type GrantValue](<#GrantValue>)
   - [func \(\*GrantValue\) Deadline\(\) time.Time](<#GrantValue.Deadline>)
@@ -54,6 +57,20 @@ Package entitlement - the signed roster: the only statement the binary trusts, a
 - [type SubjectValue](<#SubjectValue>)
 
 ## Constants
+
+<a name="CIProviderGitHub"></a>
+```go
+const CIProviderGitHub string = "github"
+```
+
+CIProviderGitHub names GitHub Actions in a CIAccountValue.
+
+<a name="CIProviderGitLab"></a>
+```go
+const CIProviderGitLab string = "gitlab"
+```
+
+CIProviderGitLab names GitLab CI/CD in a CIAccountValue.
 
 <a name="CodeAmbiguousLicence"></a>
 ```go
@@ -339,6 +356,17 @@ ErrUpdateRequired reports that the roster demands a newer binary than this one. 
 
 Code `0.2.35.14` · reason `UPDATE_REQUIRED` · public "a newer version is required"
 
+<a name="GitLabHost"></a>
+## func [GitLabHost](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/ciaccount.go>)
+
+```go
+func GitLabHost(issuer string) (host string, usable bool)
+```
+
+GitLabHost returns the host a GitLab issuer names, as an account key spells it, and whether the issuer can be used at all.
+
+The host is lower-cased and loses a default port; any other port stays, since it is another instance. Only "[https://host\[:port]](https://host[:port])" is usable: a path, a query, a fragment or userinfo is refused, because the host alone would then not say which instance it is.
+
 <a name="GrantDeadline"></a>
 ## func [GrantDeadline](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/grant.go>)
 
@@ -408,6 +436,39 @@ A nil error is the proof, for the same reason it is on ProvePossession. An imple
 
 authorised is compared however the implementation compares fingerprints — byte equality, in the roster's spelling, is what Fingerprint's own contract already requires.
 
+<a name="CIAccountValue"></a>
+## type [CIAccountValue](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/ciaccount.go>)
+
+CIAccountValue is the account a CI run was proven to belong to: the forge, the instance and the id the forge gave it.
+
+The three travel together because an id means nothing alone: two forges, and two GitLab instances, number their accounts independently.
+
+```go
+type CIAccountValue struct {
+	// Provider is CIProviderGitHub or CIProviderGitLab, and empty when no CI run
+	// was proven.
+	Provider string
+	// Host is the forge's host: "github.com", or the GitLab instance's as
+	// GitLabHost names it.
+	Host     string
+	// ID is the account's immutable id: GitHub's repository_owner_id, or
+	// GitLab's namespace_id. Never a path or a login, which can be renamed and
+	// then claimed by somebody else.
+	ID       string
+}
+```
+
+<a name="CIAccountValue.Key"></a>
+### func \(CIAccountValue\) [Key](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/ciaccount.go>)
+
+```go
+func (CIAccountValue) Key() string
+```
+
+Key returns the roster key of this account: "github:\<id>" or "gitlab:\<host>:\<id>".
+
+It returns the empty string for an account that has no unambiguous key — an unknown provider, a missing part, an id that carries a separator, a GitLab id that is not a decimal number. CIEntitlementFor refuses the empty string.
+
 <a name="CIEntitlementValue"></a>
 ## type [CIEntitlementValue](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/roster.go>)
 
@@ -439,7 +500,7 @@ type GrantValue struct {
 	// NotAfter is the instant this grant stops authorising anything: the
 	// EARLIEST of the verification's own lifetime and every document the
 	// verification rested on — the roster's expiry, the subject's term, and
-	// for a CI seat the expiry of the Actions token that proved the run.
+	// for a CI seat the expiry of the CI token that proved the run.
 	// Each bounds something different, so the tightest is the only correct
 	// answer — a grant may not outlive the document that authorised it.
 	//
@@ -465,6 +526,11 @@ type GrantValue struct {
 	// longer fetch is the one state where "it worked" and "it is still true"
 	// come apart, and the operator is the only party who can act on that.
 	Offline    bool
+	// CI is the account a CI seat was granted to, and the zero value for a
+	// device. It is what the forge's signed token asserted and the roster
+	// covers, so a caller can say which forge and which account authorised the
+	// run without reading the token.
+	CI         CIAccountValue
 }
 ```
 
@@ -625,9 +691,16 @@ type RosterValue struct {
 	// signature is checked first). A version read from an unauthenticated
 	// API would be defeated by one line in /etc/hosts.
 	RequiredVersion string                        `json:"minv,omitempty"`
-	// CIAccounts maps a GitHub account's NUMERIC id to what the roster grants
-	// its CI runs. A run inside that account's Actions may be authorised
-	// without spending one of the licence's device seats.
+	// CIAccounts maps a CI account's key to what the roster grants its runs. A
+	// run proven to be that account's may be authorised without spending one of
+	// the licence's device seats.
+	//
+	// The key is "github:<id>" or "gitlab:<host>:<id>", as CIAccountValue.Key
+	// spells it: one number under two forges is two accounts. A key with no
+	// prefix is GitHub's, which is how every roster published before the prefix
+	// existed reads. When both spellings of one GitHub account are present, the
+	// earliest recorded term wins. Revoking an account by removing it means
+	// removing both: the spelling left behind still grants the seat.
 	//
 	// Keyed by id and never by login: a login can be renamed, and a released
 	// one can be claimed by somebody else, so matching on the name would turn
@@ -637,7 +710,7 @@ type RosterValue struct {
 	// every roster published before this field existed behaves — absence must
 	// not be read as anything but "no CI seat".
 	CIAccounts      map[string]CIEntitlementValue `json:"ci,omitempty"`
-	// CIRelaxed restores the historical fall-through: inside GitHub Actions a
+	// CIRelaxed restores the historical fall-through: inside a CI run a
 	// failed CI seat stops being a refusal and the device path answers next.
 	//
 	// The DEFAULT is the strict direction, which is the inversion this field
@@ -647,7 +720,7 @@ type RosterValue struct {
 	// open. Requiring the seat is now what happens unless this says otherwise.
 	//
 	// It lives in the signed roster, and that placement is the whole design.
-	// "A run in Actions need not prove it is one" is a statement only the
+	// "A CI run need not prove it is one" is a statement only the
 	// vendor is entitled to make, and it has to travel somewhere the party
 	// being checked cannot rewrite — a flag or an environment variable would
 	// be set by that very party. Note the direction: this field can only
@@ -655,10 +728,26 @@ type RosterValue struct {
 	// thing the signature prevents; absence, which is what any tampering
 	// produces, is the strict reading.
 	//
-	// The strictness applies only when InCI reports both runner variables
-	// present. A laptop never had a seat to prove, and refusing one would be a
+	// The strictness applies only where a seat could be proven: both GitHub
+	// Actions runner variables are present, or the GitLab token variable the
+	// product names. A laptop never had a seat to prove, and refusing one would be a
 	// far worse defect than the hole this closes.
 	CIRelaxed       bool                          `json:"cilax,omitempty"`
+	// GitLabIssuers lists the GitLab instances whose job tokens may prove a CI
+	// run, each as the exact `iss` its tokens carry: "https://gitlab.com".
+	//
+	// Anyone can run a GitLab instance and mint tokens naming any namespace, so
+	// which instances count is the vendor's to say, in the document it signs. A
+	// token's issuer is compared byte for byte, and the keys are fetched from the
+	// listed entry. An entry GitLabHost does not accept is never used.
+	//
+	// Listing an instance trusts the whole of it, since a forge's administrators
+	// issue its tokens. A roster anyone can read also publishes the host of each
+	// instance it lists.
+	//
+	// Absent or empty accepts no GitLab token, which is how every roster
+	// published before this field existed behaves.
+	GitLabIssuers   []string                      `json:"gitlab_issuers,omitempty"`
 }
 ```
 
@@ -670,6 +759,8 @@ func (*RosterValue) CIEntitlementFor(accountID string, now time.Time) (entitleme
 ```
 
 CIEntitlementFor returns what the roster grants an account's CI runs.
+
+accountID is the key CIAccountValue.Key spells; a bare id is GitHub's. An account of one forge never matches an entry of another.
 
 Absence is not an error worth distinguishing from a refusal here: either way the caller falls back to the device path, which is what an unentitled CI run should do.
 

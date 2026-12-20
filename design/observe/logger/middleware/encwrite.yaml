@@ -74,7 +74,7 @@ packages:
       under a per-sink subkey and frames the box for a downstream byte sink.
     functions:
       - doc: |-
-          New builds an Writer from cfg, deriving the per-sink subkey
+          New builds a Writer from cfg, deriving the per-sink subkey
           via HKDF-SHA256. It returns an error wrapping EncWriteSealFailed when the
           subkey cannot be derived from cfg.Key.
         in:
@@ -92,7 +92,7 @@ packages:
     path: github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite
     types:
       - doc: |-
-          Config configures an Writer: the downstream sink, the master key the
+          Config configures a Writer: the downstream sink, the master key the
           per-sink subkey is derived from, and the HKDF info label that binds that
           subkey to a purpose.
         name: Config
