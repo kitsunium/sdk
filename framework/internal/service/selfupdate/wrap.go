@@ -7,7 +7,7 @@ import "github.com/kitsunium/sdk/internal/kernel/errs"
 // The sentinel is passed as the CAUSE rather than as parameters, so
 // errors.Is finds it by unwrapping as well as by (Code, Reason), and the
 // fields carry every particular the public sentence deliberately leaves out.
-func refuse(sentinel *errs.Error, fields ...errs.FieldValue) error {
+func refuse(sentinel error, fields ...errs.FieldValue) error {
 	//: origin wins — the sentinel keeps its code, reason and both messages,
 	//: and this call adds only the fields.
 	return errs.Wrap(sentinel, errs.WrapParams{}, fields...)

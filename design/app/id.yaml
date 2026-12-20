@@ -537,39 +537,46 @@ packages:
               requested Scheme. Matchable via errs.HasReason(err, "UNKNOWN_SCHEME").
             name: UnknownScheme
             reexport: coreid.UnknownScheme
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               EntropyFailed is kept for code that matches it: nothing returns it since
               Go 1.24, whose crypto/rand.Read never fails.
             name: EntropyFailed
             reexport: coreid.EntropyFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ClockBackwards is returned when a snowflake observes a backwards clock.
             name: ClockBackwards
             reexport: coreid.ClockBackwards
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: InvalidSize is returned by NewNanoID for a non-positive identifier length.
             name: InvalidSize
             reexport: coreid.InvalidSize
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidPrefix is returned by NewTypeID, ParseTypeID and FormatTypeID for a
               type prefix that is empty or outside lowercase ASCII.
             name: InvalidPrefix
             reexport: coreid.InvalidPrefix
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               Malformed is returned by ParseKSUID, ParseTypeID and FormatTypeID when the
               input is not a well-formed rendering for its scheme.
             name: Malformed
             reexport: coreid.Malformed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               TimestampRange is returned when the clock sits outside the window a
               scheme's timestamp field can represent.
             name: TimestampRange
             reexport: coreid.TimestampRange
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: New generates a fresh identifier using the generator registered under scheme.
           forward: coreid.New
@@ -729,6 +736,5 @@ packages:
             type: error
     imports:
       coreid: github.com/kitsunium/sdk/internal/core/app/id
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       svcid: github.com/kitsunium/sdk/internal/service/app/id
     path: github.com/kitsunium/sdk/pkg/v1/app/id

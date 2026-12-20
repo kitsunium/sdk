@@ -113,7 +113,7 @@ Format is the name MessagePack is registered under. It is an untyped constant, s
 
 <a name="DepthExceeded"></a>
 ```go
-var DepthExceeded *errs.Error
+var DepthExceeded error
 ```
 
 DepthExceeded is the sentinel of [CodeDepthExceeded](#CodeDepthExceeded).
@@ -124,7 +124,7 @@ Code `0.3.7.6` · reason `DEPTH_EXCEEDED` · public "MsgPack input nests too dee
 
 <a name="DuplicateKey"></a>
 ```go
-var DuplicateKey *errs.Error
+var DuplicateKey error
 ```
 
 DuplicateKey is the sentinel of [CodeDuplicateKey](#CodeDuplicateKey).
@@ -135,7 +135,7 @@ Code `0.3.7.3` · reason `DUPLICATE_KEY` · public "MessagePack document repeats
 
 <a name="MarshalFailed"></a>
 ```go
-var MarshalFailed *errs.Error
+var MarshalFailed error
 ```
 
 MarshalFailed is the sentinel of [CodeMarshalFailed](#CodeMarshalFailed).
@@ -146,7 +146,7 @@ Code `0.3.7.1` · reason `MARSHAL_FAILED` · public "MessagePack encoding failed
 
 <a name="SizeExceeded"></a>
 ```go
-var SizeExceeded *errs.Error
+var SizeExceeded error
 ```
 
 SizeExceeded is the sentinel of [CodeSizeExceeded](#CodeSizeExceeded).
@@ -157,7 +157,7 @@ Code `0.3.7.5` · reason `SIZE_EXCEEDED` · public "MsgPack input exceeds a size
 
 <a name="UnknownMember"></a>
 ```go
-var UnknownMember *errs.Error
+var UnknownMember error
 ```
 
 UnknownMember is the sentinel of [CodeUnknownMember](#CodeUnknownMember).
@@ -168,7 +168,7 @@ Code `0.3.7.4` · reason `UNKNOWN_MEMBER` · public "MessagePack document carrie
 
 <a name="UnmarshalFailed"></a>
 ```go
-var UnmarshalFailed *errs.Error
+var UnmarshalFailed error
 ```
 
 UnmarshalFailed is the sentinel of [CodeUnmarshalFailed](#CodeUnmarshalFailed).

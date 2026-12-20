@@ -225,19 +225,23 @@ packages:
           - doc: ValueInvalid is the sentinel of [CodeValueInvalid].
             name: ValueInvalid
             reexport: coreform.ValueInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnmarshalFailed is the sentinel of [CodeUnmarshalFailed].
             name: UnmarshalFailed
             reexport: coreform.UnmarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: MultiValue is the sentinel of [CodeMultiValue].
             name: MultiValue
             reexport: coreform.MultiValue
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: SizeExceeded is the sentinel of [CodeSizeExceeded].
             name: SizeExceeded
             reexport: coreform.SizeExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
     imports:
       coreform: github.com/kitsunium/sdk/internal/core/data/codec/form
       errs: github.com/kitsunium/sdk/internal/kernel/errs

@@ -11,6 +11,7 @@ go_library(
         "api.go",
         "apicheck.go",
         "apidoc.go",
+        "apierrors.go",
         "apiid.go",
         "apiload.go",
         "apisym.go",

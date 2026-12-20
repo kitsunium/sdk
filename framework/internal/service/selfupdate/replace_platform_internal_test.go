@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	coreupd "github.com/kitsunium/sdk/framework/internal/core/selfupdate"
-	"github.com/kitsunium/sdk/internal/kernel/errs"
+	"github.com/kitsunium/sdk/pkg/v1/errs"
 	"github.com/kitsunium/sdk/pkg/v1/proc"
 )
 
@@ -22,10 +22,15 @@ import (
 // for; see TestMain.
 const fixtureGOOS string = "linux"
 
-// codeUnsupportedPlatform is the code of the refusal a Windows target draws. It is
-// read off the sentinel pkg/v1/proc publishes, because the framework reaches the
-// process domain through that facade and nothing else (ADR 0147 §2).
-var codeUnsupportedPlatform = proc.UnsupportedPlatform.Code()
+// unsupportedPlatformCode reads the refusal through the same public API as a client.
+func unsupportedPlatformCode(t *testing.T) errs.Code {
+	t.Helper()
+	code, ok := errs.CodeOf(proc.UnsupportedPlatform)
+	if !ok {
+		t.Fatal("proc.UnsupportedPlatform has no SDK code")
+	}
+	return code
+}
 
 // TestMain pins the platform every Service in this suite is built for.
 //
@@ -120,6 +125,7 @@ func untouchedFS(t *testing.T) *mockFileSystem {
 // target platform, not of the machine running the suite.
 func TestAWindowsTargetRefusesTheReplacementBeforeDownloadingAnything(t *testing.T) {
 	t.Parallel()
+	codeUnsupportedPlatform := unsupportedPlatformCode(t)
 	pub, _ := vendorKeypair(t)
 	type tc struct {
 		name string
@@ -176,6 +182,7 @@ func TestAWindowsTargetRefusesTheReplacementBeforeDownloadingAnything(t *testing
 // and then stops: the release metadata is the only thing fetched.
 func TestUpgradeOnAWindowsTargetChecksAndThenStops(t *testing.T) {
 	t.Parallel()
+	codeUnsupportedPlatform := unsupportedPlatformCode(t)
 	pub, _ := vendorKeypair(t)
 	getter := &recordingGetter{answer: func(url string) (*http.Response, error) {
 		//: only the release metadata has an answer; anything else fails loudly.

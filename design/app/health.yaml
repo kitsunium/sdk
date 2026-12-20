@@ -1509,91 +1509,105 @@ packages:
               — an empty Name or a nil Check. The "missing" field names which.
             name: InvalidCheck
             reexport: corehealth.InvalidCheck
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               DuplicateCheck is returned by an Add whose name is already registered
               on that probe. The namespace is per probe, so the same name may appear
               once on readiness and once on liveness.
             name: DuplicateCheck
             reexport: corehealth.DuplicateCheck
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               UnknownProbe is carried by a report for a Probe value the SDK never
               mints, including the zero value.
             name: UnknownProbe
             reexport: corehealth.UnknownProbe
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               CheckPanicked is the failure of a check whose body panicked. It was
               recovered; the panic value travels as a field and never reaches a body.
             name: CheckPanicked
             reexport: corehealth.CheckPanicked
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               CheckFailed is the identity a PLAIN error from a check is given. An
               error that already carries an SDK Code keeps its own.
             name: CheckFailed
             reexport: corehealth.CheckFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               CheckTimeout reports a check that had not answered when its budget
               expired. A failure, not an unknown — Result.TimedOut is what
               distinguishes it.
             name: CheckTimeout
             reexport: corehealth.CheckTimeout
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               StaleCacheWindow is returned by AddReadiness for a MaxAge above
               MaxCacheAge.
             name: StaleCacheWindow
             reexport: corehealth.StaleCacheWindow
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               StartupPending is the synthetic result of a readiness probe answered
               while the process is still starting. No readiness check was run.
             name: StartupPending
             reexport: corehealth.StartupPending
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               Draining is the synthetic result of a readiness probe answered after
               Drain. No readiness check was run, and no later probe will say anything
               else.
             name: Draining
             reexport: corehealth.Draining
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               NotifyFailed reaches Config.OnNotifyError when an opt-in sd_notify
               datagram could not be delivered.
             name: NotifyFailed
             reexport: corehealth.NotifyFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               AskMisconfigured refuses an Ask no answer could satisfy — an address
               with no usable port, a path that is not absolute, a negative timeout —
               before anything is dialled. The "argument" field names which.
             name: AskMisconfigured
             reexport: corehealth.AskMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               AskUnreachable reports an Ask the process never answered because the
               connection or the request failed; the transport's error is the cause.
             name: AskUnreachable
             reexport: corehealth.AskUnreachable
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               AskTimeout reports an Ask with no answer when its budget, or the
               caller's context, ended. A caller's own context error stays in the
               chain, so errors.Is answers context.Canceled or DeadlineExceeded too.
             name: AskTimeout
             reexport: corehealth.AskTimeout
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               AskNotReady reports an Ask the process answered with a status other
               than 200 — a redirect included, since none is followed. The "status"
               field carries it; the body never does.
             name: AskNotReady
             reexport: corehealth.AskNotReady
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             New returns a Health. It cannot fail: a nil cfg.Clock falls back to the wall
@@ -1700,7 +1714,6 @@ packages:
     imports:
       corehealth: github.com/kitsunium/sdk/internal/core/app/health
       corelc: github.com/kitsunium/sdk/internal/core/app/lifecycle
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       http: net/http
       svchealth: github.com/kitsunium/sdk/internal/service/app/health
     path: github.com/kitsunium/sdk/pkg/v1/app/health

@@ -75,7 +75,7 @@ It does not truncate an oversized body — it fails with [ResponseTooLarge](#Res
 
 <a name="CallFailed"></a>
 ```go
-var CallFailed *errs.Error
+var CallFailed error
 ```
 
 CallFailed reports an unreachable upstream or a non-2xx status.
@@ -86,7 +86,7 @@ Code `0.2.11.19` · reason `CALL_FAILED` · public "The outbound call failed"
 
 <a name="RequestDenied"></a>
 ```go
-var RequestDenied *errs.Error
+var RequestDenied error
 ```
 
 RequestDenied reports a request refused by the policy. Its public message never names the refused path, so a denial cannot leak the private API surface into a log line.
@@ -97,7 +97,7 @@ Code `0.2.11.17` · reason `REQUEST_DENIED` · public "The request was refused b
 
 <a name="ResponseTooLarge"></a>
 ```go
-var ResponseTooLarge *errs.Error
+var ResponseTooLarge error
 ```
 
 ResponseTooLarge reports a body beyond the configured ceiling.
@@ -108,7 +108,7 @@ Code `0.2.11.18` · reason `RESPONSE_TOO_LARGE` · public "The response is large
 
 <a name="TooManyRedirects"></a>
 ```go
-var TooManyRedirects *errs.Error
+var TooManyRedirects error
 ```
 
 TooManyRedirects reports a redirect chain beyond the configured cap.
@@ -119,7 +119,7 @@ Code `0.2.11.20` · reason `TOO_MANY_REDIRECTS` · public "The outbound call exc
 
 <a name="UnsafePath"></a>
 ```go
-var UnsafePath *errs.Error
+var UnsafePath error
 ```
 
 UnsafePath reports a path carrying a dot segment, literal or percent-encoded, or a path that is not absolute.

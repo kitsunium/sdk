@@ -481,35 +481,43 @@ packages:
           - doc: DocumentTooLarge refuses a document longer than the bound.
             name: DocumentTooLarge
             reexport: corestrictjson.DocumentTooLarge
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DocumentEmpty reports a document of zero bytes.
             name: DocumentEmpty
             reexport: corestrictjson.DocumentEmpty
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DocumentMalformed refuses a document that is not one well-formed value.
             name: DocumentMalformed
             reexport: corestrictjson.DocumentMalformed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: MemberUnknown refuses a member the target does not declare.
             name: MemberUnknown
             reexport: corestrictjson.MemberUnknown
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ValueMismatched refuses a value the target cannot hold.
             name: ValueMismatched
             reexport: corestrictjson.ValueMismatched
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: MediaTypeUnsupported refuses a request body that does not declare JSON.
             name: MediaTypeUnsupported
             reexport: corestrictjson.MediaTypeUnsupported
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DocumentUnreadable wraps a reader that failed before the document ended.
             name: DocumentUnreadable
             reexport: corestrictjson.DocumentUnreadable
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DecodeMisconfigured refuses a call no input can satisfy.
             name: DecodeMisconfigured
             reexport: corestrictjson.DecodeMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             Decode reads exactly one JSON value from r into v, a non-nil pointer,

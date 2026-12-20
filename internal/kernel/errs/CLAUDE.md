@@ -38,6 +38,9 @@ func NewFieldValue(key, val string) FieldValue // same as String
 // Canonical "M.L.P.S" text → Code; any other shape is a 0.0.0.5 *Error.
 func ParseCode(s string) (Code, error)
 
+// Shared traversal for the public fixed accessors. Keep the concrete result internal.
+func Origin(err error) *Error
+
 // Sentinel matching.
 func HasCode(err error, c Code) bool                  // walks Unwrap() error AND Unwrap() []error
 func HasReason(err error, reason string) bool
@@ -47,7 +50,7 @@ func NewPrefixMatcher(prefix, mask Code) *PrefixMatcher // CIDR-style; pass to e
 func RegistryMarker() string
 ```
 
-Getters on `*Error`: `Code() / Reason() / Public() / Private() / Fields() / Trail() / TrailTruncated() / HTTPStatus() / ExitCode() / Error() / Unwrap() / Source()`, and `Params()` — the sentinel restated as the `WrapParams` a wrap of a foreign cause takes (its code, reason, public and private messages, exit status; no HTTP override), which the L6 vendor adapters wrap a vendor's error with instead of copying the fields by hand. The Layer/Major/Package/Serial octets are reached via `e.Code().Layer()` etc. — composable on the typed `Code`.
+Getters on `*Error`: `Code() / Reason() / Public() / Private() / Fields() / Trail() / TrailTruncated() / HTTPStatus() / ExitCode() / Error() / GoString() / Unwrap() / Source()`, and `Params()` — the sentinel restated as the `WrapParams` a wrap of a foreign cause takes (its code, reason, public and private messages, exit status; no HTTP override), which the L6 vendor adapters wrap a vendor's error with instead of copying the fields by hand. The Layer/Major/Package/Serial octets are reached via `e.Code().Layer()` etc. — composable on the typed `Code`.
 
 Package-level Of-accessors walk the Unwrap chain: `CodeOf / ReasonOf / PublicOf / PrivateOf / FieldsOf / HTTPStatusOf / ExitCodeOf / TrailOf`. All return the typed `Code` / `string` / etc. — no int variants. `CodeOf`, `ReasonOf`, `PublicOf` and `PrivateOf` return `(value, ok)`, ok false when the chain holds no `*Error`; an `*Error` always carries a non-empty reason, public and private text, so for those three ok is false exactly when the string is empty.
 

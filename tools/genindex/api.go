@@ -223,7 +223,10 @@ func (b *apiBuilder) readPackage(index int, cp *checkedPackage, codes map[string
 	}
 	place := placeOf(relSlash(b.root, cp.listed.Dir))
 	r := &pkgReader{pkg: cp.types, info: cp.info, files: cp.files, modDir: m.module.Dir, place: place, codes: codes}
-	syms := r.readSymbols(b.cache.fset)
+	syms, err := r.readSymbols(b.cache.fset)
+	if err != nil {
+		return err
+	}
 	//: every symbol, on this cell.
 	for _, s := range syms {
 		//: a record json cannot encode is a defect of this program.

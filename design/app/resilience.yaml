@@ -1862,19 +1862,22 @@ packages:
           - doc: RetryExhausted is returned when the retry budget is spent.
             name: RetryExhausted
             reexport: coreres.RetryExhausted
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               RetryBudgetExceeded is returned when the shared retry budget refused the
               next attempt; the last attempt's error is its cause.
             name: RetryBudgetExceeded
             reexport: coreres.RetryBudgetExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               CircuitOpen is returned when the breaker rejects a call fast. It carries
               HTTP 503 (errs.HTTPStatusOf): the dependency cannot take the call now.
             name: CircuitOpen
             reexport: coreres.CircuitOpen
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               RateLimited is returned when no rate-limit token is available. It
               carries HTTP 429: the client should slow down. A rejection by
@@ -1882,21 +1885,24 @@ packages:
               RetryAfter reads the time the bucket needs to earn its next token.
             name: RateLimited
             reexport: coreres.RateLimited
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               BulkheadFull is returned when every concurrency slot is occupied — and,
               for NewBulkheadWait, when the queue is full or no slot freed within
               MaxWait. It carries HTTP 503.
             name: BulkheadFull
             reexport: coreres.BulkheadFull
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               TimeoutExceeded is returned when an operation outruns its deadline. It
               carries HTTP 504: the call was made and its answer did not arrive in
               time.
             name: TimeoutExceeded
             reexport: coreres.TimeoutExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               FallbackFailed is returned when the primary operation AND its fallback
               both failed. Both messages travel as the "primary" and "fallback"
@@ -1904,13 +1910,15 @@ packages:
               hijack the policy's own code.
             name: FallbackFailed
             reexport: coreres.FallbackFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               Throttled is returned when NewAdaptiveThrottle refused the call on the
               client side, without sending it. It carries HTTP 503.
             name: Throttled
             reexport: coreres.Throttled
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               PolicyMisconfigured is returned by every call to a policy that was built
               with a configuration it cannot honour — a non-positive RateLimiterConfig
@@ -1926,7 +1934,8 @@ packages:
               retry (ADR 0031).
             name: PolicyMisconfigured
             reexport: coreres.PolicyMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             NewRetry returns a retry-with-backoff Runner. An error rejected by
@@ -2115,7 +2124,6 @@ packages:
             - type: Runner
     imports:
       coreres: github.com/kitsunium/sdk/internal/core/app/resilience
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       kbackoff: github.com/kitsunium/sdk/internal/kernel/backoff
       svcres: github.com/kitsunium/sdk/internal/service/app/resilience
     path: github.com/kitsunium/sdk/pkg/v1/app/resilience

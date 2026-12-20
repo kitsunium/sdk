@@ -215,7 +215,7 @@ Initialised with `github.com/kitsunium/sdk/internal/service/app/lifecycle.Superv
 
 <a name="ComponentPanicked"></a>
 ```go
-var ComponentPanicked *errs.Error
+var ComponentPanicked error
 ```
 
 ComponentPanicked is the failure of a component whose Start or Stop panicked. It was recovered; the panic value travels as a field.
@@ -226,7 +226,7 @@ Code `0.2.19.4` · reason `COMPONENT_PANICKED` · public "The lifecycle componen
 
 <a name="DuplicateComponent"></a>
 ```go
-var DuplicateComponent *errs.Error
+var DuplicateComponent error
 ```
 
 DuplicateComponent is returned by Add when the name is already taken.
@@ -237,7 +237,7 @@ Code `0.2.19.2` · reason `DUPLICATE_COMPONENT` · public "A component is alread
 
 <a name="InvalidComponent"></a>
 ```go
-var InvalidComponent *errs.Error
+var InvalidComponent error
 ```
 
 InvalidComponent is returned by Add for a component that could never run — an empty Name, a nil Start, a nil Stop. The "missing" field names which.
@@ -248,7 +248,7 @@ Code `0.2.19.1` · reason `INVALID_COMPONENT` · public "The lifecycle component
 
 <a name="LifecycleRunning"></a>
 ```go
-var LifecycleRunning *errs.Error
+var LifecycleRunning error
 ```
 
 LifecycleRunning is returned by Add, and by a second Start, while the Lifecycle is started. Add before Start, or after Stop returns.
@@ -259,7 +259,7 @@ Code `0.2.19.3` · reason `LIFECYCLE_RUNNING` · public "The lifecycle is alread
 
 <a name="ReadinessFailed"></a>
 ```go
-var ReadinessFailed *errs.Error
+var ReadinessFailed error
 ```
 
 ReadinessFailed is returned when an opt-in sd\_notify datagram could not be delivered.
@@ -270,7 +270,7 @@ Code `0.3.49.5` · reason `READINESS_FAILED` · public "The readiness notificati
 
 <a name="RunPanicked"></a>
 ```go
-var RunPanicked *errs.Error
+var RunPanicked error
 ```
 
 RunPanicked is the failure of a supervised run that panicked. It was recovered and the run restarted; the panic value and the stack travel as fields, never in the Public text.
@@ -281,7 +281,7 @@ Code `0.3.49.6` · reason `RUN_PANICKED` · public "The supervised function pani
 
 <a name="StartFailed"></a>
 ```go
-var StartFailed *errs.Error
+var StartFailed error
 ```
 
 StartFailed is joined with the component's own error when a Start aborts the sequence. The components already up were stopped first.
@@ -292,7 +292,7 @@ Code `0.3.49.1` · reason `START_FAILED` · public "A component failed to start 
 
 <a name="StopFailed"></a>
 ```go
-var StopFailed *errs.Error
+var StopFailed error
 ```
 
 StopFailed is joined with the component's own error when its Stop returns one. The shutdown continued with the remaining components.
@@ -303,7 +303,7 @@ Code `0.3.49.2` · reason `STOP_FAILED` · public "A component reported an error
 
 <a name="StopTimeout"></a>
 ```go
-var StopTimeout *errs.Error
+var StopTimeout error
 ```
 
 StopTimeout reports a component whose Stop had not returned when its budget expired. Its context was cancelled and it was abandoned — never killed, and nothing it owns was closed on its behalf.
@@ -314,7 +314,7 @@ Code `0.3.49.3` · reason `STOP_TIMEOUT` · public "A component did not stop wit
 
 <a name="SupervisorGaveUp"></a>
 ```go
-var SupervisorGaveUp *errs.Error
+var SupervisorGaveUp error
 ```
 
 SupervisorGaveUp is what Supervisor.Check reports once a supervision gave up: its function ended early more often than GiveUpAfter allows.
@@ -325,7 +325,7 @@ Code `0.3.49.9` · reason `SUPERVISOR_GAVE_UP` · public "The supervised functio
 
 <a name="SupervisorMisconfigured"></a>
 ```go
-var SupervisorMisconfigured *errs.Error
+var SupervisorMisconfigured error
 ```
 
 SupervisorMisconfigured refuses a supervisor without a name or a function.
@@ -336,7 +336,7 @@ Code `0.3.49.7` · reason `SUPERVISOR_MISCONFIGURED` · public "The supervisor c
 
 <a name="SupervisorRunning"></a>
 ```go
-var SupervisorRunning *errs.Error
+var SupervisorRunning error
 ```
 
 SupervisorRunning refuses a second Start while a supervision runs.
@@ -347,7 +347,7 @@ Code `0.3.49.8` · reason `SUPERVISOR_RUNNING` · public "The supervisor is alre
 
 <a name="UnwindFailed"></a>
 ```go
-var UnwindFailed *errs.Error
+var UnwindFailed error
 ```
 
 UnwindFailed marks a failure DURING the cleanup of a partial start. It travels alongside the start failure, never instead of it.

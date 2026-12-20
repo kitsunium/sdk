@@ -132,7 +132,7 @@ ADR 0039 never came into play.
   - `1.1.0.2` `CodeSinkConfigRequired` / `SinkConfigRequired`
   - `1.1.0.3` `CodeWriterSpecInvalid` / `WriterSpecInvalid`
   - `1.1.0.4` `CodeTopologyInvalid` / `TopologyInvalid` (FromConfig; redacted)
-  - The `slogbridge/` subpackage owns the adjacent block `1.1.1.*` — `1.1.1.1`
+  - The `slogbridge/` subpackage re-exports the adjacent block `1.1.1.*` — `1.1.1.1`
     `CodeLoggerRequired` / `LoggerRequired` (ADR 0032).
 
 ## Do NOT
@@ -154,6 +154,10 @@ ADR 0039 never came into play.
   `tracecontext.go` is the only place the two domains meet, on purpose.
 
 ## Generated
+
+`gen_decls.go` holds `SinkConfig`. Its complete field list lives under
+`decl: true` in `design/observe/logger.yaml` (ADR 0266). The logger core
+owns the static error declarations for both logger and slogbridge.
 
 `gen_facade.go` is kit's (ADR 0166): every alias, re-exported constant and variable, and forwarder of this package is declared in the `facade:` of `design/observe/logger.yaml`, doc comments included, and kit writes it. Where this file names another file as holding one of them, read `gen_facade.go`: `doc.go` holds the package comment, which kit writes from the design (ADR 0167), and the hand-written files the declarations of their own. Change a re-export, or its doc comment, in the design and run `kit gen` (then `make api` and `make docs-readme`); `make api-check` fails on a `gen_facade.go` edited by hand.
 

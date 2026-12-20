@@ -80,7 +80,7 @@ Format is the name ASN.1 DER is registered under. It is an untyped constant, so 
 
 <a name="MarshalFailed"></a>
 ```go
-var MarshalFailed *errs.Error
+var MarshalFailed error
 ```
 
 MarshalFailed is the sentinel of [CodeMarshalFailed](#CodeMarshalFailed).
@@ -91,7 +91,7 @@ Code `0.3.9.1` · reason `MARSHAL_FAILED` · public "ASN.1 DER encoding failed"
 
 <a name="TrailingData"></a>
 ```go
-var TrailingData *errs.Error
+var TrailingData error
 ```
 
 TrailingData is the sentinel of [CodeTrailingData](#CodeTrailingData).
@@ -102,7 +102,7 @@ Code `0.3.9.3` · reason `TRAILING_DATA` · public "ASN.1 input carries trailing
 
 <a name="UnmarshalFailed"></a>
 ```go
-var UnmarshalFailed *errs.Error
+var UnmarshalFailed error
 ```
 
 UnmarshalFailed is the sentinel of [CodeUnmarshalFailed](#CodeUnmarshalFailed).

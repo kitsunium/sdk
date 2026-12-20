@@ -53,7 +53,7 @@ A task's panic is recovered on its worker into a [PanicValue](#PanicValue) — t
 
 <a name="PoolClosed"></a>
 ```go
-var PoolClosed *errs.Error
+var PoolClosed error
 ```
 
 PoolClosed is returned by Submit once Drain or Stop has begun.
@@ -64,7 +64,7 @@ Code `0.1.6.2` · reason `POOL_CLOSED` · public "The worker pool is closed"
 
 <a name="PoolFull"></a>
 ```go
-var PoolFull *errs.Error
+var PoolFull error
 ```
 
 PoolFull is returned by Submit when there is no room for the task: every worker busy and no queue, or a full queue waited on until the submitter's context ended.

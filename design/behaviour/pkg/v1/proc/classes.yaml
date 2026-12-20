@@ -182,5 +182,6 @@ vars:
           UnsupportedPlatform is the central sentinel a missing capability surfaces. A
           recover() of a [MustSupport] panic yields an error carrying this error's code.
         name: UnsupportedPlatform
+        type: error
         value: coreproc.UnsupportedPlatform
     name: capabilityNames

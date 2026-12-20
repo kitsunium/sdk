@@ -3,6 +3,50 @@ domain: observe/logger
 packages:
   - codes:
       - const:
+          - doc: |-
+              CodeLoggerRequired identifies a NewHandler / New call with a nil Logger.
+              The bridge refuses to build a handler that discards silently: its whole
+              purpose is to guarantee a single pipeline, and a bridge to nowhere would
+              break that guarantee precisely where the caller believed it held.
+            name: CodeLoggerRequired
+            note: "range: 1.1.1.0 - 1.1.1.255"
+            value: "0x01_01_01_01"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeWriterRequired identifies a NewText call with Config.Writer == nil;
+              the v1 façade refuses to default silently to stderr.
+            name: CodeWriterRequired
+            note: "range: 1.1.0.0 - 1.1.0.255"
+            value: "0x01_01_00_01"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeSinkConfigRequired identifies a NewWithSink call with
+              SinkConfig.Sink == nil; the v1 façade refuses to default silently to
+              a console sink so callers see the misconfiguration immediately. The
+              identifier is qualified with "Config" so the AST audit can distinguish
+              it from the service-layer sink/handler validation (0.3.1.4).
+            name: CodeSinkConfigRequired
+            value: "0x01_01_00_02"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeWriterSpecInvalid identifies a NewMulti call with no WriterSpec entries;
+              the façade refuses to build a logger that fans out to nothing (ADR 0012).
+            name: CodeWriterSpecInvalid
+            value: "0x01_01_00_03"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeTopologyInvalid identifies a FromConfig call whose config blob is
+              malformed, names an unregistered writer, or whose Factory/DecodeConfig
+              rejected its options. The error path is redacted: it names only the writer
+              and the failure kind, never any decoded credential or option value (ADR 0014).
+            name: CodeTopologyInvalid
+            value: "0x01_01_00_04"
+        type: errs.Code
+      - const:
           - doc: CodeWriterNil identifies a NewTextHandler call made with a nil io.Writer.
             name: CodeWriterNil
             note: "range: 0.3.1.0 - 0.3.1.255"
@@ -653,6 +697,56 @@ packages:
                 type: bool
         name: SourceRequester
     sentinels:
+      - var:
+          - code: CodeLoggerRequired
+            doc: |-
+              LoggerRequired is returned when NewHandler or New is called with a nil
+              Logger. Build the destination first (logger.NewText / NewWithSink /
+              Default), then bridge it — there is no "default destination" here, by the
+              same reasoning that made NewText refuse to default to stderr (ADR 0002).
+            name: LoggerRequired
+            private: "pkg/v1/observe/logger/slogbridge: NewHandler/New called with a nil logger.Logger; build one with logger.NewText or logger.Default() first"
+            public: slog bridge requires an explicit logger
+            reason: LOGGER_REQUIRED
+      - var:
+          - code: CodeWriterRequired
+            doc: |-
+              WriterRequired is returned when NewText is called with Config.Writer==nil.
+              Callers that want the "stderr convenience" use Default() instead.
+            name: WriterRequired
+            private: pkg/v1/observe/logger.NewText called with Config.Writer==nil; supply an io.Writer or use logger.Default()
+            public: Logger config requires an explicit writer
+            reason: WRITER_REQUIRED
+          - code: CodeSinkConfigRequired
+            doc: |-
+              SinkConfigRequired is returned when NewWithSink is called with
+              SinkConfig.Sink==nil. Callers that want a console sink use
+              logger.ConsoleStderr / ConsoleStdout or stick to logger.Default()
+              for the legacy text-on-stderr wiring.
+            name: SinkConfigRequired
+            private: pkg/v1/observe/logger.NewWithSink called with SinkConfig.Sink==nil; supply a Sink or use logger.Default()
+            public: Logger SinkConfig requires an explicit sink
+            reason: SINK_CONFIG_REQUIRED
+          - code: CodeWriterSpecInvalid
+            doc: |-
+              WriterSpecInvalid is returned when NewMulti is called with zero
+              WriterSpec entries. Supply at least one named writer (and blank-import
+              its package) so the fan-out has a destination.
+            name: WriterSpecInvalid
+            private: pkg/v1/observe/logger.NewMulti called with no WriterSpec entries; supply at least one named writer
+            public: NewMulti requires at least one writer spec
+            reason: WRITER_SPEC_INVALID
+          - code: CodeTopologyInvalid
+            doc: |-
+              TopologyInvalid is returned by FromConfig when the config blob cannot be
+              decoded, names a writer no imported package has registered, or a writer's
+              Factory/DecodeConfig rejected its options. The message is redacted: it
+              names only the writer and the failure kind, never a decoded credential or
+              option value (the SECRET GATE of ADR 0014 §D5).
+            name: TopologyInvalid
+            private: "pkg/v1/observe/logger.FromConfig: blob undecodable, unknown writer name, or a writer rejected its options (option values redacted)"
+            public: Logger topology config is invalid
+            reason: TOPOLOGY_INVALID
       - var:
           - code: CodeWriterNil
             doc: WriterNil is returned when NewTextHandler receives a nil io.Writer.
@@ -1763,42 +1857,7 @@ packages:
         name: Memory
         struct:
           unexported: true
-  - codes:
-      - const:
-          - doc: |-
-              CodeWriterRequired identifies a NewText call with Config.Writer == nil;
-              the v1 façade refuses to default silently to stderr.
-            name: CodeWriterRequired
-            note: "range: 1.1.0.0 - 1.1.0.255"
-            value: "0x01_01_00_01"
-        type: errs.Code
-      - const:
-          - doc: |-
-              CodeSinkConfigRequired identifies a NewWithSink call with
-              SinkConfig.Sink == nil; the v1 façade refuses to default silently to
-              a console sink so callers see the misconfiguration immediately. The
-              identifier is qualified with "Config" so the AST audit can distinguish
-              it from the service-layer sink/handler validation (0.3.1.4).
-            name: CodeSinkConfigRequired
-            value: "0x01_01_00_02"
-        type: errs.Code
-      - const:
-          - doc: |-
-              CodeWriterSpecInvalid identifies a NewMulti call with no WriterSpec entries;
-              the façade refuses to build a logger that fans out to nothing (ADR 0012).
-            name: CodeWriterSpecInvalid
-            value: "0x01_01_00_03"
-        type: errs.Code
-      - const:
-          - doc: |-
-              CodeTopologyInvalid identifies a FromConfig call whose config blob is
-              malformed, names an unregistered writer, or whose Factory/DecodeConfig
-              rejected its options. The error path is redacted: it names only the writer
-              and the failure kind, never any decoded credential or option value (ADR 0014).
-            name: CodeTopologyInvalid
-            value: "0x01_01_00_04"
-        type: errs.Code
-    doc: |-
+  - doc: |-
       Package logger — re-exports the chainable Builder API and the
       slice-overload LogAttrs entry point. Both are routed through the
       internal service implementation, which owns the recycler that holds
@@ -2087,6 +2146,79 @@ packages:
       decoded option map; FromConfig hands that map to the writer's Decoder (or a
       default mapping) to obtain a typed writer.Config.
     facade:
+      - const:
+          - doc: |-
+              CodeWriterRequired identifies a NewText call with Config.Writer == nil;
+              the v1 façade refuses to default silently to stderr.
+            name: CodeWriterRequired
+            reexport: corelogger.CodeWriterRequired
+            type: errs.Code
+            typed: true
+            value: "0x01_01_00_01"
+          - doc: |-
+              CodeSinkConfigRequired identifies a NewWithSink call with
+              SinkConfig.Sink == nil; the v1 façade refuses to default silently to
+              a console sink so callers see the misconfiguration immediately. The
+              identifier is qualified with "Config" so the AST audit can distinguish
+              it from the service-layer sink/handler validation (0.3.1.4).
+            name: CodeSinkConfigRequired
+            reexport: corelogger.CodeSinkConfigRequired
+            type: errs.Code
+            typed: true
+            value: "0x01_01_00_02"
+          - doc: |-
+              CodeWriterSpecInvalid identifies a NewMulti call with no WriterSpec entries;
+              the façade refuses to build a logger that fans out to nothing (ADR 0012).
+            name: CodeWriterSpecInvalid
+            reexport: corelogger.CodeWriterSpecInvalid
+            type: errs.Code
+            typed: true
+            value: "0x01_01_00_03"
+          - doc: |-
+              CodeTopologyInvalid identifies a FromConfig call whose config blob is
+              malformed, names an unregistered writer, or whose Factory/DecodeConfig
+              rejected its options. The error path is redacted: it names only the writer
+              and the failure kind, never any decoded credential or option value (ADR 0014).
+            name: CodeTopologyInvalid
+            reexport: corelogger.CodeTopologyInvalid
+            type: errs.Code
+            typed: true
+            value: "0x01_01_00_04"
+      - var:
+          - doc: |-
+              WriterRequired is returned when NewText is called with Config.Writer==nil.
+              Callers that want the "stderr convenience" use Default() instead.
+            name: WriterRequired
+            reexport: corelogger.WriterRequired
+            type: error
+            typed: true
+          - doc: |-
+              SinkConfigRequired is returned when NewWithSink is called with
+              SinkConfig.Sink==nil. Callers that want a console sink use
+              logger.ConsoleStderr / ConsoleStdout or stick to logger.Default()
+              for the legacy text-on-stderr wiring.
+            name: SinkConfigRequired
+            reexport: corelogger.SinkConfigRequired
+            type: error
+            typed: true
+          - doc: |-
+              WriterSpecInvalid is returned when NewMulti is called with zero
+              WriterSpec entries. Supply at least one named writer (and blank-import
+              its package) so the fan-out has a destination.
+            name: WriterSpecInvalid
+            reexport: corelogger.WriterSpecInvalid
+            type: error
+            typed: true
+          - doc: |-
+              TopologyInvalid is returned by FromConfig when the config blob cannot be
+              decoded, names a writer no imported package has registered, or a writer's
+              Factory/DecodeConfig rejected its options. The message is redacted: it
+              names only the writer and the failure kind, never a decoded credential or
+              option value (the SECRET GATE of ADR 0014 §D5).
+            name: TopologyInvalid
+            reexport: corelogger.TopologyInvalid
+            type: error
+            typed: true
       - alias:
           - doc: |-
               Builder is the stable alias for the internal chainable Builder. Returned
@@ -2269,7 +2401,8 @@ packages:
               said to win.
             name: LevelAmbiguous
             reexport: corelogger.LevelAmbiguous
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             ParseLevel maps a canonical lowercase level name (debug / info / warn /
@@ -3017,46 +3150,6 @@ packages:
       otlpjson: github.com/kitsunium/sdk/internal/service/observe/logger/writer/otlpjson
       svclogger: github.com/kitsunium/sdk/internal/service/observe/logger
     path: github.com/kitsunium/sdk/pkg/v1/observe/logger
-    sentinels:
-      - var:
-          - code: CodeWriterRequired
-            doc: |-
-              WriterRequired is returned when NewText is called with Config.Writer==nil.
-              Callers that want the "stderr convenience" use Default() instead.
-            name: WriterRequired
-            private: pkg/v1/observe/logger.NewText called with Config.Writer==nil; supply an io.Writer or use logger.Default()
-            public: Logger config requires an explicit writer
-            reason: WRITER_REQUIRED
-          - code: CodeSinkConfigRequired
-            doc: |-
-              SinkConfigRequired is returned when NewWithSink is called with
-              SinkConfig.Sink==nil. Callers that want a console sink use
-              logger.ConsoleStderr / ConsoleStdout or stick to logger.Default()
-              for the legacy text-on-stderr wiring.
-            name: SinkConfigRequired
-            private: pkg/v1/observe/logger.NewWithSink called with SinkConfig.Sink==nil; supply a Sink or use logger.Default()
-            public: Logger SinkConfig requires an explicit sink
-            reason: SINK_CONFIG_REQUIRED
-          - code: CodeWriterSpecInvalid
-            doc: |-
-              WriterSpecInvalid is returned when NewMulti is called with zero
-              WriterSpec entries. Supply at least one named writer (and blank-import
-              its package) so the fan-out has a destination.
-            name: WriterSpecInvalid
-            private: pkg/v1/observe/logger.NewMulti called with no WriterSpec entries; supply at least one named writer
-            public: NewMulti requires at least one writer spec
-            reason: WRITER_SPEC_INVALID
-          - code: CodeTopologyInvalid
-            doc: |-
-              TopologyInvalid is returned by FromConfig when the config blob cannot be
-              decoded, names a writer no imported package has registered, or a writer's
-              Factory/DecodeConfig rejected its options. The message is redacted: it
-              names only the writer and the failure kind, never a decoded credential or
-              option value (the SECRET GATE of ADR 0014 §D5).
-            name: TopologyInvalid
-            private: "pkg/v1/observe/logger.FromConfig: blob undecodable, unknown writer name, or a writer rejected its options (option values redacted)"
-            public: Logger topology config is invalid
-            reason: TOPOLOGY_INVALID
     types:
       - doc: |-
           Config carries the construction parameters accepted by NewText.
@@ -3088,7 +3181,8 @@ packages:
             - doc: MinLevel is the minimum severity emitted; zero value is LevelInfo.
               name: MinLevel
               type: Level
-      - doc: |-
+      - decl: true
+        doc: |-
           SinkConfig carries the construction parameters accepted by NewWithSink.
           A zero-valued SinkConfig{Sink: s} is enough to ship records through s at
           LevelInfo using the default text encoder bound to the real wall clock.
@@ -3158,18 +3252,7 @@ packages:
           Leave it as the zero value in local dev; FrameworkVersion returns "dev".
         name: Version
         type: string
-  - codes:
-      - const:
-          - doc: |-
-              CodeLoggerRequired identifies a NewHandler / New call with a nil Logger.
-              The bridge refuses to build a handler that discards silently: its whole
-              purpose is to guarantee a single pipeline, and a bridge to nowhere would
-              break that guarantee precisely where the caller believed it held.
-            name: CodeLoggerRequired
-            note: "range: 1.1.1.0 - 1.1.1.255"
-            value: "0x01_01_01_01"
-        type: errs.Code
-    doc: |-
+  - doc: |-
       Package slogbridge — converts slog levels and attributes to their SDK peers.
 
       Package slogbridge — the slog.Handler that forwards records to an SDK Logger.
@@ -3286,20 +3369,31 @@ packages:
             type: "*slog.Logger"
           - name: err
             type: error
-    imports:
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
-      logger: github.com/kitsunium/sdk/pkg/v1/observe/logger
-      slog: log/slog
-    path: github.com/kitsunium/sdk/pkg/v1/observe/logger/slogbridge
-    sentinels:
+    facade:
+      - const:
+          - doc: |-
+              CodeLoggerRequired identifies a NewHandler / New call with a nil Logger.
+              The bridge refuses to build a handler that discards silently: its whole
+              purpose is to guarantee a single pipeline, and a bridge to nowhere would
+              break that guarantee precisely where the caller believed it held.
+            name: CodeLoggerRequired
+            reexport: corelogger.CodeLoggerRequired
+            type: errs.Code
+            typed: true
+            value: "0x01_01_01_01"
       - var:
-          - code: CodeLoggerRequired
-            doc: |-
+          - doc: |-
               LoggerRequired is returned when NewHandler or New is called with a nil
               Logger. Build the destination first (logger.NewText / NewWithSink /
               Default), then bridge it — there is no "default destination" here, by the
               same reasoning that made NewText refuse to default to stderr (ADR 0002).
             name: LoggerRequired
-            private: "pkg/v1/observe/logger/slogbridge: NewHandler/New called with a nil logger.Logger; build one with logger.NewText or logger.Default() first"
-            public: slog bridge requires an explicit logger
-            reason: LOGGER_REQUIRED
+            reexport: corelogger.LoggerRequired
+            type: error
+            typed: true
+    imports:
+      corelogger: github.com/kitsunium/sdk/internal/core/observe/logger
+      errs: github.com/kitsunium/sdk/internal/kernel/errs
+      logger: github.com/kitsunium/sdk/pkg/v1/observe/logger
+      slog: log/slog
+    path: github.com/kitsunium/sdk/pkg/v1/observe/logger/slogbridge

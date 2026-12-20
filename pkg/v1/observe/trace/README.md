@@ -570,7 +570,7 @@ Initialised with `github.com/kitsunium/sdk/internal/service/observe/trace.Versio
 
 <a name="BatchExporterMissing"></a>
 ```go
-var BatchExporterMissing *errs.Error
+var BatchExporterMissing error
 ```
 
 BatchExporterMissing reports a BatchSink configured with no usable exporter.
@@ -581,7 +581,7 @@ Code `0.3.50.9` · reason `BATCH_EXPORTER_MISSING` · public "The batch span sin
 
 <a name="BatchFlushIncomplete"></a>
 ```go
-var BatchFlushIncomplete *errs.Error
+var BatchFlushIncomplete error
 ```
 
 BatchFlushIncomplete reports a ForceFlush or Shutdown cut short by its context.
@@ -592,7 +592,7 @@ Code `0.3.50.10` · reason `BATCH_FLUSH_INCOMPLETE` · public "The batch span si
 
 <a name="DuplicateRegistration"></a>
 ```go
-var DuplicateRegistration *errs.Error
+var DuplicateRegistration error
 ```
 
 DuplicateRegistration is the boot-time registry panic sentinel.
@@ -603,7 +603,7 @@ Code `0.2.20.5` · reason `DUPLICATE_REGISTRATION` · public "A trace exporter i
 
 <a name="EntropyFailed"></a>
 ```go
-var EntropyFailed *errs.Error
+var EntropyFailed error
 ```
 
 EntropyFailed is kept for code that matches it: nothing returns it since Go 1.24, whose crypto/rand.Read never fails, so minting an identifier cannot fail.
@@ -614,7 +614,7 @@ Code `0.3.50.1` · reason `ENTROPY_FAILED` · public "Trace identifier generatio
 
 <a name="ExportFailed"></a>
 ```go
-var ExportFailed *errs.Error
+var ExportFailed error
 ```
 
 ExportFailed wraps an exporter's failure.
@@ -625,7 +625,7 @@ Code `0.2.20.4` · reason `EXPORT_FAILED` · public "The trace exporter failed t
 
 <a name="InvalidAttribute"></a>
 ```go
-var InvalidAttribute *errs.Error
+var InvalidAttribute error
 ```
 
 InvalidAttribute is the panic sentinel for an unusable attribute set — an empty or repeated key, or a value no constructor set — on a span, an event, a link or a Resource. It is this package's own code; the metrics one is a different sentinel for the same defect in that signal.
@@ -636,7 +636,7 @@ Code `0.2.20.7` · reason `INVALID_ATTRIBUTE` · public "An attribute key is emp
 
 <a name="InvalidSampleRatio"></a>
 ```go
-var InvalidSampleRatio *errs.Error
+var InvalidSampleRatio error
 ```
 
 InvalidSampleRatio reports a fraction Ratio will not accept — including exactly 0, which also spells "unconfigured".
@@ -647,7 +647,7 @@ Code `0.3.50.2` · reason `INVALID_SAMPLE_RATIO` · public "A sampling ratio mus
 
 <a name="InvalidSpanName"></a>
 ```go
-var InvalidSpanName *errs.Error
+var InvalidSpanName error
 ```
 
 InvalidSpanName is the panic sentinel for a Start with no name.
@@ -658,7 +658,7 @@ Code `0.2.20.6` · reason `INVALID_SPAN_NAME` · public "A span name must not be
 
 <a name="InvalidTraceParent"></a>
 ```go
-var InvalidTraceParent *errs.Error
+var InvalidTraceParent error
 ```
 
 InvalidTraceParent reports a traceparent header that cannot be read.
@@ -669,7 +669,7 @@ Code `0.2.20.1` · reason `INVALID_TRACE_PARENT` · public "The traceparent head
 
 <a name="InvalidTraceState"></a>
 ```go
-var InvalidTraceState *errs.Error
+var InvalidTraceState error
 ```
 
 InvalidTraceState reports a tracestate header that cannot be read.
@@ -680,7 +680,7 @@ Code `0.2.20.2` · reason `INVALID_TRACE_STATE` · public "The tracestate header
 
 <a name="OTLPEndpointInvalid"></a>
 ```go
-var OTLPEndpointInvalid *errs.Error
+var OTLPEndpointInvalid error
 ```
 
 OTLPEndpointInvalid reports an endpoint that cannot address a collector.
@@ -691,7 +691,7 @@ Code `0.3.50.5` · reason `OTLP_ENDPOINT_INVALID` · public "The OTLP endpoint m
 
 <a name="OTLPExportRejected"></a>
 ```go
-var OTLPExportRejected *errs.Error
+var OTLPExportRejected error
 ```
 
 OTLPExportRejected reports a permanent refusal by the collector.
@@ -702,7 +702,7 @@ Code `0.3.50.6` · reason `OTLP_EXPORT_REJECTED` · public "The trace collector 
 
 <a name="OTLPExportUnavailable"></a>
 ```go
-var OTLPExportUnavailable *errs.Error
+var OTLPExportUnavailable error
 ```
 
 OTLPExportUnavailable reports a transient failure worth retrying.
@@ -713,7 +713,7 @@ Code `0.3.50.7` · reason `OTLP_EXPORT_UNAVAILABLE` · public "The trace collect
 
 <a name="OTLPInvalidSpanContext"></a>
 ```go
-var OTLPInvalidSpanContext *errs.Error
+var OTLPInvalidSpanContext error
 ```
 
 OTLPInvalidSpanContext reports a span with an all-zero identifier.
@@ -724,7 +724,7 @@ Code `0.3.50.3` · reason `OTLP_INVALID_SPAN_CONTEXT` · public "A span carries 
 
 <a name="OTLPPartialSuccess"></a>
 ```go
-var OTLPPartialSuccess *errs.Error
+var OTLPPartialSuccess error
 ```
 
 OTLPPartialSuccess reports an accepted request with rejected spans.
@@ -735,7 +735,7 @@ Code `0.3.50.8` · reason `OTLP_PARTIAL_SUCCESS` · public "The trace collector 
 
 <a name="OTLPSpanNotEnded"></a>
 ```go
-var OTLPSpanNotEnded *errs.Error
+var OTLPSpanNotEnded error
 ```
 
 OTLPSpanNotEnded reports a span that reached the encoder unended.
@@ -746,7 +746,7 @@ Code `0.3.50.4` · reason `OTLP_SPAN_NOT_ENDED` · public "A span reached the ex
 
 <a name="UnknownExporter"></a>
 ```go
-var UnknownExporter *errs.Error
+var UnknownExporter error
 ```
 
 UnknownExporter reports a name no imported package registered.

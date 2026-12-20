@@ -8,7 +8,7 @@ go_library(
         "doc.go",
         "encoder.go",
         "fromconfig.go",
-        "gen_codes.go",
+        "gen_decls.go",
         "gen_facade.go",
         "logger.go",
         "sink.go",

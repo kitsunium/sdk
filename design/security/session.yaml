@@ -1527,80 +1527,94 @@ packages:
           - doc: NotFound is returned for an identifier that names no live session.
             name: NotFound
             reexport: coresession.NotFound
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               Expired is returned when the record existed and its deadline had passed.
               The record is dropped as this is reported, so the next call says NotFound.
             name: Expired
             reexport: coresession.Expired
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: InvalidID is returned for a malformed or zero identifier.
             name: InvalidID
             reexport: coresession.InvalidID
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidConfig is returned by every constructor for a configuration it
               cannot honour — a non-positive timeout, an idle window the ceiling makes
               unreachable, a missing directory or key.
             name: InvalidConfig
             reexport: coresession.InvalidConfig
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               IdentifierCollision is returned when a freshly minted identifier already
               names a live session, which at 256 bits means the random source is broken.
             name: IdentifierCollision
             reexport: coresession.IdentifierCollision
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: EntropyFailed is returned when the random source could not be read.
             name: EntropyFailed
             reexport: coresession.EntropyFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: StoreUnavailable is returned when the backend itself failed. Retryable.
             name: StoreUnavailable
             reexport: coresession.StoreUnavailable
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               SealInvalid is returned by Sealer.Open for every failure, without
               distinguishing them.
             name: SealInvalid
             reexport: coresession.SealInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               FixationRefused is returned by Save when the value's subject differs from
               the stored record's. Regenerate is the operation that was wanted.
             name: FixationRefused
             reexport: coresession.FixationRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               RecordCorrupt is returned by the file store when a record could not be
               read back — tampered, truncated, wrong key, or filed under another digest.
             name: RecordCorrupt
             reexport: coresession.RecordCorrupt
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               DirectoryUnsafe is returned when the store location is readable beyond
               its owner, or when the filesystem accepted a 0600 request without
               enforcing it.
             name: DirectoryUnsafe
             reexport: coresession.DirectoryUnsafe
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               LockFailed is returned when the store-wide exclusive lock could not be
               taken; the operation is refused rather than run unserialised.
             name: LockFailed
             reexport: coresession.LockFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               PayloadTooLarge is returned by Save for a payload above the store's caps,
               and by Regenerate for a subject longer than 4096 bytes — refused before
               anything is minted, so the old session is untouched.
             name: PayloadTooLarge
             reexport: coresession.PayloadTooLarge
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: InvalidPurpose is returned by NewSealer for an empty purpose.
             name: InvalidPurpose
             reexport: coresession.InvalidPurpose
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               PathRedirected is returned by NewFileStore when the store's location is
               reached through a link it refuses to follow: one at the lock file's
@@ -1609,14 +1623,16 @@ packages:
               had just opened. No retry helps; a human looks at the path.
             name: PathRedirected
             reexport: coresession.PathRedirected
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               UnsupportedPlatform is returned by NewFileStore on a platform without the
               mechanics its guarantees rest on. It is the SDK-wide sentinel, shared
               with pkg/v1/proc (ADR 0018).
             name: UnsupportedPlatform
             reexport: coreproc.UnsupportedPlatform
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             NewMemoryStore returns a Store keeping every session in this process's
@@ -1716,6 +1732,5 @@ packages:
       corecrypto: github.com/kitsunium/sdk/internal/core/crypto
       coreproc: github.com/kitsunium/sdk/internal/core/proc
       coresession: github.com/kitsunium/sdk/internal/core/security/session
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       svcsession: github.com/kitsunium/sdk/internal/service/security/session
     path: github.com/kitsunium/sdk/pkg/v1/security/session

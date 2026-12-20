@@ -90,6 +90,7 @@ go_test(
         "//framework/internal/core/selfupdate",
         "//internal/kernel/errs",
         "//pkg/v1/clock",
+        "//pkg/v1/errs",
         "//pkg/v1/proc",
     ],
 )

@@ -10677,25 +10677,30 @@ packages:
               surface into a log line.
             name: RequestDenied
             reexport: corenet.RequestDenied
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               UnsafePath reports a path carrying a dot segment, literal or
               percent-encoded, or a path that is not absolute.
             name: UnsafePath
             reexport: corenet.UnsafePath
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ResponseTooLarge reports a body beyond the configured ceiling.
             name: ResponseTooLarge
             reexport: corenet.ResponseTooLarge
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: CallFailed reports an unreachable upstream or a non-2xx status.
             name: CallFailed
             reexport: corenet.CallFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: TooManyRedirects reports a redirect chain beyond the configured cap.
             name: TooManyRedirects
             reexport: corenet.TooManyRedirects
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             New builds a guarded client. A nil policy is refused rather than defaulted to
@@ -10771,7 +10776,6 @@ packages:
           variadic: true
     imports:
       corenet: github.com/kitsunium/sdk/internal/core/net
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       svcclient: github.com/kitsunium/sdk/internal/service/net/client
       tlsid: github.com/kitsunium/sdk/pkg/v1/net/tlsid
     path: github.com/kitsunium/sdk/pkg/v1/net/client
@@ -11153,56 +11157,68 @@ packages:
               not accept: its request line, a name, a bare CR or LF, a control byte.
             name: RequestMalformed
             reexport: corenet.HTTP1RequestMalformed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: TransferEncoding is the refusal of any Transfer-Encoding, chunked included.
             name: TransferEncoding
             reexport: corenet.HTTP1TransferEncoding
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               ContentLengthInvalid is the refusal of a Content-Length that is not one run
               of digits, is too long, or repeats.
             name: ContentLengthInvalid
             reexport: corenet.HTTP1ContentLengthInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: FieldDuplicated is the refusal of a second Authorization or Host field.
             name: FieldDuplicated
             reexport: corenet.HTTP1FieldDuplicated
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ExpectRefused is the refusal of a request carrying Expect.
             name: ExpectRefused
             reexport: corenet.HTTP1ExpectRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: HeadTooLarge is the refusal of a head past its bound, or of too many fields.
             name: HeadTooLarge
             reexport: corenet.HTTP1HeadTooLarge
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: TargetTooLong is the refusal of a request-target past its bound.
             name: TargetTooLong
             reexport: corenet.HTTP1TargetTooLong
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: BodyTooLarge is the refusal of a Content-Length past the body bound.
             name: BodyTooLarge
             reexport: corenet.HTTP1BodyTooLarge
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: MethodUnsupported is the refusal of CONNECT.
             name: MethodUnsupported
             reexport: corenet.HTTP1MethodUnsupported
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ResponseInvalid is a response the writer refuses to write.
             name: ResponseInvalid
             reexport: corenet.HTTP1ResponseInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: Misconfigured is a Limits NewParser refuses.
             name: Misconfigured
             reexport: corenet.HTTP1Misconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               CORSMisconfigured reports a CORS policy refused when the link is built: no
               origin, a wildcard with credentials, or an origin, method, field or age it
               cannot honour. Its "option" field names which.
             name: CORSMisconfigured
             reexport: corenet.CORSMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             HandleLoop adapts h to the loop engine: the handler of
@@ -11585,7 +11601,6 @@ packages:
     imports:
       clock: github.com/kitsunium/sdk/internal/kernel/clock
       corenet: github.com/kitsunium/sdk/internal/core/net
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       svchttp1: github.com/kitsunium/sdk/internal/service/net/http1
       fs: io/fs
       static: github.com/kitsunium/sdk/pkg/v1/net/static
@@ -12741,156 +12756,193 @@ packages:
           - doc: ListenFailed reports a listener that could not be bound.
             name: ListenFailed
             reexport: corenet.ListenFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: AddressInUse reports a listen address another socket already holds.
             name: AddressInUse
             reexport: corenet.AddressInUse
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: InvalidAddress reports an unusable listen address.
             name: InvalidAddress
             reexport: corenet.InvalidAddress
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnsupportedNetwork reports a socket family the domain does not serve.
             name: UnsupportedNetwork
             reexport: corenet.UnsupportedNetwork
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: AlreadyStarted reports a second Start on a running server.
             name: AlreadyStarted
             reexport: corenet.AlreadyStarted
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: HandlerMissing reports a group declared without a handler.
             name: HandlerMissing
             reexport: corenet.HandlerMissing
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: GroupDuplicate reports a second group declared under one name.
             name: GroupDuplicate
             reexport: corenet.GroupDuplicate
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DrainTimeout reports a shutdown whose budget expired with work in flight.
             name: DrainTimeout
             reexport: corenet.DrainTimeout
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ConnLimitReached reports a connection turned away by the group ceiling.
             name: ConnLimitReached
             reexport: corenet.ConnLimitReached
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: HandlerAlreadySet reports a second handler declared on one stream group.
             name: HandlerAlreadySet
             reexport: corenet.HandlerAlreadySet
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: LoopTLSUnsupported reports TLS set on a loop group.
             name: LoopTLSUnsupported
             reexport: corenet.LoopTLSUnsupported
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: LoopOptionUnsupported reports a group option a loop group cannot honour.
             name: LoopOptionUnsupported
             reexport: corenet.LoopOptionUnsupported
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: EngineUnsupported reports an Engine the group's handler or options cannot run on.
             name: EngineUnsupported
             reexport: corenet.EngineUnsupported
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: PlaintextWithTLS reports a group given both Plaintext and TLS.
             name: PlaintextWithTLS
             reexport: corenet.PlaintextWithTLS
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: HandlerAmbiguous reports a simple-API handler that could run on two engines and no Engine chooses.
             name: HandlerAmbiguous
             reexport: corenet.HandlerAmbiguous
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: HandlerUnsupported reports a handler no engine of its simple-API entry serves.
             name: HandlerUnsupported
             reexport: corenet.HandlerUnsupported
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: PlaintextRequired reports an HTTP group given neither TLS nor Plaintext.
             name: PlaintextRequired
             reexport: corenet.PlaintextRequired
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: PacketOptionUnsupported reports an option a datagram group cannot honour.
             name: PacketOptionUnsupported
             reexport: corenet.PacketOptionUnsupported
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: OptionValueInvalid reports a group option given a value outside its range.
             name: OptionValueInvalid
             reexport: corenet.OptionValueInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ProxyHeaderInvalid reports a connection refused for its PROXY protocol header.
             name: ProxyHeaderInvalid
             reexport: corenet.ProxyHeaderInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: CompressInvalid reports a compression configuration outside its range.
             name: CompressInvalid
             reexport: corenet.CompressInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               MetricsRefused reports a RegisterMetrics the meter cannot take, a nil one or one the
               server is already registered on.
             name: MetricsRefused
             reexport: corenet.MetricsRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: GroupNameConflict reports a Name that is empty or contradicts the group's declared name.
             name: GroupNameConflict
             reexport: corenet.GroupNameConflict
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: LoopGroupStalled reports a loop group every ring of which its watchdog drained.
             name: LoopGroupStalled
             reexport: corenet.LoopGroupStalled
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: LoopMiddlewareInvalid reports a loop middleware whose layer does not forward every callback.
             name: LoopMiddlewareInvalid
             reexport: corenet.LoopMiddlewareInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               CORSMisconfigured reports a CORS policy refused when the middleware is
               built: no origin, a wildcard with credentials, or an origin, method, field
               or age it cannot honour. Its "option" field names which.
             name: CORSMisconfigured
             reexport: corenet.CORSMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ProtocolsRefused reports an HTTP group's Protocols, or its identity's NextProtos, that it cannot serve.
             name: ProtocolsRefused
             reexport: corenet.ProtocolsRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: LoopCapabilityRefused reports a LoopValue.Capabilities entry a loop group cannot opt into.
             name: LoopCapabilityRefused
             reexport: corenet.LoopCapabilityRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: LoopValueInvalid reports a LoopValue field a loop group cannot take — Affinity, NotsentLowat, SlabBudget, the busy-poll fields or ZCRX.
             name: LoopValueInvalid
             reexport: corenet.LoopValueInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: LoopBackendUnavailable reports an explicit loop backend the kernel's probe refused.
             name: LoopBackendUnavailable
             reexport: corenet.LoopBackendUnavailable
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: LoopNoDescriptors reports a loop group with no RLIMIT_NOFILE to size it by.
             name: LoopNoDescriptors
             reexport: corenet.LoopNoDescriptors
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: LoopStaleRef reports an operation on a connection that has closed.
             name: LoopStaleRef
             reexport: corenet.LoopStaleRef
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: LoopOutputFull reports a Write past a connection's or a loop's output bound.
             name: LoopOutputFull
             reexport: corenet.LoopOutputFull
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: LoopSpillFull reports a connection closed for unconsumed input past its ceiling.
             name: LoopSpillFull
             reexport: corenet.LoopSpillFull
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: LoopPostQueueFull reports a Post refused by a full queue.
             name: LoopPostQueueFull
             reexport: corenet.LoopPostQueueFull
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: LoopOutboundFull reports a job refused by a lane's full queue to its worker.
             name: LoopOutboundFull
             reexport: corenet.LoopOutboundFull
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: LoopWrongThread reports, under loopdebug, a loop operation off the loop's thread.
             name: LoopWrongThread
             reexport: corenet.LoopWrongThread
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: New builds a server.
           forward: svcserver.New
@@ -13387,7 +13439,6 @@ packages:
     imports:
       corelogger: github.com/kitsunium/sdk/internal/core/observe/logger
       corenet: github.com/kitsunium/sdk/internal/core/net
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       http: net/http
       corehttp2: github.com/kitsunium/sdk/internal/core/net/http2
       svcserver: github.com/kitsunium/sdk/internal/service/net/server
@@ -13558,26 +13609,30 @@ packages:
               discards; or a frame with no field at all.
             name: FieldInvalid
             reexport: corenet.SSEFieldInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               FlushUnsupported reports a ResponseWriter that cannot be flushed, and so
               cannot stream at all.
             name: FlushUnsupported
             reexport: corenet.SSEFlushUnsupported
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               StreamClosed reports a send on a stream that has already ended — the
               client disconnected, the server began draining, or the handler closed it.
               It is the terminal outcome a streaming handler loops until.
             name: StreamClosed
             reexport: corenet.SSEStreamClosed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               StreamMisconfigured reports an option the domain refuses to interpret
               rather than guess at, such as a negative keep-alive interval.
             name: StreamMisconfigured
             reexport: corenet.SSEStreamMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
       - alias:
           - doc: |-
               Stream is one open event stream: an HTTP response held open, written one
@@ -13711,7 +13766,6 @@ packages:
             - type: <-chan struct{}
     imports:
       corenet: github.com/kitsunium/sdk/internal/core/net
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       http: net/http
       svcsse: github.com/kitsunium/sdk/internal/service/net/sse
     path: github.com/kitsunium/sdk/pkg/v1/net/sse
@@ -13842,7 +13896,8 @@ packages:
               The "option" field names which; the value is never repeated.
             name: Misconfigured
             reexport: corenet.StaticMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             New returns a Handler serving fsys as cfg says, or Misconfigured. It reads
@@ -13862,7 +13917,6 @@ packages:
             - type: error
     imports:
       corenet: github.com/kitsunium/sdk/internal/core/net
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       fs: io/fs
       svcstatic: github.com/kitsunium/sdk/internal/service/net/static
     path: github.com/kitsunium/sdk/pkg/v1/net/static
@@ -13953,11 +14007,13 @@ packages:
               an empty trust store.
             name: MaterialInvalid
             reexport: corenet.TLSMaterialInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: HandshakeFailed reports a TLS or mutual-TLS handshake that did not complete.
             name: HandshakeFailed
             reexport: corenet.TLSHandshakeFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             New validates TLS material held in memory and returns the opaque identity. It
@@ -13988,7 +14044,6 @@ packages:
               type: error
     imports:
       corenet: github.com/kitsunium/sdk/internal/core/net
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       svctlsid: github.com/kitsunium/sdk/internal/service/net/tlsid
     path: github.com/kitsunium/sdk/pkg/v1/net/tlsid
   - doc: |-
@@ -14331,45 +14386,52 @@ packages:
               written the HTTP response when it returns this.
             name: HandshakeFailed
             reexport: corenet.WSHandshakeFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               UpgradeUnsupported reports a response whose connection cannot be taken
               over — HTTP/2, or a middleware that wraps the ResponseWriter without
               forwarding Unwrap. The request was fine; this stack cannot serve it.
             name: UpgradeUnsupported
             reexport: corenet.WSUpgradeUnsupported
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               ProtocolViolation reports a frame RFC 6455 forbids. The connection has
               already been failed when it surfaces.
             name: ProtocolViolation
             reexport: corenet.WSProtocolViolation
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               MessageTooLarge reports a frame or a reassembled message beyond the
               configured ceiling, refused before any buffer was sized from it.
             name: MessageTooLarge
             reexport: corenet.WSMessageTooLarge
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidPayload reports text that is not UTF-8, a close code that must
               never travel, or a close reason past the control-frame ceiling.
             name: InvalidPayload
             reexport: corenet.WSInvalidPayload
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               ConnClosed reports an operation on a connection that has ended. It is the
               terminal outcome a receive loop runs until, and it carries the peer's
               close code when there was one.
             name: ConnClosed
             reexport: corenet.WSConnClosed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               ConnMisconfigured reports an option the domain refuses to interpret
               rather than guess at, such as a negative ping interval.
             name: ConnMisconfigured
             reexport: corenet.WSConnMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
       - alias:
           - doc: |-
               Conn is one upgraded WebSocket connection.
@@ -14583,7 +14645,6 @@ packages:
             - type: <-chan struct{}
     imports:
       corenet: github.com/kitsunium/sdk/internal/core/net
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       http: net/http
       svcws: github.com/kitsunium/sdk/internal/service/net/websocket
     path: github.com/kitsunium/sdk/pkg/v1/net/websocket

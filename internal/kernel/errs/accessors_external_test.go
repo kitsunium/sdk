@@ -3,6 +3,7 @@ package errs_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/kitsunium/sdk/internal/kernel/errs"
@@ -301,6 +302,68 @@ func TestHasReason(t *testing.T) {
 		//: reason walk must follow the same chain semantics as HasCode.
 		if got := errs.HasReason(c.in(t), c.reason); got != c.want {
 			t.Errorf("HasReason(%q) = %v, want %v", c.reason, got, c.want)
+		}
+	}
+	for _, c := range tests {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			runCase(t, c)
+		})
+	}
+}
+
+// originAlias selects a different SDK error via As than the one Unwrap returns.
+type originAlias struct {
+	error
+	selected *errs.Error
+}
+
+func (a originAlias) Unwrap() error { return a.error }
+
+func (a originAlias) As(target any) bool {
+	ptr, ok := target.(**errs.Error)
+	if ok {
+		*ptr = a.selected
+	}
+	return ok
+}
+
+// TestOrigin locks in the Go errors.AsType traversal order for foreign wrappers.
+func TestOrigin(t *testing.T) {
+	t.Parallel()
+	//: valid dotted-quad codes:
+	//: 0x00_03_01_64 = 0.3.1.100 (service/observe/logger, deep-test serial)
+	//: 0x00_03_01_65 = 0.3.1.101 (wrapped stdlib cause)
+	sample := errs.Define(0x00_03_01_64, "DEEP_TEST", "Deep test public", "deep test private")
+	wrappedStdlib := errs.Wrap(context.Canceled, errs.WrapParams{
+		Code: 0x00_03_01_65, Reason: "CTX_DEEP", Public: "Context cancelled in deep test", Private: "debug",
+	})
+	type tc struct {
+		name     string
+		in       error
+		wantCode errs.Code // zero value means "want nil *Error"
+	}
+	tests := []tc{
+		{"sdk error directly", sample, 0x00_03_01_64},
+		{"single unwrap", fmt.Errorf("adapter: %w", sample), 0x00_03_01_64},
+		{"first matching branch", errors.Join(context.Canceled, sample, wrappedStdlib), 0x00_03_01_64},
+		{"custom As before Unwrap", originAlias{wrappedStdlib, sample}, 0x00_03_01_64},
+		{"typed nil", (*errs.Error)(nil), 0},
+		{"wrapped stdlib cause", wrappedStdlib, 0x00_03_01_65},
+		{"nil cause", nil, 0},
+		{"stdlib without sdk layer", errors.New("plain"), 0},
+	}
+	runCase := func(t *testing.T, c tc) {
+		t.Helper()
+		got := errs.Origin(c.in)
+		if c.wantCode == 0 {
+			if got != nil {
+				t.Errorf("Origin = %+v, want nil", got)
+			}
+			return
+		}
+		if got == nil || got.Code() != c.wantCode {
+			t.Errorf("Origin = %+v, want code %s", got, c.wantCode)
 		}
 	}
 	for _, c := range tests {

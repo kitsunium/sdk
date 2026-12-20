@@ -1155,22 +1155,24 @@ packages:
               decides whether to drop, retry or slow its producer.
             name: Full
             reexport: kring.Full
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               Empty is returned by TryRead when no item is waiting; the caller
               decides whether to wait on a signal or yield — never to spin.
             name: Empty
             reexport: kring.Empty
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               CapZero is returned by New for a capacity that is not positive: a ring
               that can hold nothing is a configuration mistake, not a queue.
             name: CapZero
             reexport: kring.CapZero
-            type: "*errs.Error"
+            type: error
+            typed: true
     imports:
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       kring: github.com/kitsunium/sdk/internal/kernel/collections/ring
     path: github.com/kitsunium/sdk/pkg/v1/collections/ring

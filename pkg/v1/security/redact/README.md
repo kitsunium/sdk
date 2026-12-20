@@ -114,7 +114,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/security/redact.Unencod
 
 <a name="DocumentInvalid"></a>
 ```go
-var DocumentInvalid *errs.Error
+var DocumentInvalid error
 ```
 
 DocumentInvalid refuses a document that is not one JSON value.
@@ -125,7 +125,7 @@ Code `0.3.73.1` · reason `DOCUMENT_INVALID` · public "The document is not vali
 
 <a name="ValueUnencodable"></a>
 ```go
-var ValueUnencodable *errs.Error
+var ValueUnencodable error
 ```
 
 ValueUnencodable refuses a value encoding/json will not encode.

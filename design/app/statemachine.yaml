@@ -1803,125 +1803,146 @@ packages:
           - doc: TriggerUnknown refuses a trigger name outside the five.
             name: TriggerUnknown
             reexport: corestm.TriggerUnknown
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               TransitionRefused is returned when no transition by that event leaves the
               entity's state (409); the entity comes back with it.
             name: TransitionRefused
             reexport: corestm.TransitionRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               EntityMissing is returned for a key the store holds no entity under, or one
               deleted while the transition ran (404).
             name: EntityMissing
             reexport: corestm.EntityMissing
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: EntityExists is returned by a Start over a key already taken (409).
             name: EntityExists
             reexport: corestm.EntityExists
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: KeyEmpty is returned by a Start with an entity whose key is empty.
             name: KeyEmpty
             reexport: corestm.KeyEmpty
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: HookFailed accompanies a hook's own error, joined beside it.
             name: HookFailed
             reexport: corestm.HookFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               HookPanicked is a hook that panicked and was recovered; the value and the
               stack are log-only fields.
             name: HookPanicked
             reexport: corestm.HookPanicked
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: HookChangedState is an OnEnter hook that changed the state it was entering.
             name: HookChangedState
             reexport: corestm.HookChangedState
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: HookChangedKey is an OnEnter hook that changed its entity's key.
             name: HookChangedKey
             reexport: corestm.HookChangedKey
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               Reentrant is a Start or Fire through the context an OnEnter hook of the same
               machine was given: refused, not deadlocked.
             name: Reentrant
             reexport: corestm.Reentrant
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: StoreFailed wraps an error a Store method returned.
             name: StoreFailed
             reexport: corestm.StoreFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: JournalFailed wraps an error a Journal method returned.
             name: JournalFailed
             reexport: corestm.JournalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: LoopRunning is returned by Run or Step while another is going.
             name: LoopRunning
             reexport: corestm.LoopRunning
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               FunctionPanicked is a guard or an instant function that panicked; the entity
               is retried after its backoff.
             name: FunctionPanicked
             reexport: corestm.FunctionPanicked
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               InitialMissing is returned by New for a definition that never called
               Initial.
             name: InitialMissing
             reexport: corestm.InitialMissing
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               EventInvalid is a transition declared with an empty event name, or
               CreateEvent.
             name: EventInvalid
             reexport: corestm.EventInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: TransitionDuplicate is one event declared twice from one state.
             name: TransitionDuplicate
             reexport: corestm.TransitionDuplicate
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: DelayInvalid is an After with a duration that is not positive.
             name: DelayInvalid
             reexport: corestm.DelayInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               FunctionMissing is a nil accessor, guard, instant function, hook or
               definition.
             name: FunctionMissing
             reexport: corestm.FunctionMissing
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: StoreMissing is returned by New when Config.Store is nil.
             name: StoreMissing
             reexport: corestm.StoreMissing
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               WaitAbandoned is returned when the context ended while the entity was busy
               (503); errors.Is still finds the context's error.
             name: WaitAbandoned
             reexport: corestm.WaitAbandoned
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               LoopPanicked is a panic the loop recovered from a store, journal or observer
@@ -1929,7 +1950,8 @@ packages:
               observer's end, once the transition was stored.
             name: LoopPanicked
             reexport: corestm.LoopPanicked
-            type: "*errs.Error"
+            type: error
+            typed: true
       - alias:
           - doc: |-
               Store is the port your entities are read and written through. It is frozen

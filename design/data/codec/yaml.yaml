@@ -471,55 +471,68 @@ packages:
           - doc: MarshalFailed is the sentinel of [CodeMarshalFailed].
             name: MarshalFailed
             reexport: coreyaml.MarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnmarshalFailed is the sentinel of [CodeUnmarshalFailed].
             name: UnmarshalFailed
             reexport: coreyaml.UnmarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: AnchorRefused is the sentinel of [CodeAnchorRefused].
             name: AnchorRefused
             reexport: coreyaml.AnchorRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: AliasRefused is the sentinel of [CodeAliasRefused].
             name: AliasRefused
             reexport: coreyaml.AliasRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: TagRefused is the sentinel of [CodeTagRefused].
             name: TagRefused
             reexport: coreyaml.TagRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: MergeKeyRefused is the sentinel of [CodeMergeKeyRefused].
             name: MergeKeyRefused
             reexport: coreyaml.MergeKeyRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: MultipleDocumentsRefused is the sentinel of [CodeMultiDocRefused].
             name: MultipleDocumentsRefused
             reexport: coreyaml.MultipleDocumentsRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ComplexKeyRefused is the sentinel of [CodeComplexKeyRefused].
             name: ComplexKeyRefused
             reexport: coreyaml.ComplexKeyRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DirectiveRefused is the sentinel of [CodeDirectiveRefused].
             name: DirectiveRefused
             reexport: coreyaml.DirectiveRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DuplicateKey is the sentinel of [CodeDuplicateKey].
             name: DuplicateKey
             reexport: coreyaml.DuplicateKey
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: LeadingZeroRefused is the sentinel of [CodeLeadingZeroRefused].
             name: LeadingZeroRefused
             reexport: coreyaml.LeadingZeroRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: SizeExceeded is the sentinel of [CodeSizeExceeded].
             name: SizeExceeded
             reexport: coreyaml.SizeExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DepthExceeded is the sentinel of [CodeDepthExceeded].
             name: DepthExceeded
             reexport: coreyaml.DepthExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
     imports:
       coreyaml: github.com/kitsunium/sdk/internal/core/data/codec/yaml
       errs: github.com/kitsunium/sdk/internal/kernel/errs

@@ -47936,10 +47936,8 @@ sequences:
       - var:
           name: plain
           type: "[]byte"
-      - var:
-          name: err
-          type: error
-          value: secret.SealInvalid
+      - bind: err
+        eval: secret.SealInvalid
       - loop:
           do:
             - opt:

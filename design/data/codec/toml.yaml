@@ -422,19 +422,23 @@ packages:
           - doc: MarshalFailed is the sentinel of [CodeMarshalFailed].
             name: MarshalFailed
             reexport: coretoml.MarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnmarshalFailed is the sentinel of [CodeUnmarshalFailed].
             name: UnmarshalFailed
             reexport: coretoml.UnmarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: SizeExceeded is the sentinel of [CodeSizeExceeded].
             name: SizeExceeded
             reexport: coretoml.SizeExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DepthExceeded is the sentinel of [CodeDepthExceeded].
             name: DepthExceeded
             reexport: coretoml.DepthExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
       - alias:
           - doc: |-
               LocalDate is a calendar day in no time zone: what a TOML local date such as

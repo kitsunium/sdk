@@ -214,15 +214,18 @@ packages:
           - doc: BadType is the sentinel of [CodeBadType].
             name: BadType
             reexport: coreflatbuffers.FlatbuffersBadType
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: BadTarget is the sentinel of [CodeBadTarget].
             name: BadTarget
             reexport: coreflatbuffers.FlatbuffersBadTarget
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: Truncated is the sentinel of [CodeTruncated].
             name: Truncated
             reexport: coreflatbuffers.FlatbuffersTruncated
-            type: "*errs.Error"
+            type: error
+            typed: true
       - alias:
           - doc: |-
               BytesProvider is what a Marshal argument may implement to hand the codec

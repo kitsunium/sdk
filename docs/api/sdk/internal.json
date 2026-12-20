@@ -18239,6 +18239,22 @@
       "family": "data"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/internal/core/data/codec.CodeCodecUnavailable",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/data/codec",
+      "name": "CodeCodecUnavailable",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "16908290",
+      "code": {
+        "value": "1.2.0.2"
+      },
+      "doc": "CodeCodecUnavailable fires when a codec entry exists but is unusable\n(e.g., blank import missing or build tag not active).\n",
+      "file": "core/data/codec/gen_codes.go",
+      "layer": "core",
+      "family": "data"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/internal/core/data/codec.CodeDuplicateRegistration",
       "kind": "const",
       "package": "github.com/kitsunium/sdk/internal/core/data/codec",
@@ -18287,6 +18303,38 @@
       "family": "data"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/internal/core/data/codec.CodePromoteFailed",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/data/codec",
+      "name": "CodePromoteFailed",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "16908292",
+      "code": {
+        "value": "1.2.0.4"
+      },
+      "doc": "CodePromoteFailed fires when the facade's JSON-bridge promotion path\ncannot serve the request (unknown Format with no promotion strategy,\na malformed container after the codec populated it, or\nencoding/json failing on the bridge itself).\n",
+      "file": "core/data/codec/gen_codes.go",
+      "layer": "core",
+      "family": "data"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/data/codec.CodeStreamingUnsupported",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/data/codec",
+      "name": "CodeStreamingUnsupported",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "16908291",
+      "code": {
+        "value": "1.2.0.3"
+      },
+      "doc": "CodeStreamingUnsupported fires when NewEncoder / NewDecoder is called on\na codec that does not implement StreamingCodec, or NewBoundedDecoder on\none that does not implement BoundedStreamingCodec.\n",
+      "file": "core/data/codec/gen_codes.go",
+      "layer": "core",
+      "family": "data"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/internal/core/data/codec.CodeTargetInvalid",
       "kind": "const",
       "package": "github.com/kitsunium/sdk/internal/core/data/codec",
@@ -18298,6 +18346,22 @@
         "value": "0.2.2.3"
       },
       "doc": "CodeTargetInvalid identifies Unmarshal or Decode being called with a target\nthat is not a non-nil pointer to a storable value — a programmer's error\nevery codec reports before reading a byte (#1101).\n",
+      "file": "core/data/codec/gen_codes.go",
+      "layer": "core",
+      "family": "data"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/data/codec.CodeUnknownFormat",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/data/codec",
+      "name": "CodeUnknownFormat",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "16908289",
+      "code": {
+        "value": "1.2.0.1"
+      },
+      "doc": "CodeUnknownFormat fires when a Format is not registered in the registry.\n",
       "file": "core/data/codec/gen_codes.go",
       "layer": "core",
       "family": "data"
@@ -18387,6 +18451,23 @@
       "spelled": "func(data []byte, v any) (err error)",
       "canonical": "func(data []byte, v any) (err error)",
       "file": "core/data/codec/gen_ports.go",
+      "layer": "core",
+      "family": "data"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/data/codec.CodecUnavailable",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/data/codec",
+      "name": "CodecUnavailable",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "1.2.0.2",
+        "reason": "CODEC_UNAVAILABLE",
+        "public": "codec is registered but unavailable"
+      },
+      "doc": "CodecUnavailable is returned when the registry entry exists but the\ncodec itself cannot be used (reserved for future gating).\n",
+      "file": "core/data/codec/gen_codes.go",
       "layer": "core",
       "family": "data"
     },
@@ -18711,6 +18792,23 @@
       "family": "data"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/internal/core/data/codec.PromoteFailed",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/data/codec",
+      "name": "PromoteFailed",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "1.2.0.4",
+        "reason": "PROMOTE_FAILED",
+        "public": "codec promotion failed"
+      },
+      "doc": "PromoteFailed is returned when the facade's JSON-bridge promotion\ncannot serve the request — the Format has no promotion strategy\nregistered, the codec populated a container whose shape no longer\nmatches what the wrap stage produced (an NDJSON stream of more than\none record included), or encoding/json refused the value or the\ntarget on the bridge, its error kept as the cause.\n",
+      "file": "core/data/codec/gen_codes.go",
+      "layer": "core",
+      "family": "data"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/internal/core/data/codec.Register",
       "kind": "func",
       "package": "github.com/kitsunium/sdk/internal/core/data/codec",
@@ -18783,6 +18881,23 @@
       "family": "data"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/internal/core/data/codec.StreamingUnsupported",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/data/codec",
+      "name": "StreamingUnsupported",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "1.2.0.3",
+        "reason": "STREAMING_UNSUPPORTED",
+        "public": "codec does not support streaming"
+      },
+      "doc": "StreamingUnsupported is returned when NewEncoder / NewDecoder is\ncalled on a codec that does not implement StreamingCodec.\n",
+      "file": "core/data/codec/gen_codes.go",
+      "layer": "core",
+      "family": "data"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/internal/core/data/codec.TargetInvalid",
       "kind": "var",
       "package": "github.com/kitsunium/sdk/internal/core/data/codec",
@@ -18795,6 +18910,23 @@
         "public": "codec target must be a non-nil pointer"
       },
       "doc": "TargetInvalid is what CheckTarget returns, and so every codec's Unmarshal\nand Decode, for a target that is nil or not a pointer (#1101). Its \"target\"\nfield names the type.\n",
+      "file": "core/data/codec/gen_codes.go",
+      "layer": "core",
+      "family": "data"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/data/codec.UnknownFormat",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/data/codec",
+      "name": "UnknownFormat",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "1.2.0.1",
+        "reason": "UNKNOWN_FORMAT",
+        "public": "codec format is not registered"
+      },
+      "doc": "UnknownFormat is returned when Marshal / Unmarshal / NewEncoder /\nNewDecoder receives a Format that no codec has registered.\n",
       "file": "core/data/codec/gen_codes.go",
       "layer": "core",
       "family": "data"
@@ -40015,6 +40147,38 @@
       "family": "observe"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/internal/core/observe/logger.CodeLoggerRequired",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/observe/logger",
+      "name": "CodeLoggerRequired",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "16843009",
+      "code": {
+        "value": "1.1.1.1"
+      },
+      "doc": "CodeLoggerRequired identifies a NewHandler / New call with a nil Logger.\nThe bridge refuses to build a handler that discards silently: its whole\npurpose is to guarantee a single pipeline, and a bridge to nowhere would\nbreak that guarantee precisely where the caller believed it held.\n",
+      "file": "core/observe/logger/gen_codes.go",
+      "layer": "core",
+      "family": "observe"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/observe/logger.CodeSinkConfigRequired",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/observe/logger",
+      "name": "CodeSinkConfigRequired",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "16842754",
+      "code": {
+        "value": "1.1.0.2"
+      },
+      "doc": "CodeSinkConfigRequired identifies a NewWithSink call with\nSinkConfig.Sink == nil; the v1 façade refuses to default silently to\na console sink so callers see the misconfiguration immediately. The\nidentifier is qualified with \"Config\" so the AST audit can distinguish\nit from the service-layer sink/handler validation (0.3.1.4).\n",
+      "file": "core/observe/logger/gen_codes.go",
+      "layer": "core",
+      "family": "observe"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/internal/core/observe/logger.CodeSinkRequired",
       "kind": "const",
       "package": "github.com/kitsunium/sdk/internal/core/observe/logger",
@@ -40026,6 +40190,22 @@
         "value": "0.3.1.4"
       },
       "doc": "CodeSinkRequired identifies a NewHandler call made with a nil Sink.\n",
+      "file": "core/observe/logger/gen_codes.go",
+      "layer": "core",
+      "family": "observe"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/observe/logger.CodeTopologyInvalid",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/observe/logger",
+      "name": "CodeTopologyInvalid",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "16842756",
+      "code": {
+        "value": "1.1.0.4"
+      },
+      "doc": "CodeTopologyInvalid identifies a FromConfig call whose config blob is\nmalformed, names an unregistered writer, or whose Factory/DecodeConfig\nrejected its options. The error path is redacted: it names only the writer\nand the failure kind, never any decoded credential or option value (ADR 0014).\n",
       "file": "core/observe/logger/gen_codes.go",
       "layer": "core",
       "family": "observe"
@@ -40058,6 +40238,38 @@
         "value": "0.3.1.1"
       },
       "doc": "CodeWriterNil identifies a NewTextHandler call made with a nil io.Writer.\n",
+      "file": "core/observe/logger/gen_codes.go",
+      "layer": "core",
+      "family": "observe"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/observe/logger.CodeWriterRequired",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/observe/logger",
+      "name": "CodeWriterRequired",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "16842753",
+      "code": {
+        "value": "1.1.0.1"
+      },
+      "doc": "CodeWriterRequired identifies a NewText call with Config.Writer == nil;\nthe v1 façade refuses to default silently to stderr.\n",
+      "file": "core/observe/logger/gen_codes.go",
+      "layer": "core",
+      "family": "observe"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/observe/logger.CodeWriterSpecInvalid",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/observe/logger",
+      "name": "CodeWriterSpecInvalid",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "16842755",
+      "code": {
+        "value": "1.1.0.3"
+      },
+      "doc": "CodeWriterSpecInvalid identifies a NewMulti call with no WriterSpec entries;\nthe façade refuses to build a logger that fans out to nothing (ADR 0012).\n",
       "file": "core/observe/logger/gen_codes.go",
       "layer": "core",
       "family": "observe"
@@ -40547,6 +40759,23 @@
       "family": "observe"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/internal/core/observe/logger.LoggerRequired",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/observe/logger",
+      "name": "LoggerRequired",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "1.1.1.1",
+        "reason": "LOGGER_REQUIRED",
+        "public": "slog bridge requires an explicit logger"
+      },
+      "doc": "LoggerRequired is returned when NewHandler or New is called with a nil\nLogger. Build the destination first (logger.NewText / NewWithSink /\nDefault), then bridge it — there is no \"default destination\" here, by the\nsame reasoning that made NewText refuse to default to stderr (ADR 0002).\n",
+      "file": "core/observe/logger/gen_codes.go",
+      "layer": "core",
+      "family": "observe"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/internal/core/observe/logger.NewValue",
       "kind": "func",
       "package": "github.com/kitsunium/sdk/internal/core/observe/logger",
@@ -40692,6 +40921,23 @@
       "family": "observe"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/internal/core/observe/logger.SinkConfigRequired",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/observe/logger",
+      "name": "SinkConfigRequired",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "1.1.0.2",
+        "reason": "SINK_CONFIG_REQUIRED",
+        "public": "Logger SinkConfig requires an explicit sink"
+      },
+      "doc": "SinkConfigRequired is returned when NewWithSink is called with\nSinkConfig.Sink==nil. Callers that want a console sink use\nlogger.ConsoleStderr / ConsoleStdout or stick to logger.Default()\nfor the legacy text-on-stderr wiring.\n",
+      "file": "core/observe/logger/gen_codes.go",
+      "layer": "core",
+      "family": "observe"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/internal/core/observe/logger.SinkRequired",
       "kind": "var",
       "package": "github.com/kitsunium/sdk/internal/core/observe/logger",
@@ -40805,6 +41051,23 @@
       "canonical": "func(v time.Time) github.com/kitsunium/sdk/internal/core/observe/logger.Value",
       "doc": "TimeValue builds a Value of kind time. The time.Time payload lives in the\nany field because its locale + monotonic representation does not fit into\nnum without additional storage.\n",
       "file": "core/observe/logger/value.go",
+      "layer": "core",
+      "family": "observe"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/observe/logger.TopologyInvalid",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/observe/logger",
+      "name": "TopologyInvalid",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "1.1.0.4",
+        "reason": "TOPOLOGY_INVALID",
+        "public": "Logger topology config is invalid"
+      },
+      "doc": "TopologyInvalid is returned by FromConfig when the config blob cannot be\ndecoded, names a writer no imported package has registered, or a writer's\nFactory/DecodeConfig rejected its options. The message is redacted: it\nnames only the writer and the failure kind, never a decoded credential or\noption value (the SECRET GATE of ADR 0014 §D5).\n",
+      "file": "core/observe/logger/gen_codes.go",
       "layer": "core",
       "family": "observe"
     },
@@ -41119,6 +41382,40 @@
         "public": "Log handler requires a non-nil writer"
       },
       "doc": "WriterNil is returned when NewTextHandler receives a nil io.Writer.\n",
+      "file": "core/observe/logger/gen_codes.go",
+      "layer": "core",
+      "family": "observe"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/observe/logger.WriterRequired",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/observe/logger",
+      "name": "WriterRequired",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "1.1.0.1",
+        "reason": "WRITER_REQUIRED",
+        "public": "Logger config requires an explicit writer"
+      },
+      "doc": "WriterRequired is returned when NewText is called with Config.Writer==nil.\nCallers that want the \"stderr convenience\" use Default() instead.\n",
+      "file": "core/observe/logger/gen_codes.go",
+      "layer": "core",
+      "family": "observe"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/observe/logger.WriterSpecInvalid",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/observe/logger",
+      "name": "WriterSpecInvalid",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "1.1.0.3",
+        "reason": "WRITER_SPEC_INVALID",
+        "public": "NewMulti requires at least one writer spec"
+      },
+      "doc": "WriterSpecInvalid is returned when NewMulti is called with zero\nWriterSpec entries. Supply at least one named writer (and blank-import\nits package) so the fan-out has a destination.\n",
       "file": "core/observe/logger/gen_codes.go",
       "layer": "core",
       "family": "observe"
@@ -66827,6 +67124,19 @@
       "family": "root"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/internal/kernel/errs.(*Error).GoString",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/internal/kernel/errs",
+      "name": "GoString",
+      "recv": "Error",
+      "spelled": "func() string",
+      "canonical": "func() string",
+      "doc": "GoString keeps Go-syntax formatting on the same public surface as Error.\nPrivate diagnostics, fields and underlying causes stay out of the text.\n",
+      "file": "kernel/errs/error.go",
+      "layer": "kernel",
+      "family": "root"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/internal/kernel/errs.(*Error).HTTPStatus",
       "kind": "method",
       "package": "github.com/kitsunium/sdk/internal/kernel/errs",
@@ -67223,6 +67533,18 @@
       "canonical": "func(code github.com/kitsunium/sdk/internal/kernel/errs.Code, reason string, public string, private string, fields ...github.com/kitsunium/sdk/internal/kernel/errs.FieldValue) *github.com/kitsunium/sdk/internal/kernel/errs.Error",
       "doc": "NewRuntime constructs an *Error at RUNTIME without panicking. It is the\ncounterpart to Define for callers that get no build-time AST audit —\nprincipally external SDK consumers reaching this through pkg/v1/errs.New.\nWhere Define panics at package init on a malformed sentinel (caught by the\nregistry AST audit before the binary ships), NewRuntime mirrors Wrap's\nruntime policy: a structural failure returns a typed validation *Error\n(CodeInvalidCode / Reason / Public / Private) preserving the specific rule\nthat failed, so the result is always a usable, introspectable SDK error and\nnever nil. Fields are defensively copied. HTTP/exit overrides default\n(500 / 70); use Wrap with WrapParams.ExitCode or a sibling Define sentinel\nwhen an override is needed.\n",
       "file": "kernel/errs/error.go",
+      "layer": "kernel",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/kernel/errs.Origin",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/internal/kernel/errs",
+      "name": "Origin",
+      "spelled": "func(err error) *Error",
+      "canonical": "func(err error) *github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "doc": "Origin returns the deepest SDK error on the first branch matched by\nerrors.AsType, or nil when no SDK error is present.\n",
+      "file": "kernel/errs/accessors.go",
       "layer": "kernel",
       "family": "root"
     },

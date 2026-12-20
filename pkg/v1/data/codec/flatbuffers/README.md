@@ -83,7 +83,7 @@ Format is the name FlatBuffers is registered under. It is an untyped constant, s
 
 <a name="BadTarget"></a>
 ```go
-var BadTarget *errs.Error
+var BadTarget error
 ```
 
 BadTarget is the sentinel of [CodeBadTarget](#CodeBadTarget).
@@ -94,7 +94,7 @@ Code `0.3.23.2` · reason `FLATBUFFERS_BAD_TARGET` · public "FlatBuffers codec 
 
 <a name="BadType"></a>
 ```go
-var BadType *errs.Error
+var BadType error
 ```
 
 BadType is the sentinel of [CodeBadType](#CodeBadType).
@@ -105,7 +105,7 @@ Code `0.3.23.1` · reason `FLATBUFFERS_BAD_TYPE` · public "FlatBuffers codec re
 
 <a name="Truncated"></a>
 ```go
-var Truncated *errs.Error
+var Truncated error
 ```
 
 Truncated is the sentinel of [CodeTruncated](#CodeTruncated).

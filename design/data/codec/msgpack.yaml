@@ -474,27 +474,33 @@ packages:
           - doc: MarshalFailed is the sentinel of [CodeMarshalFailed].
             name: MarshalFailed
             reexport: coremsgpack.MarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnmarshalFailed is the sentinel of [CodeUnmarshalFailed].
             name: UnmarshalFailed
             reexport: coremsgpack.UnmarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DuplicateKey is the sentinel of [CodeDuplicateKey].
             name: DuplicateKey
             reexport: coremsgpack.DuplicateKey
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnknownMember is the sentinel of [CodeUnknownMember].
             name: UnknownMember
             reexport: coremsgpack.UnknownMember
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: SizeExceeded is the sentinel of [CodeSizeExceeded].
             name: SizeExceeded
             reexport: coremsgpack.SizeExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DepthExceeded is the sentinel of [CodeDepthExceeded].
             name: DepthExceeded
             reexport: coremsgpack.DepthExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
       - alias:
           - doc: |-
               Ext is an extension value the codec has no Go type for — an application

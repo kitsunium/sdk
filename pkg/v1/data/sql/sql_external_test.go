@@ -112,7 +112,8 @@ func TestTheDocumentedCodeMatchingActuallyCompiles(t *testing.T) {
 		t.Fatalf("NewTransactor(zero) = %v, want ConfigInvalid by errors.Is", err)
 	}
 	//: the same verdict, reached by its ADR 0005 dotted quad.
-	if !pkgerrs.HasCode(err, sql.ConfigInvalid.Code()) {
+	configInvalidCode, ok := pkgerrs.CodeOf(sql.ConfigInvalid)
+	if !ok || !pkgerrs.HasCode(err, configInvalidCode) {
 		t.Fatalf("HasCode(%v, ConfigInvalid.Code()) = false, want true", err)
 	}
 }

@@ -481,7 +481,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/observe/otel.UnknownSer
 
 <a name="CollectorNil"></a>
 ```go
-var CollectorNil *errs.Error
+var CollectorNil error
 ```
 
 CollectorNil is returned by NewPrometheusHandler given a nil collect function.
@@ -492,7 +492,7 @@ Code `0.3.45.11` · reason `COLLECTOR_NIL` · public "The metrics handler needs 
 
 <a name="DescriptionConflict"></a>
 ```go
-var DescriptionConflict *errs.Error
+var DescriptionConflict error
 ```
 
 DescriptionConflict is raised when a second, DIFFERENT description is bound to an instrument name that already has one.
@@ -503,7 +503,7 @@ Code `0.2.9.8` · reason `DESCRIPTION_CONFLICT` · public "That instrument name 
 
 <a name="ExportFailed"></a>
 ```go
-var ExportFailed *errs.Error
+var ExportFailed error
 ```
 
 ExportFailed wraps an exporter's shipping failure.
@@ -514,7 +514,7 @@ Code `0.2.9.2` · reason `EXPORT_FAILED` · public "The metrics exporter failed 
 
 <a name="InstrumentKindConflict"></a>
 ```go
-var InstrumentKindConflict *errs.Error
+var InstrumentKindConflict error
 ```
 
 InstrumentKindConflict is raised when a name is reused across kinds.
@@ -525,7 +525,7 @@ Code `0.2.9.3` · reason `INSTRUMENT_KIND_CONFLICT` · public "That instrument n
 
 <a name="InvalidAttribute"></a>
 ```go
-var InvalidAttribute *errs.Error
+var InvalidAttribute error
 ```
 
 InvalidAttribute is raised when an attribute set has an empty or repeated key, or a value no constructor ever set.
@@ -536,7 +536,7 @@ Code `0.2.9.4` · reason `INVALID_ATTRIBUTE` · public "An attribute key is empt
 
 <a name="InvalidBuckets"></a>
 ```go
-var InvalidBuckets *errs.Error
+var InvalidBuckets error
 ```
 
 InvalidBuckets is raised when a histogram is created with NaN, an infinity or a repeated bound in its layout.
@@ -547,7 +547,7 @@ Code `0.2.9.11` · reason `INVALID_BUCKETS` · public "A histogram bucket layout
 
 <a name="InvalidDescription"></a>
 ```go
-var InvalidDescription *errs.Error
+var InvalidDescription error
 ```
 
 InvalidDescription is raised when Describe is handed an empty description, which would document nothing.
@@ -558,7 +558,7 @@ Code `0.2.9.7` · reason `INVALID_DESCRIPTION` · public "An instrument descript
 
 <a name="InvalidLabelName"></a>
 ```go
-var InvalidLabelName *errs.Error
+var InvalidLabelName error
 ```
 
 InvalidLabelName is returned by the Prometheus connector when an attribute key is not a valid Prometheus label name.
@@ -569,7 +569,7 @@ Code `0.3.45.2` · reason `INVALID_LABEL_NAME` · public "An attribute key is no
 
 <a name="InvalidMetricName"></a>
 ```go
-var InvalidMetricName *errs.Error
+var InvalidMetricName error
 ```
 
 InvalidMetricName is returned by the Prometheus connector when an instrument name is not a valid Prometheus metric name.
@@ -580,7 +580,7 @@ Code `0.3.45.1` · reason `INVALID_METRIC_NAME` · public "An instrument name is
 
 <a name="InvalidTemporality"></a>
 ```go
-var InvalidTemporality *errs.Error
+var InvalidTemporality error
 ```
 
 InvalidTemporality is raised when a MeterConfig carries a Temporality that is none of the three constants.
@@ -591,7 +591,7 @@ Code `0.2.9.6` · reason `INVALID_TEMPORALITY` · public "That aggregation tempo
 
 <a name="InvalidUnit"></a>
 ```go
-var InvalidUnit *errs.Error
+var InvalidUnit error
 ```
 
 InvalidUnit is raised when Unit is handed an empty, over-long or non-ASCII unit.
@@ -602,7 +602,7 @@ Code `0.2.9.9` · reason `INVALID_UNIT` · public "An instrument unit must be pr
 
 <a name="OTLPEndpointInvalid"></a>
 ```go
-var OTLPEndpointInvalid *errs.Error
+var OTLPEndpointInvalid error
 ```
 
 OTLPEndpointInvalid is returned by NewOTLPHTTPExporter when the endpoint is not an absolute http(s) URL carrying the signal path.
@@ -613,7 +613,7 @@ Code `0.3.45.7` · reason `OTLP_ENDPOINT_INVALID` · public "The OTLP endpoint i
 
 <a name="OTLPExportRejected"></a>
 ```go
-var OTLPExportRejected *errs.Error
+var OTLPExportRejected error
 ```
 
 OTLPExportRejected is returned when a collector refuses the payload with a status the specification marks non-retryable.
@@ -624,7 +624,7 @@ Code `0.3.45.8` · reason `OTLP_EXPORT_REJECTED` · public "The OTLP collector r
 
 <a name="OTLPExportUnavailable"></a>
 ```go
-var OTLPExportUnavailable *errs.Error
+var OTLPExportUnavailable error
 ```
 
 OTLPExportUnavailable is returned when an OTLP/HTTP export fails transiently — a transport fault, or HTTP 429/502/503/504. It is the one OTLPRetryable reports true for.
@@ -635,7 +635,7 @@ Code `0.3.45.9` · reason `OTLP_EXPORT_UNAVAILABLE` · public "The OTLP collecto
 
 <a name="OTLPInvalidBucketLayout"></a>
 ```go
-var OTLPInvalidBucketLayout *errs.Error
+var OTLPInvalidBucketLayout error
 ```
 
 OTLPInvalidBucketLayout is returned by the OTLP/JSON encoder when a histogram's buckets are not one count more than strictly-increasing finite bounds.
@@ -646,7 +646,7 @@ Code `0.3.45.6` · reason `OTLP_INVALID_BUCKET_LAYOUT` · public "That histogram
 
 <a name="OTLPPartialSuccess"></a>
 ```go
-var OTLPPartialSuccess *errs.Error
+var OTLPPartialSuccess error
 ```
 
 OTLPPartialSuccess is returned when a collector accepts the request but rejects some of its data points. The specification forbids retrying it.
@@ -657,7 +657,7 @@ Code `0.3.45.10` · reason `OTLP_PARTIAL_SUCCESS` · public "The OTLP collector 
 
 <a name="OTLPUnresolvedTemporality"></a>
 ```go
-var OTLPUnresolvedTemporality *errs.Error
+var OTLPUnresolvedTemporality error
 ```
 
 OTLPUnresolvedTemporality is returned by the OTLP/JSON encoder when a metric's temporality is neither delta nor cumulative. The schema's UNSPECIFIED value is documented as one that MUST NOT be used.
@@ -668,7 +668,7 @@ Code `0.3.45.5` · reason `OTLP_UNRESOLVED_TEMPORALITY` · public "That aggregat
 
 <a name="ReservedLabelName"></a>
 ```go
-var ReservedLabelName *errs.Error
+var ReservedLabelName error
 ```
 
 ReservedLabelName is returned by the Prometheus connector when an attribute key is legal but reserved — a "\_\_" prefix, or "le" on a histogram.
@@ -679,7 +679,7 @@ Code `0.3.45.3` · reason `RESERVED_LABEL_NAME` · public "An attribute key is r
 
 <a name="UnitConflict"></a>
 ```go
-var UnitConflict *errs.Error
+var UnitConflict error
 ```
 
 UnitConflict is raised when a second, DIFFERENT unit is bound to one name.
@@ -690,7 +690,7 @@ Code `0.2.9.10` · reason `UNIT_CONFLICT` · public "That instrument name alread
 
 <a name="UnknownExporter"></a>
 ```go
-var UnknownExporter *errs.Error
+var UnknownExporter error
 ```
 
 UnknownExporter is returned by Export when no exporter matches the name.
@@ -701,7 +701,7 @@ Code `0.2.9.1` · reason `UNKNOWN_EXPORTER` · public "No metrics exporter is re
 
 <a name="UnsupportedTemporality"></a>
 ```go
-var UnsupportedTemporality *errs.Error
+var UnsupportedTemporality error
 ```
 
 UnsupportedTemporality is returned by the Prometheus connector when the snapshot is not cumulative — a delta one, which the exposition format cannot express, or a hand-built one whose temporality is unresolved.

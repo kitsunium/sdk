@@ -109,7 +109,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/app/view.HTML`.
 
 <a name="DuplicateEngine"></a>
 ```go
-var DuplicateEngine *errs.Error
+var DuplicateEngine error
 ```
 
 DuplicateEngine is the boot-time panic for two distinct factories under one Engine name. It is refused rather than resolved, because one of the two would silently decide how every value in the program is escaped.
@@ -120,7 +120,7 @@ Code `0.2.27.8` · reason `DUPLICATE_ENGINE` · public "Two view engines claim t
 
 <a name="EngineInvalid"></a>
 ```go
-var EngineInvalid *errs.Error
+var EngineInvalid error
 ```
 
 EngineInvalid is the boot-time panic for a nil Factory or one claiming the empty Engine name.
@@ -131,7 +131,7 @@ Code `0.2.27.7` · reason `ENGINE_INVALID` · public "The view engine registrati
 
 <a name="EngineUnknown"></a>
 ```go
-var EngineUnknown *errs.Error
+var EngineUnknown error
 ```
 
 EngineUnknown is returned by [Open](#Open) for a name no factory claims — usually an engine package that was never imported.
@@ -142,7 +142,7 @@ Code `0.2.27.6` · reason `ENGINE_UNKNOWN` · public "No view engine is register
 
 <a name="RenderFailed"></a>
 ```go
-var RenderFailed *errs.Error
+var RenderFailed error
 ```
 
 RenderFailed is returned when execution started and could not finish. Nothing is returned alongside it: the partial bytes are discarded inside the engine.
@@ -153,7 +153,7 @@ Code `0.2.27.3` · reason `RENDER_FAILED` · public "The page could not be rende
 
 <a name="RenderTooLarge"></a>
 ```go
-var RenderTooLarge *errs.Error
+var RenderTooLarge error
 ```
 
 RenderTooLarge is returned when a render reached Config.MaxBytes. It is a denial-of-service guard, not a formatting complaint.
@@ -164,7 +164,7 @@ Code `0.2.27.4` · reason `RENDER_TOO_LARGE` · public "The page could not be re
 
 <a name="TemplateNotFound"></a>
 ```go
-var TemplateNotFound *errs.Error
+var TemplateNotFound error
 ```
 
 TemplateNotFound is returned by Render for a name the engine does not hold, including the empty name. A Renderer over an empty tree is legitimate and refuses everything by name.
@@ -175,7 +175,7 @@ Code `0.2.27.2` · reason `TEMPLATE_NOT_FOUND` · public "The requested view doe
 
 <a name="TemplateParseFailed"></a>
 ```go
-var TemplateParseFailed *errs.Error
+var TemplateParseFailed error
 ```
 
 TemplateParseFailed is returned for a file html/template refused to parse or could not build an escaping plan for.
@@ -186,7 +186,7 @@ Code `0.3.57.2` · reason `TEMPLATE_PARSE_FAILED` · public "A view template is 
 
 <a name="TemplateSourceFailed"></a>
 ```go
-var TemplateSourceFailed *errs.Error
+var TemplateSourceFailed error
 ```
 
 TemplateSourceFailed is returned when the template FS could not be READ — usually an embed pattern that matched nothing.
@@ -197,7 +197,7 @@ Code `0.3.57.1` · reason `TEMPLATE_SOURCE_FAILED` · public "The view templates
 
 <a name="UnsafeValue"></a>
 ```go
-var UnsafeValue *errs.Error
+var UnsafeValue error
 ```
 
 UnsafeValue is returned when render data carries one of the six refused html/template trust types. The fields name the path and the type, never the value.
@@ -208,7 +208,7 @@ Code `0.2.27.5` · reason `UNSAFE_VALUE` · public "The page could not be render
 
 <a name="ViewMisconfigured"></a>
 ```go
-var ViewMisconfigured *errs.Error
+var ViewMisconfigured error
 ```
 
 ViewMisconfigured is returned by a constructor for a Config it cannot honour: a nil FS, a tree that does not parse, or a template html/template cannot contextually escape.

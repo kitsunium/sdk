@@ -996,21 +996,25 @@ packages:
               what a failed validation is — not a 500.
             name: Failed
             reexport: corevalidation.ValidationFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               Misconfigured is returned by a constraint CONSTRUCTOR whose arguments it
               cannot honour — an inverted interval, an empty set, a bad pattern.
             name: Misconfigured
             reexport: corevalidation.ConstraintMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: InvalidRule is returned by Struct when a validate tag cannot be compiled.
             name: InvalidRule
             reexport: corevalidation.InvalidRule
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnsupportedTarget is returned by Struct when T is not a struct type.
             name: UnsupportedTarget
             reexport: corevalidation.UnsupportedTarget
-            type: "*errs.Error"
+            type: error
+            typed: true
       - alias:
           - doc: |-
               Constraint is the public alias for the value-checking port. It is a FUNC

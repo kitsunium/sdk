@@ -475,7 +475,7 @@ Initialised with `github.com/kitsunium/sdk/internal/service/app/statemachine.Wak
 
 <a name="DelayInvalid"></a>
 ```go
-var DelayInvalid *errs.Error
+var DelayInvalid error
 ```
 
 DelayInvalid is an After with a duration that is not positive.
@@ -486,7 +486,7 @@ Code `0.3.88.17` · reason `DELAY_INVALID` · public "A timer transition needs a
 
 <a name="EntityExists"></a>
 ```go
-var EntityExists *errs.Error
+var EntityExists error
 ```
 
 EntityExists is returned by a Start over a key already taken (409).
@@ -497,7 +497,7 @@ Code `0.3.88.3` · reason `ENTITY_EXISTS` · public "An entity with that key alr
 
 <a name="EntityMissing"></a>
 ```go
-var EntityMissing *errs.Error
+var EntityMissing error
 ```
 
 EntityMissing is returned for a key the store holds no entity under, or one deleted while the transition ran (404).
@@ -508,7 +508,7 @@ Code `0.3.88.2` · reason `ENTITY_MISSING` · public "No such entity"
 
 <a name="EventInvalid"></a>
 ```go
-var EventInvalid *errs.Error
+var EventInvalid error
 ```
 
 EventInvalid is a transition declared with an empty event name, or CreateEvent.
@@ -519,7 +519,7 @@ Code `0.3.88.15` · reason `EVENT_INVALID` · public "A transition needs a name,
 
 <a name="FunctionMissing"></a>
 ```go
-var FunctionMissing *errs.Error
+var FunctionMissing error
 ```
 
 FunctionMissing is a nil accessor, guard, instant function, hook or definition.
@@ -530,7 +530,7 @@ Code `0.3.88.18` · reason `FUNCTION_MISSING` · public "The state machine was g
 
 <a name="FunctionPanicked"></a>
 ```go
-var FunctionPanicked *errs.Error
+var FunctionPanicked error
 ```
 
 FunctionPanicked is a guard or an instant function that panicked; the entity is retried after its backoff.
@@ -541,7 +541,7 @@ Code `0.3.88.13` · reason `FUNCTION_PANICKED` · public "A state-machine guard 
 
 <a name="HookChangedKey"></a>
 ```go
-var HookChangedKey *errs.Error
+var HookChangedKey error
 ```
 
 HookChangedKey is an OnEnter hook that changed its entity's key.
@@ -552,7 +552,7 @@ Code `0.3.88.8` · reason `HOOK_CHANGED_KEY` · public "A state-machine hook cha
 
 <a name="HookChangedState"></a>
 ```go
-var HookChangedState *errs.Error
+var HookChangedState error
 ```
 
 HookChangedState is an OnEnter hook that changed the state it was entering.
@@ -563,7 +563,7 @@ Code `0.3.88.7` · reason `HOOK_CHANGED_STATE` · public "A state-machine hook c
 
 <a name="HookFailed"></a>
 ```go
-var HookFailed *errs.Error
+var HookFailed error
 ```
 
 HookFailed accompanies a hook's own error, joined beside it.
@@ -574,7 +574,7 @@ Code `0.3.88.5` · reason `HOOK_FAILED` · public "A state-machine hook failed"
 
 <a name="HookPanicked"></a>
 ```go
-var HookPanicked *errs.Error
+var HookPanicked error
 ```
 
 HookPanicked is a hook that panicked and was recovered; the value and the stack are log-only fields.
@@ -585,7 +585,7 @@ Code `0.3.88.6` · reason `HOOK_PANICKED` · public "A state-machine hook panick
 
 <a name="InitialMissing"></a>
 ```go
-var InitialMissing *errs.Error
+var InitialMissing error
 ```
 
 InitialMissing is returned by New for a definition that never called Initial.
@@ -596,7 +596,7 @@ Code `0.3.88.14` · reason `INITIAL_MISSING` · public "The state machine has no
 
 <a name="JournalFailed"></a>
 ```go
-var JournalFailed *errs.Error
+var JournalFailed error
 ```
 
 JournalFailed wraps an error a Journal method returned.
@@ -607,7 +607,7 @@ Code `0.3.88.11` · reason `JOURNAL_FAILED` · public "The state machine's journ
 
 <a name="KeyEmpty"></a>
 ```go
-var KeyEmpty *errs.Error
+var KeyEmpty error
 ```
 
 KeyEmpty is returned by a Start with an entity whose key is empty.
@@ -618,7 +618,7 @@ Code `0.3.88.4` · reason `KEY_EMPTY` · public "The entity has no key"
 
 <a name="LoopPanicked"></a>
 ```go
-var LoopPanicked *errs.Error
+var LoopPanicked error
 ```
 
 LoopPanicked is a panic the loop recovered from a store, journal or observer call: the entity is retried after its backoff, unless it came from the observer's end, once the transition was stored.
@@ -629,7 +629,7 @@ Code `0.3.88.21` · reason `LOOP_PANICKED` · public "The state machine's loop r
 
 <a name="LoopRunning"></a>
 ```go
-var LoopRunning *errs.Error
+var LoopRunning error
 ```
 
 LoopRunning is returned by Run or Step while another is going.
@@ -640,7 +640,7 @@ Code `0.3.88.12` · reason `LOOP_RUNNING` · public "The state machine's loop is
 
 <a name="Reentrant"></a>
 ```go
-var Reentrant *errs.Error
+var Reentrant error
 ```
 
 Reentrant is a Start or Fire through the context an OnEnter hook of the same machine was given: refused, not deadlocked.
@@ -651,7 +651,7 @@ Code `0.3.88.9` · reason `REENTRANT` · public "A state-machine hook cannot fir
 
 <a name="StoreFailed"></a>
 ```go
-var StoreFailed *errs.Error
+var StoreFailed error
 ```
 
 StoreFailed wraps an error a Store method returned.
@@ -662,7 +662,7 @@ Code `0.3.88.10` · reason `STORE_FAILED` · public "The state machine's store f
 
 <a name="StoreMissing"></a>
 ```go
-var StoreMissing *errs.Error
+var StoreMissing error
 ```
 
 StoreMissing is returned by New when Config.Store is nil.
@@ -673,7 +673,7 @@ Code `0.3.88.19` · reason `STORE_MISSING` · public "The state machine has no s
 
 <a name="TransitionDuplicate"></a>
 ```go
-var TransitionDuplicate *errs.Error
+var TransitionDuplicate error
 ```
 
 TransitionDuplicate is one event declared twice from one state.
@@ -684,7 +684,7 @@ Code `0.3.88.16` · reason `TRANSITION_DUPLICATE` · public "That event already 
 
 <a name="TransitionRefused"></a>
 ```go
-var TransitionRefused *errs.Error
+var TransitionRefused error
 ```
 
 TransitionRefused is returned when no transition by that event leaves the entity's state (409); the entity comes back with it.
@@ -695,7 +695,7 @@ Code `0.3.88.1` · reason `TRANSITION_REFUSED` · public "That transition is not
 
 <a name="TriggerUnknown"></a>
 ```go
-var TriggerUnknown *errs.Error
+var TriggerUnknown error
 ```
 
 TriggerUnknown refuses a trigger name outside the five.
@@ -706,7 +706,7 @@ Code `0.2.56.1` · reason `TRIGGER_UNKNOWN` · public "That is not a state-machi
 
 <a name="WaitAbandoned"></a>
 ```go
-var WaitAbandoned *errs.Error
+var WaitAbandoned error
 ```
 
 WaitAbandoned is returned when the context ended while the entity was busy (503); errors.Is still finds the context's error.

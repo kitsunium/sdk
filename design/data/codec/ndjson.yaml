@@ -179,19 +179,23 @@ packages:
           - doc: MarshalFailed is the sentinel of [CodeMarshalFailed].
             name: MarshalFailed
             reexport: corendjson.MarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnmarshalFailed is the sentinel of [CodeUnmarshalFailed].
             name: UnmarshalFailed
             reexport: corendjson.UnmarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ValueInvalid is the sentinel of [CodeValueInvalid].
             name: ValueInvalid
             reexport: corendjson.ValueInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: SizeExceeded is the sentinel of [CodeSizeExceeded].
             name: SizeExceeded
             reexport: corendjson.SizeExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
     imports:
       corendjson: github.com/kitsunium/sdk/internal/core/data/codec/ndjson
       errs: github.com/kitsunium/sdk/internal/kernel/errs

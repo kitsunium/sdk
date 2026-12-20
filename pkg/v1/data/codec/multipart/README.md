@@ -118,7 +118,7 @@ Format is the name multipart/form-data is registered under. It is an untyped con
 
 <a name="BoundaryInvalid"></a>
 ```go
-var BoundaryInvalid *errs.Error
+var BoundaryInvalid error
 ```
 
 BoundaryInvalid is the sentinel of [CodeBoundaryInvalid](#CodeBoundaryInvalid).
@@ -129,7 +129,7 @@ Code `0.3.41.4` · reason `BOUNDARY_INVALID` · public "multipart boundary is mi
 
 <a name="LimitExceeded"></a>
 ```go
-var LimitExceeded *errs.Error
+var LimitExceeded error
 ```
 
 LimitExceeded is the sentinel of [CodeLimitExceeded](#CodeLimitExceeded).
@@ -140,7 +140,7 @@ Code `0.3.41.5` · reason `LIMIT_EXCEEDED` · public "multipart payload exceeds 
 
 <a name="LimitsInvalid"></a>
 ```go
-var LimitsInvalid *errs.Error
+var LimitsInvalid error
 ```
 
 LimitsInvalid is the sentinel of [CodeLimitsInvalid](#CodeLimitsInvalid).
@@ -151,7 +151,7 @@ Code `0.3.41.6` · reason `LIMITS_INVALID` · public "multipart limits are not u
 
 <a name="MarshalFailed"></a>
 ```go
-var MarshalFailed *errs.Error
+var MarshalFailed error
 ```
 
 MarshalFailed is the sentinel of [CodeMarshalFailed](#CodeMarshalFailed).
@@ -162,7 +162,7 @@ Code `0.3.41.1` · reason `MARSHAL_FAILED` · public "multipart encoding failed"
 
 <a name="UnmarshalFailed"></a>
 ```go
-var UnmarshalFailed *errs.Error
+var UnmarshalFailed error
 ```
 
 UnmarshalFailed is the sentinel of [CodeUnmarshalFailed](#CodeUnmarshalFailed).
@@ -173,7 +173,7 @@ Code `0.3.41.2` · reason `UNMARSHAL_FAILED` · public "multipart decoding faile
 
 <a name="ValueInvalid"></a>
 ```go
-var ValueInvalid *errs.Error
+var ValueInvalid error
 ```
 
 ValueInvalid is the sentinel of [CodeValueInvalid](#CodeValueInvalid).

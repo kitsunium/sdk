@@ -872,7 +872,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/security/token.TimeNotB
 
 <a name="AlgorithmMismatch"></a>
 ```go
-var AlgorithmMismatch *errs.Error
+var AlgorithmMismatch error
 ```
 
 AlgorithmMismatch is returned when the token's algorithm header is not the algorithm the verifier is bound to. It is the verdict an algorithm-confusion attempt produces, reached before any key is used.
@@ -883,7 +883,7 @@ Code `0.2.13.3` · reason `ALGORITHM_MISMATCH` · public "The token algorithm is
 
 <a name="AlgorithmNone"></a>
 ```go
-var AlgorithmNone *errs.Error
+var AlgorithmNone error
 ```
 
 AlgorithmNone is returned for a token declaring the unsecured "none" algorithm. It is unconditional — no configuration accepts one.
@@ -894,7 +894,7 @@ Code `0.2.13.2` · reason `ALGORITHM_NONE` · public "The token declares the uns
 
 <a name="AudienceMismatch"></a>
 ```go
-var AudienceMismatch *errs.Error
+var AudienceMismatch error
 ```
 
 AudienceMismatch is returned when the configured audience is absent from an authenticated token's aud (RFC 8725 §3.9).
@@ -905,7 +905,7 @@ Code `0.2.13.8` · reason `AUDIENCE_MISMATCH` · public "The token is not addres
 
 <a name="ClaimNameInvalid"></a>
 ```go
-var ClaimNameInvalid *errs.Error
+var ClaimNameInvalid error
 ```
 
 ClaimNameInvalid is returned for a private claim name that is empty or shadows a registered one.
@@ -916,7 +916,7 @@ Code `0.2.13.15` · reason `CLAIM_NAME_INVALID` · public "The claim name is emp
 
 <a name="ClaimsBufOverflow"></a>
 ```go
-var ClaimsBufOverflow *errs.Error
+var ClaimsBufOverflow error
 ```
 
 ClaimsBufOverflow is returned when a claim does not fit a [ClaimsBuf](#ClaimsBuf). The claim is refused, never truncated.
@@ -927,7 +927,7 @@ Code `0.2.13.19` · reason `CLAIMS_BUF_OVERFLOW` · public "The token carries a 
 
 <a name="DuplicateMember"></a>
 ```go
-var DuplicateMember *errs.Error
+var DuplicateMember error
 ```
 
 DuplicateMember is returned when a header or claims object repeats a member name (RFC 8725 §2.6).
@@ -938,7 +938,7 @@ Code `0.3.44.7` · reason `DUPLICATE_MEMBER` · public "The token repeats a memb
 
 <a name="Expired"></a>
 ```go
-var Expired *errs.Error
+var Expired error
 ```
 
 Expired is returned when an AUTHENTICATED token's exp is past.
@@ -949,7 +949,7 @@ Code `0.2.13.5` · reason `EXPIRED` · public "The token has expired"
 
 <a name="ExpiryRequired"></a>
 ```go
-var ExpiryRequired *errs.Error
+var ExpiryRequired error
 ```
 
 ExpiryRequired is returned when a token carries no exp and the profile requires one — the default on both the issuing and verifying side.
@@ -960,7 +960,7 @@ Code `0.2.13.7` · reason `EXPIRY_REQUIRED` · public "The token carries no expi
 
 <a name="FooterMismatch"></a>
 ```go
-var FooterMismatch *errs.Error
+var FooterMismatch error
 ```
 
 FooterMismatch is returned for a PASETO footer that is not the expected one, including a footer present where none was configured.
@@ -971,7 +971,7 @@ Code `0.3.44.5` · reason `FOOTER_MISMATCH` · public "The token footer is not t
 
 <a name="HeaderUnsupported"></a>
 ```go
-var HeaderUnsupported *errs.Error
+var HeaderUnsupported error
 ```
 
 HeaderUnsupported is returned for a header carrying a non-empty "crit", or a "typ" other than VerifierConfig.RequireType.
@@ -982,7 +982,7 @@ Code `0.3.44.1` · reason `HEADER_UNSUPPORTED` · public "The token header carri
 
 <a name="IssueFailed"></a>
 ```go
-var IssueFailed *errs.Error
+var IssueFailed error
 ```
 
 IssueFailed is returned when an issuer cannot render the given claims — a claim the target format cannot express, or a signing fault.
@@ -993,7 +993,7 @@ Code `0.2.13.14` · reason `ISSUE_FAILED` · public "The token could not be issu
 
 <a name="IssuerMismatch"></a>
 ```go
-var IssuerMismatch *errs.Error
+var IssuerMismatch error
 ```
 
 IssuerMismatch is returned when an authenticated token's iss is not the configured issuer (RFC 8725 §3.8).
@@ -1004,7 +1004,7 @@ Code `0.2.13.9` · reason `ISSUER_MISMATCH` · public "The token issuer is not t
 
 <a name="JWKInvalidEncoding"></a>
 ```go
-var JWKInvalidEncoding *errs.Error
+var JWKInvalidEncoding error
 ```
 
 JWKInvalidEncoding is returned for a member that is not unpadded base64url, or not the fixed length its curve mandates.
@@ -1015,7 +1015,7 @@ Code `0.3.42.5` · reason `INVALID_ENCODING` · public "JWK member is not valid 
 
 <a name="JWKKeyMismatch"></a>
 ```go
-var JWKKeyMismatch *errs.Error
+var JWKKeyMismatch error
 ```
 
 JWKKeyMismatch is returned for well-encoded material that is not a key on the declared curve: an off-curve point, an out-of-range scalar, or a "d" that does not derive the declared public key.
@@ -1026,7 +1026,7 @@ Code `0.3.42.6` · reason `KEY_MISMATCH` · public "JWK material does not match 
 
 <a name="JWKMalformed"></a>
 ```go
-var JWKMalformed *errs.Error
+var JWKMalformed error
 ```
 
 JWKMalformed is returned by ParseJWK / ParseJWKSet for a document that is not the JSON shape RFC 7517 describes — invalid JSON, a key that is not an object, or a set whose "keys" is not an array.
@@ -1037,7 +1037,7 @@ Code `0.3.42.1` · reason `MALFORMED` · public "JWK document is malformed"
 
 <a name="JWKMissingMember"></a>
 ```go
-var JWKMissingMember *errs.Error
+var JWKMissingMember error
 ```
 
 JWKMissingMember is returned for a key missing a member its declared type requires ("kty", "crv", "x", "y" or "k"), or a set missing "keys".
@@ -1048,7 +1048,7 @@ Code `0.3.42.2` · reason `MISSING_MEMBER` · public "JWK is missing a required 
 
 <a name="JWKUnsupportedCurve"></a>
 ```go
-var JWKUnsupportedCurve *errs.Error
+var JWKUnsupportedCurve error
 ```
 
 JWKUnsupportedCurve is returned for an unknown "crv", or a known one paired with the wrong "kty" (P-256 under OKP, Ed25519 under EC).
@@ -1059,7 +1059,7 @@ Code `0.3.42.4` · reason `UNSUPPORTED_CURVE` · public "JWK curve is not suppor
 
 <a name="JWKUnsupportedKeyType"></a>
 ```go
-var JWKUnsupportedKeyType *errs.Error
+var JWKUnsupportedKeyType error
 ```
 
 JWKUnsupportedKeyType is returned for a "kty" other than EC, OKP or oct. RSA is refused here on purpose: the SDK verifies nothing with RSA.
@@ -1070,7 +1070,7 @@ Code `0.3.42.3` · reason `UNSUPPORTED_KEY_TYPE` · public "JWK key type is not 
 
 <a name="KeyIDAmbiguous"></a>
 ```go
-var KeyIDAmbiguous *errs.Error
+var KeyIDAmbiguous error
 ```
 
 KeyIDAmbiguous is returned when more keys share a kid than VerifierConfig.MaxKeyCandidates allows the verifier to try.
@@ -1081,7 +1081,7 @@ Code `0.3.44.4` · reason `KEY_ID_AMBIGUOUS` · public "Too many keys share this
 
 <a name="KeyIDMissing"></a>
 ```go
-var KeyIDMissing *errs.Error
+var KeyIDMissing error
 ```
 
 KeyIDMissing is returned when a set verifier is handed a token with no kid header.
@@ -1092,7 +1092,7 @@ Code `0.3.44.3` · reason `KEY_ID_MISSING` · public "The token carries no key i
 
 <a name="KeyNotFound"></a>
 ```go
-var KeyNotFound *errs.Error
+var KeyNotFound error
 ```
 
 KeyNotFound is returned when a token's kid names no key in the set.
@@ -1103,7 +1103,7 @@ Code `0.3.44.2` · reason `KEY_NOT_FOUND` · public "No key in the key set match
 
 <a name="KeyUnsuitable"></a>
 ```go
-var KeyUnsuitable *errs.Error
+var KeyUnsuitable error
 ```
 
 KeyUnsuitable is returned when a key cannot serve the algorithm it was handed to — the wrong length, curve, or key type.
@@ -1114,7 +1114,7 @@ Code `0.2.13.12` · reason `KEY_UNSUITABLE` · public "The key cannot be used fo
 
 <a name="LifetimeTooLong"></a>
 ```go
-var LifetimeTooLong *errs.Error
+var LifetimeTooLong error
 ```
 
 LifetimeTooLong is returned when an authenticated token's exp-iat span exceeds VerifierConfig.MaxLifetime.
@@ -1125,7 +1125,7 @@ Code `0.2.13.16` · reason `LIFETIME_TOO_LONG` · public "The token lifetime exc
 
 <a name="Malformed"></a>
 ```go
-var Malformed *errs.Error
+var Malformed error
 ```
 
 Malformed is returned when the input cannot be read as a token.
@@ -1136,7 +1136,7 @@ Code `0.2.13.1` · reason `MALFORMED` · public "The token is malformed"
 
 <a name="NotYetValid"></a>
 ```go
-var NotYetValid *errs.Error
+var NotYetValid error
 ```
 
 NotYetValid is returned when an authenticated token's nbf is future.
@@ -1147,7 +1147,7 @@ Code `0.2.13.6` · reason `NOT_YET_VALID` · public "The token is not valid yet"
 
 <a name="PolicyMisconfigured"></a>
 ```go
-var PolicyMisconfigured *errs.Error
+var PolicyMisconfigured error
 ```
 
 PolicyMisconfigured is returned by a constructor given a configuration it cannot honour. Permanent, not transient: the fix is at the construction site, never a retry (ADR 0031).
@@ -1158,7 +1158,7 @@ Code `0.2.13.13` · reason `POLICY_MISCONFIGURED` · public "The token policy is
 
 <a name="SchemeUnsupported"></a>
 ```go
-var SchemeUnsupported *errs.Error
+var SchemeUnsupported error
 ```
 
 SchemeUnsupported is returned for a PASETO version+purpose this package does not implement — every local purpose, and every version but v4.
@@ -1169,7 +1169,7 @@ Code `0.3.44.6` · reason `SCHEME_UNSUPPORTED` · public "This token version and
 
 <a name="ScratchBusy"></a>
 ```go
-var ScratchBusy *errs.Error
+var ScratchBusy error
 ```
 
 ScratchBusy is returned by [VerifierInto](#VerifierInto) when the scratch it was given is held by another verification — one scratch shared across threads. No MAC was computed.
@@ -1180,7 +1180,7 @@ Code `0.2.13.17` · reason `SCRATCH_BUSY` · public "The token could not be veri
 
 <a name="ScratchForeign"></a>
 ```go
-var ScratchForeign *errs.Error
+var ScratchForeign error
 ```
 
 ScratchForeign is returned by [VerifierInto](#VerifierInto) for a scratch the verifier did not make: nil, the zero scratch, or another verifier's.
@@ -1191,7 +1191,7 @@ Code `0.2.13.18` · reason `SCRATCH_FOREIGN` · public "The token could not be v
 
 <a name="SignatureInvalid"></a>
 ```go
-var SignatureInvalid *errs.Error
+var SignatureInvalid error
 ```
 
 SignatureInvalid is returned when the signature or MAC tag did not authenticate under the bound key — the same verdict for a wrong key and for tampered bytes, because they are the same event.
@@ -1202,7 +1202,7 @@ Code `0.2.13.4` · reason `SIGNATURE_INVALID` · public "The token signature is 
 
 <a name="TooDeep"></a>
 ```go
-var TooDeep *errs.Error
+var TooDeep error
 ```
 
 TooDeep is returned for claims nested past MaxClaimDepth.
@@ -1213,7 +1213,7 @@ Code `0.2.13.11` · reason `TOO_DEEP` · public "The token claims are nested too
 
 <a name="TooLarge"></a>
 ```go
-var TooLarge *errs.Error
+var TooLarge error
 ```
 
 TooLarge is returned for an input past a declared size bound, checked before any parsing happens.

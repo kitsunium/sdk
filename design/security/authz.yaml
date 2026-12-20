@@ -1455,39 +1455,46 @@ packages:
               to it, with the same code, status and sentence.
             name: PermissionDenied
             reexport: coreauthz.PermissionDenied
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               AttributeMissing is reported by a condition whose rule named an
               attribute the request does not carry.
             name: AttributeMissing
             reexport: coreauthz.AttributeMissing
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               AttributeKindMismatch is reported by a condition whose attribute is
               present under another kind.
             name: AttributeKindMismatch
             reexport: coreauthz.AttributeKindMismatch
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               PolicyMisconfigured is reported for a nil policy in a composition, or a
               decision outside allow/deny/abstain.
             name: PolicyMisconfigured
             reexport: coreauthz.PolicyMisconfigured
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: GrantInvalid is returned by [NewRBAC] for a grant table it cannot honour.
             name: GrantInvalid
             reexport: coreauthz.GrantInvalid
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: RuleInvalid is returned by [NewABAC] for a rule set it cannot honour.
             name: RuleInvalid
             reexport: coreauthz.RuleInvalid
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               ConditionInvalid is returned by a condition constructor for arguments it
               cannot honour.
             name: ConditionInvalid
             reexport: coreauthz.ConditionInvalid
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             NewRequest builds the immutable question. Attributes are indexed by key,
@@ -1761,6 +1768,5 @@ packages:
     imports:
       coreauthz: github.com/kitsunium/sdk/internal/core/security/authz
       errs: github.com/kitsunium/sdk/pkg/v1/errs
-      kernelerrs: github.com/kitsunium/sdk/internal/kernel/errs
       svcauthz: github.com/kitsunium/sdk/internal/service/security/authz
     path: github.com/kitsunium/sdk/pkg/v1/security/authz

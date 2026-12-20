@@ -289,7 +289,8 @@ func TestAConfigurationFieldNeverLeaks(t *testing.T) {
 	}
 	//: and the dump cannot be loaded back as if it were a configuration.
 	var reloaded appConfig
-	if err := json.Unmarshal(dumped, &reloaded); !errs.HasCode(err, secret.ValueRefused.Code()) {
+	valueRefusedCode, ok := errs.CodeOf(secret.ValueRefused)
+	if err := json.Unmarshal(dumped, &reloaded); !ok || !errs.HasCode(err, valueRefusedCode) {
 		t.Errorf("reloading a dump = %v, want ValueRefused", err)
 	}
 }

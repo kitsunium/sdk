@@ -689,7 +689,7 @@ Initialised with `github.com/kitsunium/sdk/internal/service/data/docstore.MaxSQL
 
 <a name="ChangeFeedFailed"></a>
 ```go
-var ChangeFeedFailed *errs.Error
+var ChangeFeedFailed error
 ```
 
 ChangeFeedFailed refuses a write whose change record the change stream refused; nothing was written.
@@ -700,7 +700,7 @@ Code `0.3.80.25` · reason `CHANGE_FEED_FAILED` · public "The change could not 
 
 <a name="DocumentExists"></a>
 ```go
-var DocumentExists *errs.Error
+var DocumentExists error
 ```
 
 DocumentExists refuses an insertion over a taken key.
@@ -711,7 +711,7 @@ Code `0.3.80.2` · reason `DOCUMENT_EXISTS` · public "A document already has th
 
 <a name="DocumentKeyChanged"></a>
 ```go
-var DocumentKeyChanged *errs.Error
+var DocumentKeyChanged error
 ```
 
 DocumentKeyChanged refuses an update that renames.
@@ -722,7 +722,7 @@ Code `0.3.80.5` · reason `DOCUMENT_KEY_CHANGED` · public "An update cannot cha
 
 <a name="DocumentKeyEmpty"></a>
 ```go
-var DocumentKeyEmpty *errs.Error
+var DocumentKeyEmpty error
 ```
 
 DocumentKeyEmpty refuses a document whose key is empty.
@@ -733,7 +733,7 @@ Code `0.3.80.4` · reason `DOCUMENT_KEY_EMPTY` · public "A document's key canno
 
 <a name="DocumentNotFound"></a>
 ```go
-var DocumentNotFound *errs.Error
+var DocumentNotFound error
 ```
 
 DocumentNotFound is a miss.
@@ -744,7 +744,7 @@ Code `0.3.80.1` · reason `DOCUMENT_NOT_FOUND` · public "No document has this k
 
 <a name="DocumentNotTrashed"></a>
 ```go
-var DocumentNotTrashed *errs.Error
+var DocumentNotTrashed error
 ```
 
 DocumentNotTrashed is a miss on the trash: no document is trashed under the key.
@@ -755,7 +755,7 @@ Code `0.3.80.21` · reason `DOCUMENT_NOT_TRASHED` · public "No document with th
 
 <a name="DocumentUndecodable"></a>
 ```go
-var DocumentUndecodable *errs.Error
+var DocumentUndecodable error
 ```
 
 DocumentUndecodable reports a stored document the type no longer fits.
@@ -766,7 +766,7 @@ Code `0.3.80.8` · reason `DOCUMENT_UNDECODABLE` · public "A stored document do
 
 <a name="DocumentUnencodable"></a>
 ```go
-var DocumentUnencodable *errs.Error
+var DocumentUnencodable error
 ```
 
 DocumentUnencodable refuses a value encoding/json cannot encode, or a key that is not valid UTF-8.
@@ -777,7 +777,7 @@ Code `0.3.80.9` · reason `DOCUMENT_UNENCODABLE` · public "The document cannot 
 
 <a name="IndexBroken"></a>
 ```go
-var IndexBroken *errs.Error
+var IndexBroken error
 ```
 
 IndexBroken refuses documents that break a unique index.
@@ -788,7 +788,7 @@ Code `0.3.80.12` · reason `INDEX_BROKEN` · public "The stored documents break 
 
 <a name="IndexNotOrdered"></a>
 ```go
-var IndexNotOrdered *errs.Error
+var IndexNotOrdered error
 ```
 
 IndexNotOrdered refuses a Range on an index declared without Ordered.
@@ -799,7 +799,7 @@ Code `0.3.80.24` · reason `INDEX_NOT_ORDERED` · public "The index keeps no ord
 
 <a name="IndexNotUnique"></a>
 ```go
-var IndexNotUnique *errs.Error
+var IndexNotUnique error
 ```
 
 IndexNotUnique refuses a Lookup on a multi-valued index.
@@ -810,7 +810,7 @@ Code `0.3.80.7` · reason `INDEX_NOT_UNIQUE` · public "The index is not unique:
 
 <a name="IndexUnknown"></a>
 ```go
-var IndexUnknown *errs.Error
+var IndexUnknown error
 ```
 
 IndexUnknown refuses a read of an undeclared index.
@@ -821,7 +821,7 @@ Code `0.3.80.6` · reason `INDEX_UNKNOWN` · public "The store has no index of t
 
 <a name="KeyTooLong"></a>
 ```go
-var KeyTooLong *errs.Error
+var KeyTooLong error
 ```
 
 KeyTooLong refuses a key longer than the SQL store's key columns hold.
@@ -832,7 +832,7 @@ Code `0.3.80.17` · reason `KEY_TOO_LONG` · public "A key is longer than the st
 
 <a name="LoadFailed"></a>
 ```go
-var LoadFailed *errs.Error
+var LoadFailed error
 ```
 
 LoadFailed refuses files that are not a store's.
@@ -843,7 +843,7 @@ Code `0.3.80.11` · reason `LOAD_FAILED` · public "The store's files could not 
 
 <a name="PersistFailed"></a>
 ```go
-var PersistFailed *errs.Error
+var PersistFailed error
 ```
 
 PersistFailed reports a write the filesystem refused.
@@ -854,7 +854,7 @@ Code `0.3.80.10` · reason `PERSIST_FAILED` · public "The document could not be
 
 <a name="RevisionMismatch"></a>
 ```go
-var RevisionMismatch *errs.Error
+var RevisionMismatch error
 ```
 
 RevisionMismatch refuses a conditional replacement on a revision the document no longer has.
@@ -865,7 +865,7 @@ Code `0.3.80.23` · reason `REVISION_MISMATCH` · public "The document changed s
 
 <a name="StatementFailed"></a>
 ```go
-var StatementFailed *errs.Error
+var StatementFailed error
 ```
 
 StatementFailed reports a call the SQL store's database did not complete; the driver's error is joined beside it, its text withheld.
@@ -876,7 +876,7 @@ Code `0.3.80.16` · reason `STATEMENT_FAILED` · public "The store's database di
 
 <a name="StoreClosed"></a>
 ```go
-var StoreClosed *errs.Error
+var StoreClosed error
 ```
 
 StoreClosed refuses a call after Close.
@@ -887,7 +887,7 @@ Code `0.3.80.13` · reason `STORE_CLOSED` · public "The store is closed"
 
 <a name="StoreMisconfigured"></a>
 ```go
-var StoreMisconfigured *errs.Error
+var StoreMisconfigured error
 ```
 
 StoreMisconfigured refuses a configuration no store could honour.
@@ -898,7 +898,7 @@ Code `0.3.80.14` · reason `STORE_MISCONFIGURED` · public "The document store c
 
 <a name="UniqueKeyTaken"></a>
 ```go
-var UniqueKeyTaken *errs.Error
+var UniqueKeyTaken error
 ```
 
 UniqueKeyTaken refuses a write a unique index cannot file.
@@ -909,7 +909,7 @@ Code `0.3.80.3` · reason `UNIQUE_KEY_TAKEN` · public "Another document already
 
 <a name="VersionNotFound"></a>
 ```go
-var VersionNotFound *errs.Error
+var VersionNotFound error
 ```
 
 VersionNotFound is a miss on a version: never made, or pruned.
@@ -920,7 +920,7 @@ Code `0.3.80.19` · reason `VERSION_NOT_FOUND` · public "The document keeps no 
 
 <a name="VersionsInvalid"></a>
 ```go
-var VersionsInvalid *errs.Error
+var VersionsInvalid error
 ```
 
 VersionsInvalid refuses versions PutDocument cannot write as they are given.
@@ -931,7 +931,7 @@ Code `0.3.80.22` · reason `VERSIONS_INVALID` · public "The document's versions
 
 <a name="VersionsNotKept"></a>
 ```go
-var VersionsNotKept *errs.Error
+var VersionsNotKept error
 ```
 
 VersionsNotKept refuses a call on versions to a store that keeps none.
@@ -942,7 +942,7 @@ Code `0.3.80.18` · reason `VERSIONS_NOT_KEPT` · public "This store keeps no ve
 
 <a name="VersionsRewriteRefused"></a>
 ```go
-var VersionsRewriteRefused *errs.Error
+var VersionsRewriteRefused error
 ```
 
 VersionsRewriteRefused refuses what a rewrite's function returned.
@@ -953,7 +953,7 @@ Code `0.3.80.20` · reason `VERSIONS_REWRITE_REFUSED` · public "A rewrite of ve
 
 <a name="WriteUnconfirmed"></a>
 ```go
-var WriteUnconfirmed *errs.Error
+var WriteUnconfirmed error
 ```
 
 WriteUnconfirmed reports a write that stands but may not survive a power loss.

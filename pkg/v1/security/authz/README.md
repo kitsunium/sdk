@@ -266,7 +266,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/security/authz.KindStri
 
 <a name="AttributeKindMismatch"></a>
 ```go
-var AttributeKindMismatch *errs.Error
+var AttributeKindMismatch error
 ```
 
 AttributeKindMismatch is reported by a condition whose attribute is present under another kind.
@@ -277,7 +277,7 @@ Code `0.2.26.3` · reason `ATTRIBUTE_KIND_MISMATCH` · public "Access to the req
 
 <a name="AttributeMissing"></a>
 ```go
-var AttributeMissing *errs.Error
+var AttributeMissing error
 ```
 
 AttributeMissing is reported by a condition whose rule named an attribute the request does not carry.
@@ -288,7 +288,7 @@ Code `0.2.26.2` · reason `ATTRIBUTE_MISSING` · public "Access to the requested
 
 <a name="ConditionInvalid"></a>
 ```go
-var ConditionInvalid *errs.Error
+var ConditionInvalid error
 ```
 
 ConditionInvalid is returned by a condition constructor for arguments it cannot honour.
@@ -299,7 +299,7 @@ Code `0.3.56.3` · reason `CONDITION_INVALID` · public "The condition cannot be
 
 <a name="GrantInvalid"></a>
 ```go
-var GrantInvalid *errs.Error
+var GrantInvalid error
 ```
 
 GrantInvalid is returned by [NewRBAC](#NewRBAC) for a grant table it cannot honour.
@@ -310,7 +310,7 @@ Code `0.3.56.1` · reason `GRANT_INVALID` · public "The role grant table is not
 
 <a name="PermissionDenied"></a>
 ```go
-var PermissionDenied *errs.Error
+var PermissionDenied error
 ```
 
 PermissionDenied is the one refusal. Every non-granting outcome converts to it, with the same code, status and sentence.
@@ -321,7 +321,7 @@ Code `0.2.26.1` · reason `PERMISSION_DENIED` · public "Access to the requested
 
 <a name="PolicyMisconfigured"></a>
 ```go
-var PolicyMisconfigured *errs.Error
+var PolicyMisconfigured error
 ```
 
 PolicyMisconfigured is reported for a nil policy in a composition, or a decision outside allow/deny/abstain.
@@ -332,7 +332,7 @@ Code `0.2.26.4` · reason `POLICY_MISCONFIGURED` · public "Access to the reques
 
 <a name="RuleInvalid"></a>
 ```go
-var RuleInvalid *errs.Error
+var RuleInvalid error
 ```
 
 RuleInvalid is returned by [NewABAC](#NewABAC) for a rule set it cannot honour.

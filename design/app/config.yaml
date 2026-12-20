@@ -1070,37 +1070,44 @@ packages:
           - doc: SourceFailed is returned when a source cannot be read.
             name: SourceFailed
             reexport: coreconfig.ConfigSourceFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DecodeFailed is returned when the merged config cannot decode into the target.
             name: DecodeFailed
             reexport: coreconfig.ConfigDecodeFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ValidationFailed is returned when the decoded config fails Validate().
             name: ValidationFailed
             reexport: coreconfig.ConfigValidationFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: WatchFailed is returned when the watcher cannot observe its source.
             name: WatchFailed
             reexport: coreconfig.ConfigWatchFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               SchemaInvalid is returned by NewSchema when the schema contradicts the
               type it describes, or itself. It is never a load outcome.
             name: SchemaInvalid
             reexport: coreconfig.ConfigSchemaInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               KeyMissing is returned by LoadSchema when the schema requires keys no
               source supplied. Its fields name every one of them.
             name: KeyMissing
             reexport: coreconfig.ConfigKeyMissing
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               UnknownKey is returned by LoadSchema when a source supplied keys the
               target type cannot address and the schema did not opt out.
             name: UnknownKey
             reexport: coreconfig.ConfigUnknownKey
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             Load merges sources into target (later overrides earlier), decodes, and
@@ -1280,7 +1287,6 @@ packages:
           - type: Source
     imports:
       coreconfig: github.com/kitsunium/sdk/internal/core/app/config
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       fs: io/fs
       svcconfig: github.com/kitsunium/sdk/internal/service/app/config
     path: github.com/kitsunium/sdk/pkg/v1/app/config

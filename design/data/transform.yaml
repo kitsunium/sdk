@@ -695,37 +695,44 @@ packages:
               as is.
             name: UnknownCompressor
             reexport: coretransform.UnknownCompressor
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: CompressedFrameInvalid is the sentinel of [CodeCompressedFrameInvalid].
             name: CompressedFrameInvalid
             reexport: coretransform.CompressedFrameInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               DecompressedTooLarge is the sentinel of [CodeDecompressedTooLarge],
               returned as is.
             name: DecompressedTooLarge
             reexport: coretransform.DecompressedTooLarge
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               StreamingUnsupported is the sentinel of [CodeStreamingUnsupported],
               returned as is.
             name: StreamingUnsupported
             reexport: coretransform.StreamingUnsupported
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               GzipFailed is the sentinel of [CodeGzipFailed]; the stdlib's error is
               kept beneath it.
             name: GzipFailed
             reexport: coretransform.GzipFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: FlateFailed is the sentinel of [CodeFlateFailed].
             name: FlateFailed
             reexport: coretransform.FlateFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ZlibFailed is the sentinel of [CodeZlibFailed].
             name: ZlibFailed
             reexport: coretransform.ZlibFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
       - alias:
           - doc: |-
               Algorithm is the name a Compressor registers under. The zero value is

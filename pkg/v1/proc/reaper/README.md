@@ -56,7 +56,7 @@ The real implementation is Unix-only. On platforms without SIGCHLD/waitpid (e.g.
 
 <a name="ReapFailed"></a>
 ```go
-var ReapFailed *errs.Error
+var ReapFailed error
 ```
 
 ReapFailed is returned by a sweep when wait4 fails with an error other than the benign ECHILD ("no children") condition.
@@ -67,7 +67,7 @@ Code `0.2.6.12` · reason `REAP_FAILED` · public "Could not reap child processe
 
 <a name="SubreaperFailed"></a>
 ```go
-var SubreaperFailed *errs.Error
+var SubreaperFailed error
 ```
 
 SubreaperFailed is returned by [SetChildSubreaper](#SetChildSubreaper) when prctl(PR\_SET\_CHILD\_SUBREAPER) fails to arm subreaper mode.
@@ -78,7 +78,7 @@ Code `0.2.6.11` · reason `SUBREAPER_FAILED` · public "Could not enable child-s
 
 <a name="UnsupportedPlatform"></a>
 ```go
-var UnsupportedPlatform *errs.Error
+var UnsupportedPlatform error
 ```
 
 UnsupportedPlatform is returned by [SetChildSubreaper](#SetChildSubreaper) on platforms without a prctl(PR\_SET\_CHILD\_SUBREAPER) equivalent (e.g. Windows).

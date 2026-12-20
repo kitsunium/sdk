@@ -116,7 +116,7 @@ UUIDv7Scheme is the time-ordered UUID scheme key.
 
 <a name="ClockBackwards"></a>
 ```go
-var ClockBackwards *errs.Error
+var ClockBackwards error
 ```
 
 ClockBackwards is returned when a snowflake observes a backwards clock.
@@ -127,7 +127,7 @@ Code `0.3.39.2` · reason `ID_CLOCK_BACKWARDS` · public "Identifier generation 
 
 <a name="EntropyFailed"></a>
 ```go
-var EntropyFailed *errs.Error
+var EntropyFailed error
 ```
 
 EntropyFailed is kept for code that matches it: nothing returns it since Go 1.24, whose crypto/rand.Read never fails.
@@ -138,7 +138,7 @@ Code `0.3.39.1` · reason `ID_ENTROPY_FAILED` · public "Identifier generation f
 
 <a name="InvalidPrefix"></a>
 ```go
-var InvalidPrefix *errs.Error
+var InvalidPrefix error
 ```
 
 InvalidPrefix is returned by NewTypeID, ParseTypeID and FormatTypeID for a type prefix that is empty or outside lowercase ASCII.
@@ -149,7 +149,7 @@ Code `0.3.39.5` · reason `ID_INVALID_PREFIX` · public "Identifier generation r
 
 <a name="InvalidSize"></a>
 ```go
-var InvalidSize *errs.Error
+var InvalidSize error
 ```
 
 InvalidSize is returned by NewNanoID for a non-positive identifier length.
@@ -160,7 +160,7 @@ Code `0.3.39.4` · reason `ID_INVALID_SIZE` · public "Identifier generation req
 
 <a name="Malformed"></a>
 ```go
-var Malformed *errs.Error
+var Malformed error
 ```
 
 Malformed is returned by ParseKSUID, ParseTypeID and FormatTypeID when the input is not a well-formed rendering for its scheme.
@@ -171,7 +171,7 @@ Code `0.3.39.6` · reason `ID_MALFORMED` · public "The identifier is not well f
 
 <a name="TimestampRange"></a>
 ```go
-var TimestampRange *errs.Error
+var TimestampRange error
 ```
 
 TimestampRange is returned when the clock sits outside the window a scheme's timestamp field can represent.
@@ -182,7 +182,7 @@ Code `0.3.39.7` · reason `ID_TIMESTAMP_RANGE` · public "Identifier generation 
 
 <a name="UnknownScheme"></a>
 ```go
-var UnknownScheme *errs.Error
+var UnknownScheme error
 ```
 
 UnknownScheme is returned by New when no generator is registered under the requested Scheme. Matchable via errs.HasReason(err, "UNKNOWN\_SCHEME").

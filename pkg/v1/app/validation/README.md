@@ -174,7 +174,7 @@ Initialised with `github.com/kitsunium/sdk/internal/service/app/validation.Unbou
 
 <a name="Failed"></a>
 ```go
-var Failed *errs.Error
+var Failed error
 ```
 
 Failed is the error a non-empty Report converts to. Its HTTP status is 422: the request was syntactically fine and semantically wrong, which is what a failed validation is — not a 500.
@@ -185,7 +185,7 @@ Code `0.2.15.1` · reason `VALIDATION_FAILED` · public "One or more values did 
 
 <a name="InvalidRule"></a>
 ```go
-var InvalidRule *errs.Error
+var InvalidRule error
 ```
 
 InvalidRule is returned by Struct when a validate tag cannot be compiled.
@@ -196,7 +196,7 @@ Code `0.3.47.6` · reason `INVALID_RULE` · public "The validate struct tag coul
 
 <a name="Misconfigured"></a>
 ```go
-var Misconfigured *errs.Error
+var Misconfigured error
 ```
 
 Misconfigured is returned by a constraint CONSTRUCTOR whose arguments it cannot honour — an inverted interval, an empty set, a bad pattern.
@@ -207,7 +207,7 @@ Code `0.2.15.2` · reason `CONSTRAINT_MISCONFIGURED` · public "The constraint c
 
 <a name="UnsupportedTarget"></a>
 ```go
-var UnsupportedTarget *errs.Error
+var UnsupportedTarget error
 ```
 
 UnsupportedTarget is returned by Struct when T is not a struct type.

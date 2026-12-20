@@ -21,27 +21,6 @@ workflows:
             - set: cursor
               value: layer.source
       - return: "false"
-  - of: deepestError
-    steps:
-      - var:
-          name: deepest
-          type: "*Error"
-      - bind: cursor
-        eval: err
-      - loop:
-          cond: cursor != nil
-          do:
-            - bind: layer, ok
-              eval: errors.AsType[*Error](cursor)
-            - opt:
-                do:
-                  - break: true
-                when: "!ok"
-            - set: deepest
-              value: layer
-            - set: cursor
-              value: layer.source
-      - return: deepest
   - of: hasCodeInMultiUnwrap
     steps:
       - bind: multiUnwrapper, ok

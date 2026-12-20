@@ -144,7 +144,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/net.SSEMinRetry`.
 
 <a name="FieldInvalid"></a>
 ```go
-var FieldInvalid *errs.Error
+var FieldInvalid error
 ```
 
 FieldInvalid reports an event the wire format cannot carry: a line terminator in an id, an event name or a comment; a negative or sub-millisecond retry; an event name with no data, which every client discards; or a frame with no field at all.
@@ -155,7 +155,7 @@ Code `0.2.11.23` · reason `SSE_FIELD_INVALID` · public "The event cannot be re
 
 <a name="FlushUnsupported"></a>
 ```go
-var FlushUnsupported *errs.Error
+var FlushUnsupported error
 ```
 
 FlushUnsupported reports a ResponseWriter that cannot be flushed, and so cannot stream at all.
@@ -166,7 +166,7 @@ Code `0.2.11.24` · reason `SSE_FLUSH_UNSUPPORTED` · public "The response canno
 
 <a name="StreamClosed"></a>
 ```go
-var StreamClosed *errs.Error
+var StreamClosed error
 ```
 
 StreamClosed reports a send on a stream that has already ended — the client disconnected, the server began draining, or the handler closed it. It is the terminal outcome a streaming handler loops until.
@@ -177,7 +177,7 @@ Code `0.2.11.25` · reason `SSE_STREAM_CLOSED` · public "The event stream is cl
 
 <a name="StreamMisconfigured"></a>
 ```go
-var StreamMisconfigured *errs.Error
+var StreamMisconfigured error
 ```
 
 StreamMisconfigured reports an option the domain refuses to interpret rather than guess at, such as a negative keep-alive interval.

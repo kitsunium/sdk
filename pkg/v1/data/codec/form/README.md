@@ -92,7 +92,7 @@ Format is the name the urlencoded form is registered under. It is an untyped con
 
 <a name="MultiValue"></a>
 ```go
-var MultiValue *errs.Error
+var MultiValue error
 ```
 
 MultiValue is the sentinel of [CodeMultiValue](#CodeMultiValue).
@@ -103,7 +103,7 @@ Code `0.3.40.3` · reason `MULTI_VALUE` · public "form key carries multiple val
 
 <a name="SizeExceeded"></a>
 ```go
-var SizeExceeded *errs.Error
+var SizeExceeded error
 ```
 
 SizeExceeded is the sentinel of [CodeSizeExceeded](#CodeSizeExceeded).
@@ -114,7 +114,7 @@ Code `0.3.40.4` · reason `SIZE_EXCEEDED` · public "Form input exceeds a size l
 
 <a name="UnmarshalFailed"></a>
 ```go
-var UnmarshalFailed *errs.Error
+var UnmarshalFailed error
 ```
 
 UnmarshalFailed is the sentinel of [CodeUnmarshalFailed](#CodeUnmarshalFailed).
@@ -125,7 +125,7 @@ Code `0.3.40.2` · reason `UNMARSHAL_FAILED` · public "form decoding failed"
 
 <a name="ValueInvalid"></a>
 ```go
-var ValueInvalid *errs.Error
+var ValueInvalid error
 ```
 
 ValueInvalid is the sentinel of [CodeValueInvalid](#CodeValueInvalid).

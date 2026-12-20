@@ -87,7 +87,7 @@ The disk filesystem needs a rename that atomically replaces, a directory handle 
 
 <a name="DirectoryNotEmpty"></a>
 ```go
-var DirectoryNotEmpty *errs.Error
+var DirectoryNotEmpty error
 ```
 
 DirectoryNotEmpty is returned by Remove for a directory that still has entries. RemoveAll is the recursive call.
@@ -98,7 +98,7 @@ Code `0.2.25.8` · reason `DIRECTORY_NOT_EMPTY` · public "That directory still 
 
 <a name="DirectorySyncFailed"></a>
 ```go
-var DirectorySyncFailed *errs.Error
+var DirectorySyncFailed error
 ```
 
 DirectorySyncFailed is returned when the rename succeeded and the directory entry could not be flushed. The content IS published; only its survival across a power loss is in doubt, and it is deliberately not rolled back.
@@ -109,7 +109,7 @@ Code `0.3.55.2` · reason `DIRECTORY_SYNC_FAILED` · public "The file was publis
 
 <a name="InvalidPath"></a>
 ```go
-var InvalidPath *errs.Error
+var InvalidPath error
 ```
 
 InvalidPath is returned for a name outside the fs.ValidPath grammar — rooted, empty, or carrying a "." or ".." element — and for the root itself on any call that writes or removes.
@@ -120,7 +120,7 @@ Code `0.2.25.1` · reason `INVALID_PATH` · public "That path is not usable on t
 
 <a name="InvalidPermission"></a>
 ```go
-var InvalidPermission *errs.Error
+var InvalidPermission error
 ```
 
 InvalidPermission is returned for a zero file mode, which is never read as "pick a default", and for any mode carrying setuid, setgid, sticky or a type bit.
@@ -131,7 +131,7 @@ Code `0.2.25.2` · reason `INVALID_PERMISSION` · public "A file mode is require
 
 <a name="NotRegularFile"></a>
 ```go
-var NotRegularFile *errs.Error
+var NotRegularFile error
 ```
 
 NotRegularFile is returned when the name — or a component of it — exists and is not the kind of thing the call needs it to be.
@@ -142,7 +142,7 @@ Code `0.2.25.7` · reason `NOT_REGULAR_FILE` · public "That path already holds 
 
 <a name="PathEscaped"></a>
 ```go
-var PathEscaped *errs.Error
+var PathEscaped error
 ```
 
 PathEscaped is returned when a name resolved outside the filesystem's root, and when a write's final component is a symbolic link.
@@ -153,7 +153,7 @@ Code `0.2.25.3` · reason `PATH_ESCAPED` · public "That path leaves the filesys
 
 <a name="PublishFailed"></a>
 ```go
-var PublishFailed *errs.Error
+var PublishFailed error
 ```
 
 PublishFailed is returned when an atomic publication did not complete. The previous content is intact and no temporary survives, so the operation is safe to retry and safe to abandon.
@@ -164,7 +164,7 @@ Code `0.2.25.6` · reason `PUBLISH_FAILED` · public "The filesystem could not p
 
 <a name="ReadFailed"></a>
 ```go
-var ReadFailed *errs.Error
+var ReadFailed error
 ```
 
 ReadFailed is returned when an open, stat or listing was refused. The cause stays in the chain, so errors.Is(err, fs.ErrNotExist) still answers.
@@ -175,7 +175,7 @@ Code `0.2.25.4` · reason `READ_FAILED` · public "The filesystem could not read
 
 <a name="RootUnavailable"></a>
 ```go
-var RootUnavailable *errs.Error
+var RootUnavailable error
 ```
 
 RootUnavailable is returned by NewOS when the root cannot be opened: absent, not a directory, or not searchable by this process.
@@ -186,7 +186,7 @@ Code `0.3.55.1` · reason `ROOT_UNAVAILABLE` · public "The filesystem root coul
 
 <a name="WriteFailed"></a>
 ```go
-var WriteFailed *errs.Error
+var WriteFailed error
 ```
 
 WriteFailed is returned when a create, write, mkdir or remove was refused, and keeps its cause the same way.

@@ -108,7 +108,7 @@ Format is the name JSON is registered under. It is an untyped constant, so it go
 
 <a name="MarshalFailed"></a>
 ```go
-var MarshalFailed *errs.Error
+var MarshalFailed error
 ```
 
 MarshalFailed is the sentinel of [CodeMarshalFailed](#CodeMarshalFailed).
@@ -119,7 +119,7 @@ Code `0.3.2.1` · reason `MARSHAL_FAILED` · public "JSON encoding failed"
 
 <a name="SizeExceeded"></a>
 ```go
-var SizeExceeded *errs.Error
+var SizeExceeded error
 ```
 
 SizeExceeded is the sentinel of [CodeSizeExceeded](#CodeSizeExceeded).
@@ -130,7 +130,7 @@ Code `0.3.2.3` · reason `SIZE_EXCEEDED` · public "JSON input exceeds a size li
 
 <a name="UnmarshalFailed"></a>
 ```go
-var UnmarshalFailed *errs.Error
+var UnmarshalFailed error
 ```
 
 UnmarshalFailed is the sentinel of [CodeUnmarshalFailed](#CodeUnmarshalFailed).

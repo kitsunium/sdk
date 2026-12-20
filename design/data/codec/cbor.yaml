@@ -488,31 +488,38 @@ packages:
           - doc: MarshalFailed is the sentinel of [CodeMarshalFailed].
             name: MarshalFailed
             reexport: corecbor.MarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnmarshalFailed is the sentinel of [CodeUnmarshalFailed].
             name: UnmarshalFailed
             reexport: corecbor.UnmarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DuplicateKey is the sentinel of [CodeDuplicateKey].
             name: DuplicateKey
             reexport: corecbor.DuplicateKey
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnknownMember is the sentinel of [CodeUnknownMember].
             name: UnknownMember
             reexport: corecbor.UnknownMember
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: NotDeterministic is the sentinel of [CodeNotDeterministic].
             name: NotDeterministic
             reexport: corecbor.NotDeterministic
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: SizeExceeded is the sentinel of [CodeSizeExceeded].
             name: SizeExceeded
             reexport: corecbor.SizeExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DepthExceeded is the sentinel of [CodeDepthExceeded].
             name: DepthExceeded
             reexport: corecbor.DepthExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             NewStrict returns a fresh CBOR codec, not registered, that reads a

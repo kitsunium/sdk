@@ -322,7 +322,7 @@ func (z *sealer) openIn(ctx context.Context, value []byte, binds ...[]string) ([
 // for the first binding the box opens under, or for the last it tried.
 func (z *sealer) openFirst(ctx context.Context, root bool, raw []byte, binds [][]string) ([]byte, error) {
 	var plain []byte
-	var err error = secret.SealInvalid
+	err := secret.SealInvalid
 	for _, bind := range binds {
 		if !errors.Is(err, secret.SealInvalid) {
 			break

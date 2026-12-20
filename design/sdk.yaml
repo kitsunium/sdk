@@ -484,11 +484,11 @@ codes:
     - range: 0.4.18
       owner: framework/connectors/sqlite
     - range: 1.1.0
-      owner: pkg/v1/observe/logger
+      owner: internal/core/observe/logger
     - range: 1.1.1
-      owner: pkg/v1/observe/logger/slogbridge
+      owner: internal/core/observe/logger
     - range: 1.2.0
-      owner: pkg/v1/data/codec
+      owner: internal/core/data/codec
 # ADR 0156 §1: no module of the SDK requires a module outside the standard
 # library; the vendor modules are ADR 0157's, and the framework's connectors
 # ADR 0158's.
@@ -527,24 +527,9 @@ budgets:
     inline: true
   - fn: go:github.com/kitsunium/sdk/internal/kernel/errs.PrivateOf
     inline: true
-  # A pkg/v1 forwarder with an inline budget forwards only while the compiler
-  # inlines it, and is otherwise a variable bound to its callee: kit measures
-  # it (go build -gcflags=<package>=-m=2, on the platforms' first cell) and
-  # records the verdict in gen_facade.go (ADR 0166). errs.ReasonOf's forwarder
-  # costs 88 against the inliner's 80 — the kernel accessor alone costs 75 —
-  # and measured slower than the variable by more than the 3 % a forwarder may
-  # cost (ADR 0163 §10): CPU time per call +1.88 %, +1.07 %, +3.88 % (p =
-  # 0.035) and +5.13 % (p = 0.043) over four benchstat runs of ten samples,
-  # +2.91 % pooled over the forty (p < 0.001). So kit writes it as
-  # kerrs.ReasonOf's variable until the accessor inlines within the budget.
-  # errs.PublicOf and errs.PrivateOf joined it when they took ReasonOf's
-  # (string, bool) form (kodflow/ktn-linter#1361, KTN-FUNC-EMPTYSENTINEL):
-  # their kernel accessors now cost 75 like ReasonOf's, their forwarders 88
-  # where the string forms cost 77 and inlined, and kit refuses a generation
-  # that turns an inlined forwarder into a call. A single-return accessor was
-  # tried and costs 90. Same shape, same cost as ReasonOf, so the same form:
-  # a variable until the kernel accessors inline within the budget.
-  # Every other forwarder is a function, whatever it costs.
+  # The three public string accessors are fixed functions. They share the
+  # kernel's Origin traversal directly so that each call site can inline the
+  # nil check and field read without a second layer of forwarding.
   - fn: go:github.com/kitsunium/sdk/pkg/v1/errs.ReasonOf
     inline: true
   - fn: go:github.com/kitsunium/sdk/pkg/v1/errs.PublicOf

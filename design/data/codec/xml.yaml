@@ -150,15 +150,18 @@ packages:
           - doc: MarshalFailed is the sentinel of [CodeMarshalFailed].
             name: MarshalFailed
             reexport: corexml.MarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnmarshalFailed is the sentinel of [CodeUnmarshalFailed].
             name: UnmarshalFailed
             reexport: corexml.UnmarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: SizeExceeded is the sentinel of [CodeSizeExceeded].
             name: SizeExceeded
             reexport: corexml.SizeExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
     imports:
       corexml: github.com/kitsunium/sdk/internal/core/data/codec/xml
       errs: github.com/kitsunium/sdk/internal/kernel/errs

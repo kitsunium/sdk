@@ -48,7 +48,7 @@ package needs them (ADR 0033). `slogbridge.New` itself carries a documented
 | `slogbridge.go` | `NewHandler` / `New` |
 | `handler.go` | the `slog.Handler` implementation (`Enabled` / `Handle` / `WithAttrs` / `WithGroup`) |
 | `convert.go` | `toLevel`, `qualifyKey` / `qualifyGroup`, `appendAttr` / `appendGroup`, `convert` |
-| `gen_codes.go` | `CodeLoggerRequired` (range `1.1.1.*`) + the `LoggerRequired` sentinel — written by kit gen from `design/observe/logger.yaml` (ADR 0164) |
+| `gen_facade.go` | `CodeLoggerRequired` and the `LoggerRequired` sentinel re-exported from the logger core by kit (ADR 0266) |
 
 `README.md` is written by `tools/genindex` from the committed `docs/api`
 (`make docs-readme`, ADR 0167).

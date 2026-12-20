@@ -1279,13 +1279,15 @@ packages:
               cannot honour — a non-positive capacity, a negative default TTL.
             name: Misconfigured
             reexport: corecache.CacheMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               BackendFailed is returned when a store could not serve an operation. A
               MISS is not this: a miss is (zero, false, nil).
             name: BackendFailed
             reexport: corecache.CacheBackendFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               FillFailed is returned by Load when your fill fails and its error
               carries no SDK code of its own. Nothing is stored: caching a failure
@@ -1293,35 +1295,39 @@ packages:
               answers.
             name: FillFailed
             reexport: corecache.CacheFillFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               EntryRejected is returned by Set for an entry no store can represent —
               an empty key, an empty tag, or a negative TTL other than [NoExpiry].
             name: EntryRejected
             reexport: corecache.CacheEntryRejected
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               ChainMisconfigured is returned by [NewChain] for a tier set it cannot
               honour.
             name: ChainMisconfigured
             reexport: corecache.CacheChainMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               TierFailed is returned when a chained operation failed inside one tier.
               Its fields name the position, because a chain's caller holds one Store
               and would otherwise have no way to tell which backend broke.
             name: TierFailed
             reexport: corecache.CacheTierFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               LeaseFailed is returned by LoadLeased when its locker could not answer:
               the lease on the key could be neither taken nor given up.
             name: LeaseFailed
             reexport: corecache.CacheLeaseFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
     imports:
       corecache: github.com/kitsunium/sdk/internal/core/data/cache
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       kcache: github.com/kitsunium/sdk/internal/kernel/collections/cache
       svccache: github.com/kitsunium/sdk/internal/service/data/cache
     path: github.com/kitsunium/sdk/pkg/v1/data/cache

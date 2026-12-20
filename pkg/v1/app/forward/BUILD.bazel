@@ -15,7 +15,6 @@ go_library(
         "//internal/core/observe/logger",
         "//internal/core/observe/metrics",
         "//internal/core/observe/trace",
-        "//internal/kernel/errs",
         "//internal/service/app/forward",
     ],
 )
@@ -37,7 +36,6 @@ go_test(
         "//internal/core/observe/logger",
         "//internal/core/observe/metrics",
         "//internal/core/observe/trace",
-        "//internal/kernel/errs",
         "//internal/service/app/forward",
         "//pkg/v1/data/queue",
         "//pkg/v1/errs",

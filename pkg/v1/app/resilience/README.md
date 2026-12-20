@@ -277,7 +277,7 @@ Initialised with `github.com/kitsunium/sdk/internal/kernel/backoff.JitterFull`.
 
 <a name="BulkheadFull"></a>
 ```go
-var BulkheadFull *errs.Error
+var BulkheadFull error
 ```
 
 BulkheadFull is returned when every concurrency slot is occupied — and, for NewBulkheadWait, when the queue is full or no slot freed within MaxWait. It carries HTTP 503.
@@ -288,7 +288,7 @@ Code `0.2.8.4` · reason `BULKHEAD_FULL` · public "The call was rejected becaus
 
 <a name="CircuitOpen"></a>
 ```go
-var CircuitOpen *errs.Error
+var CircuitOpen error
 ```
 
 CircuitOpen is returned when the breaker rejects a call fast. It carries HTTP 503 (errs.HTTPStatusOf): the dependency cannot take the call now.
@@ -299,7 +299,7 @@ Code `0.2.8.2` · reason `CIRCUIT_OPEN` · public "The circuit breaker is open; 
 
 <a name="FallbackFailed"></a>
 ```go
-var FallbackFailed *errs.Error
+var FallbackFailed error
 ```
 
 FallbackFailed is returned when the primary operation AND its fallback both failed. Both messages travel as the "primary" and "fallback" fields, so neither half of a double failure is lost and neither can hijack the policy's own code.
@@ -310,7 +310,7 @@ Code `0.2.8.7` · reason `FALLBACK_FAILED` · public "The operation and its fall
 
 <a name="PolicyMisconfigured"></a>
 ```go
-var PolicyMisconfigured *errs.Error
+var PolicyMisconfigured error
 ```
 
 PolicyMisconfigured is returned by every call to a policy that was built with a configuration it cannot honour — a non-positive RateLimiterConfig .Rate, a non-positive NewTimeout duration, a nil FallbackConfig.Fallback, an unasserted HedgeConfig.Idempotent, a non-positive HedgeConfig.Delay or MaxInFlight, a KeyedRateLimiterConfig without a Key, a MaxKeys or an IdleTimeout, a retry budget built with an unusable MaxTokens or TokenRatio, a BreakerConfig.Window or OpenBackoff with a field out of range, a RateLimiterConfig.Clock that cannot wait for a positive MaxWait, an AdaptiveThrottleConfig field out of range. The operation is not run. Unlike the sentinels above it is permanent, not transient: the fix is at the construction site, never a retry (ADR 0031).
@@ -321,7 +321,7 @@ Code `0.2.8.6` · reason `POLICY_MISCONFIGURED` · public "The reliability polic
 
 <a name="RateLimited"></a>
 ```go
-var RateLimited *errs.Error
+var RateLimited error
 ```
 
 RateLimited is returned when no rate-limit token is available. It carries HTTP 429: the client should slow down. A rejection by NewRateLimiter or NewKeyedRateLimiter also says by how much: RetryAfter reads the time the bucket needs to earn its next token.
@@ -332,7 +332,7 @@ Code `0.2.8.3` · reason `RATE_LIMITED` · public "The call was rejected by the 
 
 <a name="RetryBudgetExceeded"></a>
 ```go
-var RetryBudgetExceeded *errs.Error
+var RetryBudgetExceeded error
 ```
 
 RetryBudgetExceeded is returned when the shared retry budget refused the next attempt; the last attempt's error is its cause.
@@ -343,7 +343,7 @@ Code `0.2.8.8` · reason `RETRY_BUDGET_EXCEEDED` · public "The operation failed
 
 <a name="RetryExhausted"></a>
 ```go
-var RetryExhausted *errs.Error
+var RetryExhausted error
 ```
 
 RetryExhausted is returned when the retry budget is spent.
@@ -354,7 +354,7 @@ Code `0.2.8.1` · reason `RETRY_EXHAUSTED` · public "The operation failed after
 
 <a name="Throttled"></a>
 ```go
-var Throttled *errs.Error
+var Throttled error
 ```
 
 Throttled is returned when NewAdaptiveThrottle refused the call on the client side, without sending it. It carries HTTP 503.
@@ -365,7 +365,7 @@ Code `0.2.8.9` · reason `THROTTLED` · public "The call was throttled on the cl
 
 <a name="TimeoutExceeded"></a>
 ```go
-var TimeoutExceeded *errs.Error
+var TimeoutExceeded error
 ```
 
 TimeoutExceeded is returned when an operation outruns its deadline. It carries HTTP 504: the call was made and its answer did not arrive in time.

@@ -115,7 +115,7 @@ Format is the name TLV is registered under. It is an untyped constant, so it goe
 
 <a name="DepthExceeded"></a>
 ```go
-var DepthExceeded *errs.Error
+var DepthExceeded error
 ```
 
 DepthExceeded is the sentinel of [CodeDepthExceeded](#CodeDepthExceeded).
@@ -126,7 +126,7 @@ Code `0.3.22.4` · reason `DEPTH_EXCEEDED` · public "TLV nesting depth exceeds 
 
 <a name="MarshalFailed"></a>
 ```go
-var MarshalFailed *errs.Error
+var MarshalFailed error
 ```
 
 MarshalFailed is the sentinel of [CodeMarshalFailed](#CodeMarshalFailed).
@@ -137,7 +137,7 @@ Code `0.3.22.1` · reason `MARSHAL_FAILED` · public "TLV encoding failed"
 
 <a name="SizeExceeded"></a>
 ```go
-var SizeExceeded *errs.Error
+var SizeExceeded error
 ```
 
 SizeExceeded is the sentinel of [CodeSizeExceeded](#CodeSizeExceeded).
@@ -148,7 +148,7 @@ Code `0.3.22.5` · reason `SIZE_EXCEEDED` · public "TLV input exceeds size limi
 
 <a name="Truncated"></a>
 ```go
-var Truncated *errs.Error
+var Truncated error
 ```
 
 Truncated is the sentinel of [CodeTruncated](#CodeTruncated).
@@ -159,7 +159,7 @@ Code `0.3.22.6` · reason `TRUNCATED` · public "TLV buffer truncated"
 
 <a name="UnmarshalFailed"></a>
 ```go
-var UnmarshalFailed *errs.Error
+var UnmarshalFailed error
 ```
 
 UnmarshalFailed is the sentinel of [CodeUnmarshalFailed](#CodeUnmarshalFailed).
@@ -170,7 +170,7 @@ Code `0.3.22.2` · reason `UNMARSHAL_FAILED` · public "TLV decoding failed"
 
 <a name="UnsupportedType"></a>
 ```go
-var UnsupportedType *errs.Error
+var UnsupportedType error
 ```
 
 UnsupportedType is the sentinel of [CodeUnsupportedType](#CodeUnsupportedType).

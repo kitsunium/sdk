@@ -694,31 +694,37 @@ packages:
               is loaded; the fields name the rule and the field.
             name: PolicyInvalid
             reexport: corebpf.PolicyInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               NotLinked refuses a call no backend can serve: the program does not
               import third-party/ebpf/cgroup.
             name: NotLinked
             reexport: corebpf.NotLinked
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: LoadRefused wraps the kernel's refusal to create a program or a map.
             name: LoadRefused
             reexport: corebpf.LoadRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: AttachFailed wraps a control group that did not take a program.
             name: AttachFailed
             reexport: corebpf.AttachFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ProgramFailed wraps a detach or a counter read that failed.
             name: ProgramFailed
             reexport: corebpf.ProgramFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               UnsupportedPlatform is the backend's answer off Linux on amd64 and
               arm64.
             name: UnsupportedPlatform
             reexport: coreproc.UnsupportedPlatform
-            type: "*errs.Error"
+            type: error
+            typed: true
       - const:
           - doc: AnyNumber is the wildcard of a device rule's Major or Minor.
             name: AnyNumber
