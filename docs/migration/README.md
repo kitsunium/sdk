@@ -81,4 +81,6 @@ Join `docs/error-codes.yaml` on package and constant. The allocating symbol's ef
 
 ## Handoff
 
+The [S02 consumer suite and measured budgets](reference/README.md) pin the starting revision and the integrated inventory separately. Keep the synthetic inputs and the expected refusals with their destination owners.
+
 S02 captures observed behaviour and budgets after F01. Until [F28](https://github.com/kitsunium/framework/issues/29) verifies the external product, a destination entry authorizes no deletion. For every removal record the original ID, the verified destination SHA and test evidence or explicit retirement decision, then the SDK removal commit in the cleanup issue. Reconcile HEAD changes separately. Keep this inventory pinned after moves. Revert the inventory change alone to roll back S01. No runtime, tag or published module changes are required.

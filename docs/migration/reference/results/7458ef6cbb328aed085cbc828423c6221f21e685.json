@@ -1,0 +1,1277 @@
+{
+  "schema": 1,
+  "source": "7458ef6cbb328aed085cbc828423c6221f21e685",
+  "harness": "88f07ddf8f0a644a4b44c46c9444f6869252ba86b62638f1a94ddf6203db538d",
+  "environment": {
+    "os": "linux",
+    "arch": "amd64",
+    "kernel": "6.12.101+deb13-amd64",
+    "cpu": "AMD EPYC 7351P 16-Core Processor",
+    "node": "v22.23.2",
+    "go": "go1.27.5",
+    "cgo": 0,
+    "goMaxProcs": 1
+  },
+  "results": {
+    "cli": {
+      "output": "ok\n",
+      "files": [],
+      "dependencies": [
+        "github.com/kitsunium/sdk/framework/app",
+        "github.com/kitsunium/sdk/framework/git",
+        "github.com/kitsunium/sdk/framework/internal/app",
+        "github.com/kitsunium/sdk/framework/internal/app/plug",
+        "github.com/kitsunium/sdk/framework/internal/core/git",
+        "github.com/kitsunium/sdk/framework/internal/service/git",
+        "github.com/kitsunium/sdk/framework/model",
+        "github.com/kitsunium/sdk/framework/model/internal/core",
+        "github.com/kitsunium/sdk/framework/telemetry",
+        "github.com/kitsunium/sdk/internal/core/app/config",
+        "github.com/kitsunium/sdk/internal/core/app/health",
+        "github.com/kitsunium/sdk/internal/core/app/id",
+        "github.com/kitsunium/sdk/internal/core/app/lifecycle",
+        "github.com/kitsunium/sdk/internal/core/app/lock",
+        "github.com/kitsunium/sdk/internal/core/app/mail",
+        "github.com/kitsunium/sdk/internal/core/app/resilience",
+        "github.com/kitsunium/sdk/internal/core/app/validation",
+        "github.com/kitsunium/sdk/internal/core/crypto",
+        "github.com/kitsunium/sdk/internal/core/data/codec",
+        "github.com/kitsunium/sdk/internal/core/data/codec/json",
+        "github.com/kitsunium/sdk/internal/core/data/codec/jsonpatch",
+        "github.com/kitsunium/sdk/internal/core/data/codec/scratch",
+        "github.com/kitsunium/sdk/internal/core/data/codec/strictjson",
+        "github.com/kitsunium/sdk/internal/core/data/vfs",
+        "github.com/kitsunium/sdk/internal/core/net",
+        "github.com/kitsunium/sdk/internal/core/net/http2",
+        "github.com/kitsunium/sdk/internal/core/observe/logger",
+        "github.com/kitsunium/sdk/internal/core/observe/logger/level",
+        "github.com/kitsunium/sdk/internal/core/observe/logger/middleware/async",
+        "github.com/kitsunium/sdk/internal/core/observe/logger/middleware/multi",
+        "github.com/kitsunium/sdk/internal/core/observe/logger/sink/console",
+        "github.com/kitsunium/sdk/internal/core/observe/logger/writer",
+        "github.com/kitsunium/sdk/internal/core/observe/logger/writer/otlpjson",
+        "github.com/kitsunium/sdk/internal/core/observe/metrics",
+        "github.com/kitsunium/sdk/internal/core/observe/otel",
+        "github.com/kitsunium/sdk/internal/core/observe/trace",
+        "github.com/kitsunium/sdk/internal/core/proc",
+        "github.com/kitsunium/sdk/internal/core/proc/ipc",
+        "github.com/kitsunium/sdk/internal/core/security/authz",
+        "github.com/kitsunium/sdk/internal/core/security/redact",
+        "github.com/kitsunium/sdk/internal/core/security/secret",
+        "github.com/kitsunium/sdk/internal/kernel/backoff",
+        "github.com/kitsunium/sdk/internal/kernel/clock",
+        "github.com/kitsunium/sdk/internal/kernel/collections/cache",
+        "github.com/kitsunium/sdk/internal/kernel/collections/ring",
+        "github.com/kitsunium/sdk/internal/kernel/concur/buffer",
+        "github.com/kitsunium/sdk/internal/kernel/concur/commit",
+        "github.com/kitsunium/sdk/internal/kernel/concur/group",
+        "github.com/kitsunium/sdk/internal/kernel/concur/recycler",
+        "github.com/kitsunium/sdk/internal/kernel/concur/snapshot",
+        "github.com/kitsunium/sdk/internal/kernel/concur/worker",
+        "github.com/kitsunium/sdk/internal/kernel/errs",
+        "github.com/kitsunium/sdk/internal/kernel/fs/flock",
+        "github.com/kitsunium/sdk/internal/kernel/fs/pathchain",
+        "github.com/kitsunium/sdk/internal/kernel/jsonenc",
+        "github.com/kitsunium/sdk/internal/kernel/plugin",
+        "github.com/kitsunium/sdk/internal/kernel/semver",
+        "github.com/kitsunium/sdk/internal/kernel/swar",
+        "github.com/kitsunium/sdk/internal/service/app/config",
+        "github.com/kitsunium/sdk/internal/service/app/health",
+        "github.com/kitsunium/sdk/internal/service/app/id",
+        "github.com/kitsunium/sdk/internal/service/app/lifecycle",
+        "github.com/kitsunium/sdk/internal/service/app/lock",
+        "github.com/kitsunium/sdk/internal/service/app/mail",
+        "github.com/kitsunium/sdk/internal/service/app/resilience",
+        "github.com/kitsunium/sdk/internal/service/app/validation",
+        "github.com/kitsunium/sdk/internal/service/crypto/aead/aesgcm",
+        "github.com/kitsunium/sdk/internal/service/crypto/aead/streamaead",
+        "github.com/kitsunium/sdk/internal/service/crypto/hash/stdhash",
+        "github.com/kitsunium/sdk/internal/service/crypto/kdf/hkdfsha256",
+        "github.com/kitsunium/sdk/internal/service/crypto/kdf/keytree",
+        "github.com/kitsunium/sdk/internal/service/crypto/key/keyenvelope",
+        "github.com/kitsunium/sdk/internal/service/crypto/mac/hmacsha2",
+        "github.com/kitsunium/sdk/internal/service/crypto/password/commonpw",
+        "github.com/kitsunium/sdk/internal/service/crypto/password/pbkdf2pw",
+        "github.com/kitsunium/sdk/internal/service/data/codec/json",
+        "github.com/kitsunium/sdk/internal/service/data/codec/jsonpatch",
+        "github.com/kitsunium/sdk/internal/service/data/codec/jsonshape",
+        "github.com/kitsunium/sdk/internal/service/data/codec/strictjson",
+        "github.com/kitsunium/sdk/internal/service/data/codec/strictjson/httpbody",
+        "github.com/kitsunium/sdk/internal/service/data/vfs",
+        "github.com/kitsunium/sdk/internal/service/observe/internal/otlp",
+        "github.com/kitsunium/sdk/internal/service/observe/logger",
+        "github.com/kitsunium/sdk/internal/service/observe/logger/encoder",
+        "github.com/kitsunium/sdk/internal/service/observe/logger/middleware/async",
+        "github.com/kitsunium/sdk/internal/service/observe/logger/middleware/multi",
+        "github.com/kitsunium/sdk/internal/service/observe/logger/sink/console",
+        "github.com/kitsunium/sdk/internal/service/observe/logger/sink/memory",
+        "github.com/kitsunium/sdk/internal/service/observe/logger/writer/levelgate",
+        "github.com/kitsunium/sdk/internal/service/observe/logger/writer/otlpjson",
+        "github.com/kitsunium/sdk/internal/service/observe/metrics",
+        "github.com/kitsunium/sdk/internal/service/observe/trace",
+        "github.com/kitsunium/sdk/internal/service/proc/buildinfo",
+        "github.com/kitsunium/sdk/internal/service/proc/ipc",
+        "github.com/kitsunium/sdk/internal/service/proc/signal",
+        "github.com/kitsunium/sdk/internal/service/proc/systemd/notify",
+        "github.com/kitsunium/sdk/internal/service/security/authz",
+        "github.com/kitsunium/sdk/internal/service/security/redact",
+        "github.com/kitsunium/sdk/internal/service/security/secret",
+        "github.com/kitsunium/sdk/pkg/v1/app/config",
+        "github.com/kitsunium/sdk/pkg/v1/app/health",
+        "github.com/kitsunium/sdk/pkg/v1/app/id",
+        "github.com/kitsunium/sdk/pkg/v1/app/lifecycle",
+        "github.com/kitsunium/sdk/pkg/v1/app/lock",
+        "github.com/kitsunium/sdk/pkg/v1/app/mail",
+        "github.com/kitsunium/sdk/pkg/v1/app/resilience",
+        "github.com/kitsunium/sdk/pkg/v1/app/validation",
+        "github.com/kitsunium/sdk/pkg/v1/clock",
+        "github.com/kitsunium/sdk/pkg/v1/concur/group",
+        "github.com/kitsunium/sdk/pkg/v1/concur/snapshot",
+        "github.com/kitsunium/sdk/pkg/v1/crypto",
+        "github.com/kitsunium/sdk/pkg/v1/crypto/hash",
+        "github.com/kitsunium/sdk/pkg/v1/crypto/kdf",
+        "github.com/kitsunium/sdk/pkg/v1/crypto/mac",
+        "github.com/kitsunium/sdk/pkg/v1/crypto/password",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/json",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/jsonpatch",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/jsonshape",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/strictjson",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/strictjson/httpbody",
+        "github.com/kitsunium/sdk/pkg/v1/data/vfs",
+        "github.com/kitsunium/sdk/pkg/v1/errs",
+        "github.com/kitsunium/sdk/pkg/v1/observe/logger",
+        "github.com/kitsunium/sdk/pkg/v1/observe/metrics",
+        "github.com/kitsunium/sdk/pkg/v1/observe/trace",
+        "github.com/kitsunium/sdk/pkg/v1/proc",
+        "github.com/kitsunium/sdk/pkg/v1/proc/buildinfo",
+        "github.com/kitsunium/sdk/pkg/v1/proc/ipc",
+        "github.com/kitsunium/sdk/pkg/v1/proc/signal",
+        "github.com/kitsunium/sdk/pkg/v1/security/authz",
+        "github.com/kitsunium/sdk/pkg/v1/security/redact",
+        "github.com/kitsunium/sdk/pkg/v1/security/secret"
+      ],
+      "initializers": [
+        "github.com/kitsunium/sdk/framework/app",
+        "github.com/kitsunium/sdk/framework/internal/app",
+        "github.com/kitsunium/sdk/framework/internal/service/git",
+        "github.com/kitsunium/sdk/framework/model",
+        "github.com/kitsunium/sdk/framework/model/internal/core",
+        "github.com/kitsunium/sdk/internal/core/data/codec/scratch",
+        "github.com/kitsunium/sdk/internal/core/proc",
+        "github.com/kitsunium/sdk/internal/kernel/collections/cache",
+        "github.com/kitsunium/sdk/internal/kernel/concur/buffer",
+        "github.com/kitsunium/sdk/internal/kernel/errs",
+        "github.com/kitsunium/sdk/internal/kernel/jsonenc",
+        "github.com/kitsunium/sdk/internal/service/app/config",
+        "github.com/kitsunium/sdk/internal/service/app/id",
+        "github.com/kitsunium/sdk/internal/service/app/mail",
+        "github.com/kitsunium/sdk/internal/service/app/validation",
+        "github.com/kitsunium/sdk/internal/service/crypto/aead/aesgcm",
+        "github.com/kitsunium/sdk/internal/service/crypto/aead/streamaead",
+        "github.com/kitsunium/sdk/internal/service/crypto/hash/stdhash",
+        "github.com/kitsunium/sdk/internal/service/crypto/kdf/hkdfsha256",
+        "github.com/kitsunium/sdk/internal/service/crypto/mac/hmacsha2",
+        "github.com/kitsunium/sdk/internal/service/crypto/password/commonpw",
+        "github.com/kitsunium/sdk/internal/service/crypto/password/pbkdf2pw",
+        "github.com/kitsunium/sdk/internal/service/data/codec/json",
+        "github.com/kitsunium/sdk/internal/service/data/codec/jsonshape",
+        "github.com/kitsunium/sdk/internal/service/data/vfs",
+        "github.com/kitsunium/sdk/internal/service/observe/logger",
+        "github.com/kitsunium/sdk/internal/service/observe/logger/writer/otlpjson",
+        "github.com/kitsunium/sdk/internal/service/observe/metrics",
+        "github.com/kitsunium/sdk/internal/service/observe/trace",
+        "github.com/kitsunium/sdk/internal/service/proc/buildinfo",
+        "github.com/kitsunium/sdk/internal/service/proc/systemd/notify",
+        "github.com/kitsunium/sdk/internal/service/security/redact",
+        "github.com/kitsunium/sdk/pkg/v1/app/config",
+        "github.com/kitsunium/sdk/pkg/v1/app/health",
+        "github.com/kitsunium/sdk/pkg/v1/app/id",
+        "github.com/kitsunium/sdk/pkg/v1/app/lifecycle",
+        "github.com/kitsunium/sdk/pkg/v1/app/lock",
+        "github.com/kitsunium/sdk/pkg/v1/app/mail",
+        "github.com/kitsunium/sdk/pkg/v1/app/resilience",
+        "github.com/kitsunium/sdk/pkg/v1/app/validation",
+        "github.com/kitsunium/sdk/pkg/v1/clock",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/json",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/jsonpatch",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/strictjson",
+        "github.com/kitsunium/sdk/pkg/v1/data/vfs",
+        "github.com/kitsunium/sdk/pkg/v1/observe/logger",
+        "github.com/kitsunium/sdk/pkg/v1/observe/metrics",
+        "github.com/kitsunium/sdk/pkg/v1/observe/trace",
+        "github.com/kitsunium/sdk/pkg/v1/proc",
+        "github.com/kitsunium/sdk/pkg/v1/security/authz",
+        "github.com/kitsunium/sdk/pkg/v1/security/redact",
+        "github.com/kitsunium/sdk/pkg/v1/security/secret"
+      ],
+      "runs": [
+        {
+          "coldUs": 30590,
+          "allocations": 348,
+          "allocatedBytes": 27856,
+          "startupGoroutines": 1,
+          "binaryBytes": 15063249,
+          "packages": 132
+        },
+        {
+          "coldUs": 13374,
+          "allocations": 348,
+          "allocatedBytes": 27856,
+          "startupGoroutines": 1,
+          "binaryBytes": 15063249,
+          "packages": 132
+        },
+        {
+          "coldUs": 18504,
+          "allocations": 348,
+          "allocatedBytes": 27856,
+          "startupGoroutines": 1,
+          "binaryBytes": 15063249,
+          "packages": 132
+        },
+        {
+          "coldUs": 7542,
+          "allocations": 348,
+          "allocatedBytes": 27856,
+          "startupGoroutines": 1,
+          "binaryBytes": 15063249,
+          "packages": 132
+        },
+        {
+          "coldUs": 8914,
+          "allocations": 348,
+          "allocatedBytes": 27856,
+          "startupGoroutines": 1,
+          "binaryBytes": 15063249,
+          "packages": 132
+        },
+        {
+          "coldUs": 10755,
+          "allocations": 348,
+          "allocatedBytes": 27856,
+          "startupGoroutines": 1,
+          "binaryBytes": 15063249,
+          "packages": 132
+        },
+        {
+          "coldUs": 6407,
+          "allocations": 348,
+          "allocatedBytes": 27856,
+          "startupGoroutines": 1,
+          "binaryBytes": 15063249,
+          "packages": 132
+        },
+        {
+          "coldUs": 6777,
+          "allocations": 348,
+          "allocatedBytes": 27856,
+          "startupGoroutines": 1,
+          "binaryBytes": 15063249,
+          "packages": 132
+        },
+        {
+          "coldUs": 6215,
+          "allocations": 348,
+          "allocatedBytes": 27856,
+          "startupGoroutines": 1,
+          "binaryBytes": 15063249,
+          "packages": 132
+        }
+      ],
+      "budgets": {
+        "coldUs": {
+          "median": 8914,
+          "mad": 2507,
+          "ceiling": 16435
+        },
+        "allocations": {
+          "median": 348,
+          "mad": 0,
+          "ceiling": 366
+        },
+        "allocatedBytes": {
+          "median": 27856,
+          "mad": 0,
+          "ceiling": 29249
+        },
+        "binaryBytes": {
+          "median": 15063249,
+          "mad": 0,
+          "ceiling": 15364514
+        },
+        "packages": {
+          "median": 132,
+          "mad": 0,
+          "ceiling": 132
+        },
+        "startupGoroutines": {
+          "median": 1,
+          "mad": 0,
+          "ceiling": 1
+        }
+      }
+    },
+    "tcp": {
+      "output": "",
+      "files": [],
+      "dependencies": [
+        "github.com/kitsunium/sdk/internal/core/app/health",
+        "github.com/kitsunium/sdk/internal/core/net",
+        "github.com/kitsunium/sdk/internal/core/net/http2",
+        "github.com/kitsunium/sdk/internal/core/observe/logger",
+        "github.com/kitsunium/sdk/internal/core/observe/logger/level",
+        "github.com/kitsunium/sdk/internal/core/observe/metrics",
+        "github.com/kitsunium/sdk/internal/core/observe/otel",
+        "github.com/kitsunium/sdk/internal/core/observe/trace",
+        "github.com/kitsunium/sdk/internal/core/proc",
+        "github.com/kitsunium/sdk/internal/kernel/backoff",
+        "github.com/kitsunium/sdk/internal/kernel/clock",
+        "github.com/kitsunium/sdk/internal/kernel/concur/buffer",
+        "github.com/kitsunium/sdk/internal/kernel/concur/recycler",
+        "github.com/kitsunium/sdk/internal/kernel/concur/snapshot",
+        "github.com/kitsunium/sdk/internal/kernel/concur/worker",
+        "github.com/kitsunium/sdk/internal/kernel/errs",
+        "github.com/kitsunium/sdk/internal/kernel/plugin",
+        "github.com/kitsunium/sdk/internal/kernel/swar",
+        "github.com/kitsunium/sdk/internal/service/net/http1",
+        "github.com/kitsunium/sdk/internal/service/net/loop",
+        "github.com/kitsunium/sdk/internal/service/net/server",
+        "github.com/kitsunium/sdk/internal/service/net/static",
+        "github.com/kitsunium/sdk/internal/service/net/tlsid",
+        "github.com/kitsunium/sdk/internal/service/proc/internal/cgroupfs",
+        "github.com/kitsunium/sdk/internal/service/proc/memlimit",
+        "github.com/kitsunium/sdk/internal/service/proc/systemd/listen",
+        "github.com/kitsunium/sdk/pkg/v1/net/server",
+        "github.com/kitsunium/sdk/pkg/v1/net/tlsid"
+      ],
+      "initializers": [
+        "github.com/kitsunium/sdk/internal/core/proc",
+        "github.com/kitsunium/sdk/internal/kernel/concur/buffer",
+        "github.com/kitsunium/sdk/internal/kernel/errs",
+        "github.com/kitsunium/sdk/internal/service/net/http1",
+        "github.com/kitsunium/sdk/internal/service/net/loop",
+        "github.com/kitsunium/sdk/internal/service/net/server",
+        "github.com/kitsunium/sdk/pkg/v1/net/server",
+        "github.com/kitsunium/sdk/pkg/v1/net/tlsid"
+      ],
+      "runs": [
+        {
+          "coldUs": 5479,
+          "allocations": 125,
+          "allocatedBytes": 91048,
+          "startupGoroutines": 1,
+          "binaryBytes": 10659849,
+          "packages": 28
+        },
+        {
+          "coldUs": 5761,
+          "allocations": 125,
+          "allocatedBytes": 91048,
+          "startupGoroutines": 1,
+          "binaryBytes": 10659849,
+          "packages": 28
+        },
+        {
+          "coldUs": 7004,
+          "allocations": 125,
+          "allocatedBytes": 91048,
+          "startupGoroutines": 1,
+          "binaryBytes": 10659849,
+          "packages": 28
+        },
+        {
+          "coldUs": 7469,
+          "allocations": 125,
+          "allocatedBytes": 91048,
+          "startupGoroutines": 1,
+          "binaryBytes": 10659849,
+          "packages": 28
+        },
+        {
+          "coldUs": 5785,
+          "allocations": 125,
+          "allocatedBytes": 91048,
+          "startupGoroutines": 1,
+          "binaryBytes": 10659849,
+          "packages": 28
+        },
+        {
+          "coldUs": 10969,
+          "allocations": 125,
+          "allocatedBytes": 91064,
+          "startupGoroutines": 1,
+          "binaryBytes": 10659849,
+          "packages": 28
+        },
+        {
+          "coldUs": 7741,
+          "allocations": 125,
+          "allocatedBytes": 91048,
+          "startupGoroutines": 1,
+          "binaryBytes": 10659849,
+          "packages": 28
+        },
+        {
+          "coldUs": 9383,
+          "allocations": 126,
+          "allocatedBytes": 91208,
+          "startupGoroutines": 1,
+          "binaryBytes": 10659849,
+          "packages": 28
+        },
+        {
+          "coldUs": 9218,
+          "allocations": 125,
+          "allocatedBytes": 91048,
+          "startupGoroutines": 1,
+          "binaryBytes": 10659849,
+          "packages": 28
+        }
+      ],
+      "budgets": {
+        "coldUs": {
+          "median": 7469,
+          "mad": 1708,
+          "ceiling": 12593
+        },
+        "allocations": {
+          "median": 125,
+          "mad": 0,
+          "ceiling": 132
+        },
+        "allocatedBytes": {
+          "median": 91048,
+          "mad": 0,
+          "ceiling": 95601
+        },
+        "binaryBytes": {
+          "median": 10659849,
+          "mad": 0,
+          "ceiling": 10873046
+        },
+        "packages": {
+          "median": 28,
+          "mad": 0,
+          "ceiling": 28
+        },
+        "startupGoroutines": {
+          "median": 1,
+          "mad": 0,
+          "ceiling": 1
+        }
+      }
+    },
+    "http": {
+      "output": "",
+      "files": [],
+      "dependencies": [
+        "github.com/kitsunium/sdk/internal/core/app/health",
+        "github.com/kitsunium/sdk/internal/core/net",
+        "github.com/kitsunium/sdk/internal/core/net/http2",
+        "github.com/kitsunium/sdk/internal/core/observe/logger",
+        "github.com/kitsunium/sdk/internal/core/observe/logger/level",
+        "github.com/kitsunium/sdk/internal/core/observe/metrics",
+        "github.com/kitsunium/sdk/internal/core/observe/otel",
+        "github.com/kitsunium/sdk/internal/core/observe/trace",
+        "github.com/kitsunium/sdk/internal/core/proc",
+        "github.com/kitsunium/sdk/internal/kernel/backoff",
+        "github.com/kitsunium/sdk/internal/kernel/clock",
+        "github.com/kitsunium/sdk/internal/kernel/concur/buffer",
+        "github.com/kitsunium/sdk/internal/kernel/concur/recycler",
+        "github.com/kitsunium/sdk/internal/kernel/concur/snapshot",
+        "github.com/kitsunium/sdk/internal/kernel/concur/worker",
+        "github.com/kitsunium/sdk/internal/kernel/errs",
+        "github.com/kitsunium/sdk/internal/kernel/plugin",
+        "github.com/kitsunium/sdk/internal/kernel/swar",
+        "github.com/kitsunium/sdk/internal/service/net/http1",
+        "github.com/kitsunium/sdk/internal/service/net/loop",
+        "github.com/kitsunium/sdk/internal/service/net/server",
+        "github.com/kitsunium/sdk/internal/service/net/static",
+        "github.com/kitsunium/sdk/internal/service/net/tlsid",
+        "github.com/kitsunium/sdk/internal/service/proc/internal/cgroupfs",
+        "github.com/kitsunium/sdk/internal/service/proc/memlimit",
+        "github.com/kitsunium/sdk/internal/service/proc/systemd/listen",
+        "github.com/kitsunium/sdk/pkg/v1/net/server",
+        "github.com/kitsunium/sdk/pkg/v1/net/tlsid"
+      ],
+      "initializers": [
+        "github.com/kitsunium/sdk/internal/core/proc",
+        "github.com/kitsunium/sdk/internal/kernel/concur/buffer",
+        "github.com/kitsunium/sdk/internal/kernel/errs",
+        "github.com/kitsunium/sdk/internal/service/net/http1",
+        "github.com/kitsunium/sdk/internal/service/net/loop",
+        "github.com/kitsunium/sdk/internal/service/net/server",
+        "github.com/kitsunium/sdk/pkg/v1/net/server",
+        "github.com/kitsunium/sdk/pkg/v1/net/tlsid"
+      ],
+      "runs": [
+        {
+          "coldUs": 10003,
+          "allocations": 347,
+          "allocatedBytes": 177472,
+          "startupGoroutines": 1,
+          "binaryBytes": 11339754,
+          "packages": 28
+        },
+        {
+          "coldUs": 9177,
+          "allocations": 346,
+          "allocatedBytes": 177312,
+          "startupGoroutines": 1,
+          "binaryBytes": 11339754,
+          "packages": 28
+        },
+        {
+          "coldUs": 9538,
+          "allocations": 347,
+          "allocatedBytes": 177472,
+          "startupGoroutines": 1,
+          "binaryBytes": 11339754,
+          "packages": 28
+        },
+        {
+          "coldUs": 13733,
+          "allocations": 346,
+          "allocatedBytes": 177312,
+          "startupGoroutines": 1,
+          "binaryBytes": 11339754,
+          "packages": 28
+        },
+        {
+          "coldUs": 12439,
+          "allocations": 346,
+          "allocatedBytes": 177312,
+          "startupGoroutines": 1,
+          "binaryBytes": 11339754,
+          "packages": 28
+        },
+        {
+          "coldUs": 11196,
+          "allocations": 347,
+          "allocatedBytes": 177472,
+          "startupGoroutines": 1,
+          "binaryBytes": 11339754,
+          "packages": 28
+        },
+        {
+          "coldUs": 11564,
+          "allocations": 347,
+          "allocatedBytes": 177472,
+          "startupGoroutines": 1,
+          "binaryBytes": 11339754,
+          "packages": 28
+        },
+        {
+          "coldUs": 10191,
+          "allocations": 346,
+          "allocatedBytes": 177312,
+          "startupGoroutines": 1,
+          "binaryBytes": 11339754,
+          "packages": 28
+        },
+        {
+          "coldUs": 7337,
+          "allocations": 347,
+          "allocatedBytes": 177472,
+          "startupGoroutines": 1,
+          "binaryBytes": 11339754,
+          "packages": 28
+        }
+      ],
+      "budgets": {
+        "coldUs": {
+          "median": 10191,
+          "mad": 1014,
+          "ceiling": 13233
+        },
+        "allocations": {
+          "median": 347,
+          "mad": 0,
+          "ceiling": 365
+        },
+        "allocatedBytes": {
+          "median": 177472,
+          "mad": 0,
+          "ceiling": 186346
+        },
+        "binaryBytes": {
+          "median": 11339754,
+          "mad": 0,
+          "ceiling": 11566550
+        },
+        "packages": {
+          "median": 28,
+          "mad": 0,
+          "ceiling": 28
+        },
+        "startupGoroutines": {
+          "median": 1,
+          "mad": 0,
+          "ceiling": 1
+        }
+      }
+    },
+    "codec": {
+      "output": "",
+      "files": [],
+      "dependencies": [
+        "github.com/kitsunium/sdk/internal/core/data/codec",
+        "github.com/kitsunium/sdk/internal/core/data/codec/asn1",
+        "github.com/kitsunium/sdk/internal/core/data/codec/baseenc",
+        "github.com/kitsunium/sdk/internal/core/data/codec/bson",
+        "github.com/kitsunium/sdk/internal/core/data/codec/cbor",
+        "github.com/kitsunium/sdk/internal/core/data/codec/csv",
+        "github.com/kitsunium/sdk/internal/core/data/codec/flatbuffers",
+        "github.com/kitsunium/sdk/internal/core/data/codec/form",
+        "github.com/kitsunium/sdk/internal/core/data/codec/json",
+        "github.com/kitsunium/sdk/internal/core/data/codec/msgpack",
+        "github.com/kitsunium/sdk/internal/core/data/codec/multipart",
+        "github.com/kitsunium/sdk/internal/core/data/codec/ndjson",
+        "github.com/kitsunium/sdk/internal/core/data/codec/pem",
+        "github.com/kitsunium/sdk/internal/core/data/codec/scratch",
+        "github.com/kitsunium/sdk/internal/core/data/codec/tlv",
+        "github.com/kitsunium/sdk/internal/core/data/codec/toml",
+        "github.com/kitsunium/sdk/internal/core/data/codec/xml",
+        "github.com/kitsunium/sdk/internal/core/data/codec/yaml",
+        "github.com/kitsunium/sdk/internal/core/data/transform",
+        "github.com/kitsunium/sdk/internal/kernel/concur/recycler",
+        "github.com/kitsunium/sdk/internal/kernel/concur/snapshot",
+        "github.com/kitsunium/sdk/internal/kernel/errs",
+        "github.com/kitsunium/sdk/internal/kernel/jsonenc",
+        "github.com/kitsunium/sdk/internal/kernel/plugin",
+        "github.com/kitsunium/sdk/internal/kernel/swar",
+        "github.com/kitsunium/sdk/internal/service/data/codec/asn1",
+        "github.com/kitsunium/sdk/internal/service/data/codec/baseenc",
+        "github.com/kitsunium/sdk/internal/service/data/codec/bson",
+        "github.com/kitsunium/sdk/internal/service/data/codec/cbor",
+        "github.com/kitsunium/sdk/internal/service/data/codec/csv",
+        "github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers",
+        "github.com/kitsunium/sdk/internal/service/data/codec/form",
+        "github.com/kitsunium/sdk/internal/service/data/codec/json",
+        "github.com/kitsunium/sdk/internal/service/data/codec/msgpack",
+        "github.com/kitsunium/sdk/internal/service/data/codec/multipart",
+        "github.com/kitsunium/sdk/internal/service/data/codec/ndjson",
+        "github.com/kitsunium/sdk/internal/service/data/codec/pem",
+        "github.com/kitsunium/sdk/internal/service/data/codec/tlv",
+        "github.com/kitsunium/sdk/internal/service/data/codec/toml",
+        "github.com/kitsunium/sdk/internal/service/data/codec/xml",
+        "github.com/kitsunium/sdk/internal/service/data/codec/yaml",
+        "github.com/kitsunium/sdk/internal/service/data/transform",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/asn1",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/baseenc",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/bson",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/cbor",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/csv",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/flatbuffers",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/form",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/json",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/msgpack",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/multipart",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/ndjson",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/pem",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/tlv",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/toml",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/xml",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/yaml",
+        "github.com/kitsunium/sdk/pkg/v1/data/transform",
+        "github.com/kitsunium/sdk/pkg/v1/errs"
+      ],
+      "initializers": [
+        "github.com/kitsunium/sdk/internal/core/data/codec/scratch",
+        "github.com/kitsunium/sdk/internal/kernel/errs",
+        "github.com/kitsunium/sdk/internal/kernel/jsonenc",
+        "github.com/kitsunium/sdk/internal/service/data/codec/asn1",
+        "github.com/kitsunium/sdk/internal/service/data/codec/baseenc",
+        "github.com/kitsunium/sdk/internal/service/data/codec/bson",
+        "github.com/kitsunium/sdk/internal/service/data/codec/cbor",
+        "github.com/kitsunium/sdk/internal/service/data/codec/csv",
+        "github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers",
+        "github.com/kitsunium/sdk/internal/service/data/codec/form",
+        "github.com/kitsunium/sdk/internal/service/data/codec/json",
+        "github.com/kitsunium/sdk/internal/service/data/codec/msgpack",
+        "github.com/kitsunium/sdk/internal/service/data/codec/multipart",
+        "github.com/kitsunium/sdk/internal/service/data/codec/ndjson",
+        "github.com/kitsunium/sdk/internal/service/data/codec/pem",
+        "github.com/kitsunium/sdk/internal/service/data/codec/tlv",
+        "github.com/kitsunium/sdk/internal/service/data/codec/toml",
+        "github.com/kitsunium/sdk/internal/service/data/codec/xml",
+        "github.com/kitsunium/sdk/internal/service/data/codec/yaml",
+        "github.com/kitsunium/sdk/internal/service/data/transform",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/asn1",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/baseenc",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/bson",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/cbor",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/csv",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/flatbuffers",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/form",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/json",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/msgpack",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/multipart",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/ndjson",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/pem",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/tlv",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/toml",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/xml",
+        "github.com/kitsunium/sdk/pkg/v1/data/codec/yaml",
+        "github.com/kitsunium/sdk/pkg/v1/data/transform"
+      ],
+      "runs": [
+        {
+          "coldUs": 11574,
+          "allocations": 63,
+          "allocatedBytes": 4936,
+          "startupGoroutines": 1,
+          "binaryBytes": 8453692,
+          "packages": 61
+        },
+        {
+          "coldUs": 6739,
+          "allocations": 63,
+          "allocatedBytes": 4936,
+          "startupGoroutines": 1,
+          "binaryBytes": 8453692,
+          "packages": 61
+        },
+        {
+          "coldUs": 5720,
+          "allocations": 63,
+          "allocatedBytes": 4936,
+          "startupGoroutines": 1,
+          "binaryBytes": 8453692,
+          "packages": 61
+        },
+        {
+          "coldUs": 10542,
+          "allocations": 63,
+          "allocatedBytes": 4936,
+          "startupGoroutines": 1,
+          "binaryBytes": 8453692,
+          "packages": 61
+        },
+        {
+          "coldUs": 16181,
+          "allocations": 63,
+          "allocatedBytes": 4936,
+          "startupGoroutines": 1,
+          "binaryBytes": 8453692,
+          "packages": 61
+        },
+        {
+          "coldUs": 10098,
+          "allocations": 63,
+          "allocatedBytes": 4936,
+          "startupGoroutines": 1,
+          "binaryBytes": 8453692,
+          "packages": 61
+        },
+        {
+          "coldUs": 43035,
+          "allocations": 63,
+          "allocatedBytes": 4936,
+          "startupGoroutines": 1,
+          "binaryBytes": 8453692,
+          "packages": 61
+        },
+        {
+          "coldUs": 25887,
+          "allocations": 63,
+          "allocatedBytes": 4936,
+          "startupGoroutines": 1,
+          "binaryBytes": 8453692,
+          "packages": 61
+        },
+        {
+          "coldUs": 10778,
+          "allocations": 63,
+          "allocatedBytes": 4936,
+          "startupGoroutines": 1,
+          "binaryBytes": 8453692,
+          "packages": 61
+        }
+      ],
+      "budgets": {
+        "coldUs": {
+          "median": 10778,
+          "mad": 4039,
+          "ceiling": 22895
+        },
+        "allocations": {
+          "median": 63,
+          "mad": 0,
+          "ceiling": 67
+        },
+        "allocatedBytes": {
+          "median": 4936,
+          "mad": 0,
+          "ceiling": 5183
+        },
+        "binaryBytes": {
+          "median": 8453692,
+          "mad": 0,
+          "ceiling": 8622766
+        },
+        "packages": {
+          "median": 61,
+          "mad": 0,
+          "ceiling": 61
+        },
+        "startupGoroutines": {
+          "median": 1,
+          "mad": 0,
+          "ceiling": 1
+        }
+      }
+    },
+    "queue": {
+      "output": "",
+      "files": [],
+      "dependencies": [
+        "github.com/kitsunium/sdk/internal/core/data/queue",
+        "github.com/kitsunium/sdk/internal/core/data/sql",
+        "github.com/kitsunium/sdk/internal/core/data/vfs",
+        "github.com/kitsunium/sdk/internal/core/observe/logger",
+        "github.com/kitsunium/sdk/internal/core/observe/logger/level",
+        "github.com/kitsunium/sdk/internal/core/observe/otel",
+        "github.com/kitsunium/sdk/internal/core/observe/trace",
+        "github.com/kitsunium/sdk/internal/core/proc",
+        "github.com/kitsunium/sdk/internal/kernel/backoff",
+        "github.com/kitsunium/sdk/internal/kernel/clock",
+        "github.com/kitsunium/sdk/internal/kernel/collections/heap",
+        "github.com/kitsunium/sdk/internal/kernel/concur/commit",
+        "github.com/kitsunium/sdk/internal/kernel/concur/group",
+        "github.com/kitsunium/sdk/internal/kernel/concur/snapshot",
+        "github.com/kitsunium/sdk/internal/kernel/errs",
+        "github.com/kitsunium/sdk/internal/kernel/plugin",
+        "github.com/kitsunium/sdk/internal/service/data/queue",
+        "github.com/kitsunium/sdk/internal/service/data/sql",
+        "github.com/kitsunium/sdk/internal/service/data/vfs",
+        "github.com/kitsunium/sdk/pkg/v1/data/queue",
+        "github.com/kitsunium/sdk/pkg/v1/data/sql"
+      ],
+      "initializers": [
+        "github.com/kitsunium/sdk/internal/core/data/sql",
+        "github.com/kitsunium/sdk/internal/core/proc",
+        "github.com/kitsunium/sdk/internal/kernel/errs",
+        "github.com/kitsunium/sdk/internal/service/data/queue",
+        "github.com/kitsunium/sdk/internal/service/data/sql",
+        "github.com/kitsunium/sdk/internal/service/data/vfs",
+        "github.com/kitsunium/sdk/pkg/v1/data/queue",
+        "github.com/kitsunium/sdk/pkg/v1/data/sql"
+      ],
+      "runs": [
+        {
+          "coldUs": 4678,
+          "allocations": 24,
+          "allocatedBytes": 1784,
+          "startupGoroutines": 1,
+          "binaryBytes": 3513514,
+          "packages": 21
+        },
+        {
+          "coldUs": 4035,
+          "allocations": 24,
+          "allocatedBytes": 1784,
+          "startupGoroutines": 1,
+          "binaryBytes": 3513514,
+          "packages": 21
+        },
+        {
+          "coldUs": 5217,
+          "allocations": 24,
+          "allocatedBytes": 1784,
+          "startupGoroutines": 1,
+          "binaryBytes": 3513514,
+          "packages": 21
+        },
+        {
+          "coldUs": 9581,
+          "allocations": 24,
+          "allocatedBytes": 1784,
+          "startupGoroutines": 1,
+          "binaryBytes": 3513514,
+          "packages": 21
+        },
+        {
+          "coldUs": 10662,
+          "allocations": 24,
+          "allocatedBytes": 1784,
+          "startupGoroutines": 1,
+          "binaryBytes": 3513514,
+          "packages": 21
+        },
+        {
+          "coldUs": 4386,
+          "allocations": 24,
+          "allocatedBytes": 1784,
+          "startupGoroutines": 1,
+          "binaryBytes": 3513514,
+          "packages": 21
+        },
+        {
+          "coldUs": 10364,
+          "allocations": 24,
+          "allocatedBytes": 1784,
+          "startupGoroutines": 1,
+          "binaryBytes": 3513514,
+          "packages": 21
+        },
+        {
+          "coldUs": 6286,
+          "allocations": 24,
+          "allocatedBytes": 1784,
+          "startupGoroutines": 1,
+          "binaryBytes": 3513514,
+          "packages": 21
+        },
+        {
+          "coldUs": 10075,
+          "allocations": 24,
+          "allocatedBytes": 1784,
+          "startupGoroutines": 1,
+          "binaryBytes": 3513514,
+          "packages": 21
+        }
+      ],
+      "budgets": {
+        "coldUs": {
+          "median": 6286,
+          "mad": 2251,
+          "ceiling": 13039
+        },
+        "allocations": {
+          "median": 24,
+          "mad": 0,
+          "ceiling": 26
+        },
+        "allocatedBytes": {
+          "median": 1784,
+          "mad": 0,
+          "ceiling": 1874
+        },
+        "binaryBytes": {
+          "median": 3513514,
+          "mad": 0,
+          "ceiling": 3583785
+        },
+        "packages": {
+          "median": 21,
+          "mad": 0,
+          "ceiling": 21
+        },
+        "startupGoroutines": {
+          "median": 1,
+          "mad": 0,
+          "ceiling": 1
+        }
+      }
+    },
+    "store": {
+      "output": "",
+      "files": [
+        "records.json",
+        "records.json.d"
+      ],
+      "dependencies": [
+        "github.com/kitsunium/sdk/internal/core/data/docstore",
+        "github.com/kitsunium/sdk/internal/core/data/sql",
+        "github.com/kitsunium/sdk/internal/core/data/stream",
+        "github.com/kitsunium/sdk/internal/core/data/vfs",
+        "github.com/kitsunium/sdk/internal/core/observe/logger",
+        "github.com/kitsunium/sdk/internal/core/observe/logger/level",
+        "github.com/kitsunium/sdk/internal/core/observe/otel",
+        "github.com/kitsunium/sdk/internal/core/observe/trace",
+        "github.com/kitsunium/sdk/internal/core/proc",
+        "github.com/kitsunium/sdk/internal/kernel/backoff",
+        "github.com/kitsunium/sdk/internal/kernel/clock",
+        "github.com/kitsunium/sdk/internal/kernel/concur/commit",
+        "github.com/kitsunium/sdk/internal/kernel/concur/group",
+        "github.com/kitsunium/sdk/internal/kernel/concur/snapshot",
+        "github.com/kitsunium/sdk/internal/kernel/errs",
+        "github.com/kitsunium/sdk/internal/kernel/plugin",
+        "github.com/kitsunium/sdk/internal/service/data/docstore",
+        "github.com/kitsunium/sdk/internal/service/data/sql",
+        "github.com/kitsunium/sdk/internal/service/data/vfs",
+        "github.com/kitsunium/sdk/pkg/v1/data/docstore",
+        "github.com/kitsunium/sdk/pkg/v1/data/sql",
+        "github.com/kitsunium/sdk/pkg/v1/data/vfs"
+      ],
+      "initializers": [
+        "github.com/kitsunium/sdk/internal/core/data/sql",
+        "github.com/kitsunium/sdk/internal/core/proc",
+        "github.com/kitsunium/sdk/internal/kernel/errs",
+        "github.com/kitsunium/sdk/internal/service/data/sql",
+        "github.com/kitsunium/sdk/internal/service/data/vfs",
+        "github.com/kitsunium/sdk/pkg/v1/data/docstore",
+        "github.com/kitsunium/sdk/pkg/v1/data/sql",
+        "github.com/kitsunium/sdk/pkg/v1/data/vfs"
+      ],
+      "runs": [
+        {
+          "coldUs": 46464,
+          "allocations": 365,
+          "allocatedBytes": 41392,
+          "startupGoroutines": 1,
+          "binaryBytes": 4912377,
+          "packages": 22
+        },
+        {
+          "coldUs": 45220,
+          "allocations": 363,
+          "allocatedBytes": 41072,
+          "startupGoroutines": 1,
+          "binaryBytes": 4912377,
+          "packages": 22
+        },
+        {
+          "coldUs": 133966,
+          "allocations": 364,
+          "allocatedBytes": 41232,
+          "startupGoroutines": 1,
+          "binaryBytes": 4912377,
+          "packages": 22
+        },
+        {
+          "coldUs": 59339,
+          "allocations": 362,
+          "allocatedBytes": 40912,
+          "startupGoroutines": 1,
+          "binaryBytes": 4912377,
+          "packages": 22
+        },
+        {
+          "coldUs": 34494,
+          "allocations": 363,
+          "allocatedBytes": 41072,
+          "startupGoroutines": 1,
+          "binaryBytes": 4912377,
+          "packages": 22
+        },
+        {
+          "coldUs": 35374,
+          "allocations": 365,
+          "allocatedBytes": 41392,
+          "startupGoroutines": 1,
+          "binaryBytes": 4912377,
+          "packages": 22
+        },
+        {
+          "coldUs": 36658,
+          "allocations": 365,
+          "allocatedBytes": 41280,
+          "startupGoroutines": 1,
+          "binaryBytes": 4912377,
+          "packages": 22
+        },
+        {
+          "coldUs": 36568,
+          "allocations": 363,
+          "allocatedBytes": 41072,
+          "startupGoroutines": 1,
+          "binaryBytes": 4912377,
+          "packages": 22
+        },
+        {
+          "coldUs": 29428,
+          "allocations": 363,
+          "allocatedBytes": 41072,
+          "startupGoroutines": 1,
+          "binaryBytes": 4912377,
+          "packages": 22
+        }
+      ],
+      "budgets": {
+        "coldUs": {
+          "median": 36658,
+          "mad": 7230,
+          "ceiling": 58348
+        },
+        "allocations": {
+          "median": 363,
+          "mad": 1,
+          "ceiling": 382
+        },
+        "allocatedBytes": {
+          "median": 41072,
+          "mad": 160,
+          "ceiling": 43126
+        },
+        "binaryBytes": {
+          "median": 4912377,
+          "mad": 0,
+          "ceiling": 5010625
+        },
+        "packages": {
+          "median": 22,
+          "mad": 0,
+          "ceiling": 22
+        },
+        "startupGoroutines": {
+          "median": 1,
+          "mad": 0,
+          "ceiling": 1
+        }
+      }
+    },
+    "cluster": {
+      "output": "",
+      "files": [],
+      "dependencies": [
+        "github.com/kitsunium/sdk/internal/core/app/consensus",
+        "github.com/kitsunium/sdk/internal/core/app/health",
+        "github.com/kitsunium/sdk/internal/core/data/stream",
+        "github.com/kitsunium/sdk/internal/core/data/transform",
+        "github.com/kitsunium/sdk/internal/core/net",
+        "github.com/kitsunium/sdk/internal/core/net/http2",
+        "github.com/kitsunium/sdk/internal/core/observe/logger",
+        "github.com/kitsunium/sdk/internal/core/observe/logger/level",
+        "github.com/kitsunium/sdk/internal/core/observe/metrics",
+        "github.com/kitsunium/sdk/internal/core/observe/otel",
+        "github.com/kitsunium/sdk/internal/core/observe/trace",
+        "github.com/kitsunium/sdk/internal/core/proc",
+        "github.com/kitsunium/sdk/internal/kernel/backoff",
+        "github.com/kitsunium/sdk/internal/kernel/clock",
+        "github.com/kitsunium/sdk/internal/kernel/collections/heap",
+        "github.com/kitsunium/sdk/internal/kernel/concur/buffer",
+        "github.com/kitsunium/sdk/internal/kernel/concur/recycler",
+        "github.com/kitsunium/sdk/internal/kernel/concur/snapshot",
+        "github.com/kitsunium/sdk/internal/kernel/concur/worker",
+        "github.com/kitsunium/sdk/internal/kernel/errs",
+        "github.com/kitsunium/sdk/internal/kernel/fs/flock",
+        "github.com/kitsunium/sdk/internal/kernel/plugin",
+        "github.com/kitsunium/sdk/internal/kernel/swar",
+        "github.com/kitsunium/sdk/internal/service/app/consensus",
+        "github.com/kitsunium/sdk/internal/service/app/consensus/raft",
+        "github.com/kitsunium/sdk/internal/service/app/consensus/wire",
+        "github.com/kitsunium/sdk/internal/service/data/transform",
+        "github.com/kitsunium/sdk/internal/service/net/http1",
+        "github.com/kitsunium/sdk/internal/service/net/loop",
+        "github.com/kitsunium/sdk/internal/service/net/server",
+        "github.com/kitsunium/sdk/internal/service/net/static",
+        "github.com/kitsunium/sdk/internal/service/net/tlsid",
+        "github.com/kitsunium/sdk/internal/service/proc/internal/cgroupfs",
+        "github.com/kitsunium/sdk/internal/service/proc/memlimit",
+        "github.com/kitsunium/sdk/internal/service/proc/systemd/listen",
+        "github.com/kitsunium/sdk/pkg/v1/app/consensus"
+      ],
+      "initializers": [
+        "github.com/kitsunium/sdk/internal/core/proc",
+        "github.com/kitsunium/sdk/internal/kernel/concur/buffer",
+        "github.com/kitsunium/sdk/internal/kernel/errs",
+        "github.com/kitsunium/sdk/internal/service/app/consensus",
+        "github.com/kitsunium/sdk/internal/service/app/consensus/wire",
+        "github.com/kitsunium/sdk/internal/service/data/transform",
+        "github.com/kitsunium/sdk/internal/service/net/http1",
+        "github.com/kitsunium/sdk/internal/service/net/loop",
+        "github.com/kitsunium/sdk/internal/service/net/server",
+        "github.com/kitsunium/sdk/pkg/v1/app/consensus"
+      ],
+      "runs": [
+        {
+          "coldUs": 340666,
+          "allocations": 2018,
+          "allocatedBytes": 6069920,
+          "startupGoroutines": 1,
+          "binaryBytes": 7763188,
+          "packages": 36
+        },
+        {
+          "coldUs": 348113,
+          "allocations": 1979,
+          "allocatedBytes": 6076528,
+          "startupGoroutines": 1,
+          "binaryBytes": 7763188,
+          "packages": 36
+        },
+        {
+          "coldUs": 576904,
+          "allocations": 3383,
+          "allocatedBytes": 6357376,
+          "startupGoroutines": 1,
+          "binaryBytes": 7763188,
+          "packages": 36
+        },
+        {
+          "coldUs": 531192,
+          "allocations": 3369,
+          "allocatedBytes": 6346480,
+          "startupGoroutines": 1,
+          "binaryBytes": 7763188,
+          "packages": 36
+        },
+        {
+          "coldUs": 382950,
+          "allocations": 1987,
+          "allocatedBytes": 6077880,
+          "startupGoroutines": 1,
+          "binaryBytes": 7763188,
+          "packages": 36
+        },
+        {
+          "coldUs": 357895,
+          "allocations": 2197,
+          "allocatedBytes": 6089104,
+          "startupGoroutines": 1,
+          "binaryBytes": 7763188,
+          "packages": 36
+        },
+        {
+          "coldUs": 358245,
+          "allocations": 2218,
+          "allocatedBytes": 6092800,
+          "startupGoroutines": 1,
+          "binaryBytes": 7763188,
+          "packages": 36
+        },
+        {
+          "coldUs": 330775,
+          "allocations": 2277,
+          "allocatedBytes": 6117976,
+          "startupGoroutines": 1,
+          "binaryBytes": 7763188,
+          "packages": 36
+        },
+        {
+          "coldUs": 562322,
+          "allocations": 3507,
+          "allocatedBytes": 6386584,
+          "startupGoroutines": 1,
+          "binaryBytes": 7763188,
+          "packages": 36
+        }
+      ],
+      "budgets": {
+        "coldUs": {
+          "median": 358245,
+          "mad": 24705,
+          "ceiling": 432360
+        },
+        "allocations": {
+          "median": 2218,
+          "mad": 231,
+          "ceiling": 2911
+        },
+        "allocatedBytes": {
+          "median": 6092800,
+          "mad": 22880,
+          "ceiling": 6397440
+        },
+        "binaryBytes": {
+          "median": 7763188,
+          "mad": 0,
+          "ceiling": 7918452
+        },
+        "packages": {
+          "median": 36,
+          "mad": 0,
+          "ceiling": 36
+        },
+        "startupGoroutines": {
+          "median": 1,
+          "mad": 0,
+          "ceiling": 1
+        }
+      }
+    }
+  }
+}
