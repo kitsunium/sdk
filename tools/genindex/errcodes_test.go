@@ -133,6 +133,38 @@ func Test_errorCodesRefuses(t *testing.T) {
 	}
 }
 
+// Test_errorCodesReferences distinguishes a real re-export from a named
+// initializer that would otherwise hide a new allocation from the catalog.
+func Test_errorCodesReferences(t *testing.T) {
+	t.Parallel()
+	const root = "github.com/kitsunium/sdk/internal/core/example"
+	const prefix = "go:" + root + "."
+	const code = "0.2.21.1"
+	owner := codeSym(root, "CodeX", code, "")
+	alias := codeSym(root, "CodeAlias", code, prefix+"CodeX")
+	for _, tc := range []struct {
+		name  string
+		syms  []apiSymbol
+		valid bool
+	}{
+		{"unrelated name", []apiSymbol{owner, {Package: facadeErrsPath, Canonical: "func() *" + errsPath + ".ErrorDetail"}}, true},
+		{"raw reserved code", []apiSymbol{codeSym(root, "CodeY", "63.1.1.1", prefix+"raw")}, false},
+		{"raw duplicate", []apiSymbol{owner, codeSym(root, "CodeY", code, prefix+"raw")}, false},
+		{"wrong value", []apiSymbol{owner, codeSym(root, "CodeY", "0.2.21.2", prefix+"CodeX")}, false},
+		{"circular", []apiSymbol{alias, codeSym(root, "CodeX", code, prefix+"CodeAlias")}, false},
+		{"chain in reverse order", []apiSymbol{codeSym(root, "CodeY", code, prefix+"CodeAlias"), alias, owner}, true},
+	} {
+		codes, err := errorCodes([]*apiDocument{{Symbols: tc.syms}})
+		if tc.valid {
+			if err != nil || len(codes) != 1 || codes[0].name != "CodeX" {
+				t.Errorf("%s: wrong owner %v, %v", tc.name, codes, err)
+			}
+		} else if err == nil {
+			t.Errorf("%s: accepted unresolved allocation", tc.name)
+		}
+	}
+}
+
 // Test_encodeErrorCodes pins the bytes: the header, then four lines per
 // entry, the shape every reader of the file parses.
 func Test_encodeErrorCodes(t *testing.T) {

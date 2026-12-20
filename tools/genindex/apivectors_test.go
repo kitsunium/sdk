@@ -181,6 +181,16 @@ func vectorSymbols(t *testing.T, syms []apiSymbol) []vectorSymbol {
 // does. Sources import nothing outside the universe.
 func readUniverse(t *testing.T, pkgs []vectorPackage) []apiSymbol {
 	t.Helper()
+	syms, err := readCheckedUniverse(t, pkgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return syms
+}
+
+// readCheckedUniverse lets negative vectors exercise the same API boundary as the writer.
+func readCheckedUniverse(t *testing.T, pkgs []vectorPackage) ([]apiSymbol, error) {
+	t.Helper()
 	fset := token.NewFileSet()
 	checked := map[string]*types.Package{}
 	codes := map[string]*apiCode{}
@@ -198,9 +208,13 @@ func readUniverse(t *testing.T, pkgs []vectorPackage) []apiSymbol {
 		}
 		checked[p.Path] = tp
 		r := &pkgReader{pkg: tp, info: info, files: files, modDir: "/vectors", place: placeOf(p.Path), codes: codes}
-		out = append(out, r.readSymbols(fset)...)
+		syms, err := r.readSymbols(fset)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, syms...)
 	}
-	return out
+	return out, nil
 }
 
 // parseVectorFiles parses one package of a universe, its files by name.

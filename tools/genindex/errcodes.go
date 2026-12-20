@@ -15,6 +15,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -102,21 +103,31 @@ func parseQuad(s string) ([quadParts]uint64, error) {
 	return out, nil
 }
 
+// codeCatalog separates allocations from references until all modules are read.
+type codeCatalog struct {
+	owners  map[string]errorCode
+	pending []*apiSymbol
+}
+
 // errorCodes are the codes the documents declare: every constant record with
 // a code, no initializer naming another symbol and a name starting with
 // codePrefix, once per package and name, sorted by value, then by package and
 // name. A constant read with two values on two cells is refused.
 func errorCodes(docs []*apiDocument) ([]errorCode, error) {
-	seen := map[string]errorCode{}
+	catalog := codeCatalog{owners: map[string]errorCode{}}
 	//: every module's document.
 	for _, doc := range docs {
 		//: a document whose codes cannot be read stops the run.
-		if err := documentCodes(doc, seen); err != nil {
+		if err := catalog.documentCodes(doc); err != nil {
 			//: as it failed.
 			return nil, err
 		}
 	}
-	out := slices.Collect(maps.Values(seen))
+	//: a named initializer alone does not establish that the code has an owner.
+	if err := catalog.checkCodeReferences(); err != nil {
+		return nil, err
+	}
+	out := slices.Collect(maps.Values(catalog.owners))
 	slices.SortFunc(out, compareErrorCodes)
 	//: different owners must not claim the same identity, even on disjoint cells.
 	for i := 1; i < len(out); i++ {
@@ -129,52 +140,93 @@ func errorCodes(docs []*apiDocument) ([]errorCode, error) {
 	return out, nil
 }
 
-// documentCodes adds one document's codes to seen, by symbol id.
-func documentCodes(doc *apiDocument, seen map[string]errorCode) error {
+// checkCodeReferences follows re-exports across modules in either document
+// order. Only a chain ending at an allocated code can reuse its number.
+func (c *codeCatalog) checkCodeReferences() error {
+	known := make(map[string]string, len(c.owners))
+	for id, owner := range c.owners {
+		known[id] = owner.dotted()
+	}
+	return resolveCodeReferences(c.pending, known)
+}
+
+// resolveCodeReferences drops each resolved edge. A pass without progress
+// leaves an unknown target or a cycle, neither of which owns a code.
+func resolveCodeReferences(pending []*apiSymbol, known map[string]string) error {
+	for len(pending) > 0 {
+		next := pending[:0]
+		for _, s := range pending {
+			value, ok := known[s.Init]
+			if !ok {
+				next = append(next, s)
+				continue
+			}
+			if previous, found := known[s.ID]; value != s.Code.Value || (found && previous != value) {
+				return fmt.Errorf("%s: inconsistent code reference to %s", s.ID, s.Init)
+			}
+			known[s.ID] = value
+		}
+		if len(next) == len(pending) {
+			return fmt.Errorf("%s: no error code owner for %s", next[0].ID, next[0].Init)
+		}
+		pending = next
+	}
+	return nil
+}
+
+// documentCodes collects each allocation and re-export in one pass.
+func (c *codeCatalog) documentCodes(doc *apiDocument) error {
 	dirs := packageDirs(doc)
-	//: every symbol of it.
 	for i := range doc.Symbols {
 		s := &doc.Symbols[i]
-		//: check every platform's canonical signature, including non-constant symbols.
+		//: every platform's signature matters, including non-constant symbols.
 		if err := checkPublicErrorType(s); err != nil {
 			return err
 		}
-		//: a constant that declares a code; a re-export names its origin.
-		if !declaresCode(s) {
+		if !isCodeConstant(s) {
 			continue
 		}
-		quad, err := parseQuad(s.Code.Value)
-		//: a code docs/api cannot have written.
-		if err != nil {
-			//: name the symbol.
-			return fmt.Errorf("%s: %w", s.ID, err)
+		//: an initializer can refer to a module read later.
+		if s.Init != "" {
+			c.pending = append(c.pending, s)
+			continue
 		}
-		//: new Framework declarations and third-party products have their own
-		//: namespaces. Historical SDK numbers remain allocated to their owners.
-		if !allowsErrorMajor(s.Package, quad[0]) {
-			return fmt.Errorf("%s: %s outside SDK code range", s.ID, s.Code.Value)
+		if err := c.allocateCode(s, dirs[s.Package]); err != nil {
+			return err
 		}
-		c := errorCode{quad: quad, name: s.Name, dir: dirs[s.Package]}
-		//: one constant read with two values on two cells.
-		if prev, dup := seen[s.ID]; dup && prev.quad != c.quad {
-			//: name both.
-			return fmt.Errorf("%s is %s on some cells and %s on others", s.ID, prev.dotted(), c.dotted())
-		}
-		seen[s.ID] = c
 	}
-	//: every code of the document.
 	return nil
 }
+
+// allocateCode checks the namespace and requires one number across platforms.
+func (c *codeCatalog) allocateCode(s *apiSymbol, dir string) error {
+	quad, err := parseQuad(s.Code.Value)
+	if err != nil {
+		return fmt.Errorf("%s: %w", s.ID, err)
+	}
+	if !allowsErrorMajor(s.Package, quad[0]) {
+		return fmt.Errorf("%s: %s outside SDK code range", s.ID, s.Code.Value)
+	}
+	code := errorCode{quad: quad, name: s.Name, dir: dir}
+	if prev, dup := c.owners[s.ID]; dup && prev.quad != code.quad {
+		return fmt.Errorf("%s is %s on some cells and %s on others", s.ID, prev.dotted(), code.dotted())
+	}
+	c.owners[s.ID] = code
+	return nil
+}
+
+// privateErrorName matches a complete type name in an already written index.
+var privateErrorName = regexp.MustCompile(regexp.QuoteMeta(errsPath+".Error") + `(?:$|[^\pL\p{Nd}_])`)
 
 // checkPublicErrorType rejects private concrete signatures and inferred
 // sentinel types that an independent provider cannot use as public errors.
 func checkPublicErrorType(s *apiSymbol) error {
 	//: only the public SDK packages form the external provider contract.
-	if !strings.HasPrefix(s.Package, "github.com/kitsunium/sdk/pkg/v1/") {
+	if !strings.HasPrefix(s.Package, publicSDKPath) {
 		return nil
 	}
 	//: nested parameter and result types are included in the canonical form.
-	if strings.Contains(s.Canonical, errsPath+".Error") {
+	if privateErrorName.MatchString(s.Canonical) {
 		return fmt.Errorf("%s exposes the private concrete error type", s.ID)
 	}
 	//: an ordinary assignment to error would also accept a concrete pointer.
@@ -191,12 +243,9 @@ func allowsErrorMajor(pkg string, major uint64) bool {
 		strings.HasPrefix(pkg, "github.com/kitsunium/sdk/third-party/"))
 }
 
-// declaresCode reports whether a record is a constant that declares a code:
-// a code, no initializer naming another constant, a name starting with
-// codePrefix.
-func declaresCode(s *apiSymbol) bool {
-	//: the three conditions.
-	return s.Kind == kindConst && s.Code != nil && s.Init == "" && strings.HasPrefix(s.Name, codePrefix)
+// isCodeConstant excludes masks and other values of the same integer type.
+func isCodeConstant(s *apiSymbol) bool {
+	return s.Kind == kindConst && s.Code != nil && strings.HasPrefix(s.Name, codePrefix)
 }
 
 // compareErrorCodes orders entries by value, then by package and name.

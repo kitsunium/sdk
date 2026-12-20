@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"go/ast"
 	"go/constant"
 	"go/token"
@@ -130,6 +131,8 @@ type pkgReader struct {
 	// codes are the cell's sentinel codes by id, read from the packages
 	// already read.
 	codes map[string]*apiCode
+	// signatureErr is the first invalid public type before aliases are rendered.
+	signatureErr error
 	// out are the symbols read so far.
 	out []apiSymbol
 	// spell writes a type as the file being read does.
@@ -140,7 +143,7 @@ type pkgReader struct {
 
 // readSymbols returns every exported symbol of the package, in source order,
 // and records its sentinels' codes for the packages read after it.
-func (r *pkgReader) readSymbols(fset *token.FileSet) []apiSymbol {
+func (r *pkgReader) readSymbols(fset *token.FileSet) ([]apiSymbol, error) {
 	//: each file, in name order.
 	for _, f := range r.files {
 		r.spell = r.qualifier(f)
@@ -148,11 +151,14 @@ func (r *pkgReader) readSymbols(fset *token.FileSet) []apiSymbol {
 		//: each declaration of the file.
 		for _, d := range f.Decls {
 			r.decl(d)
+			if r.signatureErr != nil {
+				return nil, r.signatureErr
+			}
 		}
 	}
 	r.resolveCodes()
 	//: the package's symbols.
-	return r.out
+	return r.out, nil
 }
 
 // decl reads one top-level declaration.
@@ -246,6 +252,10 @@ func (r *pkgReader) both(t types.Type) (spelled, canonical string) {
 // symbol starts a record of the package for the file being read.
 func (r *pkgReader) symbol(kind string, obj types.Object, doc string) apiSymbol {
 	id, _ := objectID(obj)
+	//: an unexported alias has no index record. Resolve it while types are available.
+	if strings.HasPrefix(r.pkg.Path(), publicSDKPath) && exposesKernelError(obj) {
+		r.signatureErr = fmt.Errorf("%s exposes the private concrete error type", id)
+	}
 	//: the fields every kind carries.
 	return apiSymbol{
 		ID: id, Kind: kind, Package: r.pkg.Path(), Name: obj.Name(), Doc: doc,
