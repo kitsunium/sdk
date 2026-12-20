@@ -5,6 +5,7 @@
 - **Deciders**: SDK maintainers
 - **Area**: framework
 - **Need**: decision
+- **Amended by**: [ADR 0265](0265-two-verdict-justifications-are-corrected-and-their-decisions-stand.md) — what `EnableStores` keys and why the tables are not open; the decision stands
 - **Related**: kitsunium/sdk#1680, kodflow/ktn-linter#1361
 
 ## Context
