@@ -206,7 +206,7 @@ Initialised with `github.com/kitsunium/sdk/internal/service/app/mail/spool.MaxID
 
 <a name="Closed"></a>
 ```go
-var Closed *errs.Error
+var Closed error
 ```
 
 Closed refuses a Send or a SendWithID after Close.
@@ -217,7 +217,7 @@ Code `0.3.81.2` · reason `SPOOL_CLOSED` · public "The mail spool is closed"
 
 <a name="InvalidMailID"></a>
 ```go
-var InvalidMailID *errs.Error
+var InvalidMailID error
 ```
 
 InvalidMailID refuses an identifier Spool.SendWithID was given that is empty, longer than MaxIDBytes or not an RFC 5322 dot-atom. It names the rule broken and never the identifier.
@@ -228,7 +228,7 @@ Code `0.3.81.6` · reason `INVALID_MAIL_ID` · public "The mail identifier is ma
 
 <a name="MailExpired"></a>
 ```go
-var MailExpired *errs.Error
+var MailExpired error
 ```
 
 MailExpired marks a mail whose attempt failed after Config.MaxAge, dead-lettered instead of retried. It is the origin only of a failure that is not an SDK error; match it with errs.HasCode and CodeMailExpired.
@@ -239,7 +239,7 @@ Code `0.3.81.8` · reason `MAIL_EXPIRED` · public "The mail was not delivered w
 
 <a name="MailRejected"></a>
 ```go
-var MailRejected *errs.Error
+var MailRejected error
 ```
 
 MailRejected marks a mail the receiving server refused for good — an SMTP 5xx reply — dead-lettered without a retry. It is the origin only of a failure that is not an SDK error; match it with errs.HasCode and CodeMailRejected.
@@ -250,7 +250,7 @@ Code `0.3.81.7` · reason `MAIL_REJECTED` · public "The receiving mail server r
 
 <a name="MessageUndecodable"></a>
 ```go
-var MessageUndecodable *errs.Error
+var MessageUndecodable error
 ```
 
 MessageUndecodable reports a spooled record that is not a mail.
@@ -261,7 +261,7 @@ Code `0.3.81.3` · reason `MESSAGE_UNDECODABLE` · public "A spooled mail could 
 
 <a name="MessageUnencodable"></a>
 ```go
-var MessageUnencodable *errs.Error
+var MessageUnencodable error
 ```
 
 MessageUnencodable refuses a mail Send could not write.
@@ -272,7 +272,7 @@ Code `0.3.81.4` · reason `MESSAGE_UNENCODABLE` · public "The mail could not be
 
 <a name="Misconfigured"></a>
 ```go
-var Misconfigured *errs.Error
+var Misconfigured error
 ```
 
 Misconfigured refuses a spool that could never deliver, and a Send whose Config.NewID minted an identifier no mail can keep.
@@ -283,7 +283,7 @@ Code `0.3.81.1` · reason `SPOOL_MISCONFIGURED` · public "The mail spool cannot
 
 <a name="TransportPanicked"></a>
 ```go
-var TransportPanicked *errs.Error
+var TransportPanicked error
 ```
 
 TransportPanicked is the failure of an attempt whose transport panicked.

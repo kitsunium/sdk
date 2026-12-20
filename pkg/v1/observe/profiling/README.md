@@ -254,7 +254,7 @@ Initialised with `github.com/kitsunium/sdk/internal/service/observe/profiling.Ma
 
 <a name="CaptureCanceled"></a>
 ```go
-var CaptureCanceled *errs.Error
+var CaptureCanceled error
 ```
 
 CaptureCanceled is a CPU capture whose context ended before the window (503); errors.Is still finds the context's error.
@@ -265,7 +265,7 @@ Code `0.3.89.3` · reason `CAPTURE_CANCELED` · public "The profile was abandone
 
 <a name="CaptureFailed"></a>
 ```go
-var CaptureFailed *errs.Error
+var CaptureFailed error
 ```
 
 CaptureFailed wraps an error runtime/pprof returned while writing a profile.
@@ -276,7 +276,7 @@ Code `0.3.89.4` · reason `CAPTURE_FAILED` · public "The profile could not be w
 
 <a name="ProfileMalformed"></a>
 ```go
-var ProfileMalformed *errs.Error
+var ProfileMalformed error
 ```
 
 ProfileMalformed refuses bytes that are not a well-formed pprof profile — the field names the part, the input is never quoted — and a nil profile or a sample short of values handed to Fold.
@@ -287,7 +287,7 @@ Code `0.3.89.5` · reason `PROFILE_MALFORMED` · public "That is not a well-form
 
 <a name="ProfileTooLarge"></a>
 ```go
-var ProfileTooLarge *errs.Error
+var ProfileTooLarge error
 ```
 
 ProfileTooLarge refuses a profile over MaxProfileBytes, compressed or inflated, or whose stacks would take more than MaxFrames frames.
@@ -298,7 +298,7 @@ Code `0.3.89.6` · reason `PROFILE_TOO_LARGE` · public "The profile is too larg
 
 <a name="ProfilerBusy"></a>
 ```go
-var ProfilerBusy *errs.Error
+var ProfilerBusy error
 ```
 
 ProfilerBusy refuses a CPU capture while the process's one CPU profiler is running, whoever started it (409).
@@ -309,7 +309,7 @@ Code `0.3.89.2` · reason `PROFILER_BUSY` · public "A CPU profile is already be
 
 <a name="SampleTypeMissing"></a>
 ```go
-var SampleTypeMissing *errs.Error
+var SampleTypeMissing error
 ```
 
 SampleTypeMissing refuses a fold asked for a sample type the profile does not measure.
@@ -320,7 +320,7 @@ Code `0.3.89.7` · reason `SAMPLE_TYPE_MISSING` · public "The profile does not 
 
 <a name="TraceBusy"></a>
 ```go
-var TraceBusy *errs.Error
+var TraceBusy error
 ```
 
 TraceBusy refuses a trace, a flight recorder or a snapshot while the runtime's one is in use (409).
@@ -331,7 +331,7 @@ Code `0.3.89.8` · reason `TRACE_BUSY` · public "An execution trace is already 
 
 <a name="WindowInvalid"></a>
 ```go
-var WindowInvalid *errs.Error
+var WindowInvalid error
 ```
 
 WindowInvalid refuses a CPU window not positive or over MaxCPUWindow (400).

@@ -79,7 +79,8 @@ func TestAPartialStartIsCleanedUpThroughTheFacade(t *testing.T) {
 		t.Fatalf("Start succeeded despite a failing component")
 	}
 	//: both questions answer: the SDK's verdict, and the component's own error.
-	if !errs.HasCode(err, lifecycle.StartFailed.Code()) {
+	startFailedCode, ok := errs.CodeOf(lifecycle.StartFailed)
+	if !ok || !errs.HasCode(err, startFailedCode) {
 		t.Fatalf("the aggregate does not carry START_FAILED: %v", err)
 	}
 	if !errors.Is(err, errDial) {

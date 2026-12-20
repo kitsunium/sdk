@@ -2,8 +2,16 @@
 apiVersion: design/behaviour/v1
 constants:
   - doc: |-
+      FrameworkMajor is reserved for new Framework codes. Standalone providers
+      and products allocate codes starting at MinAppMajor.
+    items:
+      - name: FrameworkMajor
+        type: Major
+        value: "0x3F"
+    name: FrameworkMajor
+  - doc: |-
       MinAppMajor is the lowest Major octet reserved for third-party / application
-      error codes. The SDK only ever allocates Major < MinAppMajor (0 = internal,
+      error codes. The SDK only ever allocates Major < FrameworkMajor (0 = internal,
       1.. = the public semver major). A consumer that builds every Code with a
       Major in [MinAppMajor, MaxMajor] is guaranteed never to collide with an SDK
       code, now or in any future SDK release. See ADR 0019.
@@ -24,26 +32,59 @@ constants:
         type: Major
         value: "0x7F"
     name: MaxMajor
+  - grouped: true
+    items:
+      - doc: minHTTPStatus is the first informational status.
+        name: minHTTPStatus
+        type: int
+        value: "100"
+      - doc: maxHTTPStatus is the last server error status.
+        name: maxHTTPStatus
+        type: int
+        value: "599"
+      - doc: maxExitCode keeps a process status within one byte.
+        name: maxExitCode
+        type: int
+        value: "255"
+    name: minHTTPStatus
 files:
   - decls:
+      - ReasonOf
+      - PublicOf
+      - PrivateOf
       - HasAnyCode
       - HasAnyReason
     name: accessors.go
   - decls:
+      - FrameworkMajor
       - MinAppMajor
       - MaxMajor
+      - minHTTPStatus
+      - Define
       - New
       - Wrap
     name: construct.go
   - decls: []
     name: doc.go
 functions:
+  - name: ReasonOf
+    params: err error
+    results: reason string, ok bool
+  - name: PublicOf
+    params: err error
+    results: public string, ok bool
+  - name: PrivateOf
+    params: err error
+    results: private string, ok bool
   - name: HasAnyCode
     params: err error, codes ...Code
     results: bool
   - name: HasAnyReason
     params: err error, reasons ...string
     results: bool
+  - name: Define
+    params: params WrapParams, httpStatus int
+    results: error
   - name: New
     params: code Code, reason, public, private string, fields ...Field
     results: error
@@ -56,5 +97,5 @@ package:
   docFile: doc.go
   importPath: github.com/kitsunium/sdk/pkg/v1/errs
   name: errs
-  purpose: Package errs is the public facade for SDK errors — both introspection (the Of-family accessors and the matchers, re-exported in gen_facade.go, beside HasAnyCode and HasAnyReason in accessors.go) and construction ([New], [Wrap] and the application Code range in construct.go, the Field helpers re-exported in gen_facade.go).
+  purpose: Package errs provides public constructors, accessors and matchers for SDK errors.
 types: []

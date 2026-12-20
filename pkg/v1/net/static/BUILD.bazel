@@ -30,7 +30,6 @@ go_test(
     ],
     deps = [
         ":static",
-        "//internal/core/net",
         "//internal/service/net/static",
     ],
 )

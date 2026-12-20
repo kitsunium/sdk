@@ -71,7 +71,7 @@ ln := tls.NewListener(raw, id.ServerConfig())
 
 <a name="HandshakeFailed"></a>
 ```go
-var HandshakeFailed *errs.Error
+var HandshakeFailed error
 ```
 
 HandshakeFailed reports a TLS or mutual-TLS handshake that did not complete.
@@ -82,7 +82,7 @@ Code `0.2.11.16` · reason `TLS_HANDSHAKE_FAILED` · public "The TLS handshake f
 
 <a name="MaterialInvalid"></a>
 ```go
-var MaterialInvalid *errs.Error
+var MaterialInvalid error
 ```
 
 MaterialInvalid reports TLS material that is missing, unreadable, malformed, or that yields no usable certificate. It is never downgraded to an empty trust store.

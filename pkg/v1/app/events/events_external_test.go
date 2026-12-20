@@ -79,7 +79,8 @@ func TestAConsumerCanMatchTheSDKVerdictAndTheirOwnError(t *testing.T) {
 
 	_, err := bus.Publish(context.Background(), orderPlaced{id: 1})
 
-	if !errs.HasCode(err, events.ListenerFailed.Code()) {
+	listenerFailedCode, ok := errs.CodeOf(events.ListenerFailed)
+	if !ok || !errs.HasCode(err, listenerFailedCode) {
 		t.Fatalf("the SDK verdict is not matchable: %v", err)
 	}
 	if !errors.Is(err, mine) {

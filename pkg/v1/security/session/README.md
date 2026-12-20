@@ -148,7 +148,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/security/session.IDLen`
 
 <a name="DirectoryUnsafe"></a>
 ```go
-var DirectoryUnsafe *errs.Error
+var DirectoryUnsafe error
 ```
 
 DirectoryUnsafe is returned when the store location is readable beyond its owner, or when the filesystem accepted a 0600 request without enforcing it.
@@ -159,7 +159,7 @@ Code `0.3.46.2` · reason `DIRECTORY_UNSAFE` · public "The session store locati
 
 <a name="EntropyFailed"></a>
 ```go
-var EntropyFailed *errs.Error
+var EntropyFailed error
 ```
 
 EntropyFailed is returned when the random source could not be read.
@@ -170,7 +170,7 @@ Code `0.2.14.6` · reason `ENTROPY_FAILED` · public "The session store could no
 
 <a name="Expired"></a>
 ```go
-var Expired *errs.Error
+var Expired error
 ```
 
 Expired is returned when the record existed and its deadline had passed. The record is dropped as this is reported, so the next call says NotFound.
@@ -181,7 +181,7 @@ Code `0.2.14.2` · reason `EXPIRED` · public "That session has expired"
 
 <a name="FixationRefused"></a>
 ```go
-var FixationRefused *errs.Error
+var FixationRefused error
 ```
 
 FixationRefused is returned by Save when the value's subject differs from the stored record's. Regenerate is the operation that was wanted.
@@ -192,7 +192,7 @@ Code `0.2.14.9` · reason `FIXATION_REFUSED` · public "A session's subject cann
 
 <a name="IdentifierCollision"></a>
 ```go
-var IdentifierCollision *errs.Error
+var IdentifierCollision error
 ```
 
 IdentifierCollision is returned when a freshly minted identifier already names a live session, which at 256 bits means the random source is broken.
@@ -203,7 +203,7 @@ Code `0.2.14.5` · reason `IDENTIFIER_COLLISION` · public "The session store co
 
 <a name="InvalidConfig"></a>
 ```go
-var InvalidConfig *errs.Error
+var InvalidConfig error
 ```
 
 InvalidConfig is returned by every constructor for a configuration it cannot honour — a non-positive timeout, an idle window the ceiling makes unreachable, a missing directory or key.
@@ -214,7 +214,7 @@ Code `0.2.14.4` · reason `INVALID_CONFIG` · public "The session store configur
 
 <a name="InvalidID"></a>
 ```go
-var InvalidID *errs.Error
+var InvalidID error
 ```
 
 InvalidID is returned for a malformed or zero identifier.
@@ -225,7 +225,7 @@ Code `0.2.14.3` · reason `INVALID_ID` · public "That is not a valid session id
 
 <a name="InvalidPurpose"></a>
 ```go
-var InvalidPurpose *errs.Error
+var InvalidPurpose error
 ```
 
 InvalidPurpose is returned by NewSealer for an empty purpose.
@@ -236,7 +236,7 @@ Code `0.3.46.5` · reason `INVALID_PURPOSE` · public "A sealer needs a non-empt
 
 <a name="LockFailed"></a>
 ```go
-var LockFailed *errs.Error
+var LockFailed error
 ```
 
 LockFailed is returned when the store-wide exclusive lock could not be taken; the operation is refused rather than run unserialised.
@@ -247,7 +247,7 @@ Code `0.3.46.3` · reason `LOCK_FAILED` · public "The session store is busy"
 
 <a name="NotFound"></a>
 ```go
-var NotFound *errs.Error
+var NotFound error
 ```
 
 NotFound is returned for an identifier that names no live session.
@@ -258,7 +258,7 @@ Code `0.2.14.1` · reason `NOT_FOUND` · public "No session matches that identif
 
 <a name="PathRedirected"></a>
 ```go
-var PathRedirected *errs.Error
+var PathRedirected error
 ```
 
 PathRedirected is returned by NewFileStore when the store's location is reached through a link it refuses to follow: one at the lock file's name, one at a component of FileConfig.Dir planted in a directory any account can write, or a Dir that stopped naming the directory the store had just opened. No retry helps; a human looks at the path.
@@ -269,7 +269,7 @@ Code `0.3.46.6` · reason `PATH_REDIRECTED` · public "The session store locatio
 
 <a name="PayloadTooLarge"></a>
 ```go
-var PayloadTooLarge *errs.Error
+var PayloadTooLarge error
 ```
 
 PayloadTooLarge is returned by Save for a payload above the store's caps, and by Regenerate for a subject longer than 4096 bytes — refused before anything is minted, so the old session is untouched.
@@ -280,7 +280,7 @@ Code `0.3.46.4` · reason `PAYLOAD_TOO_LARGE` · public "That session holds more
 
 <a name="RecordCorrupt"></a>
 ```go
-var RecordCorrupt *errs.Error
+var RecordCorrupt error
 ```
 
 RecordCorrupt is returned by the file store when a record could not be read back — tampered, truncated, wrong key, or filed under another digest.
@@ -291,7 +291,7 @@ Code `0.3.46.1` · reason `RECORD_CORRUPT` · public "That session could not be 
 
 <a name="SealInvalid"></a>
 ```go
-var SealInvalid *errs.Error
+var SealInvalid error
 ```
 
 SealInvalid is returned by Sealer.Open for every failure, without distinguishing them.
@@ -302,7 +302,7 @@ Code `0.2.14.8` · reason `SEAL_INVALID` · public "That session value could not
 
 <a name="StoreUnavailable"></a>
 ```go
-var StoreUnavailable *errs.Error
+var StoreUnavailable error
 ```
 
 StoreUnavailable is returned when the backend itself failed. Retryable.
@@ -313,7 +313,7 @@ Code `0.2.14.7` · reason `STORE_UNAVAILABLE` · public "The session store is un
 
 <a name="UnsupportedPlatform"></a>
 ```go
-var UnsupportedPlatform *errs.Error
+var UnsupportedPlatform error
 ```
 
 UnsupportedPlatform is returned by NewFileStore on a platform without the mechanics its guarantees rest on. It is the SDK-wide sentinel, shared with pkg/v1/proc (ADR 0018).

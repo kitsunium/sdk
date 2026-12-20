@@ -79,7 +79,7 @@ Format is the name XML is registered under. It is an untyped constant, so it goe
 
 <a name="MarshalFailed"></a>
 ```go
-var MarshalFailed *errs.Error
+var MarshalFailed error
 ```
 
 MarshalFailed is the sentinel of [CodeMarshalFailed](#CodeMarshalFailed).
@@ -90,7 +90,7 @@ Code `0.3.3.1` · reason `MARSHAL_FAILED` · public "XML encoding failed"
 
 <a name="SizeExceeded"></a>
 ```go
-var SizeExceeded *errs.Error
+var SizeExceeded error
 ```
 
 SizeExceeded is the sentinel of [CodeSizeExceeded](#CodeSizeExceeded).
@@ -101,7 +101,7 @@ Code `0.3.3.3` · reason `SIZE_EXCEEDED` · public "XML input exceeds a size lim
 
 <a name="UnmarshalFailed"></a>
 ```go
-var UnmarshalFailed *errs.Error
+var UnmarshalFailed error
 ```
 
 UnmarshalFailed is the sentinel of [CodeUnmarshalFailed](#CodeUnmarshalFailed).

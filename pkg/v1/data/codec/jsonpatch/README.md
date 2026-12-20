@@ -79,7 +79,7 @@ Initialised with `github.com/kitsunium/sdk/internal/service/data/codec/jsonpatch
 
 <a name="NotJSON"></a>
 ```go
-var NotJSON *errs.Error
+var NotJSON error
 ```
 
 NotJSON refuses a document that is not exactly one JSON value; its fields name the document — "from" or "to" — and the offset, never its content.

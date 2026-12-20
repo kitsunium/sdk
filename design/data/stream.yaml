@@ -1524,66 +1524,79 @@ packages:
           - doc: StreamMisconfigured refuses a Policy field, or an argument, an engine cannot honour.
             name: StreamMisconfigured
             reexport: corestream.StreamMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: RecordTooLarge refuses a record above [Policy].MaxRecordBytes.
             name: RecordTooLarge
             reexport: corestream.RecordTooLarge
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: OffsetTrimmed refuses a read below the first offset its partition retains.
             name: OffsetTrimmed
             reexport: corestream.OffsetTrimmed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: OffsetAhead refuses an offset past the next one its partition will assign.
             name: OffsetAhead
             reexport: corestream.OffsetAhead
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnknownPartition refuses a partition outside [0, Partitions()).
             name: UnknownPartition
             reexport: corestream.UnknownPartition
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: InvalidBatchSize refuses an Append of no record, or a Read of a non-positive number.
             name: InvalidBatchSize
             reexport: corestream.InvalidBatchSize
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               StreamFull refuses an Append the stream held [Policy].MaxBytes for
               longer than [Policy].BlockTimeout.
             name: StreamFull
             reexport: corestream.StreamFull
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnknownGroup reports a Committed for a group that never committed on that partition.
             name: UnknownGroup
             reexport: corestream.UnknownGroup
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: PartitionsMixed refuses an Append whose records' keys hash to more than one partition.
             name: PartitionsMixed
             reexport: corestream.PartitionsMixed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               StreamBackendFailed reports a filesystem call or an SQL statement a
               durable engine depends on that its storage refused.
             name: StreamBackendFailed
             reexport: corestream.StreamBackendFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               StreamDirectoryUnusable refuses a stream directory that cannot be
               prepared, is not a directory, is writable by accounts that must not
               write it, or is held open by another engine.
             name: StreamDirectoryUnusable
             reexport: corestream.StreamDirectoryUnusable
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               SQLStreamMisconfigured refuses an [SQLConfig] at construction: its
               transactor, dialect, table, or a byte bound the SQL engine does not keep.
             name: SQLStreamMisconfigured
             reexport: corestream.SQLStreamMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               SubscriberMisconfigured refuses a [SubscriberConfig]: no handler, no
               group, or a handler whose author has not asserted that it is idempotent.
             name: SubscriberMisconfigured
             reexport: corestream.SubscriberMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             PartitionOf returns the partition a record keyed key is appended to among

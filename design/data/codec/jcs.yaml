@@ -158,15 +158,18 @@ packages:
               names the offset, never its content.
             name: NotJSON
             reexport: corejcs.NotJSON
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: NumberInvalid refuses a number past the largest finite double.
             name: NumberInvalid
             reexport: corejcs.NumberInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: MarshalFailed wraps encoding/json/v2's refusal of a value.
             name: MarshalFailed
             reexport: corejcs.MarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             Canonicalize returns the RFC 8785 canonical form of the JSON document doc,

@@ -185,7 +185,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/app/i18n.FormZero`.
 
 <a name="ArgumentMissing"></a>
 ```go
-var ArgumentMissing *errs.Error
+var ArgumentMissing error
 ```
 
 ArgumentMissing is returned when [Args](#Args) does not carry a placeholder the pattern names. It names the placeholder and never a value.
@@ -196,7 +196,7 @@ Code `0.2.30.4` · reason `ARGUMENT_MISSING` · public "A placeholder the messag
 
 <a name="CatalogInvalid"></a>
 ```go
-var CatalogInvalid *errs.Error
+var CatalogInvalid error
 ```
 
 CatalogInvalid is returned for a catalogue that cannot be compiled: an unset or unserved fallback, a duplicate tag, or an entry of the wrong shape.
@@ -207,7 +207,7 @@ Code `0.3.60.2` · reason `CATALOG_INVALID` · public "The message catalogue is 
 
 <a name="CatalogLoadFailed"></a>
 ```go
-var CatalogLoadFailed *errs.Error
+var CatalogLoadFailed error
 ```
 
 CatalogLoadFailed is returned when a catalogue directory cannot be read or its bytes cannot be decoded. The cause stays in the chain, so errors.Is(err, fs.ErrNotExist) still answers.
@@ -218,7 +218,7 @@ Code `0.3.60.3` · reason `CATALOG_LOAD_FAILED` · public "The message catalogue
 
 <a name="InvalidCount"></a>
 ```go
-var InvalidCount *errs.Error
+var InvalidCount error
 ```
 
 InvalidCount is returned by [Decimal](#Decimal) for a NaN, an infinity, or a fraction-digit count outside 0..9.
@@ -229,7 +229,7 @@ Code `0.2.30.7` · reason `INVALID_COUNT` · public "The quantity cannot be desc
 
 <a name="InvalidForm"></a>
 ```go
-var InvalidForm *errs.Error
+var InvalidForm error
 ```
 
 InvalidForm is returned by [ParseForm](#ParseForm) for a name outside the six CLDR categories.
@@ -240,7 +240,7 @@ Code `0.2.30.8` · reason `INVALID_FORM` · public "The plural category name is 
 
 <a name="InvalidKey"></a>
 ```go
-var InvalidKey *errs.Error
+var InvalidKey error
 ```
 
 InvalidKey is returned for an empty message key, or one carrying a control character.
@@ -251,7 +251,7 @@ Code `0.2.30.2` · reason `INVALID_KEY` · public "The message key is empty or c
 
 <a name="InvalidPattern"></a>
 ```go
-var InvalidPattern *errs.Error
+var InvalidPattern error
 ```
 
 InvalidPattern is returned for a malformed pattern: an unclosed brace, an unmatched closing brace, or a placeholder name outside \[A-Za-z\_]\[A-Za-z0-9\_]\*.
@@ -262,7 +262,7 @@ Code `0.2.30.3` · reason `INVALID_PATTERN` · public "The message pattern is ma
 
 <a name="InvalidTag"></a>
 ```go
-var InvalidTag *errs.Error
+var InvalidTag error
 ```
 
 InvalidTag is returned by [ParseTag](#ParseTag) for a tag outside the \`language\[-Script]\[-REGION]\` subset. It is NOT what a peculiar Accept-Language header produces: [Negotiator](#Negotiator).Negotiate skips an element it cannot use and never fails.
@@ -273,7 +273,7 @@ Code `0.2.30.1` · reason `INVALID_TAG` · public "The language tag is not one t
 
 <a name="MessageNotFound"></a>
 ```go
-var MessageNotFound *errs.Error
+var MessageNotFound error
 ```
 
 MessageNotFound is returned when no language in the chain holds the key. The render still returns a non-empty string — the key itself.
@@ -284,7 +284,7 @@ Code `0.2.30.5` · reason `MESSAGE_NOT_FOUND` · public "No translation exists f
 
 <a name="NegotiationEmpty"></a>
 ```go
-var NegotiationEmpty *errs.Error
+var NegotiationEmpty error
 ```
 
 NegotiationEmpty is returned by [NewNegotiator](#NewNegotiator) for an empty supported set, which is an unfinished wiring rather than "accept anything".
@@ -295,7 +295,7 @@ Code `0.3.60.5` · reason `NEGOTIATION_EMPTY` · public "Language negotiation wa
 
 <a name="PluralFormMissing"></a>
 ```go
-var PluralFormMissing *errs.Error
+var PluralFormMissing error
 ```
 
 PluralFormMissing is returned when a message is asked for a category it does not carry. A catalogue built by [NewStore](#NewStore) cannot produce it.
@@ -306,7 +306,7 @@ Code `0.2.30.6` · reason `PLURAL_FORM_MISSING` · public "The message does not 
 
 <a name="TranslationIncomplete"></a>
 ```go
-var TranslationIncomplete *errs.Error
+var TranslationIncomplete error
 ```
 
 TranslationIncomplete is returned for a counted message missing a category its language can produce — the one catalogue defect a translator cannot see by reading their own file.
@@ -317,7 +317,7 @@ Code `0.3.60.4` · reason `TRANSLATION_INCOMPLETE` · public "A plural message i
 
 <a name="UnsupportedLanguage"></a>
 ```go
-var UnsupportedLanguage *errs.Error
+var UnsupportedLanguage error
 ```
 
 UnsupportedLanguage is returned when a catalogue or a printer names a language this SDK has no reviewed CLDR plural rule for. It is the domain's central refusal — see the package comment.

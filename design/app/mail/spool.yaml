@@ -1003,32 +1003,38 @@ packages:
               whose Config.NewID minted an identifier no mail can keep.
             name: Misconfigured
             reexport: corespool.SpoolMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: Closed refuses a Send or a SendWithID after Close.
             name: Closed
             reexport: corespool.SpoolClosed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: MessageUndecodable reports a spooled record that is not a mail.
             name: MessageUndecodable
             reexport: corespool.MessageUndecodable
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: MessageUnencodable refuses a mail Send could not write.
             name: MessageUnencodable
             reexport: corespool.MessageUnencodable
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               TransportPanicked is the failure of an attempt whose transport
               panicked.
             name: TransportPanicked
             reexport: corespool.TransportPanicked
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidMailID refuses an identifier Spool.SendWithID was given that is
               empty, longer than MaxIDBytes or not an RFC 5322 dot-atom. It names the
               rule broken and never the identifier.
             name: InvalidMailID
             reexport: corespool.InvalidMailID
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               MailRejected marks a mail the receiving server refused for good — an
               SMTP 5xx reply — dead-lettered without a retry. It is the origin only
@@ -1036,7 +1042,8 @@ packages:
               CodeMailRejected.
             name: MailRejected
             reexport: corespool.MailRejected
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               MailExpired marks a mail whose attempt failed after Config.MaxAge,
               dead-lettered instead of retried. It is the origin only of a failure
@@ -1044,7 +1051,8 @@ packages:
               CodeMailExpired.
             name: MailExpired
             reexport: corespool.MailExpired
-            type: "*errs.Error"
+            type: error
+            typed: true
       - const:
           - doc: |-
               CodeMailRejected is the code a permanent refusal adds to the wrap trail

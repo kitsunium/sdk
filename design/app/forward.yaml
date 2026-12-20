@@ -720,17 +720,17 @@ packages:
               adapter over no forwarder.
             name: Misconfigured
             reexport: coreforward.ForwardMisconfigured
-            type: "*errs.Error"
+            type: error
             typed: true
           - doc: Full refuses a batch the queue had no room for.
             name: Full
             reexport: coreforward.ForwardFull
-            type: "*errs.Error"
+            type: error
             typed: true
           - doc: BatchTooLarge refuses a batch larger than Config.MaxBytes on its own.
             name: BatchTooLarge
             reexport: coreforward.BatchTooLarge
-            type: "*errs.Error"
+            type: error
             typed: true
       - func:
           doc: |-
@@ -795,6 +795,5 @@ packages:
       corelogger: github.com/kitsunium/sdk/internal/core/observe/logger
       coremetrics: github.com/kitsunium/sdk/internal/core/observe/metrics
       coretrace: github.com/kitsunium/sdk/internal/core/observe/trace
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       svcforward: github.com/kitsunium/sdk/internal/service/app/forward
     path: github.com/kitsunium/sdk/pkg/v1/app/forward

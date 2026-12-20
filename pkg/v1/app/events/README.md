@@ -110,7 +110,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/app/events.PriorityNorm
 
 <a name="DuplicateListener"></a>
 ```go
-var DuplicateListener *errs.Error
+var DuplicateListener error
 ```
 
 DuplicateListener refuses a name already registered for that type.
@@ -121,7 +121,7 @@ Code `0.2.22.2` · reason `DUPLICATE_LISTENER` · public "A listener is already 
 
 <a name="Halt"></a>
 ```go
-var Halt *errs.Error
+var Halt error
 ```
 
 Halt is the control sentinel a listener returns to stop the dispatch. Only a listener registered with MayHalt may use it.
@@ -132,7 +132,7 @@ Code `0.2.22.6` · reason `HALT` · public "A listener stopped the event dispatc
 
 <a name="HaltNotPermitted"></a>
 ```go
-var HaltNotPermitted *errs.Error
+var HaltNotPermitted error
 ```
 
 HaltNotPermitted reports a Halt from a listener without MayHalt. The dispatch continued.
@@ -143,7 +143,7 @@ Code `0.3.52.2` · reason `HALT_NOT_PERMITTED` · public "A listener tried to st
 
 <a name="InvalidEventType"></a>
 ```go
-var InvalidEventType *errs.Error
+var InvalidEventType error
 ```
 
 InvalidEventType refuses a type no dispatch could ever match.
@@ -154,7 +154,7 @@ Code `0.2.22.4` · reason `INVALID_EVENT_TYPE` · public "The event type is not 
 
 <a name="InvalidSubscription"></a>
 ```go
-var InvalidSubscription *errs.Error
+var InvalidSubscription error
 ```
 
 InvalidSubscription refuses a registration with no name or no listener.
@@ -165,7 +165,7 @@ Code `0.2.22.1` · reason `INVALID_SUBSCRIPTION` · public "The event subscripti
 
 <a name="ListenerFailed"></a>
 ```go
-var ListenerFailed *errs.Error
+var ListenerFailed error
 ```
 
 ListenerFailed is the bus's verdict on a listener that returned an error; it travels beside that error, never around it.
@@ -176,7 +176,7 @@ Code `0.3.52.1` · reason `LISTENER_FAILED` · public "An event listener reporte
 
 <a name="ListenerPanicked"></a>
 ```go
-var ListenerPanicked *errs.Error
+var ListenerPanicked error
 ```
 
 ListenerPanicked reports a recovered listener panic.
@@ -187,7 +187,7 @@ Code `0.2.22.5` · reason `LISTENER_PANICKED` · public "The event listener pani
 
 <a name="UnknownListener"></a>
 ```go
-var UnknownListener *errs.Error
+var UnknownListener error
 ```
 
 UnknownListener reports an Unsubscribe naming nobody.

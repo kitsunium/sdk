@@ -68,16 +68,20 @@ const CodeLoggerRequired errs.Code = 16843009
 
 CodeLoggerRequired identifies a NewHandler / New call with a nil Logger. The bridge refuses to build a handler that discards silently: its whole purpose is to guarantee a single pipeline, and a bridge to nowhere would break that guarantee precisely where the caller believed it held.
 
+Initialised with `github.com/kitsunium/sdk/internal/core/observe/logger.CodeLoggerRequired`.
+
 Code `1.1.1.1`
 
 ## Variables
 
 <a name="LoggerRequired"></a>
 ```go
-var LoggerRequired *errs.Error
+var LoggerRequired error
 ```
 
 LoggerRequired is returned when NewHandler or New is called with a nil Logger. Build the destination first (logger.NewText / NewWithSink / Default), then bridge it — there is no "default destination" here, by the same reasoning that made NewText refuse to default to stderr (ADR 0002).
+
+Initialised with `github.com/kitsunium/sdk/internal/core/observe/logger.LoggerRequired`.
 
 Code `1.1.1.1` · reason `LOGGER_REQUIRED` · public "slog bridge requires an explicit logger"
 

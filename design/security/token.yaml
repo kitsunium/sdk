@@ -3006,154 +3006,180 @@ packages:
           - doc: Malformed is returned when the input cannot be read as a token.
             name: Malformed
             reexport: coretoken.Malformed
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               AlgorithmNone is returned for a token declaring the unsecured "none"
               algorithm. It is unconditional — no configuration accepts one.
             name: AlgorithmNone
             reexport: coretoken.AlgorithmNone
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               AlgorithmMismatch is returned when the token's algorithm header is not
               the algorithm the verifier is bound to. It is the verdict an
               algorithm-confusion attempt produces, reached before any key is used.
             name: AlgorithmMismatch
             reexport: coretoken.AlgorithmMismatch
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               SignatureInvalid is returned when the signature or MAC tag did not
               authenticate under the bound key — the same verdict for a wrong key and
               for tampered bytes, because they are the same event.
             name: SignatureInvalid
             reexport: coretoken.SignatureInvalid
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: Expired is returned when an AUTHENTICATED token's exp is past.
             name: Expired
             reexport: coretoken.Expired
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: NotYetValid is returned when an authenticated token's nbf is future.
             name: NotYetValid
             reexport: coretoken.NotYetValid
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               ExpiryRequired is returned when a token carries no exp and the profile
               requires one — the default on both the issuing and verifying side.
             name: ExpiryRequired
             reexport: coretoken.ExpiryRequired
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               AudienceMismatch is returned when the configured audience is absent from
               an authenticated token's aud (RFC 8725 §3.9).
             name: AudienceMismatch
             reexport: coretoken.AudienceMismatch
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               IssuerMismatch is returned when an authenticated token's iss is not the
               configured issuer (RFC 8725 §3.8).
             name: IssuerMismatch
             reexport: coretoken.IssuerMismatch
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               TooLarge is returned for an input past a declared size bound, checked
               before any parsing happens.
             name: TooLarge
             reexport: coretoken.TooLarge
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: TooDeep is returned for claims nested past MaxClaimDepth.
             name: TooDeep
             reexport: coretoken.TooDeep
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               KeyUnsuitable is returned when a key cannot serve the algorithm it was
               handed to — the wrong length, curve, or key type.
             name: KeyUnsuitable
             reexport: coretoken.KeyUnsuitable
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               PolicyMisconfigured is returned by a constructor given a configuration
               it cannot honour. Permanent, not transient: the fix is at the
               construction site, never a retry (ADR 0031).
             name: PolicyMisconfigured
             reexport: coretoken.PolicyMisconfigured
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               IssueFailed is returned when an issuer cannot render the given claims —
               a claim the target format cannot express, or a signing fault.
             name: IssueFailed
             reexport: coretoken.IssueFailed
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               ClaimNameInvalid is returned for a private claim name that is empty or
               shadows a registered one.
             name: ClaimNameInvalid
             reexport: coretoken.ClaimNameInvalid
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               LifetimeTooLong is returned when an authenticated token's exp-iat span
               exceeds VerifierConfig.MaxLifetime.
             name: LifetimeTooLong
             reexport: coretoken.LifetimeTooLong
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               ScratchBusy is returned by [VerifierInto] when the scratch it was given is
               held by another verification — one scratch shared across threads. No MAC
               was computed.
             name: ScratchBusy
             reexport: coretoken.ScratchBusy
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               ScratchForeign is returned by [VerifierInto] for a scratch the verifier did
               not make: nil, the zero scratch, or another verifier's.
             name: ScratchForeign
             reexport: coretoken.ScratchForeign
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               ClaimsBufOverflow is returned when a claim does not fit a [ClaimsBuf]. The
               claim is refused, never truncated.
             name: ClaimsBufOverflow
             reexport: coretoken.ClaimsBufOverflow
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               HeaderUnsupported is returned for a header carrying a non-empty "crit",
               or a "typ" other than VerifierConfig.RequireType.
             name: HeaderUnsupported
             reexport: coretoken.HeaderUnsupported
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: KeyNotFound is returned when a token's kid names no key in the set.
             name: KeyNotFound
             reexport: coretoken.KeyNotFound
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               KeyIDMissing is returned when a set verifier is handed a token with no
               kid header.
             name: KeyIDMissing
             reexport: coretoken.KeyIDMissing
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               KeyIDAmbiguous is returned when more keys share a kid than
               VerifierConfig.MaxKeyCandidates allows the verifier to try.
             name: KeyIDAmbiguous
             reexport: coretoken.KeyIDAmbiguous
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               FooterMismatch is returned for a PASETO footer that is not the expected
               one, including a footer present where none was configured.
             name: FooterMismatch
             reexport: coretoken.FooterMismatch
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               SchemeUnsupported is returned for a PASETO version+purpose this package
               does not implement — every local purpose, and every version but v4.
             name: SchemeUnsupported
             reexport: coretoken.SchemeUnsupported
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               DuplicateMember is returned when a header or claims object repeats a
               member name (RFC 8725 §2.6).
             name: DuplicateMember
             reexport: coretoken.DuplicateMember
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               JWKMalformed is returned by ParseJWK / ParseJWKSet for a document that is
@@ -3161,38 +3187,44 @@ packages:
               object, or a set whose "keys" is not an array.
             name: JWKMalformed
             reexport: corejwk.Malformed
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               JWKMissingMember is returned for a key missing a member its declared type
               requires ("kty", "crv", "x", "y" or "k"), or a set missing "keys".
             name: JWKMissingMember
             reexport: corejwk.MissingMember
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               JWKUnsupportedKeyType is returned for a "kty" other than EC, OKP or oct.
               RSA is refused here on purpose: the SDK verifies nothing with RSA.
             name: JWKUnsupportedKeyType
             reexport: corejwk.UnsupportedKeyType
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               JWKUnsupportedCurve is returned for an unknown "crv", or a known one
               paired with the wrong "kty" (P-256 under OKP, Ed25519 under EC).
             name: JWKUnsupportedCurve
             reexport: corejwk.UnsupportedCurve
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               JWKInvalidEncoding is returned for a member that is not unpadded
               base64url, or not the fixed length its curve mandates.
             name: JWKInvalidEncoding
             reexport: corejwk.InvalidEncoding
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               JWKKeyMismatch is returned for well-encoded material that is not a key on
               the declared curve: an off-curve point, an out-of-range scalar, or a "d"
               that does not derive the declared public key.
             name: JWKKeyMismatch
             reexport: corejwk.KeyMismatch
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
       - alias:
           - doc: |-
               Algorithm is the public alias for the signature algorithm a token issuer or
@@ -3348,6 +3380,5 @@ packages:
       ed25519: crypto/ed25519
       errs: github.com/kitsunium/sdk/pkg/v1/errs
       jwk: github.com/kitsunium/sdk/internal/service/crypto/key/jwk
-      kernelerrs: github.com/kitsunium/sdk/internal/kernel/errs
       svctoken: github.com/kitsunium/sdk/internal/service/security/token
     path: github.com/kitsunium/sdk/pkg/v1/security/token

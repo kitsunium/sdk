@@ -97,7 +97,7 @@ Code `0.3.103.5`
 
 <a name="FormatUnknown"></a>
 ```go
-var FormatUnknown *errs.Error
+var FormatUnknown error
 ```
 
 FormatUnknown refuses a format to assert without a checker.
@@ -108,7 +108,7 @@ Code `0.3.103.4` · reason `FORMAT_UNKNOWN` · public "A format to assert is not
 
 <a name="KeywordRefused"></a>
 ```go
-var KeywordRefused *errs.Error
+var KeywordRefused error
 ```
 
 KeywordRefused refuses a keyword out of scope, or another draft.
@@ -119,7 +119,7 @@ Code `0.3.103.2` · reason `KEYWORD_REFUSED` · public "The schema uses a keywor
 
 <a name="RefUnresolved"></a>
 ```go
-var RefUnresolved *errs.Error
+var RefUnresolved error
 ```
 
 RefUnresolved refuses a "$ref" naming nothing compiled or registered.
@@ -130,7 +130,7 @@ Code `0.3.103.3` · reason `REF_UNRESOLVED` · public "A schema reference could 
 
 <a name="ReferenceLoop"></a>
 ```go
-var ReferenceLoop *errs.Error
+var ReferenceLoop error
 ```
 
 ReferenceLoop refuses a "$ref" cycle that consumes nothing.
@@ -141,7 +141,7 @@ Code `0.3.103.6` · reason `REFERENCE_LOOP` · public "The schema references its
 
 <a name="SchemaInvalid"></a>
 ```go
-var SchemaInvalid *errs.Error
+var SchemaInvalid error
 ```
 
 SchemaInvalid refuses a schema NewValidator cannot compile.
@@ -152,7 +152,7 @@ Code `0.3.103.1` · reason `SCHEMA_INVALID` · public "The schema is not a JSON 
 
 <a name="Violation"></a>
 ```go
-var Violation *errs.Error
+var Violation error
 ```
 
 Violation is the sentinel of [CodeViolation](#CodeViolation).

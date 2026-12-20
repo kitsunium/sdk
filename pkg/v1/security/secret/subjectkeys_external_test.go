@@ -79,16 +79,20 @@ func TestSubjectKeysThroughTheFacade(t *testing.T) {
 	if destroyed, err := keys.Destroy(ctx, ref); err != nil || !destroyed {
 		t.Fatalf("Destroy = (%v, %v)", destroyed, err)
 	}
-	if _, err := keys.Open(ctx, box, "reports", "r-1", "/email"); !errs.HasCode(err, secret.KeyDestroyed.Code()) {
+	keyDestroyedCode, ok := errs.CodeOf(secret.KeyDestroyed)
+	if _, err := keys.Open(ctx, box, "reports", "r-1", "/email"); !ok || !errs.HasCode(err, keyDestroyedCode) {
 		t.Fatalf("Open after Destroy = %v, want KeyDestroyed", err)
 	}
-	if err := secret.ValidateSubject("Jane@Example"); !errs.HasCode(err, secret.InvalidSubject.Code()) {
+	invalidSubjectCode, ok := errs.CodeOf(secret.InvalidSubject)
+	if err := secret.ValidateSubject("Jane@Example"); !ok || !errs.HasCode(err, invalidSubjectCode) {
 		t.Fatalf("ValidateSubject of an identity = %v, want InvalidSubject", err)
 	}
-	if _, err := secret.NewSubjectKeys(secret.SubjectKeysConfig{Root: root, Store: secret.NewMemorySubjectKeyStore(), CacheSize: 8}); !errs.HasCode(err, secret.InvalidConfig.Code()) {
+	invalidConfigCode, ok := errs.CodeOf(secret.InvalidConfig)
+	if _, err := secret.NewSubjectKeys(secret.SubjectKeysConfig{Root: root, Store: secret.NewMemorySubjectKeyStore(), CacheSize: 8}); !ok || !errs.HasCode(err, invalidConfigCode) {
 		t.Fatalf("NewSubjectKeys with a cache and no TTL = %v, want InvalidConfig", err)
 	}
-	if !errs.HasCode(secret.SubjectKeyUnreadable, secret.SubjectKeyUnreadable.Code()) || secret.MaxSubjectLen != 128 {
+	subjectKeyUnreadableCode, ok := errs.CodeOf(secret.SubjectKeyUnreadable)
+	if !ok || !errs.HasCode(secret.SubjectKeyUnreadable, subjectKeyUnreadableCode) || secret.MaxSubjectLen != 128 {
 		t.Fatal("the facade's sentinel or bound drifted from the core")
 	}
 }

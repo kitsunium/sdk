@@ -61,7 +61,7 @@ Code `0.3.102.2`
 
 <a name="MarshalFailed"></a>
 ```go
-var MarshalFailed *errs.Error
+var MarshalFailed error
 ```
 
 MarshalFailed wraps encoding/json/v2's refusal of a value.
@@ -72,7 +72,7 @@ Code `0.3.102.3` · reason `MARSHAL_FAILED` · public "The value has no JSON enc
 
 <a name="NotJSON"></a>
 ```go
-var NotJSON *errs.Error
+var NotJSON error
 ```
 
 NotJSON refuses a document that is not exactly one I-JSON value; its field names the offset, never its content.
@@ -83,7 +83,7 @@ Code `0.3.102.1` · reason `NOT_JSON` · public "The document is not a JSON valu
 
 <a name="NumberInvalid"></a>
 ```go
-var NumberInvalid *errs.Error
+var NumberInvalid error
 ```
 
 NumberInvalid refuses a number past the largest finite double.

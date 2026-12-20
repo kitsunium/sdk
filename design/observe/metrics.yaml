@@ -2889,122 +2889,143 @@ packages:
           - doc: UnknownExporter is returned by Export when no exporter matches the name.
             name: UnknownExporter
             reexport: coremetrics.UnknownExporter
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ExportFailed wraps an exporter's shipping failure.
             name: ExportFailed
             reexport: coremetrics.ExportFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: InstrumentKindConflict is raised when a name is reused across kinds.
             name: InstrumentKindConflict
             reexport: coremetrics.InstrumentKindConflict
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidAttribute is raised when an attribute set has an empty or
               repeated key, or a value no constructor ever set.
             name: InvalidAttribute
             reexport: coremetrics.InvalidAttribute
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidTemporality is raised when a MeterConfig carries a Temporality
               that is none of the three constants.
             name: InvalidTemporality
             reexport: coremetrics.InvalidTemporality
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidDescription is raised when Describe is handed an empty
               description, which would document nothing.
             name: InvalidDescription
             reexport: coremetrics.InvalidDescription
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: InvalidUnit is raised when Unit is handed an empty, over-long or non-ASCII unit.
             name: InvalidUnit
             reexport: coremetrics.InvalidUnit
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnitConflict is raised when a second, DIFFERENT unit is bound to one name.
             name: UnitConflict
             reexport: coremetrics.UnitConflict
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidBuckets is raised when a histogram is created with NaN, an infinity
               or a repeated bound in its layout.
             name: InvalidBuckets
             reexport: coremetrics.InvalidBuckets
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: CollectorNil is returned by NewPrometheusHandler given a nil collect function.
             name: CollectorNil
             reexport: coremetrics.CollectorNil
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               DescriptionConflict is raised when a second, DIFFERENT description is
               bound to an instrument name that already has one.
             name: DescriptionConflict
             reexport: coremetrics.DescriptionConflict
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidMetricName is returned by the Prometheus connector when an
               instrument name is not a valid Prometheus metric name.
             name: InvalidMetricName
             reexport: coremetrics.InvalidMetricName
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidLabelName is returned by the Prometheus connector when an
               attribute key is not a valid Prometheus label name.
             name: InvalidLabelName
             reexport: coremetrics.InvalidLabelName
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               ReservedLabelName is returned by the Prometheus connector when an
               attribute key is legal but reserved — a "__" prefix, or "le" on a
               histogram.
             name: ReservedLabelName
             reexport: coremetrics.ReservedLabelName
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               UnsupportedTemporality is returned by the Prometheus connector when the
               snapshot is not cumulative — a delta one, which the exposition format
               cannot express, or a hand-built one whose temporality is unresolved.
             name: UnsupportedTemporality
             reexport: coremetrics.UnsupportedTemporality
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               OTLPUnresolvedTemporality is returned by the OTLP/JSON encoder when a
               metric's temporality is neither delta nor cumulative. The schema's
               UNSPECIFIED value is documented as one that MUST NOT be used.
             name: OTLPUnresolvedTemporality
             reexport: coremetrics.OTLPUnresolvedTemporality
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               OTLPInvalidBucketLayout is returned by the OTLP/JSON encoder when a
               histogram's buckets are not one count more than strictly-increasing
               finite bounds.
             name: OTLPInvalidBucketLayout
             reexport: coremetrics.OTLPInvalidBucketLayout
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               OTLPEndpointInvalid is returned by NewOTLPHTTPExporter when the endpoint
               is not an absolute http(s) URL carrying the signal path.
             name: OTLPEndpointInvalid
             reexport: coremetrics.OTLPEndpointInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               OTLPExportRejected is returned when a collector refuses the payload with
               a status the specification marks non-retryable.
             name: OTLPExportRejected
             reexport: coremetrics.OTLPExportRejected
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               OTLPExportUnavailable is returned when an OTLP/HTTP export fails
               transiently — a transport fault, or HTTP 429/502/503/504. It is the one
               OTLPRetryable reports true for.
             name: OTLPExportUnavailable
             reexport: coremetrics.OTLPExportUnavailable
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               OTLPPartialSuccess is returned when a collector accepts the request but
               rejects some of its data points. The specification forbids retrying it.
             name: OTLPPartialSuccess
             reexport: coremetrics.OTLPPartialSuccess
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             String returns a string-valued attribute. It is the shortest of the four
@@ -3291,7 +3312,6 @@ packages:
       http: net/http
       coremetrics: github.com/kitsunium/sdk/internal/core/observe/metrics
       coreotel: github.com/kitsunium/sdk/internal/core/observe/otel
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       svcmetrics: github.com/kitsunium/sdk/internal/service/observe/metrics
     path: github.com/kitsunium/sdk/pkg/v1/observe/metrics
   - doc: |-

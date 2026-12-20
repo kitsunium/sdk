@@ -58,6 +58,9 @@ files:
       - toLowerASCII
     name: fromconfig.go
   - decls:
+      - SinkConfig
+    name: gen_decls.go
+  - decls:
       - Config
       - NewText
       - Default
@@ -77,7 +80,6 @@ files:
       - Any
     name: logger.go
   - decls:
-      - SinkConfig
       - NewWithSink
       - handlerFor
       - NewWriterSink
@@ -292,23 +294,6 @@ package:
   purpose: Package logger — re-exports the chainable Builder API and the slice-overload LogAttrs entry point.
 types:
   - fields:
-      - doc: |-
-          Writer is the single-destination convenience field; nil triggers
-          WriterRequired unless Writers carries at least one entry.
-        name: Writer
-        type: io.Writer
-      - doc: |-
-          Writers is the multi-destination fan-out field; non-empty wires
-          the records through logger.Multi over per-writer console sinks.
-          Nil/empty falls back to Writer.
-        name: Writers
-        type: "[]io.Writer"
-      - doc: MinLevel is the minimum severity emitted; zero value is LevelInfo.
-        name: MinLevel
-        type: Level
-    kind: struct
-    name: Config
-  - fields:
       - doc: Sink is the destination transport; nil yields SinkConfigRequired.
         name: Sink
         type: Sink
@@ -328,6 +313,23 @@ types:
         type: Leveler
     kind: struct
     name: SinkConfig
+  - fields:
+      - doc: |-
+          Writer is the single-destination convenience field; nil triggers
+          WriterRequired unless Writers carries at least one entry.
+        name: Writer
+        type: io.Writer
+      - doc: |-
+          Writers is the multi-destination fan-out field; non-empty wires
+          the records through logger.Multi over per-writer console sinks.
+          Nil/empty falls back to Writer.
+        name: Writers
+        type: "[]io.Writer"
+      - doc: MinLevel is the minimum severity emitted; zero value is LevelInfo.
+        name: MinLevel
+        type: Level
+    kind: struct
+    name: Config
   - fields:
       - doc: Level is the minimum severity emitted, by name; empty defaults to info.
         name: Level

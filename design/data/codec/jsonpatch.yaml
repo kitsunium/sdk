@@ -234,7 +234,8 @@ packages:
               name the document — "from" or "to" — and the offset, never its content.
             name: NotJSON
             reexport: corejsonpatch.NotJSON
-            type: "*errs.Error"
+            type: error
+            typed: true
       - alias:
           - doc: Op is what an operation does, as RFC 6902 names it.
             name: Op

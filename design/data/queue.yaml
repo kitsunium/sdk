@@ -3841,101 +3841,117 @@ packages:
           - doc: QueueMisconfigured refuses a Policy field the broker cannot honour.
             name: QueueMisconfigured
             reexport: corequeue.QueueMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               MessageTooLarge refuses a payload above the policy's bound, at the
               producer, where it can still be made smaller.
             name: MessageTooLarge
             reexport: corequeue.MessageTooLarge
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               UnknownReceipt refuses an acknowledgement naming a lease this queue
               never issued.
             name: UnknownReceipt
             reexport: corequeue.UnknownReceipt
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               LeaseExpired reports an acknowledgement whose lease had already lapsed.
               Nothing happened, and the message is elsewhere.
             name: LeaseExpired
             reexport: corequeue.LeaseExpired
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: InvalidBatchSize refuses a non-positive batch size.
             name: InvalidBatchSize
             reexport: corequeue.InvalidBatchSize
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               NotRetryable is the failure no retry can fix: what a dead letter
               records when [DoNotRetry] marked an error with no public words of its
               own, or none at all.
             name: NotRetryable
             reexport: corequeue.NotRetryable
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               DeadLetterNotFound refuses a replay or a deletion naming a dead letter
               the store does not hold.
             name: DeadLetterNotFound
             reexport: corequeue.DeadLetterNotFound
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidDeadLetter refuses a dead letter [DeadLetterWriter] cannot write
               as it was given; the "field" field names which value.
             name: InvalidDeadLetter
             reexport: corequeue.InvalidDeadLetter
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidMessage refuses a live message [MessageWriter] cannot write as it
               was given; the "field" field names which value.
             name: InvalidMessage
             reexport: corequeue.InvalidMessage
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               RetryRequested is what a dead letter records when [RetryAfter] marked an
               error with no public words of its own, or none at all, and the message
               ran out of attempts.
             name: RetryRequested
             reexport: corequeue.RetryRequested
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               MessageExpired is what a dead letter records of a message that outlived
               [Policy].MaxAge before any consumer was handed it.
             name: MessageExpired
             reexport: corequeue.MessageExpired
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               Acknowledged is what a [Handler] returns once it has acknowledged its
               delivery itself, inside the transaction that holds its effects:
               [Consume] then neither acknowledges nor hands the message back.
             name: Acknowledged
             reexport: corequeue.Acknowledged
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               SQLQueueMisconfigured refuses an SQLConfig no SQL broker could run: no
               transactor, one it cannot join a transaction of, a dialect it cannot
               spell, or a table name it cannot use.
             name: SQLQueueMisconfigured
             reexport: corequeue.SQLQueueMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               QueueBackendFailed reports a refusal from a durable broker's storage:
               the filesystem's, or a statement the SQL broker's database did not
               complete.
             name: QueueBackendFailed
             reexport: corequeue.QueueBackendFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               QueueDirectoryUnusable refuses a queue directory that is missing, is
               not a directory, or is writable by accounts that must not be able to
               inject or drain messages.
             name: QueueDirectoryUnusable
             reexport: corequeue.QueueDirectoryUnusable
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               ConsumerMisconfigured refuses a consumer with no Handler, or one whose
               author has not asserted HandlerIsIdempotent.
             name: ConsumerMisconfigured
             reexport: corequeue.ConsumerMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               HandlerPanicked reports a recovered handler panic. The message was
               nacked and the consumer kept running.
@@ -3946,7 +3962,8 @@ packages:
               reads that record actually needs.
             name: HandlerPanicked
             reexport: corequeue.HandlerPanicked
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             NewFile returns the durable broker: its whole state is the directory in

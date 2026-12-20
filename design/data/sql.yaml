@@ -2451,140 +2451,165 @@ packages:
               never heard of.
             name: UnknownDialect
             reexport: coresql.UnknownDialect
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               DialectRefused is returned by ParseDialect for an engine this SDK
               recognises and declines. The reason travels in a field.
             name: DialectRefused
             reexport: coresql.DialectRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               NestedIsolation is returned when a nested Transact asks for isolation
               or read-only mode a savepoint cannot provide.
             name: NestedIsolation
             reexport: coresql.NestedIsolation
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidMigration is returned for a migration with version 0, an empty
               name, a nil Up or a nil Down.
             name: InvalidMigration
             reexport: coresql.InvalidMigration
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: MigrationIrreversible is what the Irreversible step returns.
             name: MigrationIrreversible
             reexport: coresql.MigrationIrreversible
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               ConfigInvalid is returned by every constructor for a Config that could
               never produce a working port.
             name: ConfigInvalid
             reexport: coresql.ConfigInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               PoolMisconfigured refuses a pool policy whose zero value database/sql
               would read as a decision nobody made — a non-positive MaxOpen.
             name: PoolMisconfigured
             reexport: coresql.PoolMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: BeginFailed reports a transaction the driver would not open.
             name: BeginFailed
             reexport: coresql.BeginFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: CommitFailed reports a transaction that had NO effect.
             name: CommitFailed
             reexport: coresql.CommitFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: RollbackFailed travels alongside the error that triggered the rollback.
             name: RollbackFailed
             reexport: coresql.RollbackFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               SavepointFailed reports a rejected savepoint statement; the "statement"
               field names which of the three.
             name: SavepointFailed
             reexport: coresql.SavepointFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               TxPoisoned refuses every operation on a transaction whose savepoint
               rollback failed. It is never committed.
             name: TxPoisoned
             reexport: coresql.TxPoisoned
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               TxClosed reports an Executor used after the scope that lent it
               returned.
             name: TxClosed
             reexport: coresql.TxClosed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               HealthCheckFailed reports a database that answered the probe with an
               error.
             name: HealthCheckFailed
             reexport: coresql.HealthCheckFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: HealthCheckTimeout reports a database that did not answer in time.
             name: HealthCheckTimeout
             reexport: coresql.HealthCheckTimeout
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               MigrationFailed reports a migration that did not apply; it was rolled
               back.
             name: MigrationFailed
             reexport: coresql.MigrationFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               MigrationOutOfOrder refuses a pending migration older than one already
               applied.
             name: MigrationOutOfOrder
             reexport: coresql.MigrationOutOfOrder
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               MigrationLockUnsupported refuses a Migrator on a dialect with no lock
               that dies with its holder. No dialect this SDK speaks answers it since
               SQLite's runner serialises on its file's write lock (ADR 0140).
             name: MigrationLockUnsupported
             reexport: coresql.MigrationLockUnsupported
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               MigrationLockTimeout reports another process holding the migration lock
               for the whole budget. Nothing was applied.
             name: MigrationLockTimeout
             reexport: coresql.MigrationLockTimeout
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               MigrationUnknownVersion refuses a Down over a version this build does
               not carry.
             name: MigrationUnknownVersion
             reexport: coresql.MigrationUnknownVersion
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               VersionTableInvalid refuses a version-table name that is not a plain
               SQL identifier.
             name: VersionTableInvalid
             reexport: coresql.VersionTableInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DuplicateMigration refuses two migrations declaring the same version.
             name: DuplicateMigration
             reexport: coresql.DuplicateMigration
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               MigrationChanged refuses a run over an applied migration whose
               statements were edited after they ran. Nothing was applied.
             name: MigrationChanged
             reexport: coresql.MigrationChanged
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               TxRetriesExhausted is joined with the last attempt's error when every
               attempt of a retrying transactor failed on a transient error.
             name: TxRetriesExhausted
             reexport: coresql.TxRetriesExhausted
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               StatementTimedOut is joined with the driver's error when a statement
               outlived the transactor's statement budget.
             name: StatementTimedOut
             reexport: coresql.StatementTimedOut
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             ParseDialect resolves a dialect name and never guesses. A recognised but
@@ -2825,7 +2850,6 @@ packages:
       corelogger: github.com/kitsunium/sdk/internal/core/observe/logger
       coretrace: github.com/kitsunium/sdk/internal/core/observe/trace
       driver: database/sql/driver
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       kbackoff: github.com/kitsunium/sdk/internal/kernel/backoff
       stdsql: database/sql
       svcsql: github.com/kitsunium/sdk/internal/service/data/sql

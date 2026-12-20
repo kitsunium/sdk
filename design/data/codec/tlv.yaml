@@ -289,27 +289,33 @@ packages:
           - doc: MarshalFailed is the sentinel of [CodeMarshalFailed].
             name: MarshalFailed
             reexport: coretlv.MarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnmarshalFailed is the sentinel of [CodeUnmarshalFailed].
             name: UnmarshalFailed
             reexport: coretlv.UnmarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnsupportedType is the sentinel of [CodeUnsupportedType].
             name: UnsupportedType
             reexport: coretlv.UnsupportedType
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DepthExceeded is the sentinel of [CodeDepthExceeded].
             name: DepthExceeded
             reexport: coretlv.DepthExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: SizeExceeded is the sentinel of [CodeSizeExceeded].
             name: SizeExceeded
             reexport: coretlv.SizeExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: Truncated is the sentinel of [CodeTruncated].
             name: Truncated
             reexport: coretlv.Truncated
-            type: "*errs.Error"
+            type: error
+            typed: true
     imports:
       coretlv: github.com/kitsunium/sdk/internal/core/data/codec/tlv
       errs: github.com/kitsunium/sdk/internal/kernel/errs

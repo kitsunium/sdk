@@ -30,6 +30,10 @@ const (
 	quadParts int = 4
 	// quadMax is the largest value of one element of a dotted quad.
 	quadMax uint64 = 255
+	// frameworkMajor is reserved for new Framework declarations (ADR 0266).
+	frameworkMajor uint64 = 63
+	// maxProviderMajor keeps the top bit free for signed code round trips.
+	maxProviderMajor uint64 = 127
 	// errorCodesAdvice is the remedy every finding of the check ends with.
 	errorCodesAdvice string = "docs/error-codes.yaml is written from docs/api: run `make error-codes` (or `make api`) and commit the result"
 	// errorCodesHeader opens the file: what it is and where it comes from.
@@ -114,6 +118,13 @@ func errorCodes(docs []*apiDocument) ([]errorCode, error) {
 	}
 	out := slices.Collect(maps.Values(seen))
 	slices.SortFunc(out, compareErrorCodes)
+	//: different owners must not claim the same identity, even on disjoint cells.
+	for i := 1; i < len(out); i++ {
+		prev, next := out[i-1], out[i]
+		if prev.quad == next.quad {
+			return nil, fmt.Errorf("error code collision %s: %s.%s and %s.%s", next.dotted(), prev.dir, prev.name, next.dir, next.name)
+		}
+	}
 	//: in value order.
 	return out, nil
 }
@@ -124,6 +135,10 @@ func documentCodes(doc *apiDocument, seen map[string]errorCode) error {
 	//: every symbol of it.
 	for i := range doc.Symbols {
 		s := &doc.Symbols[i]
+		//: check every platform's canonical signature, including non-constant symbols.
+		if err := checkPublicErrorType(s); err != nil {
+			return err
+		}
 		//: a constant that declares a code; a re-export names its origin.
 		if !declaresCode(s) {
 			continue
@@ -133,6 +148,11 @@ func documentCodes(doc *apiDocument, seen map[string]errorCode) error {
 		if err != nil {
 			//: name the symbol.
 			return fmt.Errorf("%s: %w", s.ID, err)
+		}
+		//: new Framework declarations and third-party products have their own
+		//: namespaces. Historical SDK numbers remain allocated to their owners.
+		if !allowsErrorMajor(s.Package, quad[0]) {
+			return fmt.Errorf("%s: %s outside SDK code range", s.ID, s.Code.Value)
 		}
 		c := errorCode{quad: quad, name: s.Name, dir: dirs[s.Package]}
 		//: one constant read with two values on two cells.
@@ -144,6 +164,31 @@ func documentCodes(doc *apiDocument, seen map[string]errorCode) error {
 	}
 	//: every code of the document.
 	return nil
+}
+
+// checkPublicErrorType rejects private concrete signatures and inferred
+// sentinel types that an independent provider cannot use as public errors.
+func checkPublicErrorType(s *apiSymbol) error {
+	//: only the public SDK packages form the external provider contract.
+	if !strings.HasPrefix(s.Package, "github.com/kitsunium/sdk/pkg/v1/") {
+		return nil
+	}
+	//: nested parameter and result types are included in the canonical form.
+	if strings.Contains(s.Canonical, errsPath+".Error") {
+		return fmt.Errorf("%s exposes the private concrete error type", s.ID)
+	}
+	//: an ordinary assignment to error would also accept a concrete pointer.
+	if s.Kind == kindVar && s.Code != nil && s.Canonical != "error" {
+		return fmt.Errorf("%s: sentinel must be declared as error", s.ID)
+	}
+	return nil
+}
+
+// allowsErrorMajor distinguishes SDK allocations from provider-owned numbers.
+func allowsErrorMajor(pkg string, major uint64) bool {
+	//: major 63 is exclusive to the standalone Framework.
+	return major < frameworkMajor || (major > frameworkMajor && major <= maxProviderMajor &&
+		strings.HasPrefix(pkg, "github.com/kitsunium/sdk/third-party/"))
 }
 
 // declaresCode reports whether a record is a constant that declares a code:

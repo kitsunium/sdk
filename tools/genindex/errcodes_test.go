@@ -104,8 +104,8 @@ func Test_errorCodes(t *testing.T) {
 	}
 }
 
-// Test_errorCodesRefuses names a constant read with two values on two cells,
-// and a code that is no dotted quad.
+// Test_errorCodesRefuses rejects ambiguous allocations, malformed codes,
+// reserved ranges and private error signatures.
 func Test_errorCodesRefuses(t *testing.T) {
 	t.Parallel()
 	const lockPath = "github.com/kitsunium/sdk/internal/core/app/lock"
@@ -118,6 +118,13 @@ func Test_errorCodesRefuses(t *testing.T) {
 		{"two values", []apiSymbol{codeSym(lockPath, "CodeX", "0.2.21.1", ""), codeSym(lockPath, "CodeX", "0.2.21.9", "")}, "is 0.2.21.1 on some cells and 0.2.21.9 on others"},
 		{"no dotted quad", []apiSymbol{codeSym(lockPath, "CodeX", "0.2.256.1", "")}, `"0.2.256.1" is no dotted quad`},
 		{"three elements", []apiSymbol{codeSym(lockPath, "CodeX", "0.2.21", "")}, `"0.2.21" is no dotted quad`},
+		{"duplicate owner", []apiSymbol{codeSym(lockPath, "CodeX", "0.2.21.1", ""), codeSym(lockPath, "CodeY", "0.2.21.1", "")}, "error code collision"},
+		{"framework range", []apiSymbol{codeSym(lockPath, "CodeX", "63.2.21.1", "")}, "outside SDK code range"},
+		{"application range in SDK", []apiSymbol{codeSym(lockPath, "CodeX", "64.2.21.1", "")}, "outside SDK code range"},
+		{"framework range in vendor", []apiSymbol{codeSym("github.com/kitsunium/sdk/third-party/aws", "CodeX", "63.2.21.1", "")}, "outside SDK code range"},
+		{"signed overflow in vendor", []apiSymbol{codeSym("github.com/kitsunium/sdk/third-party/aws", "CodeX", "128.2.21.1", "")}, "outside SDK code range"},
+		{"private return type", []apiSymbol{{Package: facadeErrsPath, Canonical: "func() *" + errsPath + ".Error"}}, "private concrete error"},
+		{"concrete sentinel", []apiSymbol{{Package: facadeErrsPath, Kind: kindVar, Code: &apiCode{}, Canonical: "*other.Error"}}, "declared as error"},
 	} {
 		_, err := errorCodes([]*apiDocument{{Format: apiFormat, Dir: ".", Packages: pkgs, Symbols: tc.syms}})
 		if err == nil || !strings.Contains(err.Error(), tc.want) {

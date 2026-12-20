@@ -98,7 +98,7 @@ One process, or one machine. There is deliberately no distributed backend here: 
 
 <a name="LockBackendFailed"></a>
 ```go
-var LockBackendFailed *errs.Error
+var LockBackendFailed error
 ```
 
 LockBackendFailed is returned when the locker could not serve the operation at all. A lock merely being HELD is not this — TryAcquire reports that as (nil, false, nil).
@@ -109,7 +109,7 @@ Code `0.2.21.3` · reason `LOCK_BACKEND_FAILED` · public "The lock backend coul
 
 <a name="LockDirectoryUnsafe"></a>
 ```go
-var LockDirectoryUnsafe *errs.Error
+var LockDirectoryUnsafe error
 ```
 
 LockDirectoryUnsafe is returned by [NewFileLocker](#NewFileLocker) for a world-writable, non-sticky directory, whose lock files any account could replace with a fresh inode — splitting one lock into two.
@@ -120,7 +120,7 @@ Code `0.3.51.2` · reason `LOCK_DIRECTORY_UNSAFE` · public "The lock directory'
 
 <a name="LockFenceCorrupt"></a>
 ```go
-var LockFenceCorrupt *errs.Error
+var LockFenceCorrupt error
 ```
 
 LockFenceCorrupt is returned by the file locker when no further token can be issued from the on-disk fencing ledger — it is not a decimal counter, or it is the one counter with no successor. Nothing is repaired: a restarted counter, or a wrapped one, reissues numbers the protected resource has already accepted.
@@ -131,7 +131,7 @@ Code `0.3.51.1` · reason `LOCK_FENCE_CORRUPT` · public "The lock's fencing led
 
 <a name="LockFileReplaced"></a>
 ```go
-var LockFileReplaced *errs.Error
+var LockFileReplaced error
 ```
 
 LockFileReplaced is returned by Acquire, and by a held lease's Extend, when the lock file is no longer the file its name leads to: the entry was unlinked, or replaced, while it was held.
@@ -146,7 +146,7 @@ Code `0.3.51.5` · reason `LOCK_FILE_REPLACED` · public "The lock file is no lo
 
 <a name="LockKeepaliveLost"></a>
 ```go
-var LockKeepaliveLost *errs.Error
+var LockKeepaliveLost error
 ```
 
 LockKeepaliveLost is the context CAUSE published by [Keepalive](#Keepalive) when a renewal fails.
@@ -157,7 +157,7 @@ Code `0.3.51.3` · reason `LOCK_KEEPALIVE_LOST` · public "The lease could not b
 
 <a name="LockMisconfigured"></a>
 ```go
-var LockMisconfigured *errs.Error
+var LockMisconfigured error
 ```
 
 LockMisconfigured is returned by a constructor whose configuration cannot be honoured — most importantly a TTL that is not positive.
@@ -168,7 +168,7 @@ Code `0.2.21.1` · reason `LOCK_MISCONFIGURED` · public "The lock cannot be bui
 
 <a name="LockNameRejected"></a>
 ```go
-var LockNameRejected *errs.Error
+var LockNameRejected error
 ```
 
 LockNameRejected is returned for an empty or unusable lock name.
@@ -179,7 +179,7 @@ Code `0.2.21.4` · reason `LOCK_NAME_REJECTED` · public "The lock name is not u
 
 <a name="LockNotHeld"></a>
 ```go
-var LockNotHeld *errs.Error
+var LockNotHeld error
 ```
 
 LockNotHeld is returned by Extend or Release when this caller's lease has been taken over. From Extend it means you are inside a section someone else owns; stop the protected work.
@@ -190,7 +190,7 @@ Code `0.2.21.2` · reason `LOCK_NOT_HELD` · public "The lease is no longer held
 
 <a name="LockPathRedirected"></a>
 ```go
-var LockPathRedirected *errs.Error
+var LockPathRedirected error
 ```
 
 LockPathRedirected is returned by [NewFileLocker](#NewFileLocker) when the lock path is an indirection rather than a file — a symbolic link on Unix, a reparse point on Windows. The lock and its fencing ledger would land on a file chosen by whoever planted it, so two processes would hold "the same" lock over different inodes with nothing reported on either side.

@@ -1,6 +1,100 @@
 # Derived from the code by kit design derive. DO NOT EDIT.
 apiVersion: design/behaviour/v1
 sequences:
+  - of: ReasonOf
+    participants:
+      - id: caller
+        kind: actor
+      - id: ReasonOf
+        kind: self
+      - id: kerrs
+        kind: package
+      - id: origin.Reason
+        kind: value
+    steps:
+      - opt:
+          do:
+            - return: origin.Reason(), true
+              to: origin.Reason
+          init:
+            bind: origin
+            eval: kerrs.Origin(err)
+            to: kerrs
+          when: origin != nil
+      - return: "\"\", false"
+  - of: PublicOf
+    participants:
+      - id: caller
+        kind: actor
+      - id: PublicOf
+        kind: self
+      - id: kerrs
+        kind: package
+      - id: origin.Public
+        kind: value
+    steps:
+      - opt:
+          do:
+            - return: origin.Public(), true
+              to: origin.Public
+          init:
+            bind: origin
+            eval: kerrs.Origin(err)
+            to: kerrs
+          when: origin != nil
+      - return: "\"\", false"
+  - of: PrivateOf
+    participants:
+      - id: caller
+        kind: actor
+      - id: PrivateOf
+        kind: self
+      - id: kerrs
+        kind: package
+      - id: origin.Private
+        kind: value
+    steps:
+      - opt:
+          do:
+            - return: origin.Private(), true
+              to: origin.Private
+          init:
+            bind: origin
+            eval: kerrs.Origin(err)
+            to: kerrs
+          when: origin != nil
+      - return: "\"\", false"
+  - of: Define
+    participants:
+      - id: caller
+        kind: actor
+      - id: Define
+        kind: self
+      - id: kerrs
+        kind: package
+    steps:
+      - opt:
+          do:
+            - return: kerrs.NewRuntime(kerrs.CodeInvalidCode, "INVALID_CODE", "reserved error code", "Define requires a Framework or application major")
+              to: kerrs
+          when: params.Code.Major() < FrameworkMajor
+      - bind: badHTTP
+        eval: httpStatus != 0 && (httpStatus < minHTTPStatus || httpStatus > maxHTTPStatus)
+      - opt:
+          do:
+            - return: kerrs.NewRuntime(kerrs.CodeInvalidWrapParams, "INVALID_WRAP_PARAMS", "invalid error status", "Define requires valid HTTP and exit statuses")
+              to: kerrs
+          when: badHTTP || params.ExitCode < 0 || params.ExitCode > maxExitCode
+      - bind: sentinel
+        eval: kerrs.NewRuntime(params.Code, params.Reason, params.Public, params.Private)
+        to: kerrs
+      - opt:
+          do:
+            - return: sentinel
+          when: sentinel.Code() != params.Code
+      - eval: kerrs.WithHTTPStatus(httpStatus)(sentinel)
+      - eval: kerrs.WithExitCode(params.ExitCode)(sentinel)
+      - return: sentinel
   - forward: kerrs.NewRuntime
     of: New
   - forward: kerrs.Wrap

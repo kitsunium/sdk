@@ -316,7 +316,7 @@ Initialised with `github.com/kitsunium/sdk/internal/service/net/http1.RefusalNon
 
 <a name="BodyTooLarge"></a>
 ```go
-var BodyTooLarge *errs.Error
+var BodyTooLarge error
 ```
 
 BodyTooLarge is the refusal of a Content-Length past the body bound.
@@ -327,7 +327,7 @@ Code `0.2.11.52` · reason `HTTP1_BODY_TOO_LARGE` · public "The request content
 
 <a name="CORSMisconfigured"></a>
 ```go
-var CORSMisconfigured *errs.Error
+var CORSMisconfigured error
 ```
 
 CORSMisconfigured reports a CORS policy refused when the link is built: no origin, a wildcard with credentials, or an origin, method, field or age it cannot honour. Its "option" field names which.
@@ -338,7 +338,7 @@ Code `0.2.11.80` · reason `CORS_MISCONFIGURED` · public "The CORS policy is no
 
 <a name="ContentLengthInvalid"></a>
 ```go
-var ContentLengthInvalid *errs.Error
+var ContentLengthInvalid error
 ```
 
 ContentLengthInvalid is the refusal of a Content-Length that is not one run of digits, is too long, or repeats.
@@ -349,7 +349,7 @@ Code `0.2.11.47` · reason `HTTP1_CONTENT_LENGTH_INVALID` · public "The Content
 
 <a name="ExpectRefused"></a>
 ```go
-var ExpectRefused *errs.Error
+var ExpectRefused error
 ```
 
 ExpectRefused is the refusal of a request carrying Expect.
@@ -360,7 +360,7 @@ Code `0.2.11.49` · reason `HTTP1_EXPECT_REFUSED` · public "The expectation can
 
 <a name="FieldDuplicated"></a>
 ```go
-var FieldDuplicated *errs.Error
+var FieldDuplicated error
 ```
 
 FieldDuplicated is the refusal of a second Authorization or Host field.
@@ -371,7 +371,7 @@ Code `0.2.11.48` · reason `HTTP1_FIELD_DUPLICATED` · public "A request field i
 
 <a name="HeadTooLarge"></a>
 ```go
-var HeadTooLarge *errs.Error
+var HeadTooLarge error
 ```
 
 HeadTooLarge is the refusal of a head past its bound, or of too many fields.
@@ -382,7 +382,7 @@ Code `0.2.11.50` · reason `HTTP1_HEAD_TOO_LARGE` · public "The request header 
 
 <a name="MethodUnsupported"></a>
 ```go
-var MethodUnsupported *errs.Error
+var MethodUnsupported error
 ```
 
 MethodUnsupported is the refusal of CONNECT.
@@ -393,7 +393,7 @@ Code `0.2.11.53` · reason `HTTP1_METHOD_UNSUPPORTED` · public "The request met
 
 <a name="Misconfigured"></a>
 ```go
-var Misconfigured *errs.Error
+var Misconfigured error
 ```
 
 Misconfigured is a Limits NewParser refuses.
@@ -404,7 +404,7 @@ Code `0.2.11.55` · reason `HTTP1_MISCONFIGURED` · public "The HTTP/1.1 profile
 
 <a name="RequestMalformed"></a>
 ```go
-var RequestMalformed *errs.Error
+var RequestMalformed error
 ```
 
 RequestMalformed is the refusal of a request whose syntax the profile does not accept: its request line, a name, a bare CR or LF, a control byte.
@@ -415,7 +415,7 @@ Code `0.2.11.45` · reason `HTTP1_REQUEST_MALFORMED` · public "The request is m
 
 <a name="ResponseInvalid"></a>
 ```go
-var ResponseInvalid *errs.Error
+var ResponseInvalid error
 ```
 
 ResponseInvalid is a response the writer refuses to write.
@@ -426,7 +426,7 @@ Code `0.2.11.54` · reason `HTTP1_RESPONSE_INVALID` · public "The response is n
 
 <a name="TargetTooLong"></a>
 ```go
-var TargetTooLong *errs.Error
+var TargetTooLong error
 ```
 
 TargetTooLong is the refusal of a request-target past its bound.
@@ -437,7 +437,7 @@ Code `0.2.11.51` · reason `HTTP1_TARGET_TOO_LONG` · public "The request target
 
 <a name="TransferEncoding"></a>
 ```go
-var TransferEncoding *errs.Error
+var TransferEncoding error
 ```
 
 TransferEncoding is the refusal of any Transfer-Encoding, chunked included.

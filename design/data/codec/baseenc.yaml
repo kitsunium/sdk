@@ -341,19 +341,23 @@ packages:
           - doc: MarshalFailed is the sentinel of [CodeMarshalFailed].
             name: MarshalFailed
             reexport: corebaseenc.BaseEncMarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnmarshalFailed is the sentinel of [CodeUnmarshalFailed].
             name: UnmarshalFailed
             reexport: corebaseenc.BaseEncUnmarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DecodeFailed is the sentinel of [CodeDecodeFailed].
             name: DecodeFailed
             reexport: corebaseenc.BaseEncDecodeFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: SizeExceeded is the sentinel of [CodeSizeExceeded].
             name: SizeExceeded
             reexport: corebaseenc.SizeExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
     imports:
       corebaseenc: github.com/kitsunium/sdk/internal/core/data/codec/baseenc
       errs: github.com/kitsunium/sdk/internal/kernel/errs

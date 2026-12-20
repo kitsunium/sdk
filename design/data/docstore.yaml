@@ -3971,107 +3971,132 @@ packages:
           - doc: DocumentNotFound is a miss.
             name: DocumentNotFound
             reexport: coredocstore.DocumentNotFound
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DocumentExists refuses an insertion over a taken key.
             name: DocumentExists
             reexport: coredocstore.DocumentExists
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UniqueKeyTaken refuses a write a unique index cannot file.
             name: UniqueKeyTaken
             reexport: coredocstore.UniqueKeyTaken
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DocumentKeyEmpty refuses a document whose key is empty.
             name: DocumentKeyEmpty
             reexport: coredocstore.DocumentKeyEmpty
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DocumentKeyChanged refuses an update that renames.
             name: DocumentKeyChanged
             reexport: coredocstore.DocumentKeyChanged
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: IndexUnknown refuses a read of an undeclared index.
             name: IndexUnknown
             reexport: coredocstore.IndexUnknown
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: IndexNotUnique refuses a Lookup on a multi-valued index.
             name: IndexNotUnique
             reexport: coredocstore.IndexNotUnique
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DocumentUndecodable reports a stored document the type no longer fits.
             name: DocumentUndecodable
             reexport: coredocstore.DocumentUndecodable
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DocumentUnencodable refuses a value encoding/json cannot encode, or a key that is not valid UTF-8.
             name: DocumentUnencodable
             reexport: coredocstore.DocumentUnencodable
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: PersistFailed reports a write the filesystem refused.
             name: PersistFailed
             reexport: coredocstore.PersistFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: LoadFailed refuses files that are not a store's.
             name: LoadFailed
             reexport: coredocstore.LoadFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: IndexBroken refuses documents that break a unique index.
             name: IndexBroken
             reexport: coredocstore.IndexBroken
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: StoreClosed refuses a call after Close.
             name: StoreClosed
             reexport: coredocstore.StoreClosed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: StoreMisconfigured refuses a configuration no store could honour.
             name: StoreMisconfigured
             reexport: coredocstore.StoreMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               WriteUnconfirmed reports a write that stands but may not survive a
               power loss.
             name: WriteUnconfirmed
             reexport: coredocstore.WriteUnconfirmed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               StatementFailed reports a call the SQL store's database did not
               complete; the driver's error is joined beside it, its text withheld.
             name: StatementFailed
             reexport: coredocstore.StatementFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: KeyTooLong refuses a key longer than the SQL store's key columns hold.
             name: KeyTooLong
             reexport: coredocstore.KeyTooLong
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: VersionsNotKept refuses a call on versions to a store that keeps none.
             name: VersionsNotKept
             reexport: coredocstore.VersionsNotKept
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: "VersionNotFound is a miss on a version: never made, or pruned."
             name: VersionNotFound
             reexport: coredocstore.VersionNotFound
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: VersionsRewriteRefused refuses what a rewrite's function returned.
             name: VersionsRewriteRefused
             reexport: coredocstore.VersionsRewriteRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: "DocumentNotTrashed is a miss on the trash: no document is trashed under the key."
             name: DocumentNotTrashed
             reexport: coredocstore.DocumentNotTrashed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: VersionsInvalid refuses versions PutDocument cannot write as they are given.
             name: VersionsInvalid
             reexport: coredocstore.VersionsInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: RevisionMismatch refuses a conditional replacement on a revision the document no longer has.
             name: RevisionMismatch
             reexport: coredocstore.RevisionMismatch
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: IndexNotOrdered refuses a Range on an index declared without Ordered.
             name: IndexNotOrdered
             reexport: coredocstore.IndexNotOrdered
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ChangeFeedFailed refuses a write whose change record the change stream refused; nothing was written.
             name: ChangeFeedFailed
             reexport: coredocstore.ChangeFeedFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
       - alias:
           - doc: |-
               Change is the public alias for one change record of a store's change

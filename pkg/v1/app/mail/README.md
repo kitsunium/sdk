@@ -193,7 +193,7 @@ Initialised with `github.com/kitsunium/sdk/internal/service/app/mail.TLSUnset`.
 
 <a name="AuthFailed"></a>
 ```go
-var AuthFailed *errs.Error
+var AuthFailed error
 ```
 
 AuthFailed is returned when the server rejected the credentials or advertised no AUTH mechanism.
@@ -204,7 +204,7 @@ Code `0.3.61.8` · reason `AUTH_FAILED` · public "The mail server rejected the 
 
 <a name="AuthInsecure"></a>
 ```go
-var AuthInsecure *errs.Error
+var AuthInsecure error
 ```
 
 AuthInsecure is returned when credentials would have travelled over an unencrypted session — at construction, and again before AUTH.
@@ -215,7 +215,7 @@ Code `0.3.61.7` · reason `AUTH_INSECURE` · public "Credentials cannot be sent 
 
 <a name="ComposeFailed"></a>
 ```go
-var ComposeFailed *errs.Error
+var ComposeFailed error
 ```
 
 ComposeFailed is returned when the MIME body could not be assembled.
@@ -226,7 +226,7 @@ Code `0.3.61.1` · reason `COMPOSE_FAILED` · public "The message could not be a
 
 <a name="DialFailed"></a>
 ```go
-var DialFailed *errs.Error
+var DialFailed error
 ```
 
 DialFailed is returned when the server could not be reached, or the context ended before the greeting.
@@ -237,7 +237,7 @@ Code `0.3.61.3` · reason `DIAL_FAILED` · public "The mail server could not be 
 
 <a name="EmptyBody"></a>
 ```go
-var EmptyBody *errs.Error
+var EmptyBody error
 ```
 
 EmptyBody is returned for a message with no text, no HTML and no attachment.
@@ -248,7 +248,7 @@ Code `0.2.31.5` · reason `EMPTY_BODY` · public "A message must carry text, HTM
 
 <a name="GreetingFailed"></a>
 ```go
-var GreetingFailed *errs.Error
+var GreetingFailed error
 ```
 
 GreetingFailed is returned when the connection opened and the SMTP conversation did not.
@@ -259,7 +259,7 @@ Code `0.3.61.4` · reason `GREETING_FAILED` · public "The mail server did not a
 
 <a name="HeaderInjection"></a>
 ```go
-var HeaderInjection *errs.Error
+var HeaderInjection error
 ```
 
 HeaderInjection is returned when a header name or value carries CR, LF or NUL. It is a refusal and never a repair, and it names the field rather than the value.
@@ -270,7 +270,7 @@ Code `0.2.31.1` · reason `HEADER_INJECTION` · public "A message header contain
 
 <a name="HeaderTooLong"></a>
 ```go
-var HeaderTooLong *errs.Error
+var HeaderTooLong error
 ```
 
 HeaderTooLong is returned when a header line exceeds the RFC 5322 §2.1.1 limit of 998 octets and offers no whitespace to fold at. It is refused rather than truncated.
@@ -281,7 +281,7 @@ Code `0.2.31.8` · reason `HEADER_TOO_LONG` · public "A message header is too l
 
 <a name="InvalidAddress"></a>
 ```go
-var InvalidAddress *errs.Error
+var InvalidAddress error
 ```
 
 InvalidAddress is returned for an addr-spec outside the dot-atom subset of RFC 5322 §3.4.1 this domain accepts, or outside the RFC 5321 §4.5.3.1 length limits.
@@ -292,7 +292,7 @@ Code `0.2.31.2` · reason `INVALID_ADDRESS` · public "A mail address in that me
 
 <a name="InvalidAttachment"></a>
 ```go
-var InvalidAttachment *errs.Error
+var InvalidAttachment error
 ```
 
 InvalidAttachment is returned for an attachment with no filename, an unparseable media type, a malformed Content-ID, or an inline part in a message with no body to reference it.
@@ -303,7 +303,7 @@ Code `0.2.31.7` · reason `INVALID_ATTACHMENT` · public "An attachment on that 
 
 <a name="InvalidConfig"></a>
 ```go
-var InvalidConfig *errs.Error
+var InvalidConfig error
 ```
 
 InvalidConfig is returned by [NewSMTP](#NewSMTP) for a configuration that cannot be honoured as written — including a [TLSUnset](#TLSUnset) mode.
@@ -314,7 +314,7 @@ Code `0.3.61.2` · reason `INVALID_CONFIG` · public "The SMTP transport configu
 
 <a name="InvalidURL"></a>
 ```go
-var InvalidURL *errs.Error
+var InvalidURL error
 ```
 
 InvalidURL is returned by [ParseURL](#ParseURL) for a URL it cannot read. It names the clause and never the URL, which carries the password.
@@ -325,7 +325,7 @@ Code `0.3.61.10` · reason `INVALID_URL` · public "The SMTP URL is not usable a
 
 <a name="MissingSender"></a>
 ```go
-var MissingSender *errs.Error
+var MissingSender error
 ```
 
 MissingSender is returned for a message with no From mailbox.
@@ -336,7 +336,7 @@ Code `0.2.31.3` · reason `MISSING_SENDER` · public "A message must name the ma
 
 <a name="NoRecipients"></a>
 ```go
-var NoRecipients *errs.Error
+var NoRecipients error
 ```
 
 NoRecipients is returned when To, Cc and Bcc are all empty, before any socket is opened.
@@ -347,7 +347,7 @@ Code `0.2.31.4` · reason `NO_RECIPIENTS` · public "A message must name at leas
 
 <a name="ReservedHeader"></a>
 ```go
-var ReservedHeader *errs.Error
+var ReservedHeader error
 ```
 
 ReservedHeader is returned when Headers names a field the composer owns — including Bcc, which is the injection arriving through the front door.
@@ -358,7 +358,7 @@ Code `0.2.31.6` · reason `RESERVED_HEADER` · public "That header is set by the
 
 <a name="SendRefused"></a>
 ```go
-var SendRefused *errs.Error
+var SendRefused error
 ```
 
 SendRefused is returned when MAIL, RCPT or DATA was answered with a failure reply. The server's own text travels as a log-only field, and the SMTP transport keeps the reply reachable through errors.As as a \*net/textproto.Error: its Code tells a permanent 5xx from a 4xx.
@@ -369,7 +369,7 @@ Code `0.3.61.9` · reason `SEND_REFUSED` · public "The mail server refused the 
 
 <a name="TLSFailed"></a>
 ```go
-var TLSFailed *errs.Error
+var TLSFailed error
 ```
 
 TLSFailed is returned when the handshake or the STARTTLS command failed.
@@ -380,7 +380,7 @@ Code `0.3.61.6` · reason `TLS_FAILED` · public "The connection to the mail ser
 
 <a name="TLSRequired"></a>
 ```go
-var TLSRequired *errs.Error
+var TLSRequired error
 ```
 
 TLSRequired is returned when STARTTLS was required and the server never offered it. The session is ended, never downgraded.
@@ -391,7 +391,7 @@ Code `0.3.61.5` · reason `TLS_REQUIRED` · public "The mail server did not offe
 
 <a name="UnsupportedAddress"></a>
 ```go
-var UnsupportedAddress *errs.Error
+var UnsupportedAddress error
 ```
 
 UnsupportedAddress is returned for a non-ASCII addr-spec (RFC 6531 SMTPUTF8) or a quoted local part — both legal mail, both refused by name rather than transliterated into a deliverable but different address.

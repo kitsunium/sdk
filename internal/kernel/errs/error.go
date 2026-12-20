@@ -406,6 +406,16 @@ func (e *Error) renderedLen() int {
 	return size
 }
 
+// GoString keeps Go-syntax formatting on the same public surface as Error.
+// Private diagnostics, fields and underlying causes stay out of the text.
+func (e *Error) GoString() string {
+	//: the default %#v rendering of a struct includes private fields.
+	if e == nil {
+		return "<nil>"
+	}
+	return e.Error()
+}
+
 // Source returns the wrapped cause attached by Wrap.
 func (e *Error) Source() error {
 	//: direct read — sentinels created by Define have no cause.

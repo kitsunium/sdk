@@ -1660,7 +1660,8 @@ packages:
               batcher accepts no more items, and its ticker, if any, has been joined.
             name: BatcherClosed
             reexport: kbatcher.BatcherClosed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               BatcherDeliverFailed wraps the error a deliver function returned, so a
@@ -1668,7 +1669,8 @@ packages:
               through errors.Is and errors.As.
             name: BatcherDeliverFailed
             reexport: kbatcher.BatcherDeliverFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               BatcherCloseTimedOut is returned by Close when its context ended before
@@ -1678,9 +1680,9 @@ packages:
               "undelivered" counts the items left behind.
             name: BatcherCloseTimedOut
             reexport: kbatcher.BatcherCloseTimedOut
-            type: "*errs.Error"
+            type: error
+            typed: true
     imports:
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       kbatcher: github.com/kitsunium/sdk/internal/kernel/concur/batcher
     path: github.com/kitsunium/sdk/pkg/v1/concur/batcher
   - doc: |-
@@ -1784,14 +1786,15 @@ packages:
               submitter's context ended.
             name: PoolFull
             reexport: kpool.PoolFull
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: PoolClosed is returned by Submit once Drain or Stop has begun.
             name: PoolClosed
             reexport: kpool.PoolClosed
-            type: "*errs.Error"
+            type: error
+            typed: true
     imports:
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       kpool: github.com/kitsunium/sdk/internal/kernel/concur/pool
     path: github.com/kitsunium/sdk/pkg/v1/concur/pool
   - constants:

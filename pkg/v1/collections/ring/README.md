@@ -64,7 +64,7 @@ EXACTLY ONE goroutine may call TryWrite at a time, and EXACTLY ONE may call TryR
 
 <a name="CapZero"></a>
 ```go
-var CapZero *errs.Error
+var CapZero error
 ```
 
 CapZero is returned by New for a capacity that is not positive: a ring that can hold nothing is a configuration mistake, not a queue.
@@ -75,7 +75,7 @@ Code `0.1.3.3` · reason `RING_CAP_ZERO` · public "Ring buffer capacity must be
 
 <a name="Empty"></a>
 ```go
-var Empty *errs.Error
+var Empty error
 ```
 
 Empty is returned by TryRead when no item is waiting; the caller decides whether to wait on a signal or yield — never to spin.
@@ -86,7 +86,7 @@ Code `0.1.3.2` · reason `RING_EMPTY` · public "Ring buffer is empty"
 
 <a name="Full"></a>
 ```go
-var Full *errs.Error
+var Full error
 ```
 
 Full is returned by TryWrite when every slot is taken; the caller decides whether to drop, retry or slow its producer.

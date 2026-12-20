@@ -205,7 +205,7 @@ Format is the name YAML is registered under. It is an untyped constant, so it go
 
 <a name="AliasRefused"></a>
 ```go
-var AliasRefused *errs.Error
+var AliasRefused error
 ```
 
 AliasRefused is the sentinel of [CodeAliasRefused](#CodeAliasRefused).
@@ -216,7 +216,7 @@ Code `0.3.4.4` · reason `ALIAS_REFUSED` · public "YAML aliases (*) are outside
 
 <a name="AnchorRefused"></a>
 ```go
-var AnchorRefused *errs.Error
+var AnchorRefused error
 ```
 
 AnchorRefused is the sentinel of [CodeAnchorRefused](#CodeAnchorRefused).
@@ -227,7 +227,7 @@ Code `0.3.4.3` · reason `ANCHOR_REFUSED` · public "YAML anchors (&) are outsid
 
 <a name="ComplexKeyRefused"></a>
 ```go
-var ComplexKeyRefused *errs.Error
+var ComplexKeyRefused error
 ```
 
 ComplexKeyRefused is the sentinel of [CodeComplexKeyRefused](#CodeComplexKeyRefused).
@@ -238,7 +238,7 @@ Code `0.3.4.8` · reason `COMPLEX_KEY_REFUSED` · public "YAML complex keys (?) 
 
 <a name="DepthExceeded"></a>
 ```go
-var DepthExceeded *errs.Error
+var DepthExceeded error
 ```
 
 DepthExceeded is the sentinel of [CodeDepthExceeded](#CodeDepthExceeded).
@@ -249,7 +249,7 @@ Code `0.3.4.13` · reason `DEPTH_EXCEEDED` · public "YAML input nests too deepl
 
 <a name="DirectiveRefused"></a>
 ```go
-var DirectiveRefused *errs.Error
+var DirectiveRefused error
 ```
 
 DirectiveRefused is the sentinel of [CodeDirectiveRefused](#CodeDirectiveRefused).
@@ -260,7 +260,7 @@ Code `0.3.4.9` · reason `DIRECTIVE_REFUSED` · public "YAML directives (%YAML, 
 
 <a name="DuplicateKey"></a>
 ```go
-var DuplicateKey *errs.Error
+var DuplicateKey error
 ```
 
 DuplicateKey is the sentinel of [CodeDuplicateKey](#CodeDuplicateKey).
@@ -271,7 +271,7 @@ Code `0.3.4.10` · reason `DUPLICATE_KEY` · public "YAML mapping holds the same
 
 <a name="LeadingZeroRefused"></a>
 ```go
-var LeadingZeroRefused *errs.Error
+var LeadingZeroRefused error
 ```
 
 LeadingZeroRefused is the sentinel of [CodeLeadingZeroRefused](#CodeLeadingZeroRefused).
@@ -282,7 +282,7 @@ Code `0.3.4.11` · reason `LEADING_ZERO_REFUSED` · public "YAML integer with a 
 
 <a name="MarshalFailed"></a>
 ```go
-var MarshalFailed *errs.Error
+var MarshalFailed error
 ```
 
 MarshalFailed is the sentinel of [CodeMarshalFailed](#CodeMarshalFailed).
@@ -293,7 +293,7 @@ Code `0.3.4.1` · reason `MARSHAL_FAILED` · public "YAML encoding failed"
 
 <a name="MergeKeyRefused"></a>
 ```go
-var MergeKeyRefused *errs.Error
+var MergeKeyRefused error
 ```
 
 MergeKeyRefused is the sentinel of [CodeMergeKeyRefused](#CodeMergeKeyRefused).
@@ -304,7 +304,7 @@ Code `0.3.4.6` · reason `MERGE_KEY_REFUSED` · public "YAML merge keys (<<) are
 
 <a name="MultipleDocumentsRefused"></a>
 ```go
-var MultipleDocumentsRefused *errs.Error
+var MultipleDocumentsRefused error
 ```
 
 MultipleDocumentsRefused is the sentinel of [CodeMultiDocRefused](#CodeMultiDocRefused).
@@ -315,7 +315,7 @@ Code `0.3.4.7` · reason `MULTIPLE_DOCUMENTS_REFUSED` · public "YAML input hold
 
 <a name="SizeExceeded"></a>
 ```go
-var SizeExceeded *errs.Error
+var SizeExceeded error
 ```
 
 SizeExceeded is the sentinel of [CodeSizeExceeded](#CodeSizeExceeded).
@@ -326,7 +326,7 @@ Code `0.3.4.12` · reason `SIZE_EXCEEDED` · public "YAML input exceeds a size l
 
 <a name="TagRefused"></a>
 ```go
-var TagRefused *errs.Error
+var TagRefused error
 ```
 
 TagRefused is the sentinel of [CodeTagRefused](#CodeTagRefused).
@@ -337,7 +337,7 @@ Code `0.3.4.5` · reason `TAG_REFUSED` · public "YAML tags (! and !!) are outsi
 
 <a name="UnmarshalFailed"></a>
 ```go
-var UnmarshalFailed *errs.Error
+var UnmarshalFailed error
 ```
 
 UnmarshalFailed is the sentinel of [CodeUnmarshalFailed](#CodeUnmarshalFailed).

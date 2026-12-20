@@ -158,7 +158,7 @@ Initialised with `github.com/kitsunium/sdk/internal/kernel/collections/cache.Pol
 
 <a name="BackendFailed"></a>
 ```go
-var BackendFailed *errs.Error
+var BackendFailed error
 ```
 
 BackendFailed is returned when a store could not serve an operation. A MISS is not this: a miss is (zero, false, nil).
@@ -169,7 +169,7 @@ Code `0.2.18.2` · reason `CACHE_BACKEND_FAILED` · public "The cache backend co
 
 <a name="ChainMisconfigured"></a>
 ```go
-var ChainMisconfigured *errs.Error
+var ChainMisconfigured error
 ```
 
 ChainMisconfigured is returned by [NewChain](#NewChain) for a tier set it cannot honour.
@@ -180,7 +180,7 @@ Code `0.3.48.1` · reason `CACHE_CHAIN_MISCONFIGURED` · public "The cache chain
 
 <a name="EntryRejected"></a>
 ```go
-var EntryRejected *errs.Error
+var EntryRejected error
 ```
 
 EntryRejected is returned by Set for an entry no store can represent — an empty key, an empty tag, or a negative TTL other than [NoExpiry](#NoExpiry).
@@ -191,7 +191,7 @@ Code `0.2.18.4` · reason `CACHE_ENTRY_REJECTED` · public "The cache entry is n
 
 <a name="FillFailed"></a>
 ```go
-var FillFailed *errs.Error
+var FillFailed error
 ```
 
 FillFailed is returned by Load when your fill fails and its error carries no SDK code of its own. Nothing is stored: caching a failure turns one bad minute at the origin into a full TTL of confident wrong answers.
@@ -202,7 +202,7 @@ Code `0.2.18.3` · reason `CACHE_FILL_FAILED` · public "The cache fill function
 
 <a name="LeaseFailed"></a>
 ```go
-var LeaseFailed *errs.Error
+var LeaseFailed error
 ```
 
 LeaseFailed is returned by LoadLeased when its locker could not answer: the lease on the key could be neither taken nor given up.
@@ -213,7 +213,7 @@ Code `0.3.48.3` · reason `CACHE_LEASE_FAILED` · public "The cache could not co
 
 <a name="Misconfigured"></a>
 ```go
-var Misconfigured *errs.Error
+var Misconfigured error
 ```
 
 Misconfigured is returned by a store constructor whose configuration it cannot honour — a non-positive capacity, a negative default TTL.
@@ -224,7 +224,7 @@ Code `0.2.18.1` · reason `CACHE_MISCONFIGURED` · public "The cache cannot be b
 
 <a name="TierFailed"></a>
 ```go
-var TierFailed *errs.Error
+var TierFailed error
 ```
 
 TierFailed is returned when a chained operation failed inside one tier. Its fields name the position, because a chain's caller holds one Store and would otherwise have no way to tell which backend broke.

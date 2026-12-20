@@ -1024,7 +1024,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/net.SteerHash`.
 
 <a name="AddressInUse"></a>
 ```go
-var AddressInUse *errs.Error
+var AddressInUse error
 ```
 
 AddressInUse reports a listen address another socket already holds.
@@ -1035,7 +1035,7 @@ Code `0.2.11.96` · reason `ADDRESS_IN_USE` · public "The listening address is 
 
 <a name="AlreadyStarted"></a>
 ```go
-var AlreadyStarted *errs.Error
+var AlreadyStarted error
 ```
 
 AlreadyStarted reports a second Start on a running server.
@@ -1046,7 +1046,7 @@ Code `0.2.11.5` · reason `ALREADY_STARTED` · public "The server is already sta
 
 <a name="CORSMisconfigured"></a>
 ```go
-var CORSMisconfigured *errs.Error
+var CORSMisconfigured error
 ```
 
 CORSMisconfigured reports a CORS policy refused when the middleware is built: no origin, a wildcard with credentials, or an origin, method, field or age it cannot honour. Its "option" field names which.
@@ -1057,7 +1057,7 @@ Code `0.2.11.80` · reason `CORS_MISCONFIGURED` · public "The CORS policy is no
 
 <a name="CompressInvalid"></a>
 ```go
-var CompressInvalid *errs.Error
+var CompressInvalid error
 ```
 
 CompressInvalid reports a compression configuration outside its range.
@@ -1068,7 +1068,7 @@ Code `0.2.11.73` · reason `COMPRESS_INVALID` · public "A response compression 
 
 <a name="ConnLimitReached"></a>
 ```go
-var ConnLimitReached *errs.Error
+var ConnLimitReached error
 ```
 
 ConnLimitReached reports a connection turned away by the group ceiling.
@@ -1079,7 +1079,7 @@ Code `0.2.11.9` · reason `CONN_LIMIT_REACHED` · public "The server is at its c
 
 <a name="DrainTimeout"></a>
 ```go
-var DrainTimeout *errs.Error
+var DrainTimeout error
 ```
 
 DrainTimeout reports a shutdown whose budget expired with work in flight.
@@ -1090,7 +1090,7 @@ Code `0.2.11.10` · reason `DRAIN_TIMEOUT` · public "The server did not drain b
 
 <a name="EngineUnsupported"></a>
 ```go
-var EngineUnsupported *errs.Error
+var EngineUnsupported error
 ```
 
 EngineUnsupported reports an Engine the group's handler or options cannot run on.
@@ -1101,7 +1101,7 @@ Code `0.2.11.56` · reason `ENGINE_UNSUPPORTED` · public "The group's engine ca
 
 <a name="GroupDuplicate"></a>
 ```go
-var GroupDuplicate *errs.Error
+var GroupDuplicate error
 ```
 
 GroupDuplicate reports a second group declared under one name.
@@ -1112,7 +1112,7 @@ Code `0.2.11.12` · reason `GROUP_DUPLICATE` · public "The listener group is al
 
 <a name="GroupNameConflict"></a>
 ```go
-var GroupNameConflict *errs.Error
+var GroupNameConflict error
 ```
 
 GroupNameConflict reports a Name that is empty or contradicts the group's declared name.
@@ -1123,7 +1123,7 @@ Code `0.2.11.58` · reason `GROUP_NAME_CONFLICT` · public "The group's name is 
 
 <a name="HandlerAlreadySet"></a>
 ```go
-var HandlerAlreadySet *errs.Error
+var HandlerAlreadySet error
 ```
 
 HandlerAlreadySet reports a second handler declared on one stream group.
@@ -1134,7 +1134,7 @@ Code `0.2.11.44` · reason `HANDLER_ALREADY_SET` · public "The listener group a
 
 <a name="HandlerAmbiguous"></a>
 ```go
-var HandlerAmbiguous *errs.Error
+var HandlerAmbiguous error
 ```
 
 HandlerAmbiguous reports a simple-API handler that could run on two engines and no Engine chooses.
@@ -1145,7 +1145,7 @@ Code `0.2.11.64` · reason `HANDLER_AMBIGUOUS` · public "The handler could run 
 
 <a name="HandlerMissing"></a>
 ```go
-var HandlerMissing *errs.Error
+var HandlerMissing error
 ```
 
 HandlerMissing reports a group declared without a handler.
@@ -1156,7 +1156,7 @@ Code `0.2.11.7` · reason `HANDLER_MISSING` · public "The listener group has no
 
 <a name="HandlerUnsupported"></a>
 ```go
-var HandlerUnsupported *errs.Error
+var HandlerUnsupported error
 ```
 
 HandlerUnsupported reports a handler no engine of its simple-API entry serves.
@@ -1167,7 +1167,7 @@ Code `0.2.11.65` · reason `HANDLER_UNSUPPORTED` · public "The handler cannot b
 
 <a name="InvalidAddress"></a>
 ```go
-var InvalidAddress *errs.Error
+var InvalidAddress error
 ```
 
 InvalidAddress reports an unusable listen address.
@@ -1178,7 +1178,7 @@ Code `0.2.11.2` · reason `INVALID_ADDRESS` · public "The network address is no
 
 <a name="ListenFailed"></a>
 ```go
-var ListenFailed *errs.Error
+var ListenFailed error
 ```
 
 ListenFailed reports a listener that could not be bound.
@@ -1189,7 +1189,7 @@ Code `0.2.11.1` · reason `LISTEN_FAILED` · public "The server could not bind i
 
 <a name="LoopBackendUnavailable"></a>
 ```go
-var LoopBackendUnavailable *errs.Error
+var LoopBackendUnavailable error
 ```
 
 LoopBackendUnavailable reports an explicit loop backend the kernel's probe refused.
@@ -1200,7 +1200,7 @@ Code `0.2.11.37` · reason `LOOP_BACKEND_UNAVAILABLE` · public "The requested l
 
 <a name="LoopCapabilityRefused"></a>
 ```go
-var LoopCapabilityRefused *errs.Error
+var LoopCapabilityRefused error
 ```
 
 LoopCapabilityRefused reports a LoopValue.Capabilities entry a loop group cannot opt into.
@@ -1211,7 +1211,7 @@ Code `0.2.11.60` · reason `LOOP_CAPABILITY_REFUSED` · public "The loop group a
 
 <a name="LoopGroupStalled"></a>
 ```go
-var LoopGroupStalled *errs.Error
+var LoopGroupStalled error
 ```
 
 LoopGroupStalled reports a loop group every ring of which its watchdog drained.
@@ -1222,7 +1222,7 @@ Code `0.2.11.59` · reason `LOOP_GROUP_STALLED` · public "A loop group stopped 
 
 <a name="LoopMiddlewareInvalid"></a>
 ```go
-var LoopMiddlewareInvalid *errs.Error
+var LoopMiddlewareInvalid error
 ```
 
 LoopMiddlewareInvalid reports a loop middleware whose layer does not forward every callback.
@@ -1233,7 +1233,7 @@ Code `0.2.11.61` · reason `LOOP_MIDDLEWARE_INVALID` · public "A loop middlewar
 
 <a name="LoopNoDescriptors"></a>
 ```go
-var LoopNoDescriptors *errs.Error
+var LoopNoDescriptors error
 ```
 
 LoopNoDescriptors reports a loop group with no RLIMIT\_NOFILE to size it by.
@@ -1244,7 +1244,7 @@ Code `0.2.11.38` · reason `LOOP_NO_DESCRIPTORS` · public "The process has no f
 
 <a name="LoopOptionUnsupported"></a>
 ```go
-var LoopOptionUnsupported *errs.Error
+var LoopOptionUnsupported error
 ```
 
 LoopOptionUnsupported reports a group option a loop group cannot honour.
@@ -1255,7 +1255,7 @@ Code `0.2.11.36` · reason `LOOP_OPTION_UNSUPPORTED` · public "The group option
 
 <a name="LoopOutboundFull"></a>
 ```go
-var LoopOutboundFull *errs.Error
+var LoopOutboundFull error
 ```
 
 LoopOutboundFull reports a job refused by a lane's full queue to its worker.
@@ -1266,7 +1266,7 @@ Code `0.2.11.63` · reason `LOOP_OUTBOUND_FULL` · public "The server cannot tak
 
 <a name="LoopOutputFull"></a>
 ```go
-var LoopOutputFull *errs.Error
+var LoopOutputFull error
 ```
 
 LoopOutputFull reports a Write past a connection's or a loop's output bound.
@@ -1277,7 +1277,7 @@ Code `0.2.11.40` · reason `LOOP_OUTPUT_FULL` · public "The connection cannot t
 
 <a name="LoopPostQueueFull"></a>
 ```go
-var LoopPostQueueFull *errs.Error
+var LoopPostQueueFull error
 ```
 
 LoopPostQueueFull reports a Post refused by a full queue.
@@ -1288,7 +1288,7 @@ Code `0.2.11.42` · reason `LOOP_POST_QUEUE_FULL` · public "The loop cannot tak
 
 <a name="LoopSpillFull"></a>
 ```go
-var LoopSpillFull *errs.Error
+var LoopSpillFull error
 ```
 
 LoopSpillFull reports a connection closed for unconsumed input past its ceiling.
@@ -1299,7 +1299,7 @@ Code `0.2.11.41` · reason `LOOP_SPILL_FULL` · public "The connection sent more
 
 <a name="LoopStaleRef"></a>
 ```go
-var LoopStaleRef *errs.Error
+var LoopStaleRef error
 ```
 
 LoopStaleRef reports an operation on a connection that has closed.
@@ -1310,7 +1310,7 @@ Code `0.2.11.39` · reason `LOOP_STALE_REF` · public "The connection is closed"
 
 <a name="LoopTLSUnsupported"></a>
 ```go
-var LoopTLSUnsupported *errs.Error
+var LoopTLSUnsupported error
 ```
 
 LoopTLSUnsupported reports TLS set on a loop group.
@@ -1321,7 +1321,7 @@ Code `0.2.11.35` · reason `LOOP_TLS_UNSUPPORTED` · public "The loop engine doe
 
 <a name="LoopValueInvalid"></a>
 ```go
-var LoopValueInvalid *errs.Error
+var LoopValueInvalid error
 ```
 
 LoopValueInvalid reports a LoopValue field a loop group cannot take — Affinity, NotsentLowat, SlabBudget, the busy-poll fields or ZCRX.
@@ -1332,7 +1332,7 @@ Code `0.2.11.88` · reason `LOOP_VALUE_INVALID` · public "The loop group's conf
 
 <a name="LoopWrongThread"></a>
 ```go
-var LoopWrongThread *errs.Error
+var LoopWrongThread error
 ```
 
 LoopWrongThread reports, under loopdebug, a loop operation off the loop's thread.
@@ -1343,7 +1343,7 @@ Code `0.2.11.43` · reason `LOOP_WRONG_THREAD` · public "The operation was call
 
 <a name="MetricsRefused"></a>
 ```go
-var MetricsRefused *errs.Error
+var MetricsRefused error
 ```
 
 MetricsRefused reports a RegisterMetrics the meter cannot take, a nil one or one the server is already registered on.
@@ -1354,7 +1354,7 @@ Code `0.2.11.69` · reason `METRICS_REFUSED` · public "The server's metrics can
 
 <a name="OptionValueInvalid"></a>
 ```go
-var OptionValueInvalid *errs.Error
+var OptionValueInvalid error
 ```
 
 OptionValueInvalid reports a group option given a value outside its range.
@@ -1365,7 +1365,7 @@ Code `0.2.11.68` · reason `OPTION_VALUE_INVALID` · public "A group option's va
 
 <a name="PacketOptionUnsupported"></a>
 ```go
-var PacketOptionUnsupported *errs.Error
+var PacketOptionUnsupported error
 ```
 
 PacketOptionUnsupported reports an option a datagram group cannot honour.
@@ -1376,7 +1376,7 @@ Code `0.2.11.67` · reason `PACKET_OPTION_UNSUPPORTED` · public "The datagram g
 
 <a name="PlaintextRequired"></a>
 ```go
-var PlaintextRequired *errs.Error
+var PlaintextRequired error
 ```
 
 PlaintextRequired reports an HTTP group given neither TLS nor Plaintext.
@@ -1387,7 +1387,7 @@ Code `0.2.11.66` · reason `PLAINTEXT_REQUIRED` · public "The HTTP group needs 
 
 <a name="PlaintextWithTLS"></a>
 ```go
-var PlaintextWithTLS *errs.Error
+var PlaintextWithTLS error
 ```
 
 PlaintextWithTLS reports a group given both Plaintext and TLS.
@@ -1398,7 +1398,7 @@ Code `0.2.11.57` · reason `PLAINTEXT_WITH_TLS` · public "The group cannot be b
 
 <a name="ProtocolsRefused"></a>
 ```go
-var ProtocolsRefused *errs.Error
+var ProtocolsRefused error
 ```
 
 ProtocolsRefused reports an HTTP group's Protocols, or its identity's NextProtos, that it cannot serve.
@@ -1409,7 +1409,7 @@ Code `0.2.11.62` · reason `PROTOCOLS_REFUSED` · public "The group's HTTP proto
 
 <a name="ProxyHeaderInvalid"></a>
 ```go
-var ProxyHeaderInvalid *errs.Error
+var ProxyHeaderInvalid error
 ```
 
 ProxyHeaderInvalid reports a connection refused for its PROXY protocol header.
@@ -1420,7 +1420,7 @@ Code `0.2.11.72` · reason `PROXY_HEADER_INVALID` · public "The connection's PR
 
 <a name="UnsupportedNetwork"></a>
 ```go
-var UnsupportedNetwork *errs.Error
+var UnsupportedNetwork error
 ```
 
 UnsupportedNetwork reports a socket family the domain does not serve.

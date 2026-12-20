@@ -23,10 +23,18 @@ func TestSetChildSubreaperContractUnix(t *testing.T) {
 	//: host reports UnsupportedPlatform and a Linux failure reports
 	//: SubreaperFailed — every non-nil error must be one of those central
 	//: sentinels, never a raw, untyped error.
+	unsupportedPlatformCode, ok := errs.CodeOf(reaper.UnsupportedPlatform)
+	if !ok {
+		t.Fatal("missing reaper.UnsupportedPlatform code")
+	}
+	subreaperFailedCode, ok := errs.CodeOf(reaper.SubreaperFailed)
+	if !ok {
+		t.Fatal("missing reaper.SubreaperFailed code")
+	}
 	switch {
 	case err == nil,
-		errs.HasCode(err, reaper.SubreaperFailed.Code()),
-		errs.HasCode(err, reaper.UnsupportedPlatform.Code()):
+		errs.HasCode(err, subreaperFailedCode),
+		errs.HasCode(err, unsupportedPlatformCode):
 		//: success, or one of the central typed sentinels — contract honoured.
 		return
 	default:

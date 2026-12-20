@@ -109,7 +109,7 @@ var (
 
 	// UnsupportedPlatform is the central sentinel a missing capability surfaces. A
 	// recover() of a [MustSupport] panic yields an error carrying this error's code.
-	UnsupportedPlatform = coreproc.UnsupportedPlatform
+	UnsupportedPlatform error = coreproc.UnsupportedPlatform
 )
 
 // String returns the capability's stable name, or its integer form when the

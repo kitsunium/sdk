@@ -296,7 +296,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/data/stream.DefaultSegm
 
 <a name="InvalidBatchSize"></a>
 ```go
-var InvalidBatchSize *errs.Error
+var InvalidBatchSize error
 ```
 
 InvalidBatchSize refuses an Append of no record, or a Read of a non-positive number.
@@ -307,7 +307,7 @@ Code `0.2.38.6` · reason `INVALID_BATCH_SIZE` · public "The batch size is not 
 
 <a name="OffsetAhead"></a>
 ```go
-var OffsetAhead *errs.Error
+var OffsetAhead error
 ```
 
 OffsetAhead refuses an offset past the next one its partition will assign.
@@ -318,7 +318,7 @@ Code `0.2.38.4` · reason `OFFSET_AHEAD` · public "The requested offset is past
 
 <a name="OffsetTrimmed"></a>
 ```go
-var OffsetTrimmed *errs.Error
+var OffsetTrimmed error
 ```
 
 OffsetTrimmed refuses a read below the first offset its partition retains.
@@ -329,7 +329,7 @@ Code `0.2.38.3` · reason `OFFSET_TRIMMED` · public "The requested records are 
 
 <a name="PartitionsMixed"></a>
 ```go
-var PartitionsMixed *errs.Error
+var PartitionsMixed error
 ```
 
 PartitionsMixed refuses an Append whose records' keys hash to more than one partition.
@@ -340,7 +340,7 @@ Code `0.2.38.9` · reason `PARTITIONS_MIXED` · public "The batch's records belo
 
 <a name="RecordTooLarge"></a>
 ```go
-var RecordTooLarge *errs.Error
+var RecordTooLarge error
 ```
 
 RecordTooLarge refuses a record above [Policy](#Policy).MaxRecordBytes.
@@ -351,7 +351,7 @@ Code `0.2.38.2` · reason `RECORD_TOO_LARGE` · public "The record exceeds the s
 
 <a name="SQLStreamMisconfigured"></a>
 ```go
-var SQLStreamMisconfigured *errs.Error
+var SQLStreamMisconfigured error
 ```
 
 SQLStreamMisconfigured refuses an [SQLConfig](#SQLConfig) at construction: its transactor, dialect, table, or a byte bound the SQL engine does not keep.
@@ -362,7 +362,7 @@ Code `0.3.94.3` · reason `SQL_STREAM_MISCONFIGURED` · public "The SQL stream c
 
 <a name="StreamBackendFailed"></a>
 ```go
-var StreamBackendFailed *errs.Error
+var StreamBackendFailed error
 ```
 
 StreamBackendFailed reports a filesystem call or an SQL statement a durable engine depends on that its storage refused.
@@ -373,7 +373,7 @@ Code `0.3.94.1` · reason `STREAM_BACKEND_FAILED` · public "The stream's storag
 
 <a name="StreamDirectoryUnusable"></a>
 ```go
-var StreamDirectoryUnusable *errs.Error
+var StreamDirectoryUnusable error
 ```
 
 StreamDirectoryUnusable refuses a stream directory that cannot be prepared, is not a directory, is writable by accounts that must not write it, or is held open by another engine.
@@ -384,7 +384,7 @@ Code `0.3.94.2` · reason `STREAM_DIRECTORY_UNUSABLE` · public "The stream dire
 
 <a name="StreamFull"></a>
 ```go
-var StreamFull *errs.Error
+var StreamFull error
 ```
 
 StreamFull refuses an Append the stream held [Policy](#Policy).MaxBytes for longer than [Policy](#Policy).BlockTimeout.
@@ -395,7 +395,7 @@ Code `0.2.38.7` · reason `STREAM_FULL` · public "The stream is full"
 
 <a name="StreamMisconfigured"></a>
 ```go
-var StreamMisconfigured *errs.Error
+var StreamMisconfigured error
 ```
 
 StreamMisconfigured refuses a Policy field, or an argument, an engine cannot honour.
@@ -406,7 +406,7 @@ Code `0.2.38.1` · reason `STREAM_MISCONFIGURED` · public "The stream policy is
 
 <a name="SubscriberMisconfigured"></a>
 ```go
-var SubscriberMisconfigured *errs.Error
+var SubscriberMisconfigured error
 ```
 
 SubscriberMisconfigured refuses a [SubscriberConfig](#SubscriberConfig): no handler, no group, or a handler whose author has not asserted that it is idempotent.
@@ -417,7 +417,7 @@ Code `0.3.94.4` · reason `SUBSCRIBER_MISCONFIGURED` · public "The stream subsc
 
 <a name="UnknownGroup"></a>
 ```go
-var UnknownGroup *errs.Error
+var UnknownGroup error
 ```
 
 UnknownGroup reports a Committed for a group that never committed on that partition.
@@ -428,7 +428,7 @@ Code `0.2.38.8` · reason `UNKNOWN_GROUP` · public "The consumer group has no c
 
 <a name="UnknownPartition"></a>
 ```go
-var UnknownPartition *errs.Error
+var UnknownPartition error
 ```
 
 UnknownPartition refuses a partition outside \[0, Partitions()).

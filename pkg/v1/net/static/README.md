@@ -98,7 +98,7 @@ Initialised with `github.com/kitsunium/sdk/internal/service/net/static.Revalidat
 
 <a name="Misconfigured"></a>
 ```go
-var Misconfigured *errs.Error
+var Misconfigured error
 ```
 
 Misconfigured is returned by New for a nil tree, a header value holding a control character, or a Referrer-Policy that is not a list of known tokens. The "option" field names which; the value is never repeated.

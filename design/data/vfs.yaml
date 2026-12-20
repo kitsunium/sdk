@@ -902,58 +902,67 @@ packages:
               itself on any call that writes or removes.
             name: InvalidPath
             reexport: corevfs.InvalidPath
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidPermission is returned for a zero file mode, which is never read
               as "pick a default", and for any mode carrying setuid, setgid, sticky
               or a type bit.
             name: InvalidPermission
             reexport: corevfs.InvalidPermission
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               PathEscaped is returned when a name resolved outside the filesystem's
               root, and when a write's final component is a symbolic link.
             name: PathEscaped
             reexport: corevfs.PathEscaped
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               ReadFailed is returned when an open, stat or listing was refused. The
               cause stays in the chain, so errors.Is(err, fs.ErrNotExist) still
               answers.
             name: ReadFailed
             reexport: corevfs.ReadFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               WriteFailed is returned when a create, write, mkdir or remove was
               refused, and keeps its cause the same way.
             name: WriteFailed
             reexport: corevfs.WriteFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               PublishFailed is returned when an atomic publication did not complete.
               The previous content is intact and no temporary survives, so the
               operation is safe to retry and safe to abandon.
             name: PublishFailed
             reexport: corevfs.PublishFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               NotRegularFile is returned when the name — or a component of it —
               exists and is not the kind of thing the call needs it to be.
             name: NotRegularFile
             reexport: corevfs.NotRegularFile
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               DirectoryNotEmpty is returned by Remove for a directory that still has
               entries. RemoveAll is the recursive call.
             name: DirectoryNotEmpty
             reexport: corevfs.DirectoryNotEmpty
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               RootUnavailable is returned by NewOS when the root cannot be opened:
               absent, not a directory, or not searchable by this process.
             name: RootUnavailable
             reexport: corevfs.RootUnavailable
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               DirectorySyncFailed is returned when the rename succeeded and the
               directory entry could not be flushed. The content IS published; only
@@ -961,7 +970,8 @@ packages:
               not rolled back.
             name: DirectorySyncFailed
             reexport: corevfs.DirectorySyncFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             NewOS opens root as a filesystem confined to that directory tree.
@@ -996,6 +1006,5 @@ packages:
             - type: FullFS
     imports:
       corevfs: github.com/kitsunium/sdk/internal/core/data/vfs
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       svcvfs: github.com/kitsunium/sdk/internal/service/data/vfs
     path: github.com/kitsunium/sdk/pkg/v1/data/vfs

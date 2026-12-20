@@ -1089,23 +1089,23 @@ packages:
       - blockDoc: The sentinels, for errors.Is, and the nil ObjectID.
         doc: MarshalFailed marks a value Marshal or Append cannot encode.
         name: MarshalFailed
-        type: "*errs.Error"
+        type: error
       - blockDoc: The sentinels, for errors.Is, and the nil ObjectID.
         doc: UnmarshalFailed marks input Unmarshal refuses.
         name: UnmarshalFailed
-        type: "*errs.Error"
+        type: error
       - blockDoc: The sentinels, for errors.Is, and the nil ObjectID.
         doc: SizeExceeded marks an Unmarshal input past 10 MiB.
         name: SizeExceeded
-        type: "*errs.Error"
+        type: error
       - blockDoc: The sentinels, for errors.Is, and the nil ObjectID.
         doc: DepthExceeded marks nesting past 100 levels.
         name: DepthExceeded
-        type: "*errs.Error"
+        type: error
       - blockDoc: The sentinels, for errors.Is, and the nil ObjectID.
         doc: ValueInvalid marks a value type's constructor or parser refusing its input.
         name: ValueInvalid
-        type: "*errs.Error"
+        type: error
       - blockDoc: The sentinels, for errors.Is, and the nil ObjectID.
         doc: NilObjectID is the zero ObjectID.
         name: NilObjectID

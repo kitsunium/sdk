@@ -1238,7 +1238,8 @@ packages:
               cannot be honoured — most importantly a TTL that is not positive.
             name: LockMisconfigured
             reexport: corelock.LockMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               LockNotHeld is returned by Extend or Release when this caller's lease
@@ -1246,7 +1247,8 @@ packages:
               someone else owns; stop the protected work.
             name: LockNotHeld
             reexport: corelock.LockNotHeld
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               LockBackendFailed is returned when the locker could not serve the
@@ -1254,12 +1256,14 @@ packages:
               reports that as (nil, false, nil).
             name: LockBackendFailed
             reexport: corelock.LockBackendFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: LockNameRejected is returned for an empty or unusable lock name.
             name: LockNameRejected
             reexport: corelock.LockNameRejected
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               LockFenceCorrupt is returned by the file locker when no further token
@@ -1269,7 +1273,8 @@ packages:
               protected resource has already accepted.
             name: LockFenceCorrupt
             reexport: corelock.LockFenceCorrupt
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               LockDirectoryUnsafe is returned by [NewFileLocker] for a world-writable,
@@ -1277,14 +1282,16 @@ packages:
               fresh inode — splitting one lock into two.
             name: LockDirectoryUnsafe
             reexport: corelock.LockDirectoryUnsafe
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               LockKeepaliveLost is the context CAUSE published by [Keepalive] when a
               renewal fails.
             name: LockKeepaliveLost
             reexport: corelock.LockKeepaliveLost
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               LockPathRedirected is returned by [NewFileLocker] when the lock path is
@@ -1294,7 +1301,8 @@ packages:
               lock over different inodes with nothing reported on either side.
             name: LockPathRedirected
             reexport: corelock.LockPathRedirected
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               LockFileReplaced is returned by Acquire, and by a held lease's Extend,
@@ -1315,7 +1323,8 @@ packages:
               [NewFileLocker] creates when the directory is absent.
             name: LockFileReplaced
             reexport: corelock.LockFileReplaced
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             NewMemory returns a [Locker] whose leases live in this process and DO
@@ -1403,6 +1412,5 @@ packages:
               type: error
     imports:
       corelock: github.com/kitsunium/sdk/internal/core/app/lock
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       svclock: github.com/kitsunium/sdk/internal/service/app/lock
     path: github.com/kitsunium/sdk/pkg/v1/app/lock

@@ -270,15 +270,18 @@ packages:
           - doc: MarshalFailed is the sentinel of [CodeMarshalFailed].
             name: MarshalFailed
             reexport: corejson.MarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnmarshalFailed is the sentinel of [CodeUnmarshalFailed].
             name: UnmarshalFailed
             reexport: corejson.UnmarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: SizeExceeded is the sentinel of [CodeSizeExceeded].
             name: SizeExceeded
             reexport: corejson.SizeExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
       - alias:
           - doc: |-
               Object is a JSON object being written by [BeginObject]: members land in

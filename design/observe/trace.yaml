@@ -3272,15 +3272,18 @@ packages:
           - doc: InvalidTraceParent reports a traceparent header that cannot be read.
             name: InvalidTraceParent
             reexport: coretrace.InvalidTraceParent
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: InvalidTraceState reports a tracestate header that cannot be read.
             name: InvalidTraceState
             reexport: coretrace.InvalidTraceState
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: InvalidSpanName is the panic sentinel for a Start with no name.
             name: InvalidSpanName
             reexport: coretrace.InvalidSpanName
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidAttribute is the panic sentinel for an unusable attribute set —
               an empty or repeated key, or a value no constructor set — on a span, an
@@ -3288,64 +3291,78 @@ packages:
               one is a different sentinel for the same defect in that signal.
             name: InvalidAttribute
             reexport: coretrace.InvalidAttribute
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnknownExporter reports a name no imported package registered.
             name: UnknownExporter
             reexport: coretrace.UnknownExporter
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ExportFailed wraps an exporter's failure.
             name: ExportFailed
             reexport: coretrace.ExportFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DuplicateRegistration is the boot-time registry panic sentinel.
             name: DuplicateRegistration
             reexport: coretrace.DuplicateRegistration
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               EntropyFailed is kept for code that matches it: nothing returns it since
               Go 1.24, whose crypto/rand.Read never fails, so minting an identifier
               cannot fail.
             name: EntropyFailed
             reexport: coretrace.EntropyFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidSampleRatio reports a fraction Ratio will not accept — including
               exactly 0, which also spells "unconfigured".
             name: InvalidSampleRatio
             reexport: coretrace.InvalidSampleRatio
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: OTLPInvalidSpanContext reports a span with an all-zero identifier.
             name: OTLPInvalidSpanContext
             reexport: coretrace.OTLPInvalidSpanContext
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: OTLPSpanNotEnded reports a span that reached the encoder unended.
             name: OTLPSpanNotEnded
             reexport: coretrace.OTLPSpanNotEnded
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: OTLPEndpointInvalid reports an endpoint that cannot address a collector.
             name: OTLPEndpointInvalid
             reexport: coretrace.OTLPEndpointInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: OTLPExportRejected reports a permanent refusal by the collector.
             name: OTLPExportRejected
             reexport: coretrace.OTLPExportRejected
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: OTLPExportUnavailable reports a transient failure worth retrying.
             name: OTLPExportUnavailable
             reexport: coretrace.OTLPExportUnavailable
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: OTLPPartialSuccess reports an accepted request with rejected spans.
             name: OTLPPartialSuccess
             reexport: coretrace.OTLPPartialSuccess
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: BatchExporterMissing reports a BatchSink configured with no usable exporter.
             name: BatchExporterMissing
             reexport: coretrace.BatchExporterMissing
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: BatchFlushIncomplete reports a ForceFlush or Shutdown cut short by its context.
             name: BatchFlushIncomplete
             reexport: coretrace.BatchFlushIncomplete
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: String returns a string-valued attribute.
           forward: coreotel.String
@@ -3982,7 +3999,6 @@ packages:
       corenet: github.com/kitsunium/sdk/internal/core/net
       coreotel: github.com/kitsunium/sdk/internal/core/observe/otel
       coretrace: github.com/kitsunium/sdk/internal/core/observe/trace
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       http: net/http
       svctrace: github.com/kitsunium/sdk/internal/service/observe/trace
     path: github.com/kitsunium/sdk/pkg/v1/observe/trace

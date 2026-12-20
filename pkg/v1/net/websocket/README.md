@@ -337,7 +337,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/net.WSVersion`.
 
 <a name="ConnClosed"></a>
 ```go
-var ConnClosed *errs.Error
+var ConnClosed error
 ```
 
 ConnClosed reports an operation on a connection that has ended. It is the terminal outcome a receive loop runs until, and it carries the peer's close code when there was one.
@@ -348,7 +348,7 @@ Code `0.2.11.32` · reason `WS_CONN_CLOSED` · public "The WebSocket connection 
 
 <a name="ConnMisconfigured"></a>
 ```go
-var ConnMisconfigured *errs.Error
+var ConnMisconfigured error
 ```
 
 ConnMisconfigured reports an option the domain refuses to interpret rather than guess at, such as a negative ping interval.
@@ -359,7 +359,7 @@ Code `0.2.11.33` · reason `WS_CONN_MISCONFIGURED` · public "The WebSocket opti
 
 <a name="HandshakeFailed"></a>
 ```go
-var HandshakeFailed *errs.Error
+var HandshakeFailed error
 ```
 
 HandshakeFailed reports a request that is not a valid RFC 6455 opening handshake, or one whose origin the policy refused. [Upgrade](#Upgrade) has already written the HTTP response when it returns this.
@@ -370,7 +370,7 @@ Code `0.2.11.27` · reason `WS_HANDSHAKE_FAILED` · public "The WebSocket handsh
 
 <a name="InvalidPayload"></a>
 ```go
-var InvalidPayload *errs.Error
+var InvalidPayload error
 ```
 
 InvalidPayload reports text that is not UTF-8, a close code that must never travel, or a close reason past the control-frame ceiling.
@@ -381,7 +381,7 @@ Code `0.2.11.31` · reason `WS_INVALID_PAYLOAD` · public "The WebSocket payload
 
 <a name="MessageTooLarge"></a>
 ```go
-var MessageTooLarge *errs.Error
+var MessageTooLarge error
 ```
 
 MessageTooLarge reports a frame or a reassembled message beyond the configured ceiling, refused before any buffer was sized from it.
@@ -392,7 +392,7 @@ Code `0.2.11.30` · reason `WS_MESSAGE_TOO_LARGE` · public "The WebSocket messa
 
 <a name="ProtocolViolation"></a>
 ```go
-var ProtocolViolation *errs.Error
+var ProtocolViolation error
 ```
 
 ProtocolViolation reports a frame RFC 6455 forbids. The connection has already been failed when it surfaces.
@@ -403,7 +403,7 @@ Code `0.2.11.29` · reason `WS_PROTOCOL_VIOLATION` · public "The WebSocket fram
 
 <a name="UpgradeUnsupported"></a>
 ```go
-var UpgradeUnsupported *errs.Error
+var UpgradeUnsupported error
 ```
 
 UpgradeUnsupported reports a response whose connection cannot be taken over — HTTP/2, or a middleware that wraps the ResponseWriter without forwarding Unwrap. The request was fine; this stack cannot serve it.

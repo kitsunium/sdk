@@ -751,39 +751,47 @@ packages:
               Only a listener registered with MayHalt may use it.
             name: Halt
             reexport: corev.Halt
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: InvalidSubscription refuses a registration with no name or no listener.
             name: InvalidSubscription
             reexport: corev.InvalidSubscription
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DuplicateListener refuses a name already registered for that type.
             name: DuplicateListener
             reexport: corev.DuplicateListener
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnknownListener reports an Unsubscribe naming nobody.
             name: UnknownListener
             reexport: corev.UnknownListener
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: InvalidEventType refuses a type no dispatch could ever match.
             name: InvalidEventType
             reexport: corev.InvalidEventType
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ListenerPanicked reports a recovered listener panic.
             name: ListenerPanicked
             reexport: corev.ListenerPanicked
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               ListenerFailed is the bus's verdict on a listener that returned an
               error; it travels beside that error, never around it.
             name: ListenerFailed
             reexport: corev.ListenerFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               HaltNotPermitted reports a Halt from a listener without MayHalt. The
               dispatch continued.
             name: HaltNotPermitted
             reexport: corev.HaltNotPermitted
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             New returns an empty in-process event bus. It cannot fail and takes no
@@ -833,6 +841,5 @@ packages:
               name: E
     imports:
       corev: github.com/kitsunium/sdk/internal/core/app/events
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       svcev: github.com/kitsunium/sdk/internal/service/app/events
     path: github.com/kitsunium/sdk/pkg/v1/app/events

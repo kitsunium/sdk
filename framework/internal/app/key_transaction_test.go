@@ -326,7 +326,8 @@ func TestALostLeaseStillEndsTheKeyedRun(t *testing.T) {
 	clk.Advance(31 * time.Second)
 	select {
 	case cause := <-d.linger:
-		if !errs.HasCode(cause, lock.LockKeepaliveLost.Code()) {
+		lockKeepaliveLostCode, ok := errs.CodeOf(lock.LockKeepaliveLost)
+		if !ok || !errs.HasCode(cause, lockKeepaliveLostCode) {
 			t.Errorf("the keyed run's context ended with %v, want the lease's loss", cause)
 		}
 	case <-time.After(5 * time.Second):
