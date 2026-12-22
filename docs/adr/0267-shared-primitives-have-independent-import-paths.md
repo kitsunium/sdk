@@ -12,8 +12,8 @@
 Removing the application family would break cache leases, stream fencing,
 secret rotation, JSON Schema validation, server health checks and metrics.
 A product using the SDK needs these mechanisms without pulling application
-policy into the primitive packages. The [S01 inventory](../migration/packages.tsv)
-and [split symbols](../migration/symbols.tsv) name the original owners.
+policy into the primitive packages. The [S01 inventory](https://github.com/kitsunium/sdk/blob/7458ef6cbb328aed085cbc828423c6221f21e685/docs/migration/packages.tsv)
+and [split symbols](https://github.com/kitsunium/sdk/blob/7458ef6cbb328aed085cbc828423c6221f21e685/docs/migration/symbols.tsv) name the original owners.
 
 ## Decision
 
