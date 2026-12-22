@@ -68,9 +68,10 @@ internal/
 ├── core/          domain interfaces + domain values — each package by its path
 │                  crypto, crypto/key/jwk, net, net/http2,
 │                  proc, proc/bpf, proc/dbus, proc/ipc, proc/ipc/rpc, proc/service,
-│                  app/{cli, config, consensus, events, forward, health, i18n, id,
-│                       lifecycle, lock, mail, mail/spool, resilience,
-│                       scheduler, statemachine, validation, view},
+│                  backoff, events, id, lock, probe, schedule, transition, validation,
+│                  app/{cli, config, consensus, forward, health, i18n,
+│                       lifecycle, mail, mail/spool, resilience,
+│                       scheduler, statemachine, view},
 │                  data/{cache, codec, codec/scratch,
 │                        codec/{asn1, baseenc, bson, cbor, csv, flatbuffers,
 │                               form, jcs, json, jsonpatch, jsonschema,

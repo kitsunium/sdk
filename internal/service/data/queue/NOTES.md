@@ -166,7 +166,7 @@ Two consequences, stated rather than discovered:
 
 ## The queue directory's rule, beside the other four
 
-`app/lock`, `proc/ipc`, `security/secret` and `security/session` each refuse a
+`lock`, `proc/ipc`, `security/secret` and `security/session` each refuse a
 directory by a rule of their own, compared side by side in
 `internal/kernel/fs/CLAUDE.md` §Five directory rules. They share the kernel's
 measurements (`winacl` here; `pathchain` elsewhere) and no rule. This one's,

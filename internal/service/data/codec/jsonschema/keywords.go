@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"unicode/utf8"
 
-	"github.com/kitsunium/sdk/internal/core/app/validation"
 	corejsonschema "github.com/kitsunium/sdk/internal/core/data/codec/jsonschema"
+	"github.com/kitsunium/sdk/internal/core/validation"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
 )
 

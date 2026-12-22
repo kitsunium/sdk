@@ -12,6 +12,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//internal/core/app/resilience",
+        "//internal/core/backoff",
         "//internal/kernel/backoff",
         "//internal/service/app/resilience",
     ],

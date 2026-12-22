@@ -4379,7 +4379,7 @@
       "name": "Singleton",
       "spelled": "func(scope string) AppOption",
       "canonical": "func(scope string) github.com/kitsunium/sdk/framework/app.AppOption",
-      "doc": "Singleton keeps one process of the app alive per scope on this machine: the\nstart takes an exclusive file lock named after scope in the app's runtime\ndirectory (pkg/v1/app/lock: flock, LockFileEx) and holds it until the process\nends. A second process refuses to start with CodeSingletonHeld — for a\ndaemon's client, the sign to talk to the one that runs. The kernel drops\nthe lock with a dead process.\n",
+      "doc": "Singleton keeps one process of the app alive per scope on this machine: the\nstart takes an exclusive file lock named after scope in the app's runtime\ndirectory (pkg/v1/lock: flock, LockFileEx) and holds it until the process\nends. A second process refuses to start with CodeSingletonHeld — for a\ndaemon's client, the sign to talk to the one that runs. The kernel drops\nthe lock with a dead process.\n",
       "file": "framework/app/app_profiles.go",
       "layer": "framework"
     },
@@ -11575,7 +11575,7 @@
       "name": "Singleton",
       "spelled": "func(scope string) AppConfigurer",
       "canonical": "func(scope string) github.com/kitsunium/sdk/framework/internal/app.AppConfigurer",
-      "doc": "Singleton keeps one process of the app alive per scope on this machine: the\nstart takes an exclusive file lock named after scope in the app's runtime\ndirectory (pkg/v1/app/lock: flock, LockFileEx) and holds it until the process\nends. A second process refuses to start with CodeSingletonHeld — for a\ndaemon's client, the sign to talk to the one that runs. The kernel drops\nthe lock with a dead process.\n",
+      "doc": "Singleton keeps one process of the app alive per scope on this machine: the\nstart takes an exclusive file lock named after scope in the app's runtime\ndirectory (pkg/v1/lock: flock, LockFileEx) and holds it until the process\nends. A second process refuses to start with CodeSingletonHeld — for a\ndaemon's client, the sign to talk to the one that runs. The kernel drops\nthe lock with a dead process.\n",
       "file": "framework/internal/app/app_profiles.go",
       "layer": "framework"
     },

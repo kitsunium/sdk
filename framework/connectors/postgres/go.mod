@@ -19,9 +19,12 @@ require (
 	github.com/kitsunium/sdk/pkg/v1/concur v0.0.0-00010101000000-000000000000 // indirect
 	github.com/kitsunium/sdk/pkg/v1/crypto v0.0.0-00010101000000-000000000000 // indirect
 	github.com/kitsunium/sdk/pkg/v1/data v0.0.0-00010101000000-000000000000 // indirect
+	github.com/kitsunium/sdk/pkg/v1/id v0.0.0-00010101000000-000000000000 // indirect
+	github.com/kitsunium/sdk/pkg/v1/lock v0.0.0-00010101000000-000000000000 // indirect
 	github.com/kitsunium/sdk/pkg/v1/net v0.0.0-00010101000000-000000000000 // indirect
 	github.com/kitsunium/sdk/pkg/v1/observe v0.0.0-00010101000000-000000000000 // indirect
 	github.com/kitsunium/sdk/pkg/v1/proc v0.0.0-00010101000000-000000000000 // indirect
+	github.com/kitsunium/sdk/pkg/v1/validation v0.0.0-00010101000000-000000000000 // indirect
 	golang.org/x/sync v0.22.0 // indirect
 	golang.org/x/text v0.41.0 // indirect
 )
@@ -49,3 +52,9 @@ replace github.com/kitsunium/sdk/pkg/v1/observe => ../../../pkg/v1/observe
 replace github.com/kitsunium/sdk/pkg/v1/proc => ../../../pkg/v1/proc
 
 replace github.com/kitsunium/sdk/pkg/v1/security => ../../../pkg/v1/security
+
+replace github.com/kitsunium/sdk/pkg/v1/id => ../../../pkg/v1/id
+
+replace github.com/kitsunium/sdk/pkg/v1/lock => ../../../pkg/v1/lock
+
+replace github.com/kitsunium/sdk/pkg/v1/validation => ../../../pkg/v1/validation

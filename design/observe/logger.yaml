@@ -1581,7 +1581,7 @@ packages:
       Closing it here needs a different primitive, not a different flag — Windows
       has FILE_FLAG_OPEN_REPARSE_POINT, which OPENS the link and requires the
       handle to be rejected afterwards, the opposite shape from a failing open
-      (ADR 0082 §D2 measured both for internal/service/app/lock). That is a separate
+      (ADR 0082 §D2 measured both for internal/service/lock). That is a separate
       piece of work and is named as one; this file does not pretend to be it.
 
       Package logfile — the Unix half of openFlags: the kernel is asked not to
@@ -1677,7 +1677,7 @@ packages:
           the two calls changes which field this error carries and cannot change
           whether the open was refused. It is the opposite situation from
           RefuseSymlink, which runs BEFORE the open and is a check the flag exists to
-          back up — the same distinction internal/service/app/lock draws in
+          back up — the same distinction internal/service/lock draws in
           classifyOpenFailure (ADR 0082 §D4).
 
           The errno is deliberately not consulted. O_NOFOLLOW reports a planted link as

@@ -58,7 +58,7 @@ sentinels. Stdlib-only → dep-light; cross-OS (poll watcher).
 
 - Reimplement merge/decode/schema here — the facade is aliases + thin wrappers.
 - Add a rule vocabulary. `SchemaSpec.Rule` is a `validation.Constraint`; the
-  schema composes `pkg/v1/app/validation` and must not grow a second engine.
+  schema composes `pkg/v1/validation` and must not grow a second engine.
 
 ## Generated
 

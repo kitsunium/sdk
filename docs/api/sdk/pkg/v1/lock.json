@@ -1,0 +1,307 @@
+{
+  "format": "sdk.api/v1",
+  "module": "github.com/kitsunium/sdk/pkg/v1/lock",
+  "dir": "pkg/v1/lock",
+  "cells": [
+    "linux/amd64",
+    "linux/arm64",
+    "linux/386",
+    "linux/arm",
+    "darwin/arm64",
+    "windows/amd64",
+    "freebsd/amd64",
+    "openbsd/amd64",
+    "netbsd/amd64",
+    "dragonfly/amd64",
+    "illumos/amd64",
+    "solaris/amd64"
+  ],
+  "packages": [
+    {
+      "path": "github.com/kitsunium/sdk/pkg/v1/lock",
+      "name": "lock",
+      "dir": ".",
+      "layer": "public",
+      "family": "root",
+      "doc": "Package lock is the public facade for the SDK's mutual exclusion: named,\nexclusive, fenced leases over one process or over one machine.\n\n\tlocker, err := lock.NewMemory(lock.MemoryConfig{TTL: 30 * time.Second})\n\tif err != nil { return err }\n\n\tlease, err := locker.Acquire(ctx, \"rebuild:index\")\n\tif err != nil { return err }\n\tdefer lease.Release(ctx)\n\n# Read this before relying on a lease\n\nA lock that reports success it cannot back is worse than no lock at all: a\ncaller who believes they hold a critical section behaves differently from\none who knows they do not, and a lie removes the second behaviour without\nputting anything in its place. Three consequences shape this whole package.\n\nFIRST — a zero TTL is REFUSED at construction. It is not read as \"expires\nimmediately\" and not as \"never expires\". Both are defensible, they are\nopposites, and a locker built on the first grants every Acquire while\nexcluding nobody — indistinguishable, from outside, from a lock nobody\ncontends (ADR 0031).\n\nSECOND — expiring a lease does not stop its old holder. If A's goroutine\nstalls for longer than the TTL and B acquires the lock, A resumes with no\nidea anything happened. So [Lease].Release releases only a lock this holder\nSTILL holds — a lease that was taken over releases nothing and reports\n[LockNotHeld] — and [Lease].Extend renews a lease for work that outlives its\nTTL. A failed Extend is not a warning to log past: it is the SDK telling a\ncaller it is already inside someone else's section.\n\nTHIRD — every acquisition carries a FENCING TOKEN. [Lease].Fence returns a\nuint64 that strictly increases with every acquisition of that name. Pass it\nto the protected resource and have the resource refuse the lower one, and\nthe scenario above turns from silent corruption into a rejected write.\n\n# What this package does not guarantee\n\nIssuing a fencing token is not enforcing one. The SDK can hand you the\nnumber; only the RESOURCE can compare it, and many cannot — a plain file, an\nHTTP endpoint, a table with no version column. Where the fence is not\nchecked, mutual exclusion is NOT guaranteed against a stalled holder: a long\nGC pause, a SIGSTOP or a descheduled thread can put two holders inside one\nsection, and neither will notice.\n\nIf the protected resource cannot check a fence, do not rely on a TTL for\ncorrectness. Use [NewFileLocker], whose leases never expire, and accept that\na hung holder blocks its waiters — a liveness failure you can see, instead\nof a safety failure you cannot.\n\n# Two backends, and the difference is not performance\n\n  - [NewMemory] excludes the GOROUTINES of one process. Its leases expire,\n    because nothing notices a goroutine that stopped, so without a TTL one\n    leak deadlocks a name for the life of the process. Its leases implement\n    [Deadliner].\n\n  - [NewFileLocker] excludes the PROCESSES sharing one directory on one\n    machine, through flock(2) on Unix and LockFileEx on Windows. Its leases\n    do NOT expire: a lock is held until it is released or until the holder's\n    process dies, at which point the kernel releases it. Nothing can take it\n    from a live holder, so its leases do NOT implement [Deadliner] — and\n    that absence is how you find out, from the API rather than from this\n    paragraph.\n\nWhich world you are in is one type assertion away:\n\n\tif d, ok := lease.(lock.Deadliner); ok {\n\t    // this lease CAN be taken from you; renew it or carry the fence\n\t}\n\nThe file locker takes an in-process gate before its kernel lock, because\nflock(2) is per open file description: re-locking a description that already\nholds it is a no-op, so a shared descriptor gives ZERO exclusion between\ngoroutines while working perfectly between processes. That was measured, not\nassumed — see internal/service/lock's CLAUDE.md.\n\n# What differs on Windows, and what does not\n\nThe contract does not differ: same Locker, same Lease, same sentinels, and a\nfile lease still does not implement [Deadliner]. The primitive underneath\ndoes. LockFileEx locks a byte RANGE rather than a file — this backend takes\nthe whole file, because the fencing counter lives in it — and its locks are\nMANDATORY rather than advisory, so one thing a caller can observe changes:\nwhile a lock is HELD, a process that does not hold it cannot read the lock\nfile. On Unix it can. Every other difference is absorbed below the port and\nmeasured on a real Windows kernel; ADR 0081 lists them.\n\nOne more is worth knowing before you rely on a directory's permissions. The\nlock directory is checked for being one any account can REPLACE an entry in,\nand the two platforms answer that in their own vocabulary: a\nworld-writable-and-not-sticky mode on Unix, and on Windows a discretionary\nentry letting Everyone, Authenticated Users or BUILTIN\\Users unlink somebody\nelse's entry — or write the lock files created there, which is a question\nUnix never has to ask, because a lock file there is created 0600 whatever\nthe directory's mode says (ADR 0084, ADR 0086).\n\nWindows does have the sticky directory's shape; it spells it in two bits\nrather than one, as \"may add an entry\" without \"may delete a child\".\n%ProgramData% is one, which is why a lock directory under it is accepted and\na junction planted beside it is not.\n\n# A lock path is a file, never a link to one\n\n[NewFileLocker] names its lock files hex(sha256(lockName)) + \".lock\" inside\nthe directory you gave it. That keeps every caller-supplied string off the\nfilesystem and, in the same stroke, makes the name PREDICTABLE — and an indirection planted at a predictable name is\nenough to move your lock somewhere you did not choose.\n\nSo a symbolic link (Unix) or a reparse point (Windows) at the lock path is\nREFUSED with [LockPathRedirected]. It is not followed, and it is not read as\na backend failure, because nothing failed: the substitution worked, and a\nretry is the one response that would make it worse.\n\nThis is a REFUSAL WHERE THERE USED TO BE SUCCESS. If your deployment\ndeliberately symlinks a lock file — onto a tmpfs, say — it now fails at\nAcquire. There is no flag to restore the old behaviour: it would be a flag\nto restore a lock that lands somewhere the locker did not report (ADR 0082).\n\nThe PARENT components are governed too, and by a different rule, because a\nsymbolic link at a parent is not evidence of anything on its own: /tmp is\none on macOS and /var/run is one on most Linux distributions. An\nindirection above the lock file is refused only when the directory holding\nit is world-writable — when anybody could have planted it. On Windows the\nsame rule runs over the same question, answered by the directory's DACL\nrather than by a synthesised mode (ADR 0083, ADR 0084) — and it asks for a\ndifferent right from the lock directory's own rule, because a component is\na DIRECTORY, so what plants one is \"may add a subdirectory\" (ADR 0086).\n\n# A held lock can lose its file, and you are told\n\n[LockFileReplaced] is the one exposure this package DETECTS rather than\nprevents. See its own documentation; the short version is that Extend is\nwhere you find out, and finding out is the whole of what is offered.\n\n# Scope\n\nOne process, or one machine. There is deliberately no distributed backend\nhere: a lock over Redis, etcd, ZooKeeper or Consul is a connector to a\nthird-party system and belongs under third-party/. Nothing in this package\nimplies coordination beyond the filesystem it was given.\n"
+    }
+  ],
+  "symbols": [
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/lock.Deadliner",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/lock",
+      "name": "Deadliner",
+      "spelled": "corelock.Deadliner",
+      "canonical": "github.com/kitsunium/sdk/internal/core/lock.Deadliner",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/lock.Deadliner",
+      "doc": "Deadliner is the sibling implemented by a [Lease] that CAN expire — i.e. one\nthat can be taken from you while you are still running.\n\nIts presence is the only question that changes how a caller must be written.\nA memory lease implements it; a file lease does not, because a file lock has\nno deadline at all. It is deliberately not a Deadline method on [Lease]\nreturning a zero time for \"never\": a zero time.Time is a value someone will\ncompare against time.Now and lose to, and an absent interface is not.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/lock.FileConfig",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/lock",
+      "name": "FileConfig",
+      "spelled": "svclock.FileConfig",
+      "canonical": "github.com/kitsunium/sdk/internal/service/lock.FileConfig",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/lock.FileConfig",
+      "doc": "FileConfig parameterises [NewFileLocker]. Dir must be set; Poll defaults.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/lock.Keepalive",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/lock",
+      "name": "Keepalive",
+      "spelled": "func(ctx context.Context, lease Lease, cfg KeepaliveConfig) (guarded context.Context, stop context.CancelFunc, err error)",
+      "canonical": "func(ctx context.Context, lease github.com/kitsunium/sdk/pkg/v1/lock.Lease, cfg github.com/kitsunium/sdk/pkg/v1/lock.KeepaliveConfig) (guarded context.Context, stop context.CancelFunc, err error)",
+      "doc": "Keepalive renews lease in the background and returns a context that is\nCANCELLED the instant the lease stops being held, plus the function that\nends the renewal.\n\nThe loss arrives as a cancellation because [Lease].Extend returning an error\nonly helps a caller currently calling it — and the caller that needs the\nnews is the one already inside the critical section. context.Cause names it.\n\n\tguarded, stop, err := lock.Keepalive(ctx, lease, lock.KeepaliveConfig{Every: ttl / 3})\n\tif err != nil { return err }\n\tdefer stop()\n\t// hand `guarded` to the protected work; it ends if the lease is lost\n\nstop does NOT release the lease: the lifetime of a lock must not depend on\nthe lifetime of a convenience.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/lock.KeepaliveConfig",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/lock",
+      "name": "KeepaliveConfig",
+      "spelled": "svclock.KeepaliveConfig",
+      "canonical": "github.com/kitsunium/sdk/internal/service/lock.KeepaliveConfig",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/lock.KeepaliveConfig",
+      "doc": "KeepaliveConfig parameterises [Keepalive]. Every must be positive and should\nbe comfortably shorter than the lease TTL — a third of it leaves room for\ntwo consecutive failed renewals.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/lock.Lease",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/lock",
+      "name": "Lease",
+      "spelled": "corelock.Lease",
+      "canonical": "github.com/kitsunium/sdk/internal/core/lock.Lease",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/lock.Lease",
+      "doc": "Lease is a held lock: Fence, Extend, Release. FROZEN at three, for the same\nreason [Locker] is frozen at two.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/lock.LockBackendFailed",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/lock",
+      "name": "LockBackendFailed",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/lock.LockBackendFailed",
+      "code": {
+        "value": "0.2.21.3",
+        "reason": "LOCK_BACKEND_FAILED",
+        "public": "The lock backend could not serve the operation"
+      },
+      "doc": "LockBackendFailed is returned when the locker could not serve the\noperation at all. A lock merely being HELD is not this — TryAcquire\nreports that as (nil, false, nil).\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/lock.LockDirectoryUnsafe",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/lock",
+      "name": "LockDirectoryUnsafe",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/lock.LockDirectoryUnsafe",
+      "code": {
+        "value": "0.3.51.2",
+        "reason": "LOCK_DIRECTORY_UNSAFE",
+        "public": "The lock directory's permissions do not protect the lock files"
+      },
+      "doc": "LockDirectoryUnsafe is returned by [NewFileLocker] for a world-writable,\nnon-sticky directory, whose lock files any account could replace with a\nfresh inode — splitting one lock into two.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/lock.LockFenceCorrupt",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/lock",
+      "name": "LockFenceCorrupt",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/lock.LockFenceCorrupt",
+      "code": {
+        "value": "0.3.51.1",
+        "reason": "LOCK_FENCE_CORRUPT",
+        "public": "The lock's fencing ledger is not readable"
+      },
+      "doc": "LockFenceCorrupt is returned by the file locker when no further token\ncan be issued from the on-disk fencing ledger — it is not a decimal\ncounter, or it is the one counter with no successor. Nothing is\nrepaired: a restarted counter, or a wrapped one, reissues numbers the\nprotected resource has already accepted.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/lock.LockFileReplaced",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/lock",
+      "name": "LockFileReplaced",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/lock.LockFileReplaced",
+      "code": {
+        "value": "0.3.51.5",
+        "reason": "LOCK_FILE_REPLACED",
+        "public": "The lock file is no longer the file its name leads to"
+      },
+      "doc": "LockFileReplaced is returned by Acquire, and by a held lease's Extend,\nwhen the lock file is no longer the file its name leads to: the entry\nwas unlinked, or replaced, while it was held.\n\nIt is the one exposure here that is DETECTED rather than prevented. In\na world-writable sticky directory — /tmp's mode, which the directory\nrule accepts by name — the account that created the lock file owns that\nentry and may unlink it, including while you hold the lock. Your\ndescriptor keeps working, because a descriptor outlives its name, and\nthe next process creates a different file and locks that instead.\n\nWhen Extend returns it, you are inside a section you no longer own.\nStop the protected work; re-acquiring would give you a second lease\nover the new file while the old one is still locked. The prevention is\na lock directory no other account can write, which is what\n[NewFileLocker] creates when the directory is absent.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/lock.LockKeepaliveLost",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/lock",
+      "name": "LockKeepaliveLost",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/lock.LockKeepaliveLost",
+      "code": {
+        "value": "0.3.51.3",
+        "reason": "LOCK_KEEPALIVE_LOST",
+        "public": "The lease could not be renewed and is no longer held"
+      },
+      "doc": "LockKeepaliveLost is the context CAUSE published by [Keepalive] when a\nrenewal fails.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/lock.LockMisconfigured",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/lock",
+      "name": "LockMisconfigured",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/lock.LockMisconfigured",
+      "code": {
+        "value": "0.2.21.1",
+        "reason": "LOCK_MISCONFIGURED",
+        "public": "The lock cannot be built from the given configuration"
+      },
+      "doc": "LockMisconfigured is returned by a constructor whose configuration\ncannot be honoured — most importantly a TTL that is not positive.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/lock.LockNameRejected",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/lock",
+      "name": "LockNameRejected",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/lock.LockNameRejected",
+      "code": {
+        "value": "0.2.21.4",
+        "reason": "LOCK_NAME_REJECTED",
+        "public": "The lock name is not usable as given"
+      },
+      "doc": "LockNameRejected is returned for an empty or unusable lock name.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/lock.LockNotHeld",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/lock",
+      "name": "LockNotHeld",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/lock.LockNotHeld",
+      "code": {
+        "value": "0.2.21.2",
+        "reason": "LOCK_NOT_HELD",
+        "public": "The lease is no longer held by this caller"
+      },
+      "doc": "LockNotHeld is returned by Extend or Release when this caller's lease\nhas been taken over. From Extend it means you are inside a section\nsomeone else owns; stop the protected work.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/lock.LockPathRedirected",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/lock",
+      "name": "LockPathRedirected",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/lock.LockPathRedirected",
+      "code": {
+        "value": "0.3.51.4",
+        "reason": "LOCK_PATH_REDIRECTED",
+        "public": "The lock path is a link rather than a file"
+      },
+      "doc": "LockPathRedirected is returned by [NewFileLocker] when the lock path is\nan indirection rather than a file — a symbolic link on Unix, a reparse\npoint on Windows. The lock and its fencing ledger would land on a file\nchosen by whoever planted it, so two processes would hold \"the same\"\nlock over different inodes with nothing reported on either side.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/lock.Locker",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/lock",
+      "name": "Locker",
+      "spelled": "corelock.Locker",
+      "canonical": "github.com/kitsunium/sdk/internal/core/lock.Locker",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/lock.Locker",
+      "doc": "Locker hands out named, exclusive leases: Acquire and TryAcquire.\n\nThe method set is FROZEN at two. New capabilities arrive as SIBLING\ninterfaces you reach by type assertion, because this alias publishes the\ninterface, Go interfaces are structural, and a third method would break\nevery downstream implementer at compile time with no deprecation window\n(ADR 0039).\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/lock.MemoryConfig",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/lock",
+      "name": "MemoryConfig",
+      "spelled": "svclock.MemoryConfig",
+      "canonical": "github.com/kitsunium/sdk/internal/service/lock.MemoryConfig",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/lock.MemoryConfig",
+      "doc": "MemoryConfig parameterises [NewMemory]. TTL must be positive.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/lock.NewFileLocker",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/lock",
+      "name": "NewFileLocker",
+      "spelled": "func(cfg FileConfig) (locker Locker, err error)",
+      "canonical": "func(cfg github.com/kitsunium/sdk/pkg/v1/lock.FileConfig) (locker github.com/kitsunium/sdk/pkg/v1/lock.Locker, err error)",
+      "doc": "NewFileLocker returns a [Locker] that excludes every process using the same\ndirectory on the same machine, and whose leases do NOT expire.\n\nIt refuses at construction: a missing directory setting, a negative poll\ninterval, a lock directory any account could put an entry into, and a\nplatform with no file-range lock at all, where it returns the SDK-wide\nUnsupportedPlatform rather than a locker that would report success and\nexclude nothing (ADR 0018). Windows is no longer in that last set: it is\nserved by LockFileEx (ADR 0081).\n\nThe third refusal is one rule with two vocabularies, because the two\nplatforms answer \"who can replace an entry here\" differently. On Unix it is\na mode: world-writable without the sticky bit. On Windows it is the\ndirectory's DACL: an entry letting Everyone (S-1-1-0), Authenticated Users\n(S-1-5-11) or BUILTIN\\Users (S-1-5-32-545) unlink somebody else's entry, or\nwrite the lock files the directory will create (ADR 0084, ADR 0086).\n\nCreating an entry at a free name is NOT that right, on either platform: it\nis what the sticky bit permits, and what Windows spells as \"may add a file\"\nwithout \"may delete a child\". What it costs is a lock file planted before\nany holder exists, which is a denial of service rather than a lost\nexclusion.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/lock.NewMemory",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/lock",
+      "name": "NewMemory",
+      "spelled": "func(cfg MemoryConfig) (locker Locker, err error)",
+      "canonical": "func(cfg github.com/kitsunium/sdk/pkg/v1/lock.MemoryConfig) (locker github.com/kitsunium/sdk/pkg/v1/lock.Locker, err error)",
+      "doc": "NewMemory returns a [Locker] whose leases live in this process and DO\nexpire.\n\ncfg.TTL must be positive; a zero or negative TTL is refused here rather than\ndefaulted, because the two natural readings of zero are opposites and either\nchoice would be silently wrong for half of its callers (ADR 0031).\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    }
+  ]
+}

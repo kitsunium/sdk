@@ -238,7 +238,7 @@ imports:
   kbackoff: github.com/kitsunium/sdk/internal/kernel/backoff
   kerrs: github.com/kitsunium/sdk/internal/kernel/errs
   strings: strings
-  svcid: github.com/kitsunium/sdk/internal/service/app/id
+  svcid: github.com/kitsunium/sdk/internal/service/id
   svcmail: github.com/kitsunium/sdk/internal/service/app/mail
   svcqueue: github.com/kitsunium/sdk/internal/service/data/queue
   sync: sync

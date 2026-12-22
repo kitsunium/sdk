@@ -6,7 +6,7 @@ import (
 	"sync"
 
 	"github.com/kitsunium/sdk/framework/model"
-	"github.com/kitsunium/sdk/pkg/v1/app/id"
+	"github.com/kitsunium/sdk/pkg/v1/id"
 )
 
 // Catalog lists the generic mechanics the framework offers: the building blocks a node
@@ -27,7 +27,7 @@ func requestMechanics() []model.Mechanic {
 			Snippet: "app.Auth() // or app.AuthOptional(), with one Service.AuthHandler in the app",
 		},
 		{
-			Kind: "validate", Label: "validate", Package: "github.com/kitsunium/sdk/pkg/v1/app/validation",
+			Kind: "validate", Label: "validate", Package: "github.com/kitsunium/sdk/pkg/v1/validation",
 			Doc:     "Checks a request against the validate tags of its type before the handler runs; every violation is reported with its path, never with its value.",
 			Snippet: "Title string `json:\"title\" validate:\"required,maxlen=200\"`",
 		},
@@ -58,7 +58,7 @@ func operationMechanics() []model.Mechanic {
 			Snippet: "Service.Command(\"place-order\", placeOrder).Allow(Policy, \"place\", \"order\").Authorize(ownsOrder)",
 		},
 		{
-			Kind: "key", Label: "key", Package: "github.com/kitsunium/sdk/pkg/v1/app/lock",
+			Kind: "key", Label: "key", Package: "github.com/kitsunium/sdk/pkg/v1/lock",
 			Doc:     "Names the entity a command is about: two runs with one key never overlap, and a queued command whose key waits or runs is not queued again. The SDK's lock, in the process.",
 			Snippet: "Service.Command(\"cancel-order\", cancelOrder).Key(func(in ByID) string { return in.ID })",
 		},
@@ -122,7 +122,7 @@ func backgroundMechanics() []model.Mechanic {
 			Snippet: "Service.Every(\"sample\", 10*time.Second, Sample)",
 		},
 		{
-			Kind: "id", Label: "typed id", Package: "github.com/kitsunium/sdk/pkg/v1/app/id",
+			Kind: "id", Label: "typed id", Package: "github.com/kitsunium/sdk/pkg/v1/id",
 			Doc:     "Time-ordered, prefixed identifiers (TypeID over UUIDv7).",
 			Snippet: "app.NewID(\"todo\")",
 		},

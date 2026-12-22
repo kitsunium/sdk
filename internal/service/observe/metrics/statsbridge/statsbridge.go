@@ -9,7 +9,6 @@ import (
 	coreotel "github.com/kitsunium/sdk/internal/core/observe/otel"
 	"github.com/kitsunium/sdk/internal/kernel/clock"
 	kcache "github.com/kitsunium/sdk/internal/kernel/collections/cache"
-	svcforward "github.com/kitsunium/sdk/internal/service/app/forward"
 	svcdocstore "github.com/kitsunium/sdk/internal/service/data/docstore"
 )
 
@@ -97,15 +96,15 @@ func (o *docstoreObserver) Observe(report coremetrics.ReportStat) {
 
 // forwardObserver reports a forwarder's Stats.
 type forwardObserver struct {
-	stats func() svcforward.StatsValue
+	stats func() ForwardStatsValue
 	attrs []coreotel.AttrValue
 }
 
-// Forward adapts a forwarder's Stats — Forwarder.Stats, bound —:
+// Forward reads a snapshot supplied by the caller once per collection.
 // kitsunium.forward.pending ({batch}) and .pending_bytes (By), gauges; and
 // .enqueued, .sent, .retries, .dropped, .expired and .dead_lettered, counters
 // of {batch} — stamped InstanceKey=name when name is not empty.
-func Forward(name string, stats func() svcforward.StatsValue) coremetrics.Observer {
+func Forward(name string, stats func() ForwardStatsValue) coremetrics.Observer {
 	//: the attribute set built once.
 	return &forwardObserver{stats: stats, attrs: instance(name)}
 }

@@ -87,7 +87,7 @@ constants:
       DefaultPoll is the interval between store-wide lock attempts when
       [FileConfig.Poll] is unset.
 
-      25 ms is internal/service/app/lock's own default, for the same syscall and the
+      25 ms is internal/service/lock's own default, for the same syscall and the
       same contention, and the two are deliberately the same number: a caller
       reading both should not have to wonder which lock they are looking at. It is
       short enough that an uncontended handler never notices it and long enough
@@ -747,7 +747,7 @@ functions:
       plantable reports whether any account could have created an entry in a
       directory whose mode is container, and renders what it read.
 
-      It is internal/service/app/lock's rule for the same question (ADR 0083), read
+      It is internal/service/lock's rule for the same question (ADR 0083), read
       off the same pathchain.StepValue.Container. Other-write is the one bit that
       answers it. Group-write is not enough: a directory shared with a group is a
       deliberate arrangement, and its members are accounts the operator chose. The
@@ -1018,7 +1018,7 @@ types:
           goroutines reached full occupancy of the counted section on every run.
           Cross-PROCESS exclusion was always intact; cross-goroutine never was,
           and no test that only spawns processes could see it. Taken BEFORE the
-          flock, the same order internal/service/app/lock's nameGate uses.
+          flock, the same order internal/service/lock's nameGate uses.
 
           It is a one-slot CHANNEL rather than a sync.Mutex because a Mutex has no
           abandonable Lock: a goroutine parked in it cannot be told its caller has
@@ -1103,7 +1103,7 @@ types:
           blocking LOCK_EX parks the thread inside a syscall no cancellation can
           reach, so a caller whose request was abandoned would keep waiting for a lock
           it no longer has any use for, and the goroutine would not come back until
-          some other process released it. internal/service/app/lock made the same
+          some other process released it. internal/service/lock made the same
           decision for the same syscall (ADR 0052), and this store made it again
           (ADR 0073). The poll interval is the caller's (FileConfig.Poll), armed on
           the injected clock, so a test drives contention without sleeping and

@@ -987,7 +987,7 @@ imports:
   bytes: bytes
   clock: github.com/kitsunium/sdk/internal/kernel/clock
   context: context
-  corelock: github.com/kitsunium/sdk/internal/core/app/lock
+  corelock: github.com/kitsunium/sdk/internal/core/lock
   coreproc: github.com/kitsunium/sdk/internal/core/proc
   corequeue: github.com/kitsunium/sdk/internal/core/data/queue
   coresql: github.com/kitsunium/sdk/internal/core/data/sql

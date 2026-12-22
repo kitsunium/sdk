@@ -7,6 +7,8 @@ import (
 	"slices"
 	"time"
 
+	coretr "github.com/kitsunium/sdk/internal/core/transition"
+
 	corestm "github.com/kitsunium/sdk/internal/core/app/statemachine"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
 )
@@ -48,7 +50,7 @@ func freeze[E any, S comparable](d *MachineSpec[E, S]) *blueprint[E, S] {
 		state: d.state, arrows: slices.Clone(d.arrows), order: slices.Clone(d.order), after: slices.Clone(d.after),
 		enter:  make(map[S][]func(context.Context, *E) error, len(d.enter)),
 		events: make(map[eventKey[S]]int), auto: make(map[S][]int), content: make(map[S]bool),
-		creation: arrow[E, S]{event: corestm.CreateEvent, to: d.initial, trigger: corestm.TriggerStart},
+		creation: arrow[E, S]{event: corestm.CreateEvent, to: d.initial, trigger: coretr.TriggerStart},
 	}
 	//: the hook slices are copied too, so an append after NewStateMachine is inert.
 	for state, hooks := range d.enter {
@@ -57,14 +59,14 @@ func freeze[E any, S comparable](d *MachineSpec[E, S]) *blueprint[E, S] {
 	//: one pass builds both indexes.
 	for i, x := range b.arrows {
 		//: event transitions are addressed by name; the others are the loop's.
-		if x.trigger == corestm.TriggerEvent {
+		if x.trigger == coretr.TriggerEvent {
 			b.events[eventKey[S]{event: x.event, from: x.from}] = i
 			//: nothing more to index for an event.
 			continue
 		}
 		b.auto[x.from] = append(b.auto[x.from], i)
 		//: a deadline or a guard reads the entity, so a write can move it.
-		if x.trigger != corestm.TriggerDelay {
+		if x.trigger != coretr.TriggerDelay {
 			b.content[x.from] = true
 		}
 	}
@@ -108,15 +110,15 @@ func (x *arrow[E, S]) dueAt(e E, entered time.Time) (time.Time, bool) {
 	//: one rule per kind of automatic transition.
 	switch x.trigger {
 	//: the guard decides, and holding means now.
-	case corestm.TriggerGuard:
+	case coretr.TriggerGuard:
 		//: the zero instant precedes every reading of every clock.
 		return time.Time{}, x.guard(e)
 	//: the entity says when, if it says anything.
-	case corestm.TriggerDeadline:
+	case coretr.TriggerDeadline:
 		//: the caller's own instant.
 		return x.instant(e)
 	//: a duration counted from entering the state.
-	case corestm.TriggerDelay:
+	case coretr.TriggerDelay:
 		//: fixed for as long as the entity stays in the state.
 		return entered.Add(x.delay), true
 	//: events and creations — and anything outside the set — are never due

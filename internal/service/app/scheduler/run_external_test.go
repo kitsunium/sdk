@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	corecal "github.com/kitsunium/sdk/internal/core/schedule"
+	svccal "github.com/kitsunium/sdk/internal/service/schedule"
+
 	coresched "github.com/kitsunium/sdk/internal/core/app/scheduler"
 	"github.com/kitsunium/sdk/internal/kernel/clock"
 	kerrs "github.com/kitsunium/sdk/internal/kernel/errs"
@@ -122,7 +125,7 @@ func (h *harness) next(t *testing.T) coresched.ResultValue {
 // everySchedule builds a fixed-interval Schedule, failing the test if refused.
 func everySchedule(t *testing.T, period time.Duration) coresched.Schedule {
 	t.Helper()
-	schedule, err := svcsched.Every(period)
+	schedule, err := svccal.Every(period)
 	if err != nil {
 		t.Fatalf("Every(%s) failed: %v", period, err)
 	}
@@ -178,7 +181,7 @@ func TestTimestampsComeFromTheInjectedClock(t *testing.T) {
 // so the two halves are proven to agree on what "next" means.
 func TestCronCadenceOnAManualClock(t *testing.T) {
 	t.Parallel()
-	schedule, err := svcsched.Parse("0 2 * * *")
+	schedule, err := svccal.Parse("0 2 * * *")
 	if err != nil {
 		t.Fatalf("Parse failed: %v", err)
 	}
@@ -345,12 +348,12 @@ func TestJobPanicIsRecoveredAndReported(t *testing.T) {
 // TestAJobPanicCarriesTheJobsOwnStack pins that the recovered report still
 // names the code that panicked. A panic recovered without its stack is a
 // crash report pointing at the recover site — the engine, which did nothing
-// wrong — while the job's own frame is lost; service/app/events, service/data/queue and
+// wrong — while the job's own frame is lost; service/events, service/data/queue and
 // service/app/cli already capture it on the same path. The recovered value stays a
 // field and JOB_PANICKED stays the origin, so the stack changes what the
 // report says, not what it is.
 //
-// The frame is asserted by FILE, as service/app/events does, because `go test`
+// The frame is asserted by FILE, as service/events does, because `go test`
 // and Bazel spell the external test package differently while the file name
 // is the same under both.
 //
@@ -432,7 +435,7 @@ func TestSchedulerWithNoJobsIsLegitimate(t *testing.T) {
 // still fix it, rather than at 02:00 in production.
 func TestAddRefusesUnrunnableEntries(t *testing.T) {
 	t.Parallel()
-	schedule, err := svcsched.Every(time.Hour)
+	schedule, err := svccal.Every(time.Hour)
 	if err != nil {
 		t.Fatalf("Every failed: %v", err)
 	}
@@ -640,8 +643,8 @@ func TestEveryRefusesANonPositivePeriod(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			schedule, err := svcsched.Every(tc.period)
-			if !kerrs.HasCode(err, coresched.CodeInvalidInterval) {
+			schedule, err := svccal.Every(tc.period)
+			if !kerrs.HasCode(err, corecal.CodeInvalidInterval) {
 				t.Errorf("Every(%s) = %v, want INVALID_INTERVAL", tc.period, err)
 			}
 			if schedule != nil {

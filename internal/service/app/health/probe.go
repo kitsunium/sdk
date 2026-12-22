@@ -3,6 +3,8 @@ package health
 import (
 	"context"
 
+	coreprobe "github.com/kitsunium/sdk/internal/core/probe"
+
 	corehealth "github.com/kitsunium/sdk/internal/core/app/health"
 	"github.com/kitsunium/sdk/internal/kernel/concur/group"
 	kerrs "github.com/kitsunium/sdk/internal/kernel/errs"
@@ -155,7 +157,7 @@ func (h *health) shortCircuit(probe corehealth.Probe, name string,
 // unknown refuses a Probe value the domain never mints.
 func (h *health) unknown(probe corehealth.Probe) corehealth.ReportValue {
 	now := h.clk.Now()
-	err := kerrs.Wrap(corehealth.UnknownProbe, kerrs.WrapParams{},
+	err := kerrs.Wrap(coreprobe.UnknownProbe, kerrs.WrapParams{},
 		kerrs.String("probe", probe.String()))
 	//: unhealthy, which is what the zero Status already is: a caller who did
 	//: not say what they were asking gets the conservative answer, not a

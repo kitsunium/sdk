@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/kitsunium/sdk/pkg/v1/app/id"
+	"github.com/kitsunium/sdk/pkg/v1/id"
 	"github.com/kitsunium/sdk/pkg/v1/observe/trace"
 )
 

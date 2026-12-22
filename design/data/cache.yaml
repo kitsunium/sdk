@@ -206,7 +206,7 @@ packages:
             type: bool
     imports:
       errs: github.com/kitsunium/sdk/internal/kernel/errs
-      lock: github.com/kitsunium/sdk/internal/core/app/lock
+      lock: github.com/kitsunium/sdk/internal/core/lock
     path: github.com/kitsunium/sdk/internal/core/data/cache
     ports:
       - doc: |-

@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/kitsunium/sdk/third-party/transform/testdata/benchcorpus"
+
 	tptransform "github.com/kitsunium/sdk/third-party/transform"
 )
 
@@ -62,7 +64,7 @@ func TestDecompressIntoSpareCapacityAllocatesNothing(t *testing.T) {
 	}{{"zstd", zstdC}, {"s2", s2C}} {
 		for _, size := range []int{4 << 10, 4 << 20} {
 			t.Run(sc.name+"/"+strconv.Itoa(size), func(t *testing.T) {
-				plain := buildJSONCorpus(size)[:size]
+				plain := benchcorpus.JSON(size)[:size]
 				encoded, cerr := sc.c.Compress(nil, plain)
 				if cerr != nil {
 					t.Fatalf("Compress: %v", cerr)

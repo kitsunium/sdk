@@ -2127,15 +2127,12 @@ packages:
         type: string
         value: "\"kitsunium_instance\""
     doc: |-
-      Package statsbridge turns the Stats value of each SDK engine that has one
-      into a metrics Observer (#871), so its counters reach an exporter through
-      RegisterObservers without the product copying them by hand. It adapts a
-      Stats FUNCTION — the engine's own method value — rather than the engine
-      itself, so no engine imports the metrics domain and the kernel cache, which
-      may import nothing of the core, is covered too. Covered: the kernel cache
-      (and the data/cache engines built on it), the docstore, the store-and-forward
-      queue (app/forward) and the queue brokers (core/data/queue Counter). Every
-      name is kitsunium.<engine>.<statistic>.
+      Package statsbridge exposes engine statistics through metrics observers
+      (#871). RegisterObservers reads each source once per collection. Cache
+      and Docstore accept bound Stats methods, Queue accepts a broker counter
+      and Forward reads a callback that projects a forwarder's state onto
+      ForwardStatsValue. Engines stay independent of the metrics package.
+      Every name is kitsunium.<engine>.<statistic>.
     functions:
       - doc: |-
           Cache adapts a kernel cache's Stats — Cache.Stats or Striped.Stats, bound —:
@@ -2165,7 +2162,7 @@ packages:
         out:
           - type: coremetrics.Observer
       - doc: |-
-          Forward adapts a forwarder's Stats — Forwarder.Stats, bound —:
+          Forward reads a snapshot supplied by the caller once per collection.
           kitsunium.forward.pending ({batch}) and .pending_bytes (By), gauges; and
           .enqueued, .sent, .retries, .dropped, .expired and .dead_lettered, counters
           of {batch} — stamped InstanceKey=name when name is not empty.
@@ -2173,7 +2170,7 @@ packages:
           - name: name
             type: string
           - name: stats
-            type: func() svcforward.StatsValue
+            type: func() ForwardStatsValue
         name: Forward
         out:
           - type: coremetrics.Observer
@@ -2201,8 +2198,38 @@ packages:
       corequeue: github.com/kitsunium/sdk/internal/core/data/queue
       kcache: github.com/kitsunium/sdk/internal/kernel/collections/cache
       svcdocstore: github.com/kitsunium/sdk/internal/service/data/docstore
-      svcforward: github.com/kitsunium/sdk/internal/service/app/forward
     path: github.com/kitsunium/sdk/internal/service/observe/metrics/statsbridge
+    types:
+      - name: ForwardStatsValue
+        doc: |-
+          ForwardStatsValue holds the two gauges and six counters read at collection time.
+          Read all fields from the same snapshot to keep their values consistent.
+        struct:
+          fields:
+            - name: PendingBytes
+              type: int64
+              doc: PendingBytes counts the bytes waiting for delivery.
+            - name: Pending
+              type: int
+              doc: Pending counts the batches waiting for delivery.
+            - name: Enqueued
+              type: uint64
+              doc: Enqueued counts batches accepted for delivery.
+            - name: Sent
+              type: uint64
+              doc: Sent counts batches delivered successfully.
+            - name: Retries
+              type: uint64
+              doc: Retries counts repeated delivery attempts.
+            - name: Dropped
+              type: uint64
+              doc: Dropped counts batches discarded by the forwarder.
+            - name: Expired
+              type: uint64
+              doc: Expired counts batches that expired before delivery.
+            - name: DeadLettered
+              type: uint64
+              doc: DeadLettered counts batches diverted after a failed delivery.
   - doc: |-
       Package metrics is the public facade for the SDK's observability domain — the
       natural twin of the logger, shaped on the OpenTelemetry metrics DATA MODEL.
@@ -3344,20 +3371,24 @@ packages:
       goruntime: github.com/kitsunium/sdk/internal/service/observe/metrics/goruntime
     path: github.com/kitsunium/sdk/pkg/v1/observe/metrics/goruntime
   - doc: |-
-      Package statsbridge turns each SDK engine's Stats value into a metrics
-      Observer, for metrics.RegisterObservers (#871): Cache (the kernel cache and
-      the data/cache engines on it), Docstore, Forward (app/forward) and Queue (a
-      queue broker's Counter). Each adapts the engine's Stats method value, so the
-      engines know nothing of metrics; every name is kitsunium.<engine>.<statistic>,
-      stamped InstanceKey=name when a name is given.
+      Package statsbridge supplies observers for metrics.RegisterObservers (#871).
+      Pass a bound Stats method to Cache or Docstore, a broker counter to Queue
+      and a callback returning ForwardStats to Forward. The callback projects
+      the forwarder's gauges and counters from one snapshot per collection.
+      Each metric uses kitsunium.<engine>.<statistic> and carries InstanceKey
+      when the caller provides an instance name.
     facade:
+      - alias:
+          - name: ForwardStats
+            target: statsbridge.ForwardStatsValue
+            doc: ForwardStats contains the gauges and counters read by Forward at collection time.
       - const:
           - doc: InstanceKey is the attribute an adapter stamps its statistics with when given a name.
             name: InstanceKey
             reexport: statsbridge.InstanceKey
             type: string
             typed: true
-            value: "\"kitsunium_instance\""
+            value: '"kitsunium_instance"'
       - func:
           doc: Cache adapts a cache's Stats method value — hits, misses, evictions, weight.
           forward: statsbridge.Cache
@@ -3381,13 +3412,13 @@ packages:
           out:
             - type: coremetrics.Observer
       - func:
-          doc: Forward adapts a forwarder's Stats method value — pending, sent, retries, lost.
+          doc: Forward observes two gauges and six counters from a caller-supplied snapshot.
           forward: statsbridge.Forward
           in:
             - name: name
               type: string
             - name: stats
-              type: func() svcforward.StatsValue
+              type: func() ForwardStats
           name: Forward
           out:
             - type: coremetrics.Observer
@@ -3410,5 +3441,4 @@ packages:
       kcache: github.com/kitsunium/sdk/internal/kernel/collections/cache
       statsbridge: github.com/kitsunium/sdk/internal/service/observe/metrics/statsbridge
       svcdocstore: github.com/kitsunium/sdk/internal/service/data/docstore
-      svcforward: github.com/kitsunium/sdk/internal/service/app/forward
     path: github.com/kitsunium/sdk/pkg/v1/observe/metrics/statsbridge

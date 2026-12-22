@@ -1,0 +1,34 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+package(default_visibility = ["//visibility:public"])
+
+go_library(
+    name = "transition",
+    srcs = [
+        "doc.go",
+        "gen_facade.go",
+    ],
+    importpath = "github.com/kitsunium/sdk/pkg/v1/transition",
+    deps = [
+        "//internal/core/transition",
+        "//internal/kernel/errs",
+        "//internal/service/transition",
+    ],
+)
+
+alias(
+    name = "go_default_library",
+    actual = ":transition",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "transition_test",
+    srcs = ["gen_api_test.go"],
+    deps = [
+        ":transition",
+        "//internal/core/transition",
+        "//internal/kernel/errs",
+        "//internal/service/transition",
+    ],
+)

@@ -34,15 +34,15 @@ type pkgPlace struct {
 
 // layerRules are the SDK's layers, in the dependency order the layer firewall
 // checks (ADR 0068, ADR 0147, ADR 0157): kernel → core → service → pkg/v1 →
-// framework, third-party above all but the framework. The kernel and pkg/v1
-// name their root packages (ADR 0155, ADR 0159 §4); every other first
-// directory of a grouped layer is a family. The connectors under framework/
-// are the framework's.
+// framework, third-party above all but the framework. Each grouped layer
+// names its root packages (ADR 0155, ADR 0159 §4, ADR 0267). Every other
+// first directory is a family. The connectors under framework/ belong to
+// the framework.
 var layerRules = []layerRule{
 	{dir: "internal/kernel", name: "kernel", roots: []string{"backoff", "clock", "errs", "plugin", "semver"}, families: true},
-	{dir: "internal/core", name: "core", families: true},
-	{dir: "internal/service", name: "service", families: true},
-	{dir: "pkg/v1", name: "public", roots: []string{"clock", "errs"}, families: true},
+	{dir: "internal/core", name: "core", roots: []string{"backoff", "events", "id", "lock", "probe", "schedule", "transition", "validation"}, families: true},
+	{dir: "internal/service", name: "service", roots: []string{"events", "id", "lock", "probe", "schedule", "transition", "validation"}, families: true},
+	{dir: "pkg/v1", name: "public", roots: []string{"backoff", "clock", "errs", "events", "id", "lock", "probe", "schedule", "transition", "validation"}, families: true},
 	{dir: "third-party", name: "thirdparty"},
 	{dir: "framework", name: "framework"},
 }

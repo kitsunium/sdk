@@ -1,0 +1,36 @@
+# Derived from the code by kit design derive. DO NOT EDIT.
+apiVersion: design/behaviour/v1
+files:
+  - decls: []
+    name: doc.go
+  - decls:
+      - StepValue
+    name: transition.go
+imports:
+  corestm: github.com/kitsunium/sdk/internal/core/transition
+  time: time
+package:
+  docFile: doc.go
+  importPath: github.com/kitsunium/sdk/internal/service/transition
+  name: transition
+  purpose: Package transition describes a transition without a machine, timers or persistent state.
+types:
+  - fields:
+      - doc: Event is the transition's name.
+        name: Event
+        type: string
+      - doc: From is the state it leaves.
+        name: From
+        type: S
+      - doc: To is the state it enters.
+        name: To
+        type: S
+      - doc: "Trigger says how it fires: an event, a delay, a deadline or a guard."
+        name: Trigger
+        type: corestm.Trigger
+      - doc: Delay is After's duration; zero for every other trigger.
+        name: Delay
+        type: time.Duration
+    kind: struct
+    name: StepValue
+    typeParams: S comparable

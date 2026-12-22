@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/kitsunium/sdk/framework/internal/app"
-	"github.com/kitsunium/sdk/pkg/v1/app/lock"
 	"github.com/kitsunium/sdk/pkg/v1/clock"
 	"github.com/kitsunium/sdk/pkg/v1/errs"
+	"github.com/kitsunium/sdk/pkg/v1/lock"
 )
 
 // A keyed command dispatched inside another command's transaction (issue

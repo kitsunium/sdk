@@ -1,0 +1,69 @@
+apiVersion: kit.kitsunium/design/v2
+domain: backoff
+packages:
+  - doc: Package backoff interprets retry delay hints without imposing a retry policy.
+    path: github.com/kitsunium/sdk/internal/core/backoff
+    functions:
+      - doc: "RetryAfter reports the delay err says to wait before the next attempt,\nand whether it says one. It reads the retry_after_seconds field of the\noutermost *errs.Error in err's chain — a number of seconds, whole or\nfractional — and reports false when there is none, or when it is not a\nfinite positive number.\n\nThree producers in the SDK set it: the OTLP/HTTP exporters on a\nretryable answer whose Retry-After header holds delta-seconds, the\nguarded HTTP client (net/client) on a 429 or a 503 whose Retry-After\ndoes the same, and RateLimited from NewRateLimiter and\nNewKeyedRateLimiter, with the time the bucket needs to earn its next\ntoken. An HTTP-date Retry-After is not read: converting it compares the\npeer's clock to ours. Any other error sets the same field with\nerrs.Int or errs.Float to take part.\n\nIts shape is RetryConfig.Delay's, so honouring the delay is one line:\n\n\tDelay: func(_ int, err error) (time.Duration, bool) { return RetryAfter(err) }\n\nA delay too long for a time.Duration reports the longest one."
+        in:
+          - name: err
+            type: error
+        name: RetryAfter
+        out:
+          - type: time.Duration
+          - type: bool
+  - doc: Package backoff computes retry delays and interprets delay hints without scheduling attempts.
+    path: github.com/kitsunium/sdk/pkg/v1/backoff
+    facade:
+      - alias:
+          - doc: |-
+              Backoff is the public alias for the exponential backoff curve NewRetry waits
+              between attempts, for a loop that backs off on its own terms.
+            name: Backoff
+            target: kbackoff.Value
+      - alias:
+          - doc: |-
+              JitterMode is the public alias for how a Backoff, and a retry, randomise
+              their waits: additive (the zero), full, or decorrelated.
+            name: JitterMode
+            target: kbackoff.JitterMode
+      - const:
+          - doc: |-
+              JitterAdditive adds a random fraction of each wait, drawn from
+              [0, Jitter). It is the zero JitterMode.
+            name: JitterAdditive
+            reexport: kbackoff.JitterAdditive
+            type: JitterMode
+            typed: true
+            value: '0'
+          - doc: JitterFull draws each wait uniformly from [0, the capped curve].
+            name: JitterFull
+            reexport: kbackoff.JitterFull
+            type: JitterMode
+            typed: true
+            value: '1'
+          - doc: |-
+              JitterDecorrelated draws each wait from [BaseDelay, 3 × the previous
+              wait], held at MaxDelay.
+            name: JitterDecorrelated
+            reexport: kbackoff.JitterDecorrelated
+            type: JitterMode
+            typed: true
+            value: '2'
+      - func:
+          doc: |-
+            RetryAfter reports the delay err says to wait before the next attempt — the
+            retry_after_seconds field an OTLP exporter, the guarded HTTP client on a 429
+            or 503, and RateLimited set — and whether it says one. Its shape is
+            RetryConfig.Delay's.
+          forward: corebackoff.RetryAfter
+          in:
+            - name: err
+              type: error
+          name: RetryAfter
+          out:
+            - type: time.Duration
+            - type: bool
+    imports:
+      kbackoff: github.com/kitsunium/sdk/internal/kernel/backoff
+      corebackoff: github.com/kitsunium/sdk/internal/core/backoff

@@ -326,7 +326,7 @@ into a revocation.
 
 ADR 0158 §2 sends this package's signatures, digests, JSON, HTTP, locks and
 waits through `pkg/v1`. Signatures (`pkg/v1/crypto/sign`), digests (`pkg/v1/crypto/hash`)
-and the cache lock (`pkg/v1/app/lock`) go through it — `crypto.go` and
+and the cache lock (`pkg/v1/lock`) go through it — `crypto.go` and
 `cache_lock.go`. Four things do not, each for a reason measured on this tree,
 and each is said again at its code site:
 

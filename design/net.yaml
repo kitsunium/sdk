@@ -8571,7 +8571,7 @@ packages:
           - type: "*Server"
         variadic: true
     imports:
-      corehealth: github.com/kitsunium/sdk/internal/core/app/health
+      coreprobe: github.com/kitsunium/sdk/internal/core/probe
       corelogger: github.com/kitsunium/sdk/internal/core/observe/logger
       coremetrics: github.com/kitsunium/sdk/internal/core/observe/metrics
       corenet: github.com/kitsunium/sdk/internal/core/net
@@ -8884,7 +8884,7 @@ packages:
               completes on a live ring is not watched.
             in:
               - name: h
-                type: corehealth.Health
+                type: coreprobe.Registry
             name: RegisterHealth
             out:
               - type: error

@@ -3,9 +3,10 @@ package server
 import (
 	"context"
 
-	corehealth "github.com/kitsunium/sdk/internal/core/app/health"
 	corenet "github.com/kitsunium/sdk/internal/core/net"
+	coreprobe "github.com/kitsunium/sdk/internal/core/probe"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
+	svcprobe "github.com/kitsunium/sdk/internal/service/probe"
 )
 
 // healthCheckName names the server's readiness and liveness checks.
@@ -16,19 +17,8 @@ const healthCheckName string = "net/server"
 // while serving with no stalled loop group. Liveness fails once a loop group
 // has stayed stalled for the stall grace, 30 seconds. A receive that never
 // completes on a live ring is not watched.
-func (s *Server) RegisterHealth(h corehealth.Health) error {
-	//: no registry to register on.
-	if h == nil {
-		//: refused by the registry's own sentinel.
-		return errs.Wrap(corehealth.InvalidCheck, errs.WrapParams{}, errs.String("check", healthCheckName))
-	}
-	//: readiness first: it is the one an orchestrator routes on.
-	if err := h.AddReadiness(corehealth.ReadinessCheckValue{Name: healthCheckName, Check: s.readiness}); err != nil {
-		//: a duplicate, typically.
-		return err
-	}
-	//: then liveness, process-local evidence only.
-	return h.AddLiveness(corehealth.LivenessCheckValue{Name: healthCheckName, Check: s.liveness})
+func (s *Server) RegisterHealth(h coreprobe.Registry) error {
+	return svcprobe.Register(h, healthCheckName, s.readiness, s.liveness)
 }
 
 // readiness is the readiness check, built from State.

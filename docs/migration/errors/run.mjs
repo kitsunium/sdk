@@ -1,9 +1,9 @@
 // The baseline comes from the integrated S02 commit, independently of local
 // changes to either generated Go declarations or the API index.
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { execFileSync } from 'node:child_process'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { checkConsumer } from '../consumer.mjs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -26,10 +26,18 @@ function manifest() {
   for (const file of files) {
     const source = JSON.parse(original(file)).symbols
     const target = JSON.parse(readFileSync(join(root,file),'utf8')).symbols
+    // Keep the baseline IDs in the S03 manifest, but compile their S04 owners.
+    if (file.endsWith('/app.json')) {
+      for (const name of ['events', 'id', 'lock', 'validation']) {
+        const path = join(root, 'docs/api/sdk/pkg/v1', name + '.json')
+        target.push(...JSON.parse(readFileSync(path,'utf8')).symbols)
+      }
+    }
     for (const symbol of source) {
       const wasSentinel = symbol.kind==='var' && symbol.canonical===privateType
       if (!wasSentinel && !accessors.has(symbol.id)) continue
-      const matches = target.filter(item=>item.id===symbol.id)
+      const currentID = symbol.id.replace(/\/pkg\/v1\/app\/(events|id|lock|validation)\./, '/pkg/v1/$1.')
+      const matches = target.filter(item=>item.id===currentID)
       assert.equal(matches.length,1,symbol.id)
       const [next] = matches
       if (wasSentinel) {
@@ -37,7 +45,7 @@ function manifest() {
         assert.equal(next.canonical,'error',symbol.id)
         assert.ok(symbol.code?.reason,symbol.id)
         assert.deepEqual(next.code,symbol.code,symbol.id)
-        sentinels.push(symbol)
+        sentinels.push(next)
       } else {
         assert.equal(next.kind,'func',symbol.id)
         assert.equal(next.canonical,symbol.canonical,symbol.id)
@@ -78,37 +86,6 @@ func TestPublishedTypes(t *testing.T) {
 }`
 }
 
-function external(sentinels) {
-  const dir=mkdtempSync(join(tmpdir(),'sdk-s03-'))
-  try {
-    const work=JSON.parse(command(root,'go','work','edit','-json','go.work'))
-    const mod=['module example.org/qualification','go 1.27.5']
-    for (const entry of work.Use) {
-      assert.match(entry.DiskPath,/^\.(?:\/[a-zA-Z0-9_-]+)*$/)
-      const path=sdk+entry.DiskPath.slice(1)
-      mod.push('require '+path+' v0.0.0','replace '+path+' => '+JSON.stringify(resolve(root,entry.DiskPath)))
-    }
-    writeFileSync(join(dir,'go.mod'),mod.join('\n')+'\n')
-    copyFileSync(join(here,'testdata','provider_test.go'),join(dir,'provider_test.go'))
-    writeFileSync(join(dir,'bindings_test.go'),bindings(sentinels))
-    const result=spawnSync('go',['test','-json','-count=1','-mod=mod','-p=1','-parallel=1','.'],
-      {cwd:dir,env,encoding:'utf8',maxBuffer:8<<20})
-    if (result.error) throw result.error
-    const events=result.stdout.trim().split('\n').filter(Boolean).map(line=>JSON.parse(line))
-    const rejected=events.filter(e=>e.Action==='skip'||e.Action==='fail')
-    if (result.status!==0||rejected.length) {
-      console.error(result.stderr.slice(-800))
-      console.error(events.filter(e=>e.Output).map(e=>e.Output).join('').slice(-2400))
-      throw Error('unqualified consumer')
-    }
-    const passed=events.filter(e=>e.Test && e.Action==='pass').map(e=>e.Test).sort()
-    assert.deepEqual(passed,['TestProviderBounds','TestProviderContract','TestPublishedTypes'])
-    console.log(passed.join(', ')+', no skips')
-  } finally {
-    rmSync(dir,{recursive:true,force:true})
-  }
-}
-
 const action=process.argv[2]
 assert.ok(['--write','--check'].includes(action) && process.argv.length===3)
 const {sentinels,body}=manifest()
@@ -116,6 +93,9 @@ const path=join(here,'changes.tsv')
 if (action==='--write') writeFileSync(path,body)
 else {
   assert.ok(readFileSync(path,'utf8')===body,'manifest drift')
-  external(sentinels)
+  checkConsumer(root, {
+    'provider_test.go': readFileSync(join(here,'testdata','provider_test.go')),
+    'bindings_test.go': bindings(sentinels),
+  }, ['TestProviderBounds','TestProviderContract','TestPublishedTypes'])
 }
 console.log(sentinels.length+' sentinels and 3 accessors, source '+baseline)

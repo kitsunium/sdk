@@ -35,7 +35,7 @@ import "time"
 // cheaper sibling was still failing.
 //
 // The zero value is not registrable and is refused by AddStartup
-// ([InvalidCheck]) rather than accepted and silently skipped.
+// ([coreprobe.InvalidCheck]) rather than accepted and silently skipped.
 type StartupCheckValue struct {
 	// Name identifies the check in the report and in every error field. It
 	// must be non-empty and unique among startup checks.

@@ -171,7 +171,6 @@ files:
   - decls:
       - arrow
       - MachineSpec
-      - TransitionValue
       - NewMachineSpec
       - (*MachineSpec).Initial
       - (*MachineSpec).On
@@ -363,6 +362,7 @@ imports:
   cmp: cmp
   context: context
   corestm: github.com/kitsunium/sdk/internal/core/app/statemachine
+  coretr: github.com/kitsunium/sdk/internal/core/transition
   debug: runtime/debug
   errors: errors
   errs: github.com/kitsunium/sdk/internal/kernel/errs
@@ -371,6 +371,7 @@ imports:
   kbackoff: github.com/kitsunium/sdk/internal/kernel/backoff
   maps: maps
   slices: slices
+  svctr: github.com/kitsunium/sdk/internal/service/transition
   sync: sync
   time: time
 package:
@@ -1068,7 +1069,7 @@ types:
         results: "[]S"
       - name: Transitions
         recv: d *MachineSpec[E, S]
-        results: "[]TransitionValue[S]"
+        results: "[]svctr.StepValue[S]"
       - name: InitialState
         recv: d *MachineSpec[E, S]
         results: state S, set bool
@@ -1091,25 +1092,6 @@ types:
         recv: d *MachineSpec[E, S]
     name: MachineSpec
     typeParams: E any, S comparable
-  - fields:
-      - doc: Event is the transition's name.
-        name: Event
-        type: string
-      - doc: From is the state it leaves.
-        name: From
-        type: S
-      - doc: To is the state it enters.
-        name: To
-        type: S
-      - doc: "Trigger says how it fires: an event, a delay, a deadline or a guard."
-        name: Trigger
-        type: corestm.Trigger
-      - doc: Delay is After's duration; zero for every other trigger.
-        name: Delay
-        type: time.Duration
-    kind: struct
-    name: TransitionValue
-    typeParams: S comparable
   - doc: |-
       keyLock serialises the transitions of one entity. It is a one-token
       channel rather than a mutex so a caller whose context ends stops waiting.

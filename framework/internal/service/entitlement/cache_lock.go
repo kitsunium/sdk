@@ -5,7 +5,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/kitsunium/sdk/pkg/v1/app/lock"
+	"github.com/kitsunium/sdk/pkg/v1/lock"
 )
 
 // cacheLockName is the lock every holder of one cache directory takes.

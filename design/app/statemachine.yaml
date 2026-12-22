@@ -3,12 +3,6 @@ domain: app/statemachine
 packages:
   - codes:
       - const:
-          - doc: CodeTriggerUnknown identifies a name ParseTrigger does not know.
-            name: CodeTriggerUnknown
-            note: "range: 0.2.56.0 - 0.2.56.255"
-            value: "0x00_02_38_01"
-        type: errs.Code
-      - const:
           - doc: |-
               CodeTransitionRefused identifies an event no declared transition takes from
               the entity's current state.
@@ -21,107 +15,107 @@ packages:
               declared here with the contract's own so that every code of the domain is
               in one place (ADR 0160). A code keeps the value its allocation gave it
               whichever layer declares it, so the layer byte still reads 3.
-            value: "0x00_03_58_01"
+            value: '0x00_03_58_01'
         type: errs.Code
       - const:
           - doc: |-
               CodeEntityMissing identifies a key the store holds no entity under — never
               there, or deleted while a transition ran.
             name: CodeEntityMissing
-            value: "0x00_03_58_02"
+            value: '0x00_03_58_02'
         type: errs.Code
       - const:
           - doc: |-
               CodeEntityExists identifies a Start whose entity's key the store already
               holds.
             name: CodeEntityExists
-            value: "0x00_03_58_03"
+            value: '0x00_03_58_03'
         type: errs.Code
       - const:
           - doc: CodeKeyEmpty identifies an entity handed to Start whose key is empty.
             name: CodeKeyEmpty
-            value: "0x00_03_58_04"
+            value: '0x00_03_58_04'
         type: errs.Code
       - const:
           - doc: |-
               CodeHookFailed identifies a hook that returned an error: an OnEnter hook's
               error fails its transition, an OnTransition hook's is reported.
             name: CodeHookFailed
-            value: "0x00_03_58_05"
+            value: '0x00_03_58_05'
         type: errs.Code
       - const:
           - doc: CodeHookPanicked identifies a hook that panicked, recovered as an error.
             name: CodeHookPanicked
-            value: "0x00_03_58_06"
+            value: '0x00_03_58_06'
         type: errs.Code
       - const:
           - doc: |-
               CodeHookChangedState identifies an OnEnter hook that changed the state of
               the entity it was entering.
             name: CodeHookChangedState
-            value: "0x00_03_58_07"
+            value: '0x00_03_58_07'
         type: errs.Code
       - const:
           - doc: |-
               CodeHookChangedKey identifies an OnEnter hook that changed the key of the
               entity it was entering.
             name: CodeHookChangedKey
-            value: "0x00_03_58_08"
+            value: '0x00_03_58_08'
         type: errs.Code
       - const:
           - doc: |-
               CodeReentrant identifies a transition asked for, through the context an
               OnEnter hook was given, on the machine running that hook.
             name: CodeReentrant
-            value: "0x00_03_58_09"
+            value: '0x00_03_58_09'
         type: errs.Code
       - const:
           - doc: CodeStoreFailed identifies a Store method that returned an error.
             name: CodeStoreFailed
-            value: "0x00_03_58_0A"
+            value: '0x00_03_58_0A'
         type: errs.Code
       - const:
           - doc: CodeJournalFailed identifies a Journal method that returned an error.
             name: CodeJournalFailed
-            value: "0x00_03_58_0B"
+            value: '0x00_03_58_0B'
         type: errs.Code
       - const:
           - doc: CodeLoopRunning identifies a Run or a Step asked for while another is going.
             name: CodeLoopRunning
-            value: "0x00_03_58_0C"
+            value: '0x00_03_58_0C'
         type: errs.Code
       - const:
           - doc: |-
               CodeFunctionPanicked identifies a guard or an instant function that panicked
               while the loop asked it whether a transition was due.
             name: CodeFunctionPanicked
-            value: "0x00_03_58_0D"
+            value: '0x00_03_58_0D'
         type: errs.Code
       - const:
           - doc: CodeInitialMissing identifies a definition with no initial state.
             name: CodeInitialMissing
-            value: "0x00_03_58_0E"
+            value: '0x00_03_58_0E'
         type: errs.Code
       - const:
           - doc: |-
               CodeEventInvalid identifies a transition declared with an empty event name,
               or with the name reserved for a creation.
             name: CodeEventInvalid
-            value: "0x00_03_58_0F"
+            value: '0x00_03_58_0F'
         type: errs.Code
       - const:
           - doc: |-
               CodeTransitionDuplicate identifies a second transition declared for one
               event from one state.
             name: CodeTransitionDuplicate
-            value: "0x00_03_58_10"
+            value: '0x00_03_58_10'
         type: errs.Code
       - const:
           - doc: |-
               CodeDelayInvalid identifies a timer transition declared with a duration
               that is not positive.
             name: CodeDelayInvalid
-            value: "0x00_03_58_11"
+            value: '0x00_03_58_11'
         type: errs.Code
       - const:
           - doc: |-
@@ -129,26 +123,26 @@ packages:
               the state accessor, a guard, an instant function, a hook — or a nil
               definition.
             name: CodeFunctionMissing
-            value: "0x00_03_58_12"
+            value: '0x00_03_58_12'
         type: errs.Code
       - const:
           - doc: CodeStoreMissing identifies a configuration with no store.
             name: CodeStoreMissing
-            value: "0x00_03_58_13"
+            value: '0x00_03_58_13'
         type: errs.Code
       - const:
           - doc: |-
               CodeWaitAbandoned identifies a caller whose context ended while it waited
               for another transition of the same entity to finish.
             name: CodeWaitAbandoned
-            value: "0x00_03_58_14"
+            value: '0x00_03_58_14'
         type: errs.Code
       - const:
           - doc: |-
               CodeLoopPanicked identifies a panic the loop recovered from the caller's own
               code while looking at an entity: a store method, a journal, an observer.
             name: CodeLoopPanicked
-            value: "0x00_03_58_15"
+            value: '0x00_03_58_15'
         type: errs.Code
     constants:
       - doc: |-
@@ -157,35 +151,7 @@ packages:
           tell a creation from an event.
         name: CreateEvent
         type: string
-        value: "\"create\""
-      - doc: |-
-          TriggerStart is the creation of an entity: the step into its initial
-          state.
-        name: TriggerStart
-        type: Trigger
-        value: "1"
-      - doc: TriggerEvent is an event transition, fired by a caller.
-        name: TriggerEvent
-        type: Trigger
-        value: "2"
-      - doc: |-
-          TriggerDelay is a timer transition due once an entity has spent a
-          declared duration in its state.
-        name: TriggerDelay
-        type: Trigger
-        value: "3"
-      - doc: |-
-          TriggerDeadline is a timer transition due at an instant the entity
-          itself carries — a due date, an expiry.
-        name: TriggerDeadline
-        type: Trigger
-        value: "4"
-      - doc: |-
-          TriggerGuard is a transition due as soon as a condition on the entity
-          holds.
-        name: TriggerGuard
-        type: Trigger
-        value: "5"
+        value: '"create"'
     doc: |-
       Package statemachine — ranges 0.2.56.* (ADR 0120 core/app/statemachine
       block) and 0.3.88.* (ADR 0120 service/app/statemachine block, declared here
@@ -240,20 +206,9 @@ packages:
       Package statemachine — hosts Trigger, the closed set of things that fire a
       transition, with its text form. Its one refusal, TriggerUnknown, is
       declared in errors.go with the domain's other sentinels.
-    functions:
-      - doc: |-
-          ParseTrigger reads a trigger's name, as String writes it. Anything else —
-          an empty name included — is refused with [TriggerUnknown], which does not
-          repeat the name.
-        in:
-          - name: name
-            type: string
-        name: ParseTrigger
-        out:
-          - type: Trigger
-          - type: error
     imports:
       errs: github.com/kitsunium/sdk/internal/kernel/errs
+      coretr: github.com/kitsunium/sdk/internal/core/transition
     path: github.com/kitsunium/sdk/internal/core/app/statemachine
     ports:
       - doc: |-
@@ -401,15 +356,6 @@ packages:
             name: S
     sentinels:
       - var:
-          - code: CodeTriggerUnknown
-            doc: |-
-              TriggerUnknown refuses a name that is not one of the five triggers: a
-              journal written by something else, or damaged. The refused name is never
-              repeated — a journal is the caller's data.
-            name: TriggerUnknown
-            private: "core/app/statemachine: a trigger is start, event, delay, deadline or guard; the name given is none of them"
-            public: That is not a state-machine trigger
-            reason: TRIGGER_UNKNOWN
           - code: CodeTransitionRefused
             doc: |-
               TransitionRefused is returned by Fire for an event no declared
@@ -423,7 +369,7 @@ packages:
               The engine's outcomes, raised by internal/service/app/statemachine. They
               are declared here, with the contract's refusal, so that the domain's
               codes and sentinels are in one place (ADR 0160).
-            private: "service/app/statemachine: no event transition by that name leaves the entity's state; the fields name the event and the state"
+            private: 'service/app/statemachine: no event transition by that name leaves the entity''s state; the fields name the event and the state'
             public: That transition is not possible from the current state
             reason: TRANSITION_REFUSED
           - code: CodeEntityMissing
@@ -434,7 +380,7 @@ packages:
               transition stored nothing rather than bring it back.
             http: 404
             name: EntityMissing
-            private: "service/app/statemachine: the store holds no entity under the key, or it was deleted while the transition ran; the key field names it"
+            private: 'service/app/statemachine: the store holds no entity under the key, or it was deleted while the transition ran; the key field names it'
             public: No such entity
             reason: ENTITY_MISSING
           - code: CodeEntityExists
@@ -444,7 +390,7 @@ packages:
               after the refusal.
             http: 409
             name: EntityExists
-            private: "service/app/statemachine: the store's Insert reported the key taken; the key field names it"
+            private: 'service/app/statemachine: the store''s Insert reported the key taken; the key field names it'
             public: An entity with that key already exists
             reason: ENTITY_EXISTS
           - code: CodeKeyEmpty
@@ -453,7 +399,7 @@ packages:
               engine locks, records and schedules by key, so an empty one would make
               every such entity the same entity.
             name: KeyEmpty
-            private: "service/app/statemachine: Store.Key returned an empty key for the entity handed to Start"
+            private: 'service/app/statemachine: Store.Key returned an empty key for the entity handed to Start'
             public: The entity has no key
             reason: KEY_EMPTY
           - code: CodeHookFailed
@@ -463,7 +409,7 @@ packages:
               its transition and is returned; an OnTransition hook's is reported
               through Config.Report and the transition stands.
             name: HookFailed
-            private: "service/app/statemachine: a hook returned an error, joined beside this one; the fields name the hook, the event and the state"
+            private: 'service/app/statemachine: a hook returned an error, joined beside this one; the fields name the hook, the event and the state'
             public: A state-machine hook failed
             reason: HOOK_FAILED
           - code: CodeHookPanicked
@@ -474,7 +420,7 @@ packages:
               from leaving the machine locked for good. The recovered value and the
               stack travel as log-only fields.
             name: HookPanicked
-            private: "service/app/statemachine: a hook panicked and was recovered; the fields carry the hook, the event, the value and the stack"
+            private: 'service/app/statemachine: a hook panicked and was recovered; the fields carry the hook, the event, the value and the stack'
             public: A state-machine hook panicked
             reason: HOOK_PANICKED
           - code: CodeHookChangedState
@@ -483,7 +429,7 @@ packages:
               entity's state. A hook may change the entity, not where it is going:
               the history would record one state and the store hold another.
             name: HookChangedState
-            private: "service/app/statemachine: after the OnEnter hooks the entity's state was no longer the transition's target; nothing was stored"
+            private: 'service/app/statemachine: after the OnEnter hooks the entity''s state was no longer the transition''s target; nothing was stored'
             public: A state-machine hook changed the state it was entering
             reason: HOOK_CHANGED_STATE
           - code: CodeHookChangedKey
@@ -491,7 +437,7 @@ packages:
               HookChangedKey refuses a transition whose OnEnter hook changed the
               entity's key: storing it would replace, or create, another entity.
             name: HookChangedKey
-            private: "service/app/statemachine: after the OnEnter hooks Store.Key no longer returned the entity's key; nothing was stored"
+            private: 'service/app/statemachine: after the OnEnter hooks Store.Key no longer returned the entity''s key; nothing was stored'
             public: A state-machine hook changed the key of its entity
             reason: HOOK_CHANGED_KEY
           - code: CodeReentrant
@@ -502,7 +448,7 @@ packages:
               itself; it is refused instead of deadlocking. Fire from an
               OnTransition hook, which runs once the lock is released.
             name: Reentrant
-            private: "service/app/statemachine: Start or Fire was called with a context an OnEnter hook of the same machine was given; fire from OnTransition instead"
+            private: 'service/app/statemachine: Start or Fire was called with a context an OnEnter hook of the same machine was given; fire from OnTransition instead'
             public: A state-machine hook cannot fire its own machine
             reason: REENTRANT
           - code: CodeStoreFailed
@@ -511,7 +457,7 @@ packages:
               error is itself an SDK error its code is kept and this one joins the
               trail, so both errs.HasCode checks answer.
             name: StoreFailed
-            private: "service/app/statemachine: a Store method returned an error; the fields name the operation"
+            private: 'service/app/statemachine: a Store method returned an error; the fields name the operation'
             public: The state machine's store failed
             reason: STORE_FAILED
           - code: CodeJournalFailed
@@ -521,7 +467,7 @@ packages:
               the transition stands, since the store is the source of truth and a
               lost record only costs a timer its origin after a restart.
             name: JournalFailed
-            private: "service/app/statemachine: a Journal method returned an error; the fields name the operation"
+            private: 'service/app/statemachine: a Journal method returned an error; the fields name the operation'
             public: The state machine's journal failed
             reason: JOURNAL_FAILED
           - code: CodeLoopRunning
@@ -530,7 +476,7 @@ packages:
               same machine is going: one loop at a time, so an entity takes at most
               one automatic transition per run.
             name: LoopRunning
-            private: "service/app/statemachine: Run or Step was called while another Run or Step of this machine had not returned"
+            private: 'service/app/statemachine: Run or Step was called while another Run or Step of this machine had not returned'
             public: The state machine's loop is already running
             reason: LOOP_RUNNING
           - code: CodeFunctionPanicked
@@ -539,7 +485,7 @@ packages:
               the loop asked whether a transition was due. The entity is retried
               after a backoff; the value and the stack travel as log-only fields.
             name: FunctionPanicked
-            private: "service/app/statemachine: a guard or an instant function panicked and was recovered; the fields carry the event, the value and the stack"
+            private: 'service/app/statemachine: a guard or an instant function panicked and was recovered; the fields carry the event, the value and the stack'
             public: A state-machine guard or deadline function panicked
             reason: FUNCTION_PANICKED
           - code: CodeInitialMissing
@@ -547,7 +493,7 @@ packages:
               InitialMissing refuses a definition that never called Initial: Start
               would have no state to put a new entity in.
             name: InitialMissing
-            private: "service/app/statemachine: the definition never called Initial"
+            private: 'service/app/statemachine: the definition never called Initial'
             public: The state machine has no initial state
             reason: INITIAL_MISSING
           - code: CodeEventInvalid
@@ -555,7 +501,7 @@ packages:
               EventInvalid refuses a transition declared with an empty event name or
               with the name a creation's history step takes.
             name: EventInvalid
-            private: "service/app/statemachine: a transition was declared with an empty event name or with core/app/statemachine.CreateEvent"
+            private: 'service/app/statemachine: a transition was declared with an empty event name or with core/app/statemachine.CreateEvent'
             public: A transition needs a name, other than the reserved one
             reason: EVENT_INVALID
           - code: CodeTransitionDuplicate
@@ -563,7 +509,7 @@ packages:
               TransitionDuplicate refuses a second transition for one event from one
               state: Fire, and the loop's first-declared rule, would have two answers.
             name: TransitionDuplicate
-            private: "service/app/statemachine: a transition was declared twice for one event from one state; the fields name them"
+            private: 'service/app/statemachine: a transition was declared twice for one event from one state; the fields name them'
             public: That event already leaves that state
             reason: TRANSITION_DUPLICATE
           - code: CodeDelayInvalid
@@ -572,7 +518,7 @@ packages:
               timer due the instant its state is entered is a guard that always
               holds, and reads as a mistake.
             name: DelayInvalid
-            private: "service/app/statemachine: After was declared with a duration of zero or less; the event field names it"
+            private: 'service/app/statemachine: After was declared with a duration of zero or less; the event field names it'
             public: A timer transition needs a positive duration
             reason: DELAY_INVALID
           - code: CodeFunctionMissing
@@ -581,7 +527,7 @@ packages:
               accessor, a guard, an instant function or a hook — and a nil
               definition handed to NewStateMachine.
             name: FunctionMissing
-            private: "service/app/statemachine: a nil state accessor, guard, instant function, hook or definition; the fields say which"
+            private: 'service/app/statemachine: a nil state accessor, guard, instant function, hook or definition; the fields say which'
             public: The state machine was given no function where it needs one
             reason: FUNCTION_MISSING
           - code: CodeStoreMissing
@@ -589,7 +535,7 @@ packages:
               StoreMissing refuses a configuration with no store: a machine's
               entities have to live somewhere.
             name: StoreMissing
-            private: "service/app/statemachine: Config.Store is nil"
+            private: 'service/app/statemachine: Config.Store is nil'
             public: The state machine has no store
             reason: STORE_MISSING
           - code: CodeLoopPanicked
@@ -603,7 +549,7 @@ packages:
               goroutine, let such a panic through, with the entity's lock released.
               The value and the stack travel as log-only fields.
             name: LoopPanicked
-            private: "service/app/statemachine: a store, journal or observer call panicked in the loop; the fields carry the key, the value, the stack and, for the observer's end, call"
+            private: 'service/app/statemachine: a store, journal or observer call panicked in the loop; the fields carry the key, the value, the stack and, for the observer''s end, call'
             public: The state machine's loop recovered a panic
             reason: LOOP_PANICKED
           - code: CodeWaitAbandoned
@@ -613,7 +559,7 @@ packages:
               read or stored.
             http: 503
             name: WaitAbandoned
-            private: "service/app/statemachine: the context ended before the entity's lock was free; the cause is the context's error"
+            private: 'service/app/statemachine: the context ended before the entity''s lock was free; the cause is the context''s error'
             public: The request ended while the entity was busy
             reason: WAIT_ABANDONED
     types:
@@ -645,7 +591,7 @@ packages:
             - doc: History holds the latest transitions, oldest first.
               name: History
               tag: json:"history,omitempty"
-              type: "[]StepValue[S]"
+              type: '[]StepValue[S]'
         typeParams:
           - constraint: comparable
             name: S
@@ -659,7 +605,7 @@ packages:
               name: Event
               tag: json:"event"
               type: string
-            - doc: "From is the state left: the zero S for a creation."
+            - doc: 'From is the state left: the zero S for a creation.'
               name: From
               tag: json:"from"
               type: S
@@ -685,25 +631,10 @@ packages:
         typeParams:
           - constraint: comparable
             name: S
-      - doc: |-
-          Trigger says what fired a transition. The set is closed: every transition a
-          machine can take is declared one of these ways, and a history names which.
-
-          The values are STABLE — a journal may store them as numbers, and none is
-          ever renumbered — and the zero value is not a trigger, so a step read from
-          a journal that lost the field names no trigger rather than some default.
-          String and ParseTrigger give the text form.
-        methods:
-          - doc: |-
-              String returns the trigger's name — "start", "event", "delay", "deadline"
-              or "guard" — or "" for a value outside the set, which is how a caller tells
-              a trigger from one that is not.
-            name: String
-            out:
-              - type: string
-            recv: value
-        name: Trigger
-        underlying: uint8
+    aliases:
+      - name: Trigger
+        target: coretr.Trigger
+        doc: Trigger records why an entity changed state.
   - constants:
       - doc: |-
           DefaultMinGap is the least time between the end of one run of a machine's
@@ -855,6 +786,7 @@ packages:
       clock: github.com/kitsunium/sdk/internal/kernel/clock
       corestm: github.com/kitsunium/sdk/internal/core/app/statemachine
       kbackoff: github.com/kitsunium/sdk/internal/kernel/backoff
+      svctr: github.com/kitsunium/sdk/internal/service/transition
     path: github.com/kitsunium/sdk/internal/service/app/statemachine
     types:
       - doc: |-
@@ -875,7 +807,7 @@ packages:
             - doc: To is the state it is about to enter.
               name: To
               type: S
-            - doc: "Trigger is a delay, a deadline or a guard: the loop fires nothing else."
+            - doc: 'Trigger is a delay, a deadline or a guard: the loop fires nothing else.'
               name: Trigger
               type: corestm.Trigger
         typeParams:
@@ -994,7 +926,7 @@ packages:
                 type: S
             name: Initial
             out:
-              - type: "*MachineSpec[E, S]"
+              - type: '*MachineSpec[E, S]'
             recv: pointer
           - doc: |-
               On declares an event transition: [StateMachine.Fire] with event moves an entity
@@ -1006,9 +938,9 @@ packages:
               - name: from
               - name: to
                 type: S
-            name: "On"
+            name: 'On'
             out:
-              - type: "*MachineSpec[E, S]"
+              - type: '*MachineSpec[E, S]'
             recv: pointer
           - doc: |-
               After declares a timer transition: an entity that has spent delay in state
@@ -1025,7 +957,7 @@ packages:
                 type: S
             name: After
             out:
-              - type: "*MachineSpec[E, S]"
+              - type: '*MachineSpec[E, S]'
             recv: pointer
           - doc: |-
               At declares a timer transition at an instant the entity carries: an entity
@@ -1042,7 +974,7 @@ packages:
                 type: func(E) (time.Time, bool)
             name: At
             out:
-              - type: "*MachineSpec[E, S]"
+              - type: '*MachineSpec[E, S]'
             recv: pointer
           - doc: |-
               When declares a guard transition: an entity in state from moves to state to
@@ -1058,7 +990,7 @@ packages:
                 type: func(E) bool
             name: When
             out:
-              - type: "*MachineSpec[E, S]"
+              - type: '*MachineSpec[E, S]'
             recv: pointer
           - doc: |-
               OnEnter adds a hook run when an entity enters state, before it is stored.
@@ -1077,7 +1009,7 @@ packages:
                 type: func(context.Context, *E) error
             name: OnEnter
             out:
-              - type: "*MachineSpec[E, S]"
+              - type: '*MachineSpec[E, S]'
             recv: pointer
           - doc: |-
               OnTransition adds a hook run after every stored transition, whoever fired
@@ -1090,7 +1022,7 @@ packages:
                 type: func(context.Context, ChangeValue[E, S]) error
             name: OnTransition
             out:
-              - type: "*MachineSpec[E, S]"
+              - type: '*MachineSpec[E, S]'
             recv: pointer
           - doc: |-
               Problems returns the declaration's mistakes so far, in the order they were
@@ -1100,7 +1032,7 @@ packages:
               NewStateMachine reports it as [corestm.InitialMissing].
             name: Problems
             out:
-              - type: "[]error"
+              - type: '[]error'
             recv: pointer
           - doc: |-
               States returns every state the declaration names, in the order each was
@@ -1108,12 +1040,12 @@ packages:
               that have hooks.
             name: States
             out:
-              - type: "[]S"
+              - type: '[]S'
             recv: pointer
           - doc: Transitions returns the declared transitions in declaration order.
             name: Transitions
             out:
-              - type: "[]TransitionValue[S]"
+              - type: '[]svctr.StepValue[S]'
             recv: pointer
           - doc: |-
               InitialState returns the state a new entity enters, and whether Initial
@@ -1147,30 +1079,6 @@ packages:
           - constraint: comparable
             name: S
       - doc: |-
-          TransitionValue is one declared transition, as [MachineSpec.Transitions]
-          reads it back.
-        name: TransitionValue
-        struct:
-          fields:
-            - doc: Event is the transition's name.
-              name: Event
-              type: string
-            - doc: From is the state it leaves.
-              name: From
-              type: S
-            - doc: To is the state it enters.
-              name: To
-              type: S
-            - doc: "Trigger says how it fires: an event, a delay, a deadline or a guard."
-              name: Trigger
-              type: corestm.Trigger
-            - doc: Delay is After's duration; zero for every other trigger.
-              name: Delay
-              type: time.Duration
-        typeParams:
-          - constraint: comparable
-            name: S
-      - doc: |-
           ChangeValue describes one stored transition, as an OnTransition hook
           receives it.
         name: ChangeValue
@@ -1195,7 +1103,7 @@ packages:
                 context; empty when the machine's loop fired it.
               name: Actor
               type: string
-            - doc: "From is the state left: the zero S for a creation."
+            - doc: 'From is the state left: the zero S for a creation.'
               name: From
               type: S
             - doc: To is the state entered.
@@ -1340,7 +1248,7 @@ packages:
           - doc: Records returns every record, the most recently entered state first.
             name: Records
             out:
-              - type: "[]corestm.RecordValue[S]"
+              - type: '[]corestm.RecordValue[S]'
             recv: pointer
           - doc: |-
               Changed tells the machine the entity under key was written by something
@@ -1505,7 +1413,7 @@ packages:
             reexport: corestm.CreateEvent
             type: string
             typed: true
-            value: "\"create\""
+            value: '"create"'
       - const:
           - doc: |-
               DefaultMinGap is the least time between two runs of the loop when
@@ -1514,7 +1422,7 @@ packages:
             reexport: svcstm.DefaultMinGap
             type: time.Duration
             typed: true
-            value: "1000000000"
+            value: '1000000000'
       - const:
           - doc: |-
               DefaultMaxHistory is how many transitions a Record keeps when
@@ -1523,81 +1431,81 @@ packages:
             reexport: svcstm.DefaultMaxHistory
             type: int
             typed: true
-            value: "20"
+            value: '20'
       - const:
-          - doc: "TriggerStart is a Start: the entity entered its initial state."
+          - doc: 'TriggerStart is a Start: the entity entered its initial state.'
             name: TriggerStart
-            reexport: corestm.TriggerStart
+            reexport: coretr.TriggerStart
             type: Trigger
             typed: true
-            value: "1"
+            value: '1'
       - const:
           - doc: TriggerEvent is an event a caller fired.
             name: TriggerEvent
-            reexport: corestm.TriggerEvent
+            reexport: coretr.TriggerEvent
             type: Trigger
             typed: true
-            value: "2"
+            value: '2'
       - const:
           - doc: TriggerDelay is a duration the entity spent in its state (Definition.After).
             name: TriggerDelay
-            reexport: corestm.TriggerDelay
+            reexport: coretr.TriggerDelay
             type: Trigger
             typed: true
-            value: "3"
+            value: '3'
       - const:
           - doc: |-
               TriggerDeadline is the arrival of an instant the entity carries
               (Definition.At).
             name: TriggerDeadline
-            reexport: corestm.TriggerDeadline
+            reexport: coretr.TriggerDeadline
             type: Trigger
             typed: true
-            value: "4"
+            value: '4'
       - const:
           - doc: |-
               TriggerGuard is a guard on the entity that held after a write
               (Definition.When).
             name: TriggerGuard
-            reexport: corestm.TriggerGuard
+            reexport: coretr.TriggerGuard
             type: Trigger
             typed: true
-            value: "5"
+            value: '5'
       - const:
           - doc: WakeStart is the first run, when Run starts.
             name: WakeStart
             reexport: svcstm.WakeStart
             type: Wake
             typed: true
-            value: "1"
+            value: '1'
       - const:
-          - doc: "WakeDue is a run the loop woke for by itself: a transition fell due."
+          - doc: 'WakeDue is a run the loop woke for by itself: a transition fell due.'
             name: WakeDue
             reexport: svcstm.WakeDue
             type: Wake
             typed: true
-            value: "2"
+            value: '2'
       - const:
           - doc: WakeChange is a run a write woke the loop for.
             name: WakeChange
             reexport: svcstm.WakeChange
             type: Wake
             typed: true
-            value: "3"
+            value: '3'
       - const:
-          - doc: "LoopRunStarted reports a run starting: Wake and Started are set."
+          - doc: 'LoopRunStarted reports a run starting: Wake and Started are set.'
             name: LoopRunStarted
             reexport: svcstm.LoopRunStarted
             type: LoopEventKind
             typed: true
-            value: "1"
+            value: '1'
       - const:
-          - doc: "LoopRunEnded reports a run ending: every field is set."
+          - doc: 'LoopRunEnded reports a run ending: every field is set.'
             name: LoopRunEnded
             reexport: svcstm.LoopRunEnded
             type: LoopEventKind
             typed: true
-            value: "2"
+            value: '2'
       - const:
           - doc: |-
               LoopWaiting reports the loop re-armed to wake earlier, at Next, because a
@@ -1606,14 +1514,14 @@ packages:
             reexport: svcstm.LoopWaiting
             type: LoopEventKind
             typed: true
-            value: "3"
+            value: '3'
       - const:
           - doc: CodeTriggerUnknown identifies a name ParseTrigger does not know (0.2.56.1).
             name: CodeTriggerUnknown
-            reexport: corestm.CodeTriggerUnknown
+            reexport: coretr.CodeTriggerUnknown
             type: errs.Code
             typed: true
-            value: "0x00_02_38_01"
+            value: '0x00_02_38_01'
       - const:
           - doc: |-
               CodeTransitionRefused identifies an event no declared transition takes from
@@ -1622,7 +1530,7 @@ packages:
             reexport: corestm.CodeTransitionRefused
             type: errs.Code
             typed: true
-            value: "0x00_03_58_01"
+            value: '0x00_03_58_01'
       - const:
           - doc: |-
               CodeEntityMissing identifies a key the store holds no entity under — never
@@ -1631,7 +1539,7 @@ packages:
             reexport: corestm.CodeEntityMissing
             type: errs.Code
             typed: true
-            value: "0x00_03_58_02"
+            value: '0x00_03_58_02'
       - const:
           - doc: |-
               CodeEntityExists identifies a Start whose entity's key the store already
@@ -1640,7 +1548,7 @@ packages:
             reexport: corestm.CodeEntityExists
             type: errs.Code
             typed: true
-            value: "0x00_03_58_03"
+            value: '0x00_03_58_03'
       - const:
           - doc: |-
               CodeKeyEmpty identifies an entity handed to Start whose key is empty
@@ -1649,14 +1557,14 @@ packages:
             reexport: corestm.CodeKeyEmpty
             type: errs.Code
             typed: true
-            value: "0x00_03_58_04"
+            value: '0x00_03_58_04'
       - const:
           - doc: CodeHookFailed identifies a hook that returned an error (0.3.88.5).
             name: CodeHookFailed
             reexport: corestm.CodeHookFailed
             type: errs.Code
             typed: true
-            value: "0x00_03_58_05"
+            value: '0x00_03_58_05'
       - const:
           - doc: |-
               CodeHookPanicked identifies a hook that panicked, recovered as an error
@@ -1665,7 +1573,7 @@ packages:
             reexport: corestm.CodeHookPanicked
             type: errs.Code
             typed: true
-            value: "0x00_03_58_06"
+            value: '0x00_03_58_06'
       - const:
           - doc: |-
               CodeHookChangedState identifies an OnEnter hook that changed the state it
@@ -1674,7 +1582,7 @@ packages:
             reexport: corestm.CodeHookChangedState
             type: errs.Code
             typed: true
-            value: "0x00_03_58_07"
+            value: '0x00_03_58_07'
       - const:
           - doc: |-
               CodeHookChangedKey identifies an OnEnter hook that changed its entity's key
@@ -1683,7 +1591,7 @@ packages:
             reexport: corestm.CodeHookChangedKey
             type: errs.Code
             typed: true
-            value: "0x00_03_58_08"
+            value: '0x00_03_58_08'
       - const:
           - doc: |-
               CodeReentrant identifies a Start or Fire through the context an OnEnter hook
@@ -1692,7 +1600,7 @@ packages:
             reexport: corestm.CodeReentrant
             type: errs.Code
             typed: true
-            value: "0x00_03_58_09"
+            value: '0x00_03_58_09'
       - const:
           - doc: |-
               CodeStoreFailed identifies a Store method that returned an error
@@ -1701,7 +1609,7 @@ packages:
             reexport: corestm.CodeStoreFailed
             type: errs.Code
             typed: true
-            value: "0x00_03_58_0A"
+            value: '0x00_03_58_0A'
       - const:
           - doc: |-
               CodeJournalFailed identifies a Journal method that returned an error
@@ -1710,7 +1618,7 @@ packages:
             reexport: corestm.CodeJournalFailed
             type: errs.Code
             typed: true
-            value: "0x00_03_58_0B"
+            value: '0x00_03_58_0B'
       - const:
           - doc: |-
               CodeLoopRunning identifies a Run or a Step asked for while another is going
@@ -1719,7 +1627,7 @@ packages:
             reexport: corestm.CodeLoopRunning
             type: errs.Code
             typed: true
-            value: "0x00_03_58_0C"
+            value: '0x00_03_58_0C'
       - const:
           - doc: |-
               CodeFunctionPanicked identifies a guard or an instant function that panicked
@@ -1728,7 +1636,7 @@ packages:
             reexport: corestm.CodeFunctionPanicked
             type: errs.Code
             typed: true
-            value: "0x00_03_58_0D"
+            value: '0x00_03_58_0D'
       - const:
           - doc: |-
               CodeInitialMissing identifies a definition with no initial state
@@ -1737,7 +1645,7 @@ packages:
             reexport: corestm.CodeInitialMissing
             type: errs.Code
             typed: true
-            value: "0x00_03_58_0E"
+            value: '0x00_03_58_0E'
       - const:
           - doc: |-
               CodeEventInvalid identifies a transition declared with an empty event name,
@@ -1746,7 +1654,7 @@ packages:
             reexport: corestm.CodeEventInvalid
             type: errs.Code
             typed: true
-            value: "0x00_03_58_0F"
+            value: '0x00_03_58_0F'
       - const:
           - doc: |-
               CodeTransitionDuplicate identifies a second transition declared for one
@@ -1755,7 +1663,7 @@ packages:
             reexport: corestm.CodeTransitionDuplicate
             type: errs.Code
             typed: true
-            value: "0x00_03_58_10"
+            value: '0x00_03_58_10'
       - const:
           - doc: |-
               CodeDelayInvalid identifies an After with a duration that is not positive
@@ -1764,7 +1672,7 @@ packages:
             reexport: corestm.CodeDelayInvalid
             type: errs.Code
             typed: true
-            value: "0x00_03_58_11"
+            value: '0x00_03_58_11'
       - const:
           - doc: |-
               CodeFunctionMissing identifies a nil accessor, guard, instant function, hook
@@ -1773,14 +1681,14 @@ packages:
             reexport: corestm.CodeFunctionMissing
             type: errs.Code
             typed: true
-            value: "0x00_03_58_12"
+            value: '0x00_03_58_12'
       - const:
           - doc: CodeStoreMissing identifies a configuration with no store (0.3.88.19).
             name: CodeStoreMissing
             reexport: corestm.CodeStoreMissing
             type: errs.Code
             typed: true
-            value: "0x00_03_58_13"
+            value: '0x00_03_58_13'
       - const:
           - doc: |-
               CodeWaitAbandoned identifies a caller whose context ended while the entity
@@ -1789,7 +1697,7 @@ packages:
             reexport: corestm.CodeWaitAbandoned
             type: errs.Code
             typed: true
-            value: "0x00_03_58_14"
+            value: '0x00_03_58_14'
       - const:
           - doc: |-
               CodeLoopPanicked identifies a panic the loop recovered from a store, journal
@@ -1798,11 +1706,11 @@ packages:
             reexport: corestm.CodeLoopPanicked
             type: errs.Code
             typed: true
-            value: "0x00_03_58_15"
+            value: '0x00_03_58_15'
       - var:
           - doc: TriggerUnknown refuses a trigger name outside the five.
             name: TriggerUnknown
-            reexport: corestm.TriggerUnknown
+            reexport: coretr.TriggerUnknown
             type: error
             typed: true
           - blank: true
@@ -1991,9 +1899,9 @@ packages:
               Trigger says what fired a transition: a start, an event, a delay, a
               deadline or a guard.
             name: Trigger
-            target: corestm.Trigger
+            target: coretr.Trigger
       - alias:
-          - doc: "Definition declares a machine: its states, transitions and hooks."
+          - doc: 'Definition declares a machine: its states, transitions and hooks.'
             name: Definition
             target: svcstm.MachineSpec[E, S]
             typeParams:
@@ -2004,7 +1912,7 @@ packages:
       - alias:
           - doc: Transition is a declared transition, as Definition.Transitions reads it back.
             name: Transition
-            target: svcstm.TransitionValue[S]
+            target: svctr.StepValue[S]
             typeParams:
               - constraint: comparable
                 name: S
@@ -2066,7 +1974,7 @@ packages:
               type: func(*E) *S
           name: Define
           out:
-            - type: "*Definition[E, S]"
+            - type: '*Definition[E, S]'
           typeParams:
             - constraint: any
               name: E
@@ -2082,12 +1990,12 @@ packages:
             - name: ctx
               type: context.Context
             - name: def
-              type: "*Definition[E, S]"
+              type: '*Definition[E, S]'
             - name: cfg
-              type: "*Config[E, S]"
+              type: '*Config[E, S]'
           name: New
           out:
-            - type: "*Machine[E, S]"
+            - type: '*Machine[E, S]'
             - type: error
           typeParams:
             - constraint: any
@@ -2098,7 +2006,7 @@ packages:
           doc: |-
             ParseTrigger reads a trigger's name — "start", "event", "delay", "deadline"
             or "guard" — as Trigger.String writes it.
-          forward: corestm.ParseTrigger
+          forward: coretr.ParseTrigger
           in:
             - name: name
               type: string
@@ -2110,4 +2018,6 @@ packages:
       corestm: github.com/kitsunium/sdk/internal/core/app/statemachine
       errs: github.com/kitsunium/sdk/internal/kernel/errs
       svcstm: github.com/kitsunium/sdk/internal/service/app/statemachine
+      coretr: github.com/kitsunium/sdk/internal/core/transition
+      svctr: github.com/kitsunium/sdk/internal/service/transition
     path: github.com/kitsunium/sdk/pkg/v1/app/statemachine

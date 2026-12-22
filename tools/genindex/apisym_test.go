@@ -197,7 +197,10 @@ func Test_placeOf(t *testing.T) {
 	}{
 		{dir: "internal/kernel/errs", want: pkgPlace{layer: "kernel", family: familyRoot}},
 		{dir: "internal/kernel/concur/group", want: pkgPlace{layer: "kernel", family: "concur"}},
-		{dir: "internal/core/app/lock", want: pkgPlace{layer: "core", family: "app"}},
+		{dir: "internal/core/lock", want: pkgPlace{layer: "core", family: familyRoot}},
+		{dir: "internal/core/app/health", want: pkgPlace{layer: "core", family: "app"}},
+		{dir: "internal/service/schedule", want: pkgPlace{layer: "service", family: familyRoot}},
+		{dir: "pkg/v1/transition", want: pkgPlace{layer: "public", family: familyRoot}},
 		{dir: "internal/core/net", want: pkgPlace{layer: "core", family: "net"}},
 		{dir: "internal/service/observe/internal/otlp", want: pkgPlace{layer: "service", family: "observe"}},
 		{dir: "pkg/v1/errs", want: pkgPlace{layer: "public", family: familyRoot}},

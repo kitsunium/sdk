@@ -4,29 +4,24 @@ A Go SDK providing a normed, performant toolbox for downstream applications: str
 
 ## Packages
 
-`pkg/v1` ships **87 packages**: 4 at the top level — `errs`, `clock`,
-`crypto` and `proc` — plus eighty-three nested ones (the six scheme facades under
-`crypto/` — `agree`, `hash`, `kdf`, `mac`, `password`, `sign` — the six under
-`concur/` — `group`, `singleflight`, `worker`, `batcher`, `snapshot`,
-`recycler` — the two under `collections/` — `heap`, `ring` — the five under
-`security/` — `authz`, `redact`, `secret`, `session`, `token` — the six under
-`net/` — `server`, `client`, `tlsid`, `sse`, `websocket`, `static` — the six
-under `observe/` — `logger`, `logger/writer`, `logger/slogbridge`, `metrics`,
-`trace`, `profiling` — the nine under `proc/` — `process`, `signal`, `reaper`,
-`rlimit`, `cgroup`, `memlimit`, `ipc`, `systemd/notify`, `systemd/listen` —
-the twenty-eight under `data/` — `codec`, its sixteen per-format packages
-(`codec/asn1`, `codec/baseenc`, `codec/bson`, `codec/cbor`, `codec/csv`,
-`codec/flatbuffers`, `codec/form`, `codec/json`, `codec/msgpack`,
-`codec/multipart`, `codec/ndjson`, `codec/pem`, `codec/tlv`, `codec/toml`,
-`codec/xml`, `codec/yaml`), `codec/strictjson`, `codec/strictjson/httpbody`,
-`codec/jsonshape`, `codec/jsonpatch`, `transform`, `sql`, `docstore`,
-`queue`, `cache`, `vfs`, `semver` — and the fifteen under `app/` — `config`,
-`cli`, `i18n`, `validation`, `view`, `events`, `scheduler`, `statemachine`,
-`resilience`, `lifecycle`, `health`, `lock`, `id`, `mail`, `mail/spool`),
-and links the standard library and nothing else (ADR 0156). They are grouped
-below by the job they do, and each links to its own generated `README.md`. The
-distribution mechanisms that close the list are the framework's packages,
-imported from `github.com/kitsunium/sdk/framework/…` (ADR 0158).
+The public SDK modules live under [`pkg/v1`](./pkg/v1). Each package has a
+generated README. The tables below group selected packages by use. The
+existing distribution packages under [`framework`](./framework) remain
+available while their consumers migrate.
+
+### Shared primitives
+
+Identifiers, leases, event delivery and validation now have independent
+imports. The [migration guide](./docs/migration/primitives)
+maps the old paths to the new ones and shows how to supply a probe
+registry or a forwarding statistics callback.
+
+| Package | What it does |
+|---|---|
+| [`backoff`](./pkg/v1/backoff) | Calculate delays and jitter and read retry hints. |
+| [`schedule`](./pkg/v1/schedule) | Find the next occurrence of an interval or cron schedule in a time zone. |
+| [`transition`](./pkg/v1/transition) | Describe a state transition and parse a trigger. |
+| [`probe`](./pkg/v1/probe) | Register readiness and liveness checks with a caller-provided registry. |
 
 ### Observability
 
@@ -45,7 +40,7 @@ imported from `github.com/kitsunium/sdk/framework/…` (ADR 0158).
 | [`config`](./pkg/v1/app/config) | env + file layering, typed decode, cross-OS poll-watch, and a **schema**: a missing required key fails at startup with every missing key named at once, an unknown key is refused by default, and a default is a layer *under* every source so `timeout = 0` stays 0. |
 | [`lifecycle`](./pkg/v1/app/lifecycle) | Ordered bring-up, reverse teardown. A partial start is unwound before `Start` returns, through the same path an ordinary `Stop` uses; the shutdown budget is **per component**, so the first thing that will not finish cannot spend everyone else's. A **supervisor** keeps a component's loop running: restarted after an error, an early return or a panic, on a growing backoff, and joined on stop. |
 | [`cli`](./pkg/v1/app/cli) | Sub-commands, generated help and a typed exit status on the stdlib `flag`, with zero dependencies. `flag.ExitOnError` is refused by name — nothing here can end your process. |
-| [`events`](./pkg/v1/app/events) | In-process **synchronous** bus keyed on the event's concrete Go type. Not a queue: no durability, no retry, no dead-letter path, and deliberately no async mode. |
+| [`events`](./pkg/v1/events) | In-process **synchronous** bus keyed on the event's concrete Go type. Not a queue: no durability, no retry, no dead-letter path, and deliberately no async mode. |
 | [`queue`](./pkg/v1/data/queue) | The asynchronous, durable counterpart. At-least-once, and the consequence is in the type: `Deliveries` counts from 1 and `HandlerIsIdempotent` is refused at its zero value. The durable broker's whole state is a directory and every transition is one `rename(2)`. An idle consumer sleeps until a publication, a retry falling due or a lapsed lease wakes it, so the poll only bounds what another process publishes. |
 | [`stream`](./pkg/v1/data/stream) | The durable, partitioned log beside it: a record is kept until its retention ends, not until somebody acknowledges it, and every consumer group reads every record, in per-key order, from an offset of its own. On a SQL table an Append joins your transaction, and a handler can commit its group's offset in the transaction that holds its effect — exactly once in effect. |
 | [`scheduler`](./pkg/v1/app/scheduler) | Five-field POSIX cron + fixed intervals. DST, missed deadlines and overlap are decided and documented rather than emergent. |
@@ -55,8 +50,8 @@ imported from `github.com/kitsunium/sdk/framework/…` (ADR 0158).
 | [`semver`](./pkg/v1/data/semver) | Version precedence the way Go writes versions — SemVer 2.0.0 with a leading `v` — and Go pseudo-versions recognised and read, with `golang.org/x/mod`'s names and answers and nothing outside the standard library. An unreadable string sorts first, numbers of any size order exactly, nothing allocates. |
 | [`group`](./pkg/v1/concur/group), [`singleflight`](./pkg/v1/concur/singleflight), [`worker`](./pkg/v1/concur/worker), [`batcher`](./pkg/v1/concur/batcher), [`snapshot`](./pkg/v1/concur/snapshot), [`recycler`](./pkg/v1/concur/recycler) (`concur/`) + [`heap`](./pkg/v1/collections/heap), [`ring`](./pkg/v1/collections/ring) (`collections/`) | The kernel's concurrency primitives and containers, published as pure aliases (ADR 0159): a fan-out that joins every failure or collects every value, one execution per key for concurrent callers, a loop ticking on an injected clock, a size-or-time batcher, a copy-on-write value, a capped object pool, a binary heap and a single-producer ring. |
 | [`resilience`](./pkg/v1/app/resilience) | Retry, circuit breaker, rate limit — one bucket, or one per caller with the set of callers bounded — bulkhead, timeout, fallback, hedging: composable `Runner` policies. The backoff curve is public and never wraps negative, and the retry waits on a clock a test can move. A policy's zero value is a safe default or an explicit refusal, never an inert policy. |
-| [`lock`](./pkg/v1/app/lock) | Named exclusive leases over one process or one machine, with fencing tokens. What it does **not** guarantee is stated as loudly: the SDK can only issue a fence; where the resource cannot compare it, exclusion is not guaranteed against a GC pause. |
-| [`id`](./pkg/v1/app/id) | UUIDv4/v7, ULID, snowflake, NanoID, KSUID, TypeID. |
+| [`lock`](./pkg/v1/lock) | Named exclusive leases over one process or one machine, with fencing tokens. What it does **not** guarantee is stated as loudly: the SDK can only issue a fence; where the resource cannot compare it, exclusion is not guaranteed against a GC pause. |
+| [`id`](./pkg/v1/id) | UUIDv4/v7, ULID, snowflake, NanoID, KSUID, TypeID. |
 
 ### Network and web
 
@@ -81,7 +76,7 @@ imported from `github.com/kitsunium/sdk/framework/…` (ADR 0158).
 | [`secret`](./pkg/v1/security/secret) | A secret is a value no rendering writes down: `secret.Value` prints `<redacted>` under every fmt verb, JSON, text and slog, reveals its bytes only through `Reveal`, and decodes from a configuration string like any field. Versioned stores — memory, the environment with the Docker/Kubernetes `NAME_FILE` convention, a 0700 directory of atomically published records sealed with AES-256-GCM — a `Keyring` whose boxes name the version that sealed them so a rotation never breaks what came before it, and a `Rotator` that keeps at least two. `SubjectKeys`: one data key per subject under that rotating root, so a rotation re-wraps one small key per subject and never a field, and destroying a subject's key erases every copy it sealed. |
 | [`session`](./pkg/v1/security/session) | Server-side sessions. `Regenerate` is the only call that binds a subject and always mints a new identifier, so session fixation is prevented by the **absence** of any other spelling rather than by remembering a step. |
 | [`authz`](./pkg/v1/security/authz) | RBAC + ABAC with no policy DSL — a condition is a Go func. **Abstention is a third verdict** and the zero value, because folding "no opinion" into a grant is a hole and into a refusal is an outage. |
-| [`validation`](./pkg/v1/app/validation) | Constraints, located violations (`user.addresses[2].zip`), collect-all by default. A message names the rule and the bound but **never the value** — a security property with its own test. |
+| [`validation`](./pkg/v1/validation) | Constraints, located violations (`user.addresses[2].zip`), collect-all by default. A message names the rule and the bound but **never the value** — a security property with its own test. |
 | [`sql`](./pkg/v1/data/sql) | Ports above `database/sql`, deliberately never an ORM, and **no driver**. A unit of work receives an `Executor` with no Commit and no Rollback, so a callee ending its caller's transaction is a sentence with no spelling. |
 | [`vfs`](./pkg/v1/data/vfs) | Reading is `io/fs` **unchanged** (`FS` is a type alias, so `fs.WalkDir` applies with no adapter); writing is four verbs; publication is `rename(2)`-atomic — measured at 0 torn reads out of 600. |
 | [`docstore`](./pkg/v1/data/docstore) | Typed, keyed JSON documents with unique and multi-valued indexes, in memory, on a filesystem or over SQL. A write is durable before it returns and costs the same at a hundred documents or a hundred thousand: it publishes one small file, and the store rests as ONE readable snapshot. Asked to, it keeps each document's last **versions** in the document's own write, so no crash ever separates them. |

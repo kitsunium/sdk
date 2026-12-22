@@ -118,7 +118,7 @@
 // (and still refuses an unknown key).
 //
 // [SchemaSpec].Rule and [Schema].Check speak in the vocabulary of
-// pkg/v1/app/validation: a rule is a validation.Constraint and a report is a
+// pkg/v1/validation: a rule is a validation.Constraint and a report is a
 // validation.Report. They are the same types, not converted ones — this domain
 // composes that engine rather than reimplementing it, and a rule written for an
 // HTTP body is the same value here. The schema describes the SHAPE (which keys,

@@ -82,7 +82,7 @@ raises the core's.
   mints none (RFC 6409 §8.2 leaves it to the submission server) — and a
   server that adds one per submission gives every retry a new one, so a
   receiver cannot tell a retry from a new mail. The spool knows there will be
-  retries: `<id>@<the sender's domain>`, entropy from `service/app/id`, domain the
+  retries: `<id>@<the sender's domain>`, entropy from `service/id`, domain the
   caller's own.
 - **A caller may mint the identifier, and it is held to one rule.**
   `SendWithID` exists for a caller that must return the identifier before the

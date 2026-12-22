@@ -63,7 +63,7 @@
       "dir": "metrics/statsbridge",
       "layer": "public",
       "family": "observe",
-      "doc": "Package statsbridge turns each SDK engine's Stats value into a metrics\nObserver, for metrics.RegisterObservers (#871): Cache (the kernel cache and\nthe data/cache engines on it), Docstore, Forward (app/forward) and Queue (a\nqueue broker's Counter). Each adapts the engine's Stats method value, so the\nengines know nothing of metrics; every name is kitsunium.<engine>.<statistic>,\nstamped InstanceKey=name when a name is given.\n"
+      "doc": "Package statsbridge supplies observers for metrics.RegisterObservers (#871).\nPass a bound Stats method to Cache or Docstore, a broker counter to Queue\nand a callback returning ForwardStats to Forward. The callback projects\nthe forwarder's gauges and counters from one snapshot per collection.\nEach metric uses kitsunium.<engine>.<statistic> and carries InstanceKey\nwhen the caller provides an instance name.\n"
     },
     {
       "path": "github.com/kitsunium/sdk/pkg/v1/observe/profiling",
@@ -3150,9 +3150,22 @@
       "kind": "func",
       "package": "github.com/kitsunium/sdk/pkg/v1/observe/metrics/statsbridge",
       "name": "Forward",
-      "spelled": "func(name string, stats func() svcforward.StatsValue) coremetrics.Observer",
-      "canonical": "func(name string, stats func() github.com/kitsunium/sdk/internal/service/app/forward.StatsValue) github.com/kitsunium/sdk/internal/core/observe/metrics.Observer",
-      "doc": "Forward adapts a forwarder's Stats method value — pending, sent, retries, lost.\n",
+      "spelled": "func(name string, stats func() ForwardStats) coremetrics.Observer",
+      "canonical": "func(name string, stats func() github.com/kitsunium/sdk/pkg/v1/observe/metrics/statsbridge.ForwardStats) github.com/kitsunium/sdk/internal/core/observe/metrics.Observer",
+      "doc": "Forward observes two gauges and six counters from a caller-supplied snapshot.\n",
+      "file": "metrics/statsbridge/gen_facade.go",
+      "layer": "public",
+      "family": "observe"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/observe/metrics/statsbridge.ForwardStats",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/observe/metrics/statsbridge",
+      "name": "ForwardStats",
+      "spelled": "statsbridge.ForwardStatsValue",
+      "canonical": "github.com/kitsunium/sdk/internal/service/observe/metrics/statsbridge.ForwardStatsValue",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/observe/metrics/statsbridge.ForwardStatsValue",
+      "doc": "ForwardStats contains the gauges and counters read by Forward at collection time.\n",
       "file": "metrics/statsbridge/gen_facade.go",
       "layer": "public",
       "family": "observe"

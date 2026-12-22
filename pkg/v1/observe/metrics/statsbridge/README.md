@@ -6,15 +6,16 @@
 import "github.com/kitsunium/sdk/pkg/v1/observe/metrics/statsbridge"
 ```
 
-Package statsbridge turns each SDK engine's Stats value into a metrics Observer, for metrics.RegisterObservers (#871): Cache (the kernel cache and the data/cache engines on it), Docstore, Forward (app/forward) and Queue (a queue broker's Counter). Each adapts the engine's Stats method value, so the engines know nothing of metrics; every name is kitsunium.\<engine>.\<statistic>, stamped InstanceKey=name when a name is given.
+Package statsbridge supplies observers for metrics.RegisterObservers (#871). Pass a bound Stats method to Cache or Docstore, a broker counter to Queue and a callback returning ForwardStats to Forward. The callback projects the forwarder's gauges and counters from one snapshot per collection. Each metric uses kitsunium.\<engine>.\<statistic> and carries InstanceKey when the caller provides an instance name.
 
 ## Index
 
 - [Constants](<#constants>)
 - [func Cache\(name string, stats func\(\) kcache.StatsValue\) coremetrics.Observer](<#Cache>)
 - [func Docstore\(name string, stats func\(\) svcdocstore.StatsValue\) coremetrics.Observer](<#Docstore>)
-- [func Forward\(name string, stats func\(\) svcforward.StatsValue\) coremetrics.Observer](<#Forward>)
+- [func Forward\(name string, stats func\(\) ForwardStats\) coremetrics.Observer](<#Forward>)
 - [func Queue\(name string, counter corequeue.Counter, timeout time.Duration\) coremetrics.Observer](<#Queue>)
+- [type ForwardStats](<#ForwardStats>)
 
 ## Constants
 
@@ -49,10 +50,10 @@ Docstore adapts a docstore's Stats method value — documents, pending, folds, v
 ## func [Forward](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/observe/metrics/statsbridge/gen_facade.go>)
 
 ```go
-func Forward(name string, stats func() svcforward.StatsValue) coremetrics.Observer
+func Forward(name string, stats func() ForwardStats) coremetrics.Observer
 ```
 
-Forward adapts a forwarder's Stats method value — pending, sent, retries, lost.
+Forward observes two gauges and six counters from a caller-supplied snapshot.
 
 <a name="Queue"></a>
 ## func [Queue](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/observe/metrics/statsbridge/gen_facade.go>)
@@ -62,5 +63,37 @@ func Queue(name string, counter corequeue.Counter, timeout time.Duration) coreme
 ```
 
 Queue adapts a queue broker's Counter — queued, leased, dead, oldest age.
+
+<a name="ForwardStats"></a>
+## type [ForwardStats](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/observe/metrics/statsbridge/gen_facade.go>)
+
+ForwardStats contains the gauges and counters read by Forward at collection time.
+
+```go
+type ForwardStats = statsbridge.ForwardStatsValue
+```
+
+ForwardStats is an alias of `github.com/kitsunium/sdk/internal/service/observe/metrics/statsbridge.ForwardStatsValue`, declared as:
+
+```go
+type ForwardStats struct {
+	// PendingBytes counts the bytes waiting for delivery.
+	PendingBytes int64
+	// Pending counts the batches waiting for delivery.
+	Pending      int
+	// Enqueued counts batches accepted for delivery.
+	Enqueued     uint64
+	// Sent counts batches delivered successfully.
+	Sent         uint64
+	// Retries counts repeated delivery attempts.
+	Retries      uint64
+	// Dropped counts batches discarded by the forwarder.
+	Dropped      uint64
+	// Expired counts batches that expired before delivery.
+	Expired      uint64
+	// DeadLettered counts batches diverted after a failed delivery.
+	DeadLettered uint64
+}
+```
 
 Generated from [docs/api](<https://github.com/kitsunium/sdk/blob/main/docs/api>) by tools/genindex.

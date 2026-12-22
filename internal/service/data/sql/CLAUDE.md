@@ -122,7 +122,7 @@ never because a finding was inconvenient:
 - **Interpolate anything a caller supplied into SQL** other than the
   version-table name, which is validated at construction.
 - **Make the savepoint counter per-scope, or reset it.** Reuse shadows.
-- **Replace the advisory lock with a lock table or `pkg/v1/app/lock`** without
+- **Replace the advisory lock with a lock table or `pkg/v1/lock`** without
   reading ADR 0055 §D7 — a lock that survives its holder's death is the
   failure mode this design exists to avoid. The same holds for SQLite's file
   lock (ADR 0140).

@@ -87,7 +87,7 @@ A message never contains the value that was refused. A configuration value is ro
 
 A schema that contradicts itself — a default outside the bounds it also declares, a key naming no field of the type, the same key twice, a key both required and defaulted — is refused by [NewSchema](#NewSchema) with SchemaInvalid, before any source is read. A schema that declares nothing is legitimate and accepts (and still refuses an unknown key).
 
-[SchemaSpec](#SchemaSpec).Rule and [Schema](#Schema).Check speak in the vocabulary of pkg/v1/app/validation: a rule is a validation.Constraint and a report is a validation.Report. They are the same types, not converted ones — this domain composes that engine rather than reimplementing it, and a rule written for an HTTP body is the same value here. The schema describes the SHAPE (which keys, required or not, and what they default to); the constraints on a VALUE stay where they already are.
+[SchemaSpec](#SchemaSpec).Rule and [Schema](#Schema).Check speak in the vocabulary of pkg/v1/validation: a rule is a validation.Constraint and a report is a validation.Report. They are the same types, not converted ones — this domain composes that engine rather than reimplementing it, and a rule written for an HTTP body is the same value here. The schema describes the SHAPE (which keys, required or not, and what they default to); the constraints on a VALUE stay where they already are.
 
 ### Where each value came from
 
@@ -355,7 +355,7 @@ Default is an alias of `github.com/kitsunium/sdk/internal/core/app/config.Declar
 ```go
 type Default struct {
 	// Key is the operator's key, in the dotted grammar
-	// core/app/validation.JoinField produces — "database.max_conns", never
+	// core/validation.JoinField produces — "database.max_conns", never
 	// "MaxConns". A segment is one level of nesting in the merged map, so the
 	// key an author declares here, the key an operator writes in a TOML table,
 	// and the path a violation reports are the SAME string. That is the whole
@@ -549,7 +549,7 @@ type SchemaSpec[T any] struct {
 	// express "all of these, but stop at the first" the way the real
 	// combinators can. Pass validation.All(a, b) for several.
 	//
-	// A rule reports at core/app/validation.RootPath when no single key is at
+	// A rule reports at core/validation.RootPath when no single key is at
 	// fault, which is exactly what the grammar reserves the root for.
 	Rule             corevalidation.Constraint[T]
 }

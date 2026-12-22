@@ -72,8 +72,8 @@ ADR 0028 + ADR 0061 + ADR 0097. Emits the core sentinels `0.2.10.*`.
   origins all see one key. Inside one layer the exact spelling wins over a
   variant, the variants folding in byte order. A case variant is therefore no
   longer an unknown key to a strict schema: the decoder reads it.
-- **A schema owns no rule vocabulary.** `Rule` is a `core/app/validation.Constraint`
-  and the tags are compiled by `service/app/validation.Struct`; there is no `min`,
+- **A schema owns no rule vocabulary.** `Rule` is a `core/validation.Constraint`
+  and the tags are compiled by `service/validation.Struct`; there is no `min`,
   `max` or `oneof` in this package and there must not be.
 - **`NewSchemaValue` compiles; `LoadSchema` checks.** Everything decidable at
   construction is refused there — measured at 40 µs / 116 allocs versus 884 ns

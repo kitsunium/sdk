@@ -1,0 +1,31 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+package(default_visibility = ["//visibility:public"])
+
+go_library(
+    name = "probe",
+    srcs = [
+        "doc.go",
+        "gen_facade.go",
+    ],
+    importpath = "github.com/kitsunium/sdk/pkg/v1/probe",
+    deps = [
+        "//internal/core/probe",
+        "//internal/service/probe",
+    ],
+)
+
+alias(
+    name = "go_default_library",
+    actual = ":probe",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "probe_test",
+    srcs = ["gen_api_test.go"],
+    deps = [
+        ":probe",
+        "//internal/core/probe",
+    ],
+)

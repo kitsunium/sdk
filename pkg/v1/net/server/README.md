@@ -258,7 +258,7 @@ The same is true of anything else a handler hijacks: once the socket is taken ov
   - [func \(\*Server\) Group\(name string, opts ...GroupOption\) \*StreamGroup](<#Server.Group>)
   - [func \(\*Server\) HTTP\(addr string, h any, opts ...GroupOption\) \*StreamGroup](<#Server.HTTP>)
   - [func \(\*Server\) PacketGroup\(name string, opts ...GroupOption\) \*PacketGroup](<#Server.PacketGroup>)
-  - [func \(\*Server\) RegisterHealth\(h corehealth.Health\) error](<#Server.RegisterHealth>)
+  - [func \(\*Server\) RegisterHealth\(h coreprobe.Registry\) error](<#Server.RegisterHealth>)
   - [func \(\*Server\) RegisterMetrics\(m coremetrics.AsyncMeter, attrs ...coreotel.AttrValue\) error](<#Server.RegisterMetrics>)
   - [func \(\*Server\) Serve\(ctx context.Context\) error](<#Server.Serve>)
   - [func \(\*Server\) Shutdown\(ctx context.Context\) error](<#Server.Shutdown>)
@@ -4137,7 +4137,7 @@ PacketGroup declares a datagram listener group and returns it for handler attach
 ### func \(Server\) [RegisterHealth](<https://github.com/kitsunium/sdk/blob/main/internal/service/net/server/health.go>)
 
 ```go
-func (*Server) RegisterHealth(h corehealth.Health) error
+func (*Server) RegisterHealth(h coreprobe.Registry) error
 ```
 
 RegisterHealth registers the server's readiness and liveness checks on h, both named "net/server" (ADR 0188). Readiness is built from State: ready while serving with no stalled loop group. Liveness fails once a loop group has stayed stalled for the stall grace, 30 seconds. A receive that never completes on a live ring is not watched.

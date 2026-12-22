@@ -1,7 +1,7 @@
-// Package statsbridge turns each SDK engine's Stats value into a metrics
-// Observer, for metrics.RegisterObservers (#871): Cache (the kernel cache and
-// the data/cache engines on it), Docstore, Forward (app/forward) and Queue (a
-// queue broker's Counter). Each adapts the engine's Stats method value, so the
-// engines know nothing of metrics; every name is kitsunium.<engine>.<statistic>,
-// stamped InstanceKey=name when a name is given.
+// Package statsbridge supplies observers for metrics.RegisterObservers (#871).
+// Pass a bound Stats method to Cache or Docstore, a broker counter to Queue
+// and a callback returning ForwardStats to Forward. The callback projects
+// the forwarder's gauges and counters from one snapshot per collection.
+// Each metric uses kitsunium.<engine>.<statistic> and carries InstanceKey
+// when the caller provides an instance name.
 package statsbridge

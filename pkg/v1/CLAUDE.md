@@ -83,8 +83,8 @@ for m in pkg/v1/*/go.mod; do (cd "${m%/go.mod}" && GOWORK=off go test -race -cov
 - `data/codec/` — see `pkg/v1/data/codec/CLAUDE.md`
 - `data/transform/` — see `pkg/v1/data/transform/CLAUDE.md`
 - `errs/` — see `pkg/v1/errs/CLAUDE.md`
-- `app/events/` — see `pkg/v1/app/events/CLAUDE.md`
-- `app/id/` — see `pkg/v1/app/id/CLAUDE.md`
+- `events/` — see `pkg/v1/events/CLAUDE.md`
+- `id/` — see `pkg/v1/id/CLAUDE.md`
 - `app/i18n/` — see `pkg/v1/app/i18n/CLAUDE.md`
 - `data/cache/` — see `pkg/v1/data/cache/CLAUDE.md`
 - `clock/` — see `pkg/v1/clock/CLAUDE.md`
@@ -106,7 +106,7 @@ for m in pkg/v1/*/go.mod; do (cd "${m%/go.mod}" && GOWORK=off go test -race -cov
 - `app/scheduler/` — see `pkg/v1/app/scheduler/CLAUDE.md`
 - `app/lifecycle/` — see `pkg/v1/app/lifecycle/CLAUDE.md`
 - `security/token/` — see `pkg/v1/security/token/CLAUDE.md`
-- `app/validation/` — see `pkg/v1/app/validation/CLAUDE.md`
+- `validation/` — see `pkg/v1/validation/CLAUDE.md`
 - `data/vfs/` — see `pkg/v1/data/vfs/CLAUDE.md`
 - `app/view/` — see `pkg/v1/app/view/CLAUDE.md`
 - `security/secret/` — see `pkg/v1/security/secret/CLAUDE.md`
@@ -153,7 +153,7 @@ for m in pkg/v1/*/go.mod; do (cd "${m%/go.mod}" && GOWORK=off go test -race -cov
 - `proc/ipc/` — see `pkg/v1/proc/ipc/CLAUDE.md`
 - `proc/ipc/rpc/` — see `pkg/v1/proc/ipc/rpc/CLAUDE.md`
 - `app/health/` — see `pkg/v1/app/health/CLAUDE.md`
-- `app/lock/` — see `pkg/v1/app/lock/CLAUDE.md`
+- `lock/` — see `pkg/v1/lock/CLAUDE.md`
 
 ## Before v1 — the shapes this layer publishes
 

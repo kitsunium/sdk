@@ -853,7 +853,7 @@ packages:
       queues the mail later with [Spool].SendWithID, which stamps what Send
       stamps and makes the Message-ID of that identifier:
 
-      	mailIDs, err := id.NewTypeID("mail") // github.com/kitsunium/sdk/pkg/v1/app/id
+      	mailIDs, err := id.NewTypeID("mail") // github.com/kitsunium/sdk/pkg/v1/id
       	outboxID, err := mailIDs.New()       // at the call, inside the transaction
       	// … once the transaction has committed:
       	err = outbox.SendWithID(ctx, outboxID, msg)

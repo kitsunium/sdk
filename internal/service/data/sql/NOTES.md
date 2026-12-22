@@ -90,7 +90,7 @@ Reference moved out of `CLAUDE.md` (ADR 0253), unchanged and under the same sect
   a *dedicated* connection. `pg_advisory_lock` / `GET_LOCK` die with the
   session, which the OS does for a process that no longer exists — so there is
   no lease, no heartbeat, no expiry to tune and no stealing. See ADR 0055 §D7
-  for why this is not `pkg/v1/app/lock`.
+  for why this is not `pkg/v1/lock`.
 - **SQLite's lock is the database file's write lock** (ADR 0140). A run is
   ONE transaction of the runner's own transactor: `CREATE TABLE IF NOT EXISTS`
   on the version table, then `DELETE FROM <table> WHERE 1 = 0` — a write that

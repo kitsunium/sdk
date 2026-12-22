@@ -1,0 +1,174 @@
+{
+  "format": "sdk.api/v1",
+  "module": "github.com/kitsunium/sdk/pkg/v1/transition",
+  "dir": "pkg/v1/transition",
+  "cells": [
+    "linux/amd64",
+    "linux/arm64",
+    "linux/386",
+    "linux/arm",
+    "darwin/arm64",
+    "windows/amd64",
+    "freebsd/amd64",
+    "openbsd/amd64",
+    "netbsd/amd64",
+    "dragonfly/amd64",
+    "illumos/amd64",
+    "solaris/amd64"
+  ],
+  "packages": [
+    {
+      "path": "github.com/kitsunium/sdk/pkg/v1/transition",
+      "name": "transition",
+      "dir": ".",
+      "layer": "public",
+      "family": "root",
+      "doc": "Package transition provides typed state transitions and their trigger vocabulary.\n"
+    }
+  ],
+  "symbols": [
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/transition.CodeTriggerUnknown",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/transition",
+      "name": "CodeTriggerUnknown",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "145409",
+      "init": "go:github.com/kitsunium/sdk/internal/core/transition.CodeTriggerUnknown",
+      "code": {
+        "value": "0.2.56.1"
+      },
+      "doc": "CodeTriggerUnknown identifies a name ParseTrigger does not know (0.2.56.1).\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/transition.ParseTrigger",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/transition",
+      "name": "ParseTrigger",
+      "spelled": "func(name string) (Trigger, error)",
+      "canonical": "func(name string) (github.com/kitsunium/sdk/pkg/v1/transition.Trigger, error)",
+      "doc": "ParseTrigger reads a trigger's name — \"start\", \"event\", \"delay\", \"deadline\"\nor \"guard\" — as Trigger.String writes it.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/transition.Step",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/transition",
+      "name": "Step",
+      "spelled": "[S comparable] svcstm.StepValue[S]",
+      "canonical": "[S comparable] github.com/kitsunium/sdk/internal/service/transition.StepValue[S]",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/transition.StepValue",
+      "doc": "Step describes a declared change of state.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/transition.Trigger",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/transition",
+      "name": "Trigger",
+      "spelled": "corestm.Trigger",
+      "canonical": "github.com/kitsunium/sdk/internal/core/transition.Trigger",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/transition.Trigger",
+      "doc": "Trigger says what fired a transition: a start, an event, a delay, a\ndeadline or a guard.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/transition.TriggerDeadline",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/transition",
+      "name": "TriggerDeadline",
+      "spelled": "Trigger",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/transition.Trigger",
+      "value": "4",
+      "init": "go:github.com/kitsunium/sdk/internal/core/transition.TriggerDeadline",
+      "doc": "TriggerDeadline is the arrival of an instant the entity carries\n(Definition.At).\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/transition.TriggerDelay",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/transition",
+      "name": "TriggerDelay",
+      "spelled": "Trigger",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/transition.Trigger",
+      "value": "3",
+      "init": "go:github.com/kitsunium/sdk/internal/core/transition.TriggerDelay",
+      "doc": "TriggerDelay is a duration the entity spent in its state (Definition.After).\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/transition.TriggerEvent",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/transition",
+      "name": "TriggerEvent",
+      "spelled": "Trigger",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/transition.Trigger",
+      "value": "2",
+      "init": "go:github.com/kitsunium/sdk/internal/core/transition.TriggerEvent",
+      "doc": "TriggerEvent is an event a caller fired.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/transition.TriggerGuard",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/transition",
+      "name": "TriggerGuard",
+      "spelled": "Trigger",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/transition.Trigger",
+      "value": "5",
+      "init": "go:github.com/kitsunium/sdk/internal/core/transition.TriggerGuard",
+      "doc": "TriggerGuard is a guard on the entity that held after a write\n(Definition.When).\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/transition.TriggerStart",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/transition",
+      "name": "TriggerStart",
+      "spelled": "Trigger",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/transition.Trigger",
+      "value": "1",
+      "init": "go:github.com/kitsunium/sdk/internal/core/transition.TriggerStart",
+      "doc": "TriggerStart is a Start: the entity entered its initial state.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/transition.TriggerUnknown",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/transition",
+      "name": "TriggerUnknown",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/transition.TriggerUnknown",
+      "code": {
+        "value": "0.2.56.1",
+        "reason": "TRIGGER_UNKNOWN",
+        "public": "That is not a state-machine trigger"
+      },
+      "doc": "TriggerUnknown refuses a trigger name outside the five.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    }
+  ]
+}

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kitsunium/sdk/internal/core/app/validation"
 	corejsonschema "github.com/kitsunium/sdk/internal/core/data/codec/jsonschema"
 	corestrictjson "github.com/kitsunium/sdk/internal/core/data/codec/strictjson"
+	"github.com/kitsunium/sdk/internal/core/validation"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
 	"github.com/kitsunium/sdk/internal/service/data/codec/jsonschema"
 )

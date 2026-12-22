@@ -84,7 +84,7 @@ errs_import="github.com/kitsunium/sdk/internal/kernel/errs"
 
 # The families of ADR 0155, as the layers group them.
 FAMILIES="security observe data app"
-ROOTS="crypto net proc"
+ROOTS="backoff crypto events id lock net probe proc schedule transition validation"
 
 for layer in "$service" "$core"; do
 	[ -d "$layer" ] || { echo "✗ $layer missing — run this from the repository root." >&2; exit 1; }

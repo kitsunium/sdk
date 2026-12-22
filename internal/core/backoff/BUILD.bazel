@@ -1,0 +1,38 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+package(default_visibility = ["//internal/core:core_consumers"])
+
+go_library(
+    name = "backoff",
+    srcs = [
+        "doc.go",
+        "retry_after.go",
+    ],
+    importpath = "github.com/kitsunium/sdk/internal/core/backoff",
+    visibility = [
+        "//:__subpackages__",
+        "//internal/core:core_consumers",
+    ],
+    deps = ["//internal/kernel/errs"],
+)
+
+alias(
+    name = "go_default_library",
+    actual = ":backoff",
+    visibility = [
+        "//:__subpackages__",
+        "//internal/core:core_consumers",
+    ],
+)
+
+go_test(
+    name = "backoff_test",
+    srcs = [
+        "gen_api_test.go",
+        "retry_after_external_test.go",
+    ],
+    deps = [
+        ":backoff",
+        "//internal/kernel/errs",
+    ],
+)

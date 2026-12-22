@@ -15,7 +15,7 @@ product (ADR 0078 §1).
 It was the SDK library's `internal/service/entitlement` until ADR 0158 made it
 the framework's. Its own range `0.3.67.*` kept its value (ADR 0160), and it now
 reaches the SDK only through `pkg/v1/*` and `internal/kernel/errs`
-(framework/CLAUDE.md rule 1): the cache lock is `pkg/v1/app/lock`'s file locker.
+(framework/CLAUDE.md rule 1): the cache lock is `pkg/v1/lock`'s file locker.
 
 ## Contents
 

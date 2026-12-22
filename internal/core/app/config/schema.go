@@ -25,7 +25,7 @@ package config
 // out loud, and not after v1.
 type DeclaredValue struct {
 	// Key is the operator's key, in the dotted grammar
-	// core/app/validation.JoinField produces — "database.max_conns", never
+	// core/validation.JoinField produces — "database.max_conns", never
 	// "MaxConns". A segment is one level of nesting in the merged map, so the
 	// key an author declares here, the key an operator writes in a TOML table,
 	// and the path a violation reports are the SAME string. That is the whole

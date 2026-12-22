@@ -1498,7 +1498,7 @@ functions:
       The stack is captured inside the deferred recover, while the panicking
       frames are still unwinding. The recovered value travels as a FIELD and
       never as the wrap origin, so a panic carrying an *errs.Error cannot hijack
-      HANDLER_PANICKED — the service/app/events and service/app/lifecycle rule.
+      HANDLER_PANICKED — the service/events and service/app/lifecycle rule.
     name: guard
     params: |2
 

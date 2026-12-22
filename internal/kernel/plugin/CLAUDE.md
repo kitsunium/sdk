@@ -21,7 +21,7 @@ then the six that each carried a copy of the mechanism — `core/data/codec`
 (its `Format` table and, beside it, its MIME and extension indexes),
 `core/observe/logger/writer`, `core/crypto` (through its one registrar,
 `schemeRegistry`, and the AEAD wire-id index), `core/data/transform`,
-`core/app/id` and `core/app/view`. What each kept is its refusal: its code, its
+`core/id` and `core/app/view`. What each kept is its refusal: its code, its
 reason, the fields that name the key.
 
 Code range: none. The answer is a string, not an error — see below.
