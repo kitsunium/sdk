@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strconv"
 
-	"github.com/kitsunium/sdk/internal/core/app/validation"
+	"github.com/kitsunium/sdk/internal/core/validation"
 )
 
 // patternSchema is one "patternProperties" entry.

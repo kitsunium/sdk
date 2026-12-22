@@ -338,6 +338,30 @@ jobs:
       - name: core-symmetry invariant — every service domain has a core, and only the core declares codes
         run: bash scripts/pre-commit/check-core-symmetry.sh
 
+      # A primitive must stay buildable without application policy, including
+      # tests selected only on a different platform. The client also checks
+      # the transitive closure of the compiled test binary.
+      - name: SDK primitive boundaries and independent client
+        run: |
+          node docs/migration/primitives/graph.mjs
+          node docs/migration/primitives/run.mjs
+
+      # These scenarios moved from the codec and compression libraries to
+      # their clients. Keep the four independent codec test processes.
+      - name: configuration codecs and consensus snapshot installation
+        working-directory: e2e
+        env:
+          GOWORK: "off"
+        run: |
+          set -eo pipefail
+          go test -mod=readonly -count=1 -p=1 -parallel=1 -v ./integration/config/... ./integration/consensus/transform | tee "$RUNNER_TEMP/assembly.log"
+          if grep -Eq '^[[:space:]]*--- SKIP:' "$RUNNER_TEMP/assembly.log"; then
+            echo "::error::an assembly test was skipped"
+            exit 1
+          fi
+          test "$(grep -c '^--- PASS: TestItReadsItsFormatThroughTheRegistry ' "$RUNNER_TEMP/assembly.log")" -eq 4
+          grep -q '^--- PASS: TestAClusterInstallsAZstdSnapshot ' "$RUNNER_TEMP/assembly.log"
+
       # Three guards the in-repo pre-commit hook used to be the only runner of
       # (ADR 0153): every Go package carries its CLAUDE.md / README.md, every
       # package with a *_bench_test.go commits a BENCH.md, and

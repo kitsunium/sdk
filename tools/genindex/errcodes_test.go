@@ -41,8 +41,8 @@ func codeSym(pkgPath, name, quad, init string) apiSymbol {
 // with two docs, and a vendor module's code under its module's directory.
 func fixtureDocs() []*apiDocument {
 	const sdk = "github.com/kitsunium/sdk"
-	lockPath := sdk + "/internal/core/app/lock"
-	facade := sdk + "/pkg/v1/app/lock"
+	lockPath := sdk + "/internal/core/lock"
+	facade := sdk + "/pkg/v1/lock"
 	onLinux := codeSym(lockPath, "CodeLockNotHeld", "0.2.21.2", "")
 	onLinux.Doc, onLinux.Platforms = "linux", []string{"linux/amd64"}
 	onDarwin := codeSym(lockPath, "CodeLockNotHeld", "0.2.21.2", "")
@@ -57,8 +57,8 @@ func fixtureDocs() []*apiDocument {
 			Format: apiFormat, Module: sdk, Dir: ".",
 			Packages: []apiPackage{
 				{Path: errsPath, Name: "errs", Dir: "internal/kernel/errs"},
-				{Path: lockPath, Name: "lock", Dir: "internal/core/app/lock"},
-				{Path: facade, Name: "lock", Dir: "pkg/v1/app/lock"},
+				{Path: lockPath, Name: "lock", Dir: "internal/core/lock"},
+				{Path: facade, Name: "lock", Dir: "pkg/v1/lock"},
 			},
 			Symbols: []apiSymbol{
 				codeSym(errsPath, "CodeInvalidCode", "0.0.0.1", ""),
@@ -94,9 +94,9 @@ func Test_errorCodes(t *testing.T) {
 	}
 	want := []string{
 		"internal/kernel/errs.CodeInvalidCode 0.0.0.1 0x00_00_00_01",
-		"internal/core/app/lock.CodeLockNine 0.2.9.1 0x00_02_09_01",
-		"internal/core/app/lock.CodeLockTen 0.2.10.1 0x00_02_0A_01",
-		"internal/core/app/lock.CodeLockNotHeld 0.2.21.2 0x00_02_15_02",
+		"internal/core/lock.CodeLockNine 0.2.9.1 0x00_02_09_01",
+		"internal/core/lock.CodeLockTen 0.2.10.1 0x00_02_0A_01",
+		"internal/core/lock.CodeLockNotHeld 0.2.21.2 0x00_02_15_02",
 		"third-party/aws/writer/s3.CodeS3Failed 64.3.1.1 0x40_03_01_01",
 	}
 	if !slices.Equal(keys, want) {
@@ -108,8 +108,8 @@ func Test_errorCodes(t *testing.T) {
 // reserved ranges and private error signatures.
 func Test_errorCodesRefuses(t *testing.T) {
 	t.Parallel()
-	const lockPath = "github.com/kitsunium/sdk/internal/core/app/lock"
-	pkgs := []apiPackage{{Path: lockPath, Name: "lock", Dir: "internal/core/app/lock"}}
+	const lockPath = "github.com/kitsunium/sdk/internal/core/lock"
+	pkgs := []apiPackage{{Path: lockPath, Name: "lock", Dir: "internal/core/lock"}}
 	for _, tc := range []struct {
 		name string
 		syms []apiSymbol
@@ -169,8 +169,8 @@ func Test_errorCodesReferences(t *testing.T) {
 // entry, the shape every reader of the file parses.
 func Test_encodeErrorCodes(t *testing.T) {
 	t.Parallel()
-	raw := encodeErrorCodes([]errorCode{{quad: [quadParts]uint64{0, 2, 21, 2}, name: "CodeLockNotHeld", dir: "internal/core/app/lock"}})
-	want := errorCodesHeader + "  - code: \"0.2.21.2\"\n    const: CodeLockNotHeld\n    hex: \"0x00_02_15_02\"\n    package: internal/core/app/lock\n"
+	raw := encodeErrorCodes([]errorCode{{quad: [quadParts]uint64{0, 2, 21, 2}, name: "CodeLockNotHeld", dir: "internal/core/lock"}})
+	want := errorCodesHeader + "  - code: \"0.2.21.2\"\n    const: CodeLockNotHeld\n    hex: \"0x00_02_15_02\"\n    package: internal/core/lock\n"
 	if string(raw) != want {
 		t.Errorf("bytes:\n%s\nwant:\n%s", raw, want)
 	}
@@ -228,15 +228,15 @@ func Test_writeThenCheckErrorCodes(t *testing.T) {
 	if st := runCheckErrorCodes(root, &out); st != 0 {
 		t.Fatalf("check after write: status %d: %s", st, out.String())
 	}
-	entry := "  - code: \"0.2.9.1\"\n    const: CodeLockNine\n    hex: \"0x00_02_09_01\"\n    package: internal/core/app/lock\n"
-	stale := "  - code: \"0.2.9.9\"\n    const: CodeGone\n    hex: \"0x00_02_09_09\"\n    package: internal/core/app/lock\n"
+	entry := "  - code: \"0.2.9.1\"\n    const: CodeLockNine\n    hex: \"0x00_02_09_01\"\n    package: internal/core/lock\n"
+	stale := "  - code: \"0.2.9.9\"\n    const: CodeGone\n    hex: \"0x00_02_09_09\"\n    package: internal/core/lock\n"
 	for _, tc := range []struct {
 		name string
 		file []byte
 		want []string
 	}{
-		{"an entry missing", bytes.Replace(written, []byte(entry), nil, 1), []string{"declared, not listed: internal/core/app/lock.CodeLockNine 0.2.9.1", "run `make error-codes`"}},
-		{"an entry docs/api does not declare", append(slices.Clone(written), stale...), []string{"listed, not declared: internal/core/app/lock.CodeGone 0.2.9.9"}},
+		{"an entry missing", bytes.Replace(written, []byte(entry), nil, 1), []string{"declared, not listed: internal/core/lock.CodeLockNine 0.2.9.1", "run `make error-codes`"}},
+		{"an entry docs/api does not declare", append(slices.Clone(written), stale...), []string{"listed, not declared: internal/core/lock.CodeGone 0.2.9.9"}},
 		{"the header edited", bytes.Replace(written, []byte("DO NOT EDIT"), []byte("edit"), 1), []string{"differs from docs/api"}},
 	} {
 		repo := stageRepository(t, tc.file)

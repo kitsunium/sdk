@@ -12,8 +12,10 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//internal/core/app/statemachine",
+        "//internal/core/transition",
         "//internal/kernel/errs",
         "//internal/service/app/statemachine",
+        "//internal/service/transition",
     ],
 )
 
@@ -32,8 +34,10 @@ go_test(
     deps = [
         ":statemachine",
         "//internal/core/app/statemachine",
+        "//internal/core/transition",
         "//internal/kernel/errs",
         "//internal/service/app/statemachine",
+        "//internal/service/transition",
         "//pkg/v1/clock",
         "//pkg/v1/errs",
     ],

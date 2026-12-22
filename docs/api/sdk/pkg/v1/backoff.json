@@ -1,0 +1,111 @@
+{
+  "format": "sdk.api/v1",
+  "module": "github.com/kitsunium/sdk/pkg/v1/backoff",
+  "dir": "pkg/v1/backoff",
+  "cells": [
+    "linux/amd64",
+    "linux/arm64",
+    "linux/386",
+    "linux/arm",
+    "darwin/arm64",
+    "windows/amd64",
+    "freebsd/amd64",
+    "openbsd/amd64",
+    "netbsd/amd64",
+    "dragonfly/amd64",
+    "illumos/amd64",
+    "solaris/amd64"
+  ],
+  "packages": [
+    {
+      "path": "github.com/kitsunium/sdk/pkg/v1/backoff",
+      "name": "backoff",
+      "dir": ".",
+      "layer": "public",
+      "family": "root",
+      "doc": "Package backoff computes retry delays and interprets delay hints without scheduling attempts.\n"
+    }
+  ],
+  "symbols": [
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/backoff.Backoff",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/backoff",
+      "name": "Backoff",
+      "spelled": "kbackoff.Value",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/backoff.Value",
+      "owner": "go:github.com/kitsunium/sdk/internal/kernel/backoff.Value",
+      "doc": "Backoff is the public alias for the exponential backoff curve NewRetry waits\nbetween attempts, for a loop that backs off on its own terms.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/backoff.JitterAdditive",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/backoff",
+      "name": "JitterAdditive",
+      "spelled": "JitterMode",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/backoff.JitterMode",
+      "value": "0",
+      "init": "go:github.com/kitsunium/sdk/internal/kernel/backoff.JitterAdditive",
+      "doc": "JitterAdditive adds a random fraction of each wait, drawn from\n[0, Jitter). It is the zero JitterMode.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/backoff.JitterDecorrelated",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/backoff",
+      "name": "JitterDecorrelated",
+      "spelled": "JitterMode",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/backoff.JitterMode",
+      "value": "2",
+      "init": "go:github.com/kitsunium/sdk/internal/kernel/backoff.JitterDecorrelated",
+      "doc": "JitterDecorrelated draws each wait from [BaseDelay, 3 × the previous\nwait], held at MaxDelay.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/backoff.JitterFull",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/backoff",
+      "name": "JitterFull",
+      "spelled": "JitterMode",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/backoff.JitterMode",
+      "value": "1",
+      "init": "go:github.com/kitsunium/sdk/internal/kernel/backoff.JitterFull",
+      "doc": "JitterFull draws each wait uniformly from [0, the capped curve].\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/backoff.JitterMode",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/backoff",
+      "name": "JitterMode",
+      "spelled": "kbackoff.JitterMode",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/backoff.JitterMode",
+      "owner": "go:github.com/kitsunium/sdk/internal/kernel/backoff.JitterMode",
+      "doc": "JitterMode is the public alias for how a Backoff, and a retry, randomise\ntheir waits: additive (the zero), full, or decorrelated.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/backoff.RetryAfter",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/backoff",
+      "name": "RetryAfter",
+      "spelled": "func(err error) (time.Duration, bool)",
+      "canonical": "func(err error) (time.Duration, bool)",
+      "doc": "RetryAfter reports the delay err says to wait before the next attempt — the\nretry_after_seconds field an OTLP exporter, the guarded HTTP client on a 429\nor 503, and RateLimited set — and whether it says one. Its shape is\nRetryConfig.Delay's.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    }
+  ]
+}

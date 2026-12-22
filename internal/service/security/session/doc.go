@@ -21,7 +21,7 @@
 //
 // # The rule is the lock domain's, and so is the reason for it
 //
-// internal/service/app/lock closed the same gap for its lock directory (ADR 0083),
+// internal/service/lock closed the same gap for its lock directory (ADR 0083),
 // on internal/kernel/fs/pathchain, and this is the same rule over the same walk:
 // an indirection is refused when the directory HOLDING it is world-writable —
 // when anybody could have planted it — and the sticky bit exempts nothing,
@@ -69,7 +69,7 @@
 // were never redirected — rename(2) replaces a link rather than following it —
 // which is why this file is about the two OPENS.
 //
-// # Why not O_NOFOLLOW, which is what internal/service/app/lock uses
+// # Why not O_NOFOLLOW, which is what internal/service/lock uses
 //
 // Because the store no longer opens anything by path. Every name resolves
 // against the os.Root held since construction (file_store.go), which is what

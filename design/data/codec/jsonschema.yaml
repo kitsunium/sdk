@@ -146,7 +146,7 @@ packages:
           - type: "*Validator"
           - type: error
     imports:
-      validation: github.com/kitsunium/sdk/internal/core/app/validation
+      validation: github.com/kitsunium/sdk/internal/core/validation
     path: github.com/kitsunium/sdk/internal/service/data/codec/jsonschema
     types:
       - doc: |-

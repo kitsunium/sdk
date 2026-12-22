@@ -131,7 +131,7 @@ var InvalidExpression error
 
 InvalidExpression is returned by Parse for a malformed or out-of-range cron field.
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/scheduler.InvalidExpression`.
+Initialised with `github.com/kitsunium/sdk/internal/core/schedule.InvalidExpression`.
 
 Code `0.3.43.1` · reason `INVALID_EXPRESSION` · public "The cron expression is not valid"
 
@@ -142,7 +142,7 @@ var InvalidInterval error
 
 InvalidInterval is returned by Every for a non-positive period.
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/scheduler.InvalidInterval`.
+Initialised with `github.com/kitsunium/sdk/internal/core/schedule.InvalidInterval`.
 
 Code `0.3.43.5` · reason `INVALID_INTERVAL` · public "The interval must be greater than zero"
 
@@ -153,7 +153,7 @@ var InvalidLocation error
 
 InvalidLocation is returned by ParseInLocation for a nil location.
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/scheduler.InvalidLocation`.
+Initialised with `github.com/kitsunium/sdk/internal/core/schedule.InvalidLocation`.
 
 Code `0.3.43.4` · reason `INVALID_LOCATION` · public "A time zone is required and none was given"
 
@@ -186,7 +186,7 @@ var UnreachableSchedule error
 
 UnreachableSchedule is returned by Parse for a valid expression that matches no date on the calendar, such as "0 0 30 2 \*".
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/scheduler.UnreachableSchedule`.
+Initialised with `github.com/kitsunium/sdk/internal/core/schedule.UnreachableSchedule`.
 
 Code `0.3.43.3` · reason `UNREACHABLE_SCHEDULE` · public "The cron expression matches no date on the calendar"
 
@@ -197,7 +197,7 @@ var UnsupportedSyntax error
 
 UnsupportedSyntax is returned by Parse for a construct from another cron dialect — a seconds field, @reboot, @every, L / W / # / ?.
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/scheduler.UnsupportedSyntax`.
+Initialised with `github.com/kitsunium/sdk/internal/core/schedule.UnsupportedSyntax`.
 
 Code `0.3.43.2` · reason `UNSUPPORTED_SYNTAX` · public "That cron syntax is outside the accepted subset"
 
@@ -422,10 +422,10 @@ type Result struct {
 Schedule is the public alias for the "when is this next due" port.
 
 ```go
-type Schedule = coresched.Schedule
+type Schedule = corecal.Schedule
 ```
 
-Schedule is an alias of `github.com/kitsunium/sdk/internal/core/app/scheduler.Schedule`, declared as:
+Schedule is an alias of `github.com/kitsunium/sdk/internal/core/schedule.Schedule`, declared as:
 
 ```go
 type Schedule func(after time.Time) (next time.Time, ok bool)

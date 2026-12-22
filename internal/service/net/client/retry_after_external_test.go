@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
+	corebackoff "github.com/kitsunium/sdk/internal/core/backoff"
 	corenet "github.com/kitsunium/sdk/internal/core/net"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
-	svcres "github.com/kitsunium/sdk/internal/service/app/resilience"
 )
 
 // TestClient_Get_CarriesRetryAfter pins #476's client half: a 429 or a 503
@@ -48,7 +48,7 @@ func TestClient_Get_CarriesRetryAfter(t *testing.T) {
 			if !errs.HasCode(err, corenet.CodeCallFailed) {
 				t.Fatalf("Get = %v, want CALL_FAILED", err)
 			}
-			got, ok := svcres.RetryAfter(err)
+			got, ok := corebackoff.RetryAfter(err)
 			if ok != c.wantOK || got != c.want {
 				t.Fatalf("RetryAfter = %v, %v; want %v, %v", got, ok, c.want, c.wantOK)
 			}

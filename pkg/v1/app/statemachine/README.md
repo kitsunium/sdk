@@ -67,7 +67,7 @@ It is not a durable workflow runtime: there is no replay, no activity, no compen
   - [func \(\*Definition\) OnTransition\(hook func\(context.Context, ChangeValue\[E, S\]\) error\) \*MachineSpec\[E, S\]](<#Definition.OnTransition>)
   - [func \(\*Definition\) Problems\(\) \[\]error](<#Definition.Problems>)
   - [func \(\*Definition\) States\(\) \[\]S](<#Definition.States>)
-  - [func \(\*Definition\) Transitions\(\) \[\]TransitionValue\[S\]](<#Definition.Transitions>)
+  - [func \(\*Definition\) Transitions\(\) \[\]svctr.StepValue\[S\]](<#Definition.Transitions>)
   - [func \(\*Definition\) When\(event string, from S, to S, guard func\(E\) bool\) \*MachineSpec\[E, S\]](<#Definition.When>)
 - [type Firing](<#Firing>)
 - [type Journal](<#Journal>)
@@ -330,7 +330,7 @@ const CodeTriggerUnknown errs.Code = 145409
 
 CodeTriggerUnknown identifies a name ParseTrigger does not know (0.2.56.1).
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/statemachine.CodeTriggerUnknown`.
+Initialised with `github.com/kitsunium/sdk/internal/core/transition.CodeTriggerUnknown`.
 
 Code `0.2.56.1`
 
@@ -406,7 +406,7 @@ const TriggerDeadline Trigger = 4
 
 TriggerDeadline is the arrival of an instant the entity carries (Definition.At).
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/statemachine.TriggerDeadline`.
+Initialised with `github.com/kitsunium/sdk/internal/core/transition.TriggerDeadline`.
 
 <a name="TriggerDelay"></a>
 ```go
@@ -415,7 +415,7 @@ const TriggerDelay Trigger = 3
 
 TriggerDelay is a duration the entity spent in its state (Definition.After).
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/statemachine.TriggerDelay`.
+Initialised with `github.com/kitsunium/sdk/internal/core/transition.TriggerDelay`.
 
 <a name="TriggerEvent"></a>
 ```go
@@ -424,7 +424,7 @@ const TriggerEvent Trigger = 2
 
 TriggerEvent is an event a caller fired.
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/statemachine.TriggerEvent`.
+Initialised with `github.com/kitsunium/sdk/internal/core/transition.TriggerEvent`.
 
 <a name="TriggerGuard"></a>
 ```go
@@ -433,7 +433,7 @@ const TriggerGuard Trigger = 5
 
 TriggerGuard is a guard on the entity that held after a write (Definition.When).
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/statemachine.TriggerGuard`.
+Initialised with `github.com/kitsunium/sdk/internal/core/transition.TriggerGuard`.
 
 <a name="TriggerStart"></a>
 ```go
@@ -442,7 +442,7 @@ const TriggerStart Trigger = 1
 
 TriggerStart is a Start: the entity entered its initial state.
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/statemachine.TriggerStart`.
+Initialised with `github.com/kitsunium/sdk/internal/core/transition.TriggerStart`.
 
 <a name="WakeChange"></a>
 ```go
@@ -700,7 +700,7 @@ var TriggerUnknown error
 
 TriggerUnknown refuses a trigger name outside the five.
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/statemachine.TriggerUnknown`.
+Initialised with `github.com/kitsunium/sdk/internal/core/transition.TriggerUnknown`.
 
 Code `0.2.56.1` · reason `TRIGGER_UNKNOWN` · public "That is not a state-machine trigger"
 
@@ -949,7 +949,7 @@ States returns every state the declaration names, in the order each was first me
 ### func \(Definition\) [Transitions](<https://github.com/kitsunium/sdk/blob/main/internal/service/app/statemachine/definition.go>)
 
 ```go
-func (*Definition) Transitions() []TransitionValue[S]
+func (*Definition) Transitions() []svctr.StepValue[S]
 ```
 
 Transitions returns the declared transitions in declaration order.
@@ -1326,10 +1326,10 @@ Replace stores entity over the entity holding its key. When none does — it was
 Transition is a declared transition, as Definition.Transitions reads it back.
 
 ```go
-type Transition[S comparable] = svcstm.TransitionValue[S]
+type Transition[S comparable] = svctr.StepValue[S]
 ```
 
-Transition is an alias of `github.com/kitsunium/sdk/internal/service/app/statemachine.TransitionValue`, declared as:
+Transition is an alias of `github.com/kitsunium/sdk/internal/service/transition.StepValue`, declared as:
 
 ```go
 type Transition[S comparable] struct {
@@ -1352,17 +1352,17 @@ type Transition[S comparable] struct {
 Trigger says what fired a transition: a start, an event, a delay, a deadline or a guard.
 
 ```go
-type Trigger = corestm.Trigger
+type Trigger = coretr.Trigger
 ```
 
-Trigger is an alias of `github.com/kitsunium/sdk/internal/core/app/statemachine.Trigger`, declared as:
+Trigger is an alias of `github.com/kitsunium/sdk/internal/core/transition.Trigger`, declared as:
 
 ```go
 type Trigger uint8
 ```
 
 <a name="Trigger.String"></a>
-### func \(Trigger\) [String](<https://github.com/kitsunium/sdk/blob/main/internal/core/app/statemachine/trigger.go>)
+### func \(Trigger\) [String](<https://github.com/kitsunium/sdk/blob/main/internal/core/transition/trigger.go>)
 
 ```go
 func (Trigger) String() string

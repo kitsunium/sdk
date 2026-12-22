@@ -21,7 +21,7 @@ const worldWritable fs.FileMode = 0o002
 // plantable reports whether any account could have created an entry in a
 // directory whose mode is container, and renders what it read.
 //
-// It is internal/service/app/lock's rule for the same question (ADR 0083), read
+// It is internal/service/lock's rule for the same question (ADR 0083), read
 // off the same pathchain.StepValue.Container. Other-write is the one bit that
 // answers it. Group-write is not enough: a directory shared with a group is a
 // deliberate arrangement, and its members are accounts the operator chose. The

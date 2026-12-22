@@ -10,8 +10,6 @@ go_library(
         "gen_ports.go",
         "health.go",
         "health_check.go",
-        "health_check_liveness.go",
-        "health_check_readiness.go",
         "health_probe.go",
         "health_result.go",
         "health_status.go",
@@ -21,7 +19,10 @@ go_library(
         "//:__subpackages__",
         "//internal/core:core_consumers",
     ],
-    deps = ["//internal/kernel/errs"],
+    deps = [
+        "//internal/core/probe",
+        "//internal/kernel/errs",
+    ],
 )
 
 alias(
@@ -41,6 +42,7 @@ go_test(
     ],
     deps = [
         ":health",
+        "//internal/core/probe",
         "//internal/kernel/errs",
     ],
 )

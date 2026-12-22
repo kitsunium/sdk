@@ -3814,12 +3814,12 @@ imports:
   clock: github.com/kitsunium/sdk/internal/kernel/clock
   cmp: cmp
   context: context
-  corehealth: github.com/kitsunium/sdk/internal/core/app/health
   corehttp2: github.com/kitsunium/sdk/internal/core/net/http2
   corelogger: github.com/kitsunium/sdk/internal/core/observe/logger
   coremetrics: github.com/kitsunium/sdk/internal/core/observe/metrics
   corenet: github.com/kitsunium/sdk/internal/core/net
   coreotel: github.com/kitsunium/sdk/internal/core/observe/otel
+  coreprobe: github.com/kitsunium/sdk/internal/core/probe
   coreproc: github.com/kitsunium/sdk/internal/core/proc
   errors: errors
   errs: github.com/kitsunium/sdk/internal/kernel/errs
@@ -3843,6 +3843,7 @@ imports:
   stdnet: net
   strconv: strconv
   strings: strings
+  svcprobe: github.com/kitsunium/sdk/internal/service/probe
   sync: sync
   syscall: syscall
   time: time
@@ -7986,7 +7987,7 @@ types:
         recv: s *Server
         results: bool
       - name: RegisterHealth
-        params: h corehealth.Health
+        params: h coreprobe.Registry
         recv: s *Server
         results: error
       - doc: readiness is the readiness check, built from State.

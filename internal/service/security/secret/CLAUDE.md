@@ -42,7 +42,7 @@ declarations moved.
 
 ## The store directory's rule, beside the other four
 
-`app/lock`, `proc/ipc`, `security/session` and `data/queue` each refuse a
+`lock`, `proc/ipc`, `security/session` and `data/queue` each refuse a
 directory by a rule of their own, compared side by side in
 `internal/kernel/fs/CLAUDE.md` §Five directory rules; they share the kernel's
 measurements and lock, and no rule. This store's, and why it is not a

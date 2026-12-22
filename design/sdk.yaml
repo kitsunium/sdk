@@ -44,9 +44,25 @@ auxiliary:
 # internal and every family is written by the release (cut-tags.sh), never here.
 modules:
   - dir: .
-    requires: [internal, pkg/v1/app, pkg/v1/clock, pkg/v1/concur, pkg/v1/crypto, pkg/v1/data, pkg/v1/errs, pkg/v1/net, pkg/v1/observe, pkg/v1/proc, pkg/v1/security]
+    requires: [internal, pkg/v1/app, pkg/v1/clock, pkg/v1/concur, pkg/v1/crypto, pkg/v1/data, pkg/v1/errs, pkg/v1/id, pkg/v1/lock, pkg/v1/net, pkg/v1/observe, pkg/v1/proc, pkg/v1/security, pkg/v1/validation]
   - dir: internal
+  - dir: pkg/v1/backoff
+    requires: [internal]
+  - dir: pkg/v1/probe
+    requires: [internal]
+  - dir: pkg/v1/schedule
+    requires: [internal]
+  - dir: pkg/v1/transition
+    requires: [internal]
   - dir: pkg/v1/errs
+    requires: [internal]
+  - dir: pkg/v1/events
+    requires: [internal, pkg/v1/errs]
+  - dir: pkg/v1/id
+    requires: [internal]
+  - dir: pkg/v1/lock
+    requires: [internal]
+  - dir: pkg/v1/validation
     requires: [internal]
   - dir: pkg/v1/clock
     requires: [internal]
@@ -67,15 +83,15 @@ modules:
   - dir: pkg/v1/security
     requires: [internal, pkg/v1/clock, pkg/v1/crypto, pkg/v1/errs, pkg/v1/observe, pkg/v1/proc]
   - dir: pkg/v1/app
-    requires: [internal, pkg/v1/clock, pkg/v1/crypto, pkg/v1/data, pkg/v1/errs, pkg/v1/observe, pkg/v1/security]
+    requires: [internal, pkg/v1/clock, pkg/v1/crypto, pkg/v1/data, pkg/v1/errs, pkg/v1/id, pkg/v1/lock, pkg/v1/observe, pkg/v1/security, pkg/v1/validation]
   - dir: framework/connectors/mysql
-    requires: [., internal, pkg/v1/app, pkg/v1/clock, pkg/v1/concur, pkg/v1/crypto, pkg/v1/data, pkg/v1/errs, pkg/v1/net, pkg/v1/observe, pkg/v1/proc, pkg/v1/security]
+    requires: [., internal, pkg/v1/app, pkg/v1/clock, pkg/v1/concur, pkg/v1/crypto, pkg/v1/data, pkg/v1/errs, pkg/v1/id, pkg/v1/lock, pkg/v1/net, pkg/v1/observe, pkg/v1/proc, pkg/v1/security, pkg/v1/validation]
   - dir: framework/connectors/postgres
-    requires: [., internal, pkg/v1/app, pkg/v1/clock, pkg/v1/concur, pkg/v1/crypto, pkg/v1/data, pkg/v1/errs, pkg/v1/net, pkg/v1/observe, pkg/v1/proc, pkg/v1/security]
+    requires: [., internal, pkg/v1/app, pkg/v1/clock, pkg/v1/concur, pkg/v1/crypto, pkg/v1/data, pkg/v1/errs, pkg/v1/id, pkg/v1/lock, pkg/v1/net, pkg/v1/observe, pkg/v1/proc, pkg/v1/security, pkg/v1/validation]
   - dir: framework/connectors/sqlite
-    requires: [., internal, pkg/v1/app, pkg/v1/clock, pkg/v1/concur, pkg/v1/crypto, pkg/v1/data, pkg/v1/errs, pkg/v1/net, pkg/v1/observe, pkg/v1/proc, pkg/v1/security]
+    requires: [., internal, pkg/v1/app, pkg/v1/clock, pkg/v1/concur, pkg/v1/crypto, pkg/v1/data, pkg/v1/errs, pkg/v1/id, pkg/v1/lock, pkg/v1/net, pkg/v1/observe, pkg/v1/proc, pkg/v1/security, pkg/v1/validation]
   - dir: framework/connectors/ssh
-    requires: [., internal, pkg/v1/app, pkg/v1/crypto, pkg/v1/data]
+    requires: [., internal, pkg/v1/crypto, pkg/v1/data, pkg/v1/lock]
   - dir: third-party/aws
     requires: [internal]
   - dir: third-party/codec/hcl
@@ -140,12 +156,13 @@ families:
     root: [backoff, clock, errs, jsonenc, plugin, semver, swar]
     names: [collections, concur, fs]
   - in: [core]
+    root: [backoff, events, id, lock, probe, schedule, transition, validation]
     names: [app, crypto, data, net, observe, proc, security]
   - in: [service]
-    root: [crypto, net, proc]
+    root: [crypto, events, id, lock, net, probe, proc, schedule, transition, validation]
     names: [app, data, observe, security]
   - in: [public]
-    root: [clock, errs]
+    root: [backoff, clock, errs, events, id, lock, probe, schedule, transition, validation]
     names:
       - app
       - collections
@@ -204,7 +221,7 @@ codes:
     - range: 0.2.6
       owner: internal/core/proc
     - range: 0.2.7
-      owner: internal/core/app/id
+      owner: internal/core/id
     - range: 0.2.8
       owner: internal/core/app/resilience
     - range: 0.2.9
@@ -220,7 +237,7 @@ codes:
     - range: 0.2.14
       owner: internal/core/security/session
     - range: 0.2.15
-      owner: internal/core/app/validation
+      owner: internal/core/validation
     - range: 0.2.17
       owner: internal/core/observe/logger/level
     - range: 0.2.18
@@ -230,9 +247,9 @@ codes:
     - range: 0.2.20
       owner: internal/core/observe/trace
     - range: 0.2.21
-      owner: internal/core/app/lock
+      owner: internal/core/lock
     - range: 0.2.22
-      owner: internal/core/app/events
+      owner: internal/core/events
     - range: 0.2.23
       owner: internal/core/data/queue
     - range: 0.2.26
@@ -244,7 +261,7 @@ codes:
     - range: 0.2.25
       owner: internal/core/data/vfs
     - range: 0.2.29
-      owner: internal/core/app/health
+      owner: internal/core/probe
     - range: 0.2.30
       owner: internal/core/app/i18n
     - range: 0.2.31
@@ -265,7 +282,7 @@ codes:
       owner: internal/core/data/stream
       note: ADR 0231
     - range: 0.2.56
-      owner: internal/core/app/statemachine
+      owner: internal/core/transition
     - range: 0.2.57
       owner: internal/core/app/consensus
       note: ADR 0152
@@ -344,7 +361,7 @@ codes:
     - range: 0.3.38
       owner: third-party/codec/protobuf
     - range: 0.3.39
-      owner: internal/core/app/id
+      owner: internal/core/id
     - range: 0.3.40
       owner: internal/core/data/codec/form
     - range: 0.3.41
@@ -352,7 +369,7 @@ codes:
     - range: 0.3.42
       owner: internal/core/crypto/key/jwk
     - range: 0.3.43
-      owner: internal/core/app/scheduler
+      owner: internal/core/schedule
     - range: 0.3.44
       owner: internal/core/security/token
     - range: 0.3.45
@@ -360,7 +377,7 @@ codes:
     - range: 0.3.46
       owner: internal/core/security/session
     - range: 0.3.47
-      owner: internal/core/app/validation
+      owner: internal/core/validation
     - range: 0.3.48
       owner: internal/core/data/cache
     - range: 0.3.49
@@ -368,9 +385,9 @@ codes:
     - range: 0.3.50
       owner: internal/core/observe/trace
     - range: 0.3.51
-      owner: internal/core/app/lock
+      owner: internal/core/lock
     - range: 0.3.52
-      owner: internal/core/app/events
+      owner: internal/core/events
     - range: 0.3.53
       owner: internal/core/data/queue
     - range: 0.3.56

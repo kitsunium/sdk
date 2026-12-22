@@ -12,7 +12,7 @@ As of the 2026-04-19 audit (extended by ADR 0006 to admit `ring`):
 - `buffer` stays — the `[]byte` pool is generic even though `service/observe/logger` is the heaviest consumer today. Since ADR 0010 it is a thin specialisation over `recycler.CappedPool[*[]byte]` (the generic `Pool[T]` moved to `recycler`).
 - `ring` admitted by ADR 0006 — SPSC bounded queue is a textbook generic primitive. Logger's async middleware is the only consumer today; metrics batchers and codec stream pipelines are obvious future users.
 - `snapshot` admitted by ADR 0011 — `Value[T]` is a textbook generic copy-on-write container (lock-free `Load` + mutex-serialised writers). The codec registry consolidated its three hand-rolled `atomic.Pointer[map]` + CAS loops onto it; routing tables, feature-flag maps, and hot-reloaded config are obvious future consumers.
-- `singleflight` admitted by ADR 0049 — `Group[K,V]` is textbook generic call deduplication (`Do`/`Forget`/`InFlight`; no domain word in any signature). It ships with **one** in-tree consumer, `internal/service/data/cache`, and that is recorded rather than dressed up: the second consumer claimed during planning (`config`) was checked and does not exist — `config.Load` is stateless and `pollWatcher.Watch` delegates the reload to a caller callback, so there is nothing to deduplicate. Two real candidates exist and were left alone (`service/app/validation.planFor`, `service/data/codec/tlv.cachedStructTypeInfo`, both `LoadOrStore` on a compile-once cache that accepts the duplicate in writing). The admission rests on the rule that governs — stdlib-only AND generic — and on the precedent in the row above it: **ADR 0025 admitted `cache` with ZERO domain consumers**; today `internal/service/data/cache` and `internal/service/security/secret` build on it. A consumer count was never the bar; ADR 0010's "three copies already existed" was a *consolidation* argument, not a gate.
+- `singleflight` admitted by ADR 0049 — `Group[K,V]` is textbook generic call deduplication (`Do`/`Forget`/`InFlight`; no domain word in any signature). It ships with **one** in-tree consumer, `internal/service/data/cache`, and that is recorded rather than dressed up: the second consumer claimed during planning (`config`) was checked and does not exist — `config.Load` is stateless and `pollWatcher.Watch` delegates the reload to a caller callback, so there is nothing to deduplicate. Two real candidates exist and were left alone (`service/validation.planFor`, `service/data/codec/tlv.cachedStructTypeInfo`, both `LoadOrStore` on a compile-once cache that accepts the duplicate in writing). The admission rests on the rule that governs — stdlib-only AND generic — and on the precedent in the row above it: **ADR 0025 admitted `cache` with ZERO domain consumers**; today `internal/service/data/cache` and `internal/service/security/secret` build on it. A consumer count was never the bar; ADR 0010's "three copies already existed" was a *consolidation* argument, not a gate.
 - `plugin` admitted by ADR 0071 — `Unusable(v any) (why string)` names no domain and knows no port; what it judges is the VALUE, and the two shapes it refuses are properties of Go's interfaces, not of any registry. It has **fifteen** in-tree consumers on day one, in eight core packages, which is unusual here and is the consolidation argument ADR 0010 made for `recycler`: the guard existed fifteen times as `if x == nil` and was wrong in the same way fifteen times. `Registry[K cmp.Ordered, V comparable]` joined it on the same argument: the name-keyed copy-on-write table behind a registry (a check-and-publish under `snapshot.Value`'s writer lock, idempotent on the identical value, a conflict REPORTED as a bool for the registrar to refuse with its own code) existed as a private copy per registry; it names no domain and builds no error. Its first users were the metrics and trace exporter registries; the six core registries that each carried a copy — codec, writer, crypto, transform, id, view — followed (ADR 0159), and `Claim` (the holder of a taken name, reported by the step that refused) was added for the two needs `Publish`'s verdict could not serve: codec's refusal of every second registration of a `Format`, and its alias conflicts naming their owner.
 - `backoff` admitted on rule 1 — stdlib-only, and its signatures name a
   duration, a factor, a ceiling and a jitter, nothing else — and moved here
@@ -24,7 +24,7 @@ As of the 2026-04-19 audit (extended by ADR 0006 to admit `ring`):
   keep the published names point at it (ADR 0074).
 - `flock` admitted on rule 1, and as a CONSOLIDATION (ADR 0159 §3): its
   signatures name a file and nothing else, and the non-blocking `flock(2)` it
-  holds existed twice, line for line — in `service/app/lock`, with the
+  holds existed twice, line for line — in `service/lock`, with the
   `LockFileEx` half ADR 0081 added, and in `service/security/session` (ADR
   0073). Both call it now and keep what is theirs: lock its gate, its fencing
   ledger and the pairing of the lock with its hardened open (a test fails if
@@ -36,7 +36,7 @@ As of the 2026-04-19 audit (extended by ADR 0006 to admit `ring`):
   oppositely.
 - `winacl` admitted on rule 1: stdlib-only — two `advapi32` exports through
   `syscall.NewLazyDLL`, no `x/sys` — and its signatures name a directory and a
-  rights mask. It is the DACL reader `service/app/lock` wrote (ADR 0084, 0086)
+  rights mask. It is the DACL reader `service/lock` wrote (ADR 0084, 0086)
   and EXPORTED for `service/data/queue` (ADR 0095), which made the queue import
   the lock service for one Windows function — a service-to-service edge the
   kernel removes. Like `pathchain` it produces no verdict: the lock accepts a
@@ -44,7 +44,7 @@ As of the 2026-04-19 audit (extended by ADR 0006 to admit `ring`):
   does not have, and the reader names "could not look" so both can choose.
 - `pathchain` admitted on rule 1: stdlib-only, and its signatures name a path
   and its components — no lock, no directory role, no policy. It shipped with
-  one in-tree consumer, `internal/service/app/lock`, and that was stated rather than
+  one in-tree consumer, `internal/service/lock`, and that was stated rather than
   dressed up; `internal/service/proc/ipc` is the second (its socket directory's
   parents) and `internal/service/security/session` the third (its file store's
   `Dir`), each with a policy of its own (ADR 0154, as built); three neighbours
@@ -101,7 +101,7 @@ As of the 2026-04-19 audit (extended by ADR 0006 to admit `ring`):
   `service/data/queue` (through `NewJoined`, which was added for it), `heap` in
   `service/data/queue`'s lease expiry and `service/app/statemachine`'s agenda.
 - `topic` — a typed in-process broadcast admitted on the same rule — was
-  **deleted** (2026-10). Its only candidate consumer, `service/app/events`, read it
+  **deleted** (2026-10). Its only candidate consumer, `service/events`, read it
   and refused it in writing (ADR 0053 §D9: a per-subscriber buffer makes
   `Publish` return before the listeners have run and puts `Halt` on the wrong
   side of a channel), and nothing else ever imported it. Admission needs no

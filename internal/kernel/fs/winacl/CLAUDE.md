@@ -13,7 +13,7 @@ created in it inherit. It is the Windows answer to the question a Unix rule
 asks of a mode, and like the rest of this family it is a measurement, never a
 verdict.
 
-It was written by `internal/service/app/lock` for the lock directory's rules
+It was written by `internal/service/lock` for the lock directory's rules
 (ADR 0084, completed by ADR 0086) and then exported from there so that
 `internal/service/data/queue` could ask the same question of its own
 directories (ADR 0095) — a service-to-service edge, Windows only, for one
@@ -46,7 +46,7 @@ have:
 
 | Caller | Asks | On "no verdict" | Why |
 |---|---|---|---|
-| `internal/service/app/lock` | `ReplaceRights` of the lock directory and `ContentRights` of what its lock files inherit (`checkDir`); `CreateRights` of the directory holding a path component (`plantable`) | ACCEPTS, and logs | a wrong refusal costs a locker that never builds on a safe directory; a wrong acceptance leaves the platform where it already was (ADR 0084 §D5) |
+| `internal/service/lock` | `ReplaceRights` of the lock directory and `ContentRights` of what its lock files inherit (`checkDir`); `CreateRights` of the directory holding a path component (`plantable`) | ACCEPTS, and logs | a wrong refusal costs a locker that never builds on a safe directory; a wrong acceptance leaves the platform where it already was (ADR 0084 §D5) |
 | `internal/service/data/queue` | `ReplaceRights` of the queue directory; `RightAddFile`, `RightAddSubdirectory`, `ReplaceRights` and inherited `ContentRights` of each state directory | REFUSES, `why=unverifiable` | a queue directory wrongly accepted is a planted message a consumer acts on, and the queue refused every Windows directory before this rule, so the refusal takes away nothing that worked (ADR 0095) |
 
 ## Rules from ADR 0084, ADR 0086 and ADR 0095 — the reader's half
@@ -54,7 +54,7 @@ have:
 Superseded by ADR 0154 (the charter); the ADRs stay as the incidents' record.
 Their rules about the READER live here; their rules about the lock directory's
 POLICY — which masks it asks, and that it fails open — live in
-`internal/service/app/lock/CLAUDE.md`.
+`internal/service/lock/CLAUDE.md`.
 
 - **The MASK is read, not just the identifier.** A world-READABLE directory is
   not a world-writable one, exactly as `0755` is not `0777`.
@@ -142,6 +142,6 @@ not. The lane that runs them is the `windows` job of
 whole-suite step). The real-ACL rows — `icacls` grants, `mklink /J` junctions,
 an object ACE written with `SetNamedSecurityInfoW`, `%ProgramData%` and
 `%SystemRoot%\Temp` — are each caller's, driven through its own rule:
-`internal/service/app/lock`'s `dacl_windows_test.go`,
+`internal/service/lock`'s `dacl_windows_test.go`,
 `dacl_objectace_windows_test.go` and `chain_windows_test.go`, and
 `internal/service/data/queue`'s `file_layout_windows_test.go`.

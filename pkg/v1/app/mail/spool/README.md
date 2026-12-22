@@ -46,7 +46,7 @@ err = sql.Transact(ctx, tm, func(ctx context.Context, ex sql.Executor) error {
 [Spool](#Spool).Send mints the mail's identifier. A caller that must know it before the spool has the mail — a framework that holds a mail until a transaction commits, and returns the identifier at the call — mints it itself and queues the mail later with [Spool](#Spool).SendWithID, which stamps what Send stamps and makes the Message-ID of that identifier:
 
 ```
-mailIDs, err := id.NewTypeID("mail") // github.com/kitsunium/sdk/pkg/v1/app/id
+mailIDs, err := id.NewTypeID("mail") // github.com/kitsunium/sdk/pkg/v1/id
 outboxID, err := mailIDs.New()       // at the call, inside the transaction
 // … once the transaction has committed:
 err = outbox.SendWithID(ctx, outboxID, msg)

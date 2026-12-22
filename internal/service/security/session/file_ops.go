@@ -127,7 +127,7 @@ func (f *fileStore) leave() {
 // blocking LOCK_EX parks the thread inside a syscall no cancellation can
 // reach, so a caller whose request was abandoned would keep waiting for a lock
 // it no longer has any use for, and the goroutine would not come back until
-// some other process released it. internal/service/app/lock made the same
+// some other process released it. internal/service/lock made the same
 // decision for the same syscall (ADR 0052), and this store made it again
 // (ADR 0073). The poll interval is the caller's (FileConfig.Poll), armed on
 // the injected clock, so a test drives contention without sleeping and

@@ -537,17 +537,17 @@ rules:
       # exactly one event type — a typed channel, not a bus. The port is
       # therefore erased (`Listener func(ctx, any) error`) and the typing is
       # restored by the package-level generic `On[E]`, which asserts on
-      # delivery at a measured 2.4 ns (internal/service/app/events/BENCH.md). The
+      # delivery at a measured 2.4 ns (internal/service/events/BENCH.md). The
       # rule's suggestion — a specific interface — would mean every event type
       # in every downstream application had to implement an SDK interface, which
       # is the framework this SDK is not. `any` here is the language's answer,
       # not a missing abstraction, exactly as it is for a recovered panic above.
-      - "**/internal/core/app/events/**"
-      - "internal/core/app/events/**"
-      - "**/internal/service/app/events/**"
-      - "internal/service/app/events/**"
-      - "**/pkg/v1/app/events/**"
-      - "pkg/v1/app/events/**"
+      - "**/internal/core/events/**"
+      - "internal/core/events/**"
+      - "**/internal/service/events/**"
+      - "internal/service/events/**"
+      - "**/pkg/v1/events/**"
+      - "pkg/v1/events/**"
       # The view domain renders an arbitrary caller MODEL. core/app/view.Renderer's
       # Render(ctx, name string, data any) fixes the parameter — the whole point
       # of a template engine is that the user's struct type is not known to it,

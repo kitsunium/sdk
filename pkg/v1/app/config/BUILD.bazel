@@ -29,6 +29,7 @@ go_test(
     srcs = [
         "config_external_test.go",
         "gen_api_test.go",
+        "validation_external_test.go",
     ],
     deps = [
         ":config",
@@ -38,6 +39,7 @@ go_test(
         "//pkg/v1/errs",
         "//pkg/v1/observe/logger",
         "//pkg/v1/security/secret",
+        "//pkg/v1/validation",
     ],
 )
 

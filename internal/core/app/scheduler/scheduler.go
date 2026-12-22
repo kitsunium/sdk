@@ -2,7 +2,8 @@ package scheduler
 
 import (
 	"context"
-	"time"
+
+	corecal "github.com/kitsunium/sdk/internal/core/schedule"
 )
 
 // Job is the unit of work a [Scheduler] fires. It MUST honour ctx: the
@@ -16,14 +17,5 @@ import (
 // failing job never stops the scheduler and never affects another entry.
 type Job func(ctx context.Context) error
 
-// Schedule reports the first instant STRICTLY after `after` at which a job is
-// due, and whether such an instant exists at all. A false second return means
-// the schedule will never fire again; the scheduler disarms that entry and
-// keeps running the others.
-//
-// Implementations MUST be pure — the same `after` always yields the same
-// answer — and MUST be safe for concurrent use. The scheduler calls Next
-// repeatedly, including several times in one pass when fires were missed, and
-// a Schedule returning a value that is not strictly after its argument would
-// make that loop spin forever.
-type Schedule func(after time.Time) (next time.Time, ok bool)
+// Schedule selects the next due instant for a job.
+type Schedule = corecal.Schedule

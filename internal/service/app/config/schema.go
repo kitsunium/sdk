@@ -2,8 +2,8 @@ package config
 
 import (
 	coreconfig "github.com/kitsunium/sdk/internal/core/app/config"
-	corevalidation "github.com/kitsunium/sdk/internal/core/app/validation"
-	svcvalidation "github.com/kitsunium/sdk/internal/service/app/validation"
+	corevalidation "github.com/kitsunium/sdk/internal/core/validation"
+	svcvalidation "github.com/kitsunium/sdk/internal/service/validation"
 )
 
 // SchemaValue is a compiled configuration shape: the default LAYER it

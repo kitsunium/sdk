@@ -15,9 +15,9 @@ import (
 	kbackoff "github.com/kitsunium/sdk/internal/kernel/backoff"
 	"github.com/kitsunium/sdk/internal/kernel/clock"
 	kerrs "github.com/kitsunium/sdk/internal/kernel/errs"
-	svcid "github.com/kitsunium/sdk/internal/service/app/id"
 	svcmail "github.com/kitsunium/sdk/internal/service/app/mail"
 	svcqueue "github.com/kitsunium/sdk/internal/service/data/queue"
+	svcid "github.com/kitsunium/sdk/internal/service/id"
 )
 
 // spooledValue is one mail as the spool writes it into the queue.

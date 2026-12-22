@@ -18,7 +18,10 @@ go_library(
         "//:__subpackages__",
         "//internal/core:core_consumers",
     ],
-    deps = ["//internal/kernel/errs"],
+    deps = [
+        "//internal/core/schedule",
+        "//internal/kernel/errs",
+    ],
 )
 
 alias(
@@ -40,6 +43,7 @@ go_test(
     ],
     deps = [
         ":scheduler",
+        "//internal/core/schedule",
         "//internal/kernel/errs",
     ],
 )

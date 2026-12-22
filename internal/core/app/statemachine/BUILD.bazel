@@ -16,7 +16,10 @@ go_library(
         "//:__subpackages__",
         "//internal/core:core_consumers",
     ],
-    deps = ["//internal/kernel/errs"],
+    deps = [
+        "//internal/core/transition",
+        "//internal/kernel/errs",
+    ],
 )
 
 alias(
@@ -36,6 +39,7 @@ go_test(
     ],
     deps = [
         ":statemachine",
+        "//internal/core/transition",
         "//internal/kernel/errs",
     ],
 )

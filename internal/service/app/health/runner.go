@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	coreprobe "github.com/kitsunium/sdk/internal/core/probe"
+
 	corehealth "github.com/kitsunium/sdk/internal/core/app/health"
 	kerrs "github.com/kitsunium/sdk/internal/kernel/errs"
 )
@@ -184,7 +186,7 @@ func (h *health) invoke(e *entry, run *inflight) (err error) {
 		//: the recovered value travels as a FIELD, never as the wrap origin.
 		//: A panic string routinely carries an address or a query, and as a
 		//: cause it would become the Public a stranger reads.
-		err = kerrs.Wrap(corehealth.CheckPanicked, kerrs.WrapParams{},
+		err = kerrs.Wrap(coreprobe.CheckPanicked, kerrs.WrapParams{},
 			kerrs.String("check", e.name), kerrs.String("probe", e.probe.String()),
 			kerrs.String("panic", fmt.Sprint(value)))
 	}()

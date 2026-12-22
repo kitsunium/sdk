@@ -396,6 +396,7 @@ imports:
   context: context
   corehealth: github.com/kitsunium/sdk/internal/core/app/health
   corelc: github.com/kitsunium/sdk/internal/core/app/lifecycle
+  coreprobe: github.com/kitsunium/sdk/internal/core/probe
   errors: errors
   fmt: fmt
   group: github.com/kitsunium/sdk/internal/kernel/concur/group

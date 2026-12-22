@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	corelock "github.com/kitsunium/sdk/internal/core/app/lock"
 	corecache "github.com/kitsunium/sdk/internal/core/data/cache"
+	corelock "github.com/kitsunium/sdk/internal/core/lock"
 	"github.com/kitsunium/sdk/internal/kernel/clock"
 	kerrs "github.com/kitsunium/sdk/internal/kernel/errs"
 )

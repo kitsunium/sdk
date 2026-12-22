@@ -47,6 +47,7 @@ files:
     name: scheduler_result.go
 imports:
   context: context
+  corecal: github.com/kitsunium/sdk/internal/core/schedule
   time: time
 package:
   docFile: doc.go
@@ -57,9 +58,11 @@ types:
   - kind: named
     name: Job
     underlying: func(ctx context.Context) error
-  - kind: named
+  - alias: true
+    doc: Schedule selects the next due instant for a job.
+    kind: alias
     name: Schedule
-    underlying: func(after time.Time) (next time.Time, ok bool)
+    underlying: corecal.Schedule
   - fields:
       - doc: |-
           Name identifies the entry in results and errors. It must be non-empty

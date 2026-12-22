@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	coreconfig "github.com/kitsunium/sdk/internal/core/app/config"
-	corevalidation "github.com/kitsunium/sdk/internal/core/app/validation"
+	corevalidation "github.com/kitsunium/sdk/internal/core/validation"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
 	cfg "github.com/kitsunium/sdk/internal/service/app/config"
 
@@ -409,7 +409,7 @@ func TestCrossFieldRulesComposeWithTheTags(t *testing.T) {
 		t.Errorf("rule field = %q, want the cross-field rule name", rule)
 	}
 	//: the root path renders as the empty string, exactly as
-	//: core/app/validation.ReportValue.Err does — one rendering of the grammar,
+	//: core/validation.ReportValue.Err does — one rendering of the grammar,
 	//: not two.
 	if keys := fieldValue(t, loadErr, "keys"); keys != corevalidation.RootPath {
 		t.Errorf("keys field = %q, want the root path for a cross-field rule", keys)

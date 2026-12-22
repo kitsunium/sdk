@@ -1,0 +1,21 @@
+# Derived from the code by kit design derive. DO NOT EDIT.
+apiVersion: design/behaviour/v1
+files:
+  - decls: []
+    name: doc.go
+  - decls:
+      - Register
+    name: register.go
+functions:
+  - name: Register
+    params: registry coreprobe.Registry, name string, ready coreprobe.Check, live coreprobe.SelfCheck
+    results: error
+imports:
+  coreprobe: github.com/kitsunium/sdk/internal/core/probe
+  errs: github.com/kitsunium/sdk/internal/kernel/errs
+package:
+  docFile: doc.go
+  importPath: github.com/kitsunium/sdk/internal/service/probe
+  name: probe
+  purpose: Package probe registers a pair of checks with a caller-provided registry.
+types: []

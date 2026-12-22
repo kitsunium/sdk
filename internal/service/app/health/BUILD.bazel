@@ -27,6 +27,7 @@ go_library(
     deps = [
         "//internal/core/app/health",
         "//internal/core/app/lifecycle",
+        "//internal/core/probe",
         "//internal/kernel/clock",
         "//internal/kernel/concur/group",
         "//internal/kernel/errs",
@@ -64,6 +65,7 @@ go_test(
     deps = [
         "//internal/core/app/health",
         "//internal/core/app/lifecycle",
+        "//internal/core/probe",
         "//internal/kernel/clock",
         "//internal/kernel/errs",
         "//internal/service/app/lifecycle",

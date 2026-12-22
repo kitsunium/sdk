@@ -1,0 +1,45 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "schedule",
+    srcs = [
+        "cron.go",
+        "cursor.go",
+        "doc.go",
+        "every.go",
+        "field_spec.go",
+        "reject.go",
+    ],
+    importpath = "github.com/kitsunium/sdk/internal/service/schedule",
+    visibility = [
+        "//:__subpackages__",
+        "//internal/service:service_consumers",
+    ],
+    deps = [
+        "//internal/core/schedule",
+        "//internal/kernel/errs",
+    ],
+)
+
+alias(
+    name = "go_default_library",
+    actual = ":schedule",
+    visibility = [
+        "//:__subpackages__",
+        "//internal/service:service_consumers",
+    ],
+)
+
+go_test(
+    name = "schedule_test",
+    srcs = [
+        "cron_dst_external_test.go",
+        "cron_external_test.go",
+        "gen_api_test.go",
+    ],
+    deps = [
+        ":schedule",
+        "//internal/core/schedule",
+        "//internal/kernel/errs",
+    ],
+)

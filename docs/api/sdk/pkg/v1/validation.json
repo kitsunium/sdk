@@ -1,0 +1,472 @@
+{
+  "format": "sdk.api/v1",
+  "module": "github.com/kitsunium/sdk/pkg/v1/validation",
+  "dir": "pkg/v1/validation",
+  "cells": [
+    "linux/amd64",
+    "linux/arm64",
+    "linux/386",
+    "linux/arm",
+    "darwin/arm64",
+    "windows/amd64",
+    "freebsd/amd64",
+    "openbsd/amd64",
+    "netbsd/amd64",
+    "dragonfly/amd64",
+    "illumos/amd64",
+    "solaris/amd64"
+  ],
+  "packages": [
+    {
+      "path": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "validation",
+      "dir": ".",
+      "layer": "public",
+      "family": "root",
+      "doc": "Package validation is the public facade for the SDK's value-checking\ndomain: a small set of constraints, the combinators that compose them, and a\nstruct-tag front end — all producing one [Report] that says WHERE each\nfailure is and WHY.\n\n\ttype Address struct {\n\t    Zip string `json:\"zip\" validate:\"required,minlen=4,maxlen=10\"`\n\t}\n\ttype User struct {\n\t    Name      string    `json:\"name\"      validate:\"required,maxlen=64\"`\n\t    Age       int       `json:\"age\"       validate:\"min=0,max=130\"`\n\t    Addresses []Address `json:\"addresses\" validate:\"mincount=1,dive\"`\n\t}\n\n\trules, err := validation.Struct[User](validation.StructConfig{})\n\tif err != nil {\n\t    return err // a tag that cannot be honoured is refused HERE, not at the first request\n\t}\n\treport := rules(validation.RootPath, user)\n\tfor _, v := range report {\n\t    log.Warn(\"invalid\", \"path\", v.Path, \"rule\", v.Rule, \"why\", v.Message)\n\t}\n\t// path == \"addresses[2].zip\"\n\n# A violation says where\n\nEvery [Violation] carries a Violation.Path in one grammar: members joined\nby \".\", elements by \"[n]\" — \"user.addresses[2].zip\". [RootPath] (the empty\nstring) is the value as a whole, which is what a cross-field rule reports.\nBuild child paths with [JoinField] and [JoinIndex]; never concatenate by\nhand, or the grammar stops being one.\n\nMember names come from the json tag when the field has one, else the Go\nfield name. That is not a preference: the SDK's own config.Load decodes\nevery format — TOML, YAML, env, JSON — through a JSON round trip, so the\njson name is literally the key the operator wrote. For the same reason an\nembedded struct with no json name adds no segment of its own: encoding/json\npromotes its fields into the enclosing object, so an untagged Common\nembedding reports \"zip\", not \"Common.zip\". And a rule on a field\nencoding/json never decodes a key into — hidden by a shallower field of the\nsame name, or tied with another at its depth, which JSON resolves to\nneither — is refused when the type compiles, since no input could ever set\nthe value it judges.\n\n# Everything, not the first thing\n\nThe default collects EVERY violation, in a stable order. A form that reports\none error at a time makes the user submit it five times. [First] opts into\nstopping, and StructConfig.StopAtFirst does the same for a tag validator —\nboth really stop, rather than filtering a full report afterwards.\n\n# A violation is not an error, and a report is not an error either\n\nA [Violation] is a value: a validation normally produces several, and\nerrors.Join of five would render five bracket headers and bury the paths.\nA [Report] is a slice of them — its zero value, nil, is a PASSING report.\nIt does not implement error, because a value type that implements error and\nis returned by value makes `if err != nil` true for a passing validation.\nReport.Err converts on demand and returns a genuine nil interface when\nthere is nothing wrong; that error carries the count and the paths, never\nthe messages and never the values. The full report is the report.\n\n# A message never contains the value\n\nThis is a security property, not a style rule. A validation message is the\none error message in a service designed to reach the end user, so a message\nthat echoed the value would exfiltrate whatever was validated — a password,\na token, a card number. Every built-in message names the rule and the bound.\n\n# Feeding config.Validator\n\nThis package is the engine; config.Validator is the contract a decoded\nconfig struct implements to self-check after config.Load. They compose:\n\n\tfunc (c Conf) Validate() error {\n\t    rules, err := validation.Struct[Conf](validation.StructConfig{})\n\t    if err != nil {\n\t        return err\n\t    }\n\t    return validation.Check(c, rules)\n\t}\n\n# No constraint is legitimate; a broken constraint is not\n\nA validator with no rules passes, and a type with no validate tag compiles\nto an empty plan that accepts everything — adding validation to a type has\nto be possible one field at a time. What is refused is a constraint that\ncould never be honoured: an inverted interval ([Between]), an empty allowed\nset ([OneOf]), an uncompilable pattern ([Matches]), a tag rule the field's\nkind cannot answer. All of them are refused at CONSTRUCTION (ADR 0031).\n"
+    }
+  ],
+  "symbols": [
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.All[...]",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "All",
+      "spelled": "func[T any](constraints ...Constraint[T]) Constraint[T]",
+      "canonical": "func[T any](constraints ...github.com/kitsunium/sdk/pkg/v1/validation.Constraint[T]) github.com/kitsunium/sdk/pkg/v1/validation.Constraint[T]",
+      "doc": "All runs every constraint and reports everything they found. It is the\ndefault shape of the engine; All with no constraint accepts everything.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.AtLeast[...]",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "AtLeast",
+      "spelled": "func[T cmp.Ordered](lo T) Constraint[T]",
+      "canonical": "func[T cmp.Ordered](lo T) github.com/kitsunium/sdk/pkg/v1/validation.Constraint[T]",
+      "doc": "AtLeast refuses a value below lo; the bound is inclusive. It is the\nprogrammatic spelling of the `min=` struct tag, and both report the rule\n\"min\".\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.AtMost[...]",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "AtMost",
+      "spelled": "func[T cmp.Ordered](hi T) Constraint[T]",
+      "canonical": "func[T cmp.Ordered](hi T) github.com/kitsunium/sdk/pkg/v1/validation.Constraint[T]",
+      "doc": "AtMost refuses a value above hi; the bound is inclusive. It is the\nprogrammatic spelling of the `max=` struct tag.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.Between[...]",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "Between",
+      "spelled": "func[T cmp.Ordered](lo T, hi T) (constraint Constraint[T], err error)",
+      "canonical": "func[T cmp.Ordered](lo T, hi T) (constraint github.com/kitsunium/sdk/pkg/v1/validation.Constraint[T], err error)",
+      "doc": "Between refuses a value outside [lo, hi]. lo > hi is refused at\nconstruction: an inverted interval is satisfied by nothing.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.Check[...]",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "Check",
+      "spelled": "func[T any](value T, constraints ...Constraint[T]) error",
+      "canonical": "func[T any](value T, constraints ...github.com/kitsunium/sdk/pkg/v1/validation.Constraint[T]) error",
+      "doc": "Check runs constraints against value at the root path and converts the\nresult to the SDK error model — the one-line bridge to config.Validator.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.CodeLengthOutOfRange",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "CodeLengthOutOfRange",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "208643",
+      "init": "go:github.com/kitsunium/sdk/internal/core/validation.CodeLengthOutOfRange",
+      "code": {
+        "value": "0.3.47.3"
+      },
+      "doc": "CodeLengthOutOfRange identifies a size outside its bounds.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.CodeNotInSet",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "CodeNotInSet",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "208644",
+      "init": "go:github.com/kitsunium/sdk/internal/core/validation.CodeNotInSet",
+      "code": {
+        "value": "0.3.47.4"
+      },
+      "doc": "CodeNotInSet identifies a value outside its allowed set.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.CodeOutOfRange",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "CodeOutOfRange",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "208642",
+      "init": "go:github.com/kitsunium/sdk/internal/core/validation.CodeOutOfRange",
+      "code": {
+        "value": "0.3.47.2"
+      },
+      "doc": "CodeOutOfRange identifies an ordered value outside its bounds.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.CodePatternMismatch",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "CodePatternMismatch",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "208645",
+      "init": "go:github.com/kitsunium/sdk/internal/core/validation.CodePatternMismatch",
+      "code": {
+        "value": "0.3.47.5"
+      },
+      "doc": "CodePatternMismatch identifies a string that did not match its pattern.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.CodeRequired",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "CodeRequired",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "208641",
+      "init": "go:github.com/kitsunium/sdk/internal/core/validation.CodeRequired",
+      "code": {
+        "value": "0.3.47.1"
+      },
+      "doc": "CodeRequired identifies an absent value.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.Constraint",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "Constraint",
+      "spelled": "[T any] corevalidation.Constraint[T]",
+      "canonical": "[T any] github.com/kitsunium/sdk/internal/core/validation.Constraint[T]",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/validation.Constraint",
+      "doc": "Constraint is the public alias for the value-checking port. It is a FUNC\ntype, so it cannot grow a method and break a downstream implementer\n(ADR 0039).\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.Count[...]",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "Count",
+      "spelled": "func[E any](minLen int, maxLen int) (constraint Constraint[[]E], err error)",
+      "canonical": "func[E any](minLen int, maxLen int) (constraint github.com/kitsunium/sdk/pkg/v1/validation.Constraint[[]E], err error)",
+      "doc": "Count refuses a slice whose element count falls outside [min, max]. max may\nbe [Unbounded]. Count(1, Unbounded) is how presence is expressed for a slice.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.Each[...]",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "Each",
+      "spelled": "func[T, E any](name string, get func(T) []E, constraints ...Constraint[E]) (constraint Constraint[T], err error)",
+      "canonical": "func[T, E any](name string, get func(T) []E, constraints ...github.com/kitsunium/sdk/pkg/v1/validation.Constraint[E]) (constraint github.com/kitsunium/sdk/pkg/v1/validation.Constraint[T], err error)",
+      "doc": "Each applies constraints to every element of a slice member of T reached\nthrough get, locating each element's violations at \"name[i]\".\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.Failed",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "Failed",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/validation.ValidationFailed",
+      "code": {
+        "value": "0.2.15.1",
+        "reason": "VALIDATION_FAILED",
+        "public": "One or more values did not satisfy their constraints"
+      },
+      "doc": "Failed is the error a non-empty Report converts to. Its HTTP status is\n422: the request was syntactically fine and semantically wrong, which is\nwhat a failed validation is — not a 500.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.Field[...]",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "Field",
+      "spelled": "func[T, F any](name string, get func(T) F, constraints ...Constraint[F]) (constraint Constraint[T], err error)",
+      "canonical": "func[T, F any](name string, get func(T) F, constraints ...github.com/kitsunium/sdk/pkg/v1/validation.Constraint[F]) (constraint github.com/kitsunium/sdk/pkg/v1/validation.Constraint[T], err error)",
+      "doc": "Field applies constraints to a member of T reached through get, locating\nevery violation at the parent path extended by name. It uses no reflection.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.First[...]",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "First",
+      "spelled": "func[T any](constraints ...Constraint[T]) Constraint[T]",
+      "canonical": "func[T any](constraints ...github.com/kitsunium/sdk/pkg/v1/validation.Constraint[T]) github.com/kitsunium/sdk/pkg/v1/validation.Constraint[T]",
+      "doc": "First runs the constraints in order and stops at the one that refuses. It is\na real short-circuit, not a filtered report.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.InvalidRule",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "InvalidRule",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/validation.InvalidRule",
+      "code": {
+        "value": "0.3.47.6",
+        "reason": "INVALID_RULE",
+        "public": "The validate struct tag could not be compiled"
+      },
+      "doc": "InvalidRule is returned by Struct when a validate tag cannot be compiled.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.JoinField",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "JoinField",
+      "spelled": "func(base string, name string) string",
+      "canonical": "func(base string, name string) string",
+      "doc": "JoinField extends a path with a member name — JoinField(\"user\", \"zip\") is\n\"user.zip\". The grammar does not quote, so a member name that itself\ncontains '.', '[' or ']' yields a path indistinguishable from a nested or\nindexed one.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.JoinIndex",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "JoinIndex",
+      "spelled": "func(base string, index int) string",
+      "canonical": "func(base string, index int) string",
+      "doc": "JoinIndex extends a path with an element position — JoinIndex(\"a\", 2) is\n\"a[2]\".\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.Length",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "Length",
+      "spelled": "func(minRunes int, maxRunes int) (constraint Constraint[string], err error)",
+      "canonical": "func(minRunes int, maxRunes int) (constraint github.com/kitsunium/sdk/pkg/v1/validation.Constraint[string], err error)",
+      "doc": "Length refuses a string whose RUNE count falls outside [min, max]. max may\nbe [Unbounded]. It counts runes, not grapheme clusters.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.Matches",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "Matches",
+      "spelled": "func(pattern string) (constraint Constraint[string], err error)",
+      "canonical": "func(pattern string) (constraint github.com/kitsunium/sdk/pkg/v1/validation.Constraint[string], err error)",
+      "doc": "Matches refuses a string the pattern does not match. The pattern is compiled\nat construction, and Go's RE2 has no backtracking — a pattern cannot be\nturned into a denial of service by the value it is shown.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.Misconfigured",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "Misconfigured",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/validation.ConstraintMisconfigured",
+      "code": {
+        "value": "0.2.15.2",
+        "reason": "CONSTRAINT_MISCONFIGURED",
+        "public": "The constraint cannot be built from the given configuration"
+      },
+      "doc": "Misconfigured is returned by a constraint CONSTRUCTOR whose arguments it\ncannot honour — an inverted interval, an empty set, a bad pattern.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.Must[...]",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "Must",
+      "spelled": "func[T any](constraint Constraint[T], err error) Constraint[T]",
+      "canonical": "func[T any](constraint github.com/kitsunium/sdk/pkg/v1/validation.Constraint[T], err error) github.com/kitsunium/sdk/pkg/v1/validation.Constraint[T]",
+      "doc": "Must returns constraint, panicking when err is non-nil. It is the\nregexp.MustCompile idiom, for a package-level validator built from literals\nat init. Do NOT use it on a bound that comes from configuration.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.OneOf[...]",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "OneOf",
+      "spelled": "func[T comparable](allowed ...T) (constraint Constraint[T], err error)",
+      "canonical": "func[T comparable](allowed ...T) (constraint github.com/kitsunium/sdk/pkg/v1/validation.Constraint[T], err error)",
+      "doc": "OneOf refuses a value absent from allowed. An empty allowed set is refused\nat construction: it is a forgotten argument, not a permissive rule.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.Report",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "Report",
+      "spelled": "corevalidation.ReportValue",
+      "canonical": "github.com/kitsunium/sdk/internal/core/validation.ReportValue",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/validation.ReportValue",
+      "doc": "Report is the public alias for everything one validation found wrong. Its\nzero value — nil — is a passing report.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.Required[...]",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "Required",
+      "spelled": "func[T comparable]() Constraint[T]",
+      "canonical": "func[T comparable]() github.com/kitsunium/sdk/pkg/v1/validation.Constraint[T]",
+      "doc": "Required refuses the zero value of T. It cannot distinguish \"not supplied\"\nfrom \"supplied as zero\" — declare the field as a pointer when that matters.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.RootPath",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "RootPath",
+      "spelled": "string",
+      "canonical": "string",
+      "value": "\"\"",
+      "init": "go:github.com/kitsunium/sdk/internal/core/validation.RootPath",
+      "doc": "RootPath is the path of the value handed to a validator, before any\ndescent. A violation reported there is about the value as a whole.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.Struct[...]",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "Struct",
+      "spelled": "func[T any](cfg StructConfig) (constraint Constraint[T], err error)",
+      "canonical": "func[T any](cfg github.com/kitsunium/sdk/pkg/v1/validation.StructConfig) (constraint github.com/kitsunium/sdk/pkg/v1/validation.Constraint[T], err error)",
+      "doc": "Struct compiles the `validate` tags of T into a Constraint, caching the plan\nper (type, mode).\n\nAccepted: required, min, max, minlen, maxlen, mincount, maxcount,\noneof=a|b|c, dive. Refused BY NAME, each saying what to do instead: pattern\n/ regex (a regexp cannot live in a comma-separated tag), email, url, uuid,\ndive into a map, and any unknown rule.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.StructConfig",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "StructConfig",
+      "spelled": "svcvalidation.StructConfig",
+      "canonical": "github.com/kitsunium/sdk/internal/service/validation.StructConfig",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/validation.StructConfig",
+      "doc": "StructConfig is the public alias for a compiled struct validator's options.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.Unbounded",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "Unbounded",
+      "spelled": "int",
+      "canonical": "int",
+      "value": "-1",
+      "init": "go:github.com/kitsunium/sdk/internal/service/validation.Unbounded",
+      "doc": "Unbounded is the [Length] / [Count] upper bound that means \"no ceiling\".\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.UnsupportedTarget",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "UnsupportedTarget",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/validation.UnsupportedTarget",
+      "code": {
+        "value": "0.3.47.7",
+        "reason": "UNSUPPORTED_TARGET",
+        "public": "Struct tag validation requires a struct type"
+      },
+      "doc": "UnsupportedTarget is returned by Struct when T is not a struct type.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/validation.Violation",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/validation",
+      "name": "Violation",
+      "spelled": "corevalidation.ViolationValue",
+      "canonical": "github.com/kitsunium/sdk/internal/core/validation.ViolationValue",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/validation.ViolationValue",
+      "doc": "Violation is the public alias for one located failure.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    }
+  ]
+}

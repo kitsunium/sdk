@@ -314,7 +314,7 @@ sequences:
         kind: actor
       - id: (*Forwarder).delay
         kind: self
-      - id: svcres
+      - id: corebackoff
         kind: package
       - id: f.mu.Lock
         kind: value
@@ -339,8 +339,8 @@ sequences:
             - return: min(imposed, left)
           init:
             bind: imposed, ok
-            eval: svcres.RetryAfter(failed)
-            to: svcres
+            eval: corebackoff.RetryAfter(failed)
+            to: corebackoff
           when: ok
       - return: min(f.cfg.Backoff.Delay(attempt), left)
   - of: (*Forwarder).attempt

@@ -11,6 +11,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	coreprobe "github.com/kitsunium/sdk/internal/core/probe"
+
 	corehealth "github.com/kitsunium/sdk/internal/core/app/health"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
 	svchealth "github.com/kitsunium/sdk/internal/service/app/health"
@@ -441,12 +443,12 @@ func TestAPanicInACheckIsTheCheckFailingNotTheProcessDying(t *testing.T) {
 	if result.Status != corehealth.StatusUnhealthy {
 		t.Errorf("a panicking check = %v, want unhealthy", result.Status)
 	}
-	if !errs.HasCode(result.Err, corehealth.CodeCheckPanicked) {
+	if !errs.HasCode(result.Err, coreprobe.CodeCheckPanicked) {
 		t.Errorf("the result carries %v, want CHECK_PANICKED", result.Err)
 	}
 	//: the panic value travels as a FIELD, never as the wrap origin, so it
 	//: cannot become the Public a stranger reads on the probe endpoint.
-	if public, _ := errs.PublicOf(result.Err); public != corehealth.CheckPanicked.Public() {
+	if public, _ := errs.PublicOf(result.Err); public != coreprobe.CheckPanicked.Public() {
 		t.Errorf("the public half is %q, want the sentinel's — a panic string "+
 			"routinely carries an address", public)
 	}

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	corelock "github.com/kitsunium/sdk/internal/core/app/lock"
+	corelock "github.com/kitsunium/sdk/internal/core/lock"
 	coresecret "github.com/kitsunium/sdk/internal/core/security/secret"
 	"github.com/kitsunium/sdk/internal/kernel/clock"
 	"github.com/kitsunium/sdk/internal/kernel/errs"

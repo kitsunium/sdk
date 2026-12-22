@@ -7,7 +7,7 @@ hands it, the `Fill[V]` func port, the siblings a store advertises by
 type assertion (`EntryFetcher[V]`, `Tagger`, `Loader[V]`, and since the L6 wave
 `Expirer` (#1059), `BulkFetcher[V]` / `BulkSetter[V]` (#840), `Refresher[V]`
 (#838) and `Leaser[V]` (#830) — the one that takes a cross-process lease from a
-`core/app/lock` `Locker`, this package's only import of another domain), and
+`core/lock` `Locker`, this package's only import of another domain), and
 the `Absent` mark a fill returns to have its "does not exist"
 answer cached (#838). A core sibling
 admitted by **ADR 0049**, which amends ADR 0025. The concrete stores — memory

@@ -33,7 +33,7 @@ err = queue.Consume(ctx, broker, queue.ConsumerConfig{
 
 ### This is not an event bus, and the difference is the whole design
 
-Read this before anything else in the package. pkg/v1/app/events and this package are described with the same words — publish, handler, message — and they guarantee opposite things:
+Read this before anything else in the package. pkg/v1/events and this package are described with the same words — publish, handler, message — and they guarantee opposite things:
 
 ```
                 | events                     | queue (this package)
@@ -940,7 +940,7 @@ type Broker interface {
 	// A receipt whose lease has already lapsed is [LeaseExpired] and removes
 	// NOTHING: the message is back in the queue, or in the dead-letter
 	// store, and another consumer may already hold it. Reporting that is the
-	// same decision core/app/lock makes for a lapsed lease — a holder that lost
+	// same decision core/lock makes for a lapsed lease — a holder that lost
 	// its claim must not be able to end somebody else's turn, and must find
 	// out that it lost it.
 	//
@@ -1014,7 +1014,7 @@ func (Broker) Ack(ctx context.Context, receipt ReceiptValue) error
 
 Ack removes the leased message permanently. It is the only call that does.
 
-A receipt whose lease has already lapsed is [LeaseExpired](#LeaseExpired) and removes NOTHING: the message is back in the queue, or in the dead-letter store, and another consumer may already hold it. Reporting that is the same decision core/app/lock makes for a lapsed lease — a holder that lost its claim must not be able to end somebody else's turn, and must find out that it lost it.
+A receipt whose lease has already lapsed is [LeaseExpired](#LeaseExpired) and removes NOTHING: the message is back in the queue, or in the dead-letter store, and another consumer may already hold it. Reporting that is the same decision core/lock makes for a lapsed lease — a holder that lost its claim must not be able to end somebody else's turn, and must find out that it lost it.
 
 A receipt this broker never issued, or one it cannot parse, is [UnknownReceipt](#UnknownReceipt).
 

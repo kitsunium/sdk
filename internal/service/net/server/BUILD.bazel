@@ -132,13 +132,13 @@ go_library(
         "//internal/service:service_consumers",
     ],
     deps = [
-        "//internal/core/app/health",
         "//internal/core/net",
         "//internal/core/net/http2",
         "//internal/core/observe/logger",
         "//internal/core/observe/logger/level",
         "//internal/core/observe/metrics",
         "//internal/core/observe/otel",
+        "//internal/core/probe",
         "//internal/core/proc",
         "//internal/kernel/backoff",
         "//internal/kernel/clock",
@@ -148,6 +148,7 @@ go_library(
         "//internal/kernel/errs",
         "//internal/service/net/http1",
         "//internal/service/net/loop",
+        "//internal/service/probe",
         "//internal/service/proc/systemd/listen",
     ] + select({
         "@rules_go//go/platform:android": [
@@ -379,13 +380,13 @@ go_test(
     # or they would find their test in another shard's share.
     shard_count = 16,
     deps = [
-        "//internal/core/app/health",
         "//internal/core/net",
         "//internal/core/net/http2",
         "//internal/core/observe/logger",
         "//internal/core/observe/logger/level",
         "//internal/core/observe/metrics",
         "//internal/core/observe/otel",
+        "//internal/core/probe",
         "//internal/core/proc",
         "//internal/kernel/clock",
         "//internal/kernel/concur/buffer",

@@ -12,7 +12,9 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//internal/core/app/scheduler",
+        "//internal/core/schedule",
         "//internal/service/app/scheduler",
+        "//internal/service/schedule",
     ],
 )
 
@@ -33,15 +35,16 @@ go_test(
     deps = [
         ":scheduler",
         "//internal/core/app/scheduler",
+        "//internal/core/schedule",
         "//internal/service/app/scheduler",
         "//pkg/v1/app/health",
         "//pkg/v1/app/lifecycle",
-        "//pkg/v1/app/lock",
         "//pkg/v1/clock",
         "//pkg/v1/data/cache",
         "//pkg/v1/data/queue",
         "//pkg/v1/data/sql",
         "//pkg/v1/errs",
+        "//pkg/v1/lock",
         "//pkg/v1/security/session",
     ],
 )

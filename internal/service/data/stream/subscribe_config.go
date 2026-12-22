@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	corelock "github.com/kitsunium/sdk/internal/core/app/lock"
 	corequeue "github.com/kitsunium/sdk/internal/core/data/queue"
+	corelock "github.com/kitsunium/sdk/internal/core/lock"
 	"github.com/kitsunium/sdk/internal/kernel/backoff"
 	"github.com/kitsunium/sdk/internal/kernel/clock"
 	"github.com/kitsunium/sdk/internal/kernel/errs"

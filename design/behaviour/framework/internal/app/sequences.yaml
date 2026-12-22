@@ -5304,7 +5304,7 @@ sequences:
           			Snippet: "app.Auth() // or app.AuthOptional(), with one Service.AuthHandler in the app",
           		},
           		{
-          			Kind: "validate", Label: "validate", Package: "github.com/kitsunium/sdk/pkg/v1/app/validation",
+          			Kind: "validate", Label: "validate", Package: "github.com/kitsunium/sdk/pkg/v1/validation",
           			Doc:     "Checks a request against the validate tags of its type before the handler runs; every violation is reported with its path, never with its value.",
           			Snippet: "Title string `json:\"title\" validate:\"required,maxlen=200\"`",
           		},
@@ -5334,7 +5334,7 @@ sequences:
           			Snippet: "Service.Command(\"place-order\", placeOrder).Allow(Policy, \"place\", \"order\").Authorize(ownsOrder)",
           		},
           		{
-          			Kind: "key", Label: "key", Package: "github.com/kitsunium/sdk/pkg/v1/app/lock",
+          			Kind: "key", Label: "key", Package: "github.com/kitsunium/sdk/pkg/v1/lock",
           			Doc:     "Names the entity a command is about: two runs with one key never overlap, and a queued command whose key waits or runs is not queued again. The SDK's lock, in the process.",
           			Snippet: "Service.Command(\"cancel-order\", cancelOrder).Key(func(in ByID) string { return in.ID })",
           		},
@@ -5394,7 +5394,7 @@ sequences:
           			Snippet: "Service.Every(\"sample\", 10*time.Second, Sample)",
           		},
           		{
-          			Kind: "id", Label: "typed id", Package: "github.com/kitsunium/sdk/pkg/v1/app/id",
+          			Kind: "id", Label: "typed id", Package: "github.com/kitsunium/sdk/pkg/v1/id",
           			Doc:     "Time-ordered, prefixed identifiers (TypeID over UUIDv7).",
           			Snippet: "app.NewID(\"todo\")",
           		},
@@ -7734,7 +7734,7 @@ sequences:
       - return: "model.Mechanic{Kind: \"transaction\", Label: \"one transaction · effects at the commit\", Package: \"github.com/kitsunium/sdk/pkg/v1/data/sql\"}"
   - of: keyMechanic
     steps:
-      - return: "model.Mechanic{Kind: \"key\", Label: label, Package: \"github.com/kitsunium/sdk/pkg/v1/app/lock\", Config: map[string]string{\"scope\": \"process\"}}"
+      - return: "model.Mechanic{Kind: \"key\", Label: label, Package: \"github.com/kitsunium/sdk/pkg/v1/lock\", Config: map[string]string{\"scope\": \"process\"}}"
   - of: NewCommand
     steps:
       - return: "&Command[C, R]{}"
@@ -28030,7 +28030,7 @@ sequences:
       - return: reflect.TypeFor[Resp]() == emptyType
   - of: validateMechanic
     steps:
-      - return: "model.Mechanic{Kind: \"validate\", Label: \"validate\", Package: \"github.com/kitsunium/sdk/pkg/v1/app/validation\"}"
+      - return: "model.Mechanic{Kind: \"validate\", Label: \"validate\", Package: \"github.com/kitsunium/sdk/pkg/v1/validation\"}"
   - of: (*pipeline).validate
     steps:
       - opt:

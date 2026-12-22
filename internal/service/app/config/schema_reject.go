@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	coreconfig "github.com/kitsunium/sdk/internal/core/app/config"
-	corevalidation "github.com/kitsunium/sdk/internal/core/app/validation"
+	corevalidation "github.com/kitsunium/sdk/internal/core/validation"
 	kerrs "github.com/kitsunium/sdk/internal/kernel/errs"
 )
 

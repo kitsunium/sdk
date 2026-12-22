@@ -57,7 +57,7 @@ slightly less likely would buy nothing the contract does not already give away.
 the enqueue IS the round trip, to within the noise — and it is independent of
 the payload size across a 1 024× range.
 
-## Where this package departs from `service/app/events`, and why
+## Where this package departs from `service/events`, and why
 
 `events` joins its `ListenerFailed` verdict beside the listener's cause,
 because `Publish` RETURNS the aggregate and a caller has to be able to ask "did

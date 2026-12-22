@@ -1,0 +1,170 @@
+{
+  "format": "sdk.api/v1",
+  "module": "github.com/kitsunium/sdk/pkg/v1/schedule",
+  "dir": "pkg/v1/schedule",
+  "cells": [
+    "linux/amd64",
+    "linux/arm64",
+    "linux/386",
+    "linux/arm",
+    "darwin/arm64",
+    "windows/amd64",
+    "freebsd/amd64",
+    "openbsd/amd64",
+    "netbsd/amd64",
+    "dragonfly/amd64",
+    "illumos/amd64",
+    "solaris/amd64"
+  ],
+  "packages": [
+    {
+      "path": "github.com/kitsunium/sdk/pkg/v1/schedule",
+      "name": "schedule",
+      "dir": ".",
+      "layer": "public",
+      "family": "root",
+      "doc": "Package schedule computes the next occurrence of a calendar or fixed interval without starting a worker.\n"
+    }
+  ],
+  "symbols": [
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/schedule.Every",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/schedule",
+      "name": "Every",
+      "spelled": "func(period time.Duration) (schedule Schedule, err error)",
+      "canonical": "func(period time.Duration) (schedule github.com/kitsunium/sdk/pkg/v1/schedule.Schedule, err error)",
+      "doc": "Every returns a Schedule due one period after each previous due instant. A\nnon-positive period is refused. It is deliberately not spelled \"@every\":\nan interval is not a calendar expression.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/schedule.InvalidExpression",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/schedule",
+      "name": "InvalidExpression",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/schedule.InvalidExpression",
+      "code": {
+        "value": "0.3.43.1",
+        "reason": "INVALID_EXPRESSION",
+        "public": "The cron expression is not valid"
+      },
+      "doc": "InvalidExpression is returned by Parse for a malformed or out-of-range\ncron field.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/schedule.InvalidInterval",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/schedule",
+      "name": "InvalidInterval",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/schedule.InvalidInterval",
+      "code": {
+        "value": "0.3.43.5",
+        "reason": "INVALID_INTERVAL",
+        "public": "The interval must be greater than zero"
+      },
+      "doc": "InvalidInterval is returned by Every for a non-positive period.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/schedule.InvalidLocation",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/schedule",
+      "name": "InvalidLocation",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/schedule.InvalidLocation",
+      "code": {
+        "value": "0.3.43.4",
+        "reason": "INVALID_LOCATION",
+        "public": "A time zone is required and none was given"
+      },
+      "doc": "InvalidLocation is returned by ParseInLocation for a nil location.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/schedule.Parse",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/schedule",
+      "name": "Parse",
+      "spelled": "func(expr string) (schedule Schedule, err error)",
+      "canonical": "func(expr string) (schedule github.com/kitsunium/sdk/pkg/v1/schedule.Schedule, err error)",
+      "doc": "Parse compiles a five-field POSIX cron expression, evaluated in UTC. See the\npackage documentation for the accepted subset and for what is refused.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/schedule.ParseInLocation",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/schedule",
+      "name": "ParseInLocation",
+      "spelled": "func(expr string, loc *time.Location) (schedule Schedule, err error)",
+      "canonical": "func(expr string, loc *time.Location) (schedule github.com/kitsunium/sdk/pkg/v1/schedule.Schedule, err error)",
+      "doc": "ParseInLocation compiles a cron expression evaluated in loc. A nil loc is\nrefused rather than read as UTC; use Parse to ask for UTC.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/schedule.Schedule",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/schedule",
+      "name": "Schedule",
+      "spelled": "coresched.Schedule",
+      "canonical": "github.com/kitsunium/sdk/internal/core/schedule.Schedule",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/schedule.Schedule",
+      "doc": "Schedule is the public alias for the \"when is this next due\" port.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/schedule.UnreachableSchedule",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/schedule",
+      "name": "UnreachableSchedule",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/schedule.UnreachableSchedule",
+      "code": {
+        "value": "0.3.43.3",
+        "reason": "UNREACHABLE_SCHEDULE",
+        "public": "The cron expression matches no date on the calendar"
+      },
+      "doc": "UnreachableSchedule is returned by Parse for a valid expression that\nmatches no date on the calendar, such as \"0 0 30 2 *\".\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/schedule.UnsupportedSyntax",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/schedule",
+      "name": "UnsupportedSyntax",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/schedule.UnsupportedSyntax",
+      "code": {
+        "value": "0.3.43.2",
+        "reason": "UNSUPPORTED_SYNTAX",
+        "public": "That cron syntax is outside the accepted subset"
+      },
+      "doc": "UnsupportedSyntax is returned by Parse for a construct from another cron\ndialect — a seconds field, @reboot, @every, L / W / # / ?.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    }
+  ]
+}

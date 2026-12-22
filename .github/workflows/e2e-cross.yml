@@ -80,7 +80,7 @@ env:
   # split over a kernel primitive — flock(2) on Unix, LockFileEx on Windows
   # (ADR 0081) — and the two kernels give OPPOSITE answers to what a second
   # lock inside one process does. A green cross-compile proves neither. The
-  # Windows leg's every-package run executes internal/service/app/lock's
+  # Windows leg's every-package run executes internal/service/lock's
   # Windows suite; the Linux Bazel gate compiles neither that suite nor the
   # backend it covers.
   #
@@ -89,7 +89,7 @@ env:
   # suite that asserts on every GOOS: the lock where one exists, the refusal
   # (errors.ErrUnsupported) on illumos and Solaris. `fs/winacl` joins with it:
   # the Windows DACL reader lock's and queue's directory rules both stand on,
-  # whose walk tests ran here inside ./app/lock until it left that package.
+  # whose walk tests ran here inside ./lock until it left that package.
   # Everywhere but Windows it compiles to its constants and has no test to run.
   #
   # `entitlement` joins for a narrower reason: its offline cache installs a
@@ -143,7 +143,7 @@ env:
   # fails closed on Linux: LOOP_GOFLAGS compiles in the backends each lane
   # must find, and the loopdebug thread check; a backend missing fails the
   # lane, and the binary's log names the backends, the kernel included.
-  SERVICE_PKGS: "./app/lock ./net/loop ./proc/childwait ./proc/exec ./proc/cgroup ./proc/internal/rlim ./proc/ipc ./proc/reaper ./proc/rlimit ./proc/self ./proc/signal ./proc/systemd/listen ./proc/systemd/notify ./security/session"
+  SERVICE_PKGS: "./lock ./net/loop ./proc/childwait ./proc/exec ./proc/cgroup ./proc/internal/rlim ./proc/ipc ./proc/reaper ./proc/rlimit ./proc/self ./proc/signal ./proc/systemd/listen ./proc/systemd/notify ./security/session"
   # Unix file-security packages: their suites assert 0600 perms and inject
   # failures by chmod-freezing a directory — both are Unix mechanics. The
   # shared hardened open both sinks call, internal/logfile, carries the one

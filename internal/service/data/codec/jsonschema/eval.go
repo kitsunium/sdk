@@ -1,7 +1,7 @@
 package jsonschema
 
 import (
-	"github.com/kitsunium/sdk/internal/core/app/validation"
+	"github.com/kitsunium/sdk/internal/core/validation"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
 )
 

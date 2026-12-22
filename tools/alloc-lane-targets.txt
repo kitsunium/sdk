@@ -42,7 +42,8 @@
 # Labelled-series lookup allocation gate — the claim that resolving an existing
 # series (including one already folded into overflow) costs zero allocations.
 //internal/service/observe/metrics:metrics_test
-//internal/service/observe/metrics/statsbridge:statsbridge_test
+# The bridge allocation test uses the real forwarding engine in its consumer.
+//internal/service/app/forward:forward_test
 # An unexercised failover branch must cost nothing: the healthy write returns
 # on the first sink and its error slate stays empty, so chain DEPTH must not
 # appear in the allocation profile.

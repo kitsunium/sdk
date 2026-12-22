@@ -230,6 +230,7 @@ imports:
   bytes: bytes
   clock: github.com/kitsunium/sdk/internal/kernel/clock
   context: context
+  corebackoff: github.com/kitsunium/sdk/internal/core/backoff
   coreforward: github.com/kitsunium/sdk/internal/core/app/forward
   corelogger: github.com/kitsunium/sdk/internal/core/observe/logger
   coremetrics: github.com/kitsunium/sdk/internal/core/observe/metrics

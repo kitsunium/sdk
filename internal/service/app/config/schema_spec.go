@@ -2,7 +2,7 @@ package config
 
 import (
 	coreconfig "github.com/kitsunium/sdk/internal/core/app/config"
-	corevalidation "github.com/kitsunium/sdk/internal/core/app/validation"
+	corevalidation "github.com/kitsunium/sdk/internal/core/validation"
 )
 
 // SchemaSpec declares a configuration's SHAPE: which keys the application
@@ -72,7 +72,7 @@ type SchemaSpec[T any] struct {
 	// express "all of these, but stop at the first" the way the real
 	// combinators can. Pass validation.All(a, b) for several.
 	//
-	// A rule reports at core/app/validation.RootPath when no single key is at
+	// A rule reports at core/validation.RootPath when no single key is at
 	// fault, which is exactly what the grammar reserves the root for.
 	Rule corevalidation.Constraint[T]
 }

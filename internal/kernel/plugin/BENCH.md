@@ -66,7 +66,7 @@ the two binaries alternated for 20 rounds. Minimum per round, in ns:
 | `core/crypto` (`LookupHasher`) | 8.25 | 8.38 | 6.77 | 6.13 | 1.96 | 1.33 |
 | `core/observe/logger/writer` | 7.71 | 7.58 | 6.33 | 5.58 | 1.61 | 1.38 |
 | `core/data/transform` | 7.34 | 7.33 | 5.66 | 5.60 | 1.41 | 1.61 |
-| `core/app/id` | 7.31 | 7.29 | 5.69 | 5.72 | 1.56 | 1.40 |
+| `core/id` | 7.31 | 7.29 | 5.69 | 5.72 | 1.56 | 1.40 |
 | `core/app/view` | 7.51 | 7.39 | 5.97 | 6.43 | 1.73 | 1.29 |
 
 `benchstat` over the 20 runs finds no difference in any row (every p > 0.24)

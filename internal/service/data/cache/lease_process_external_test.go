@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	corelock "github.com/kitsunium/sdk/internal/core/app/lock"
 	corecache "github.com/kitsunium/sdk/internal/core/data/cache"
+	corelock "github.com/kitsunium/sdk/internal/core/lock"
 	coreproc "github.com/kitsunium/sdk/internal/core/proc"
 	"github.com/kitsunium/sdk/internal/kernel/clock"
-	svclock "github.com/kitsunium/sdk/internal/service/app/lock"
 	svccache "github.com/kitsunium/sdk/internal/service/data/cache"
+	svclock "github.com/kitsunium/sdk/internal/service/lock"
 )
 
 // leaseDirEnv carries the shared directory to the child process. Its presence

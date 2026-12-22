@@ -6,13 +6,8 @@ go_library(
     name = "scheduler",
     srcs = [
         "config.go",
-        "cron.go",
-        "cursor.go",
         "doc.go",
         "entry.go",
-        "every.go",
-        "field_spec.go",
-        "reject.go",
         "run.go",
         "scheduler.go",
     ],
@@ -43,8 +38,6 @@ go_test(
     srcs = [
         "bounds_external_test.go",
         "config_external_test.go",
-        "cron_dst_external_test.go",
-        "cron_external_test.go",
         "gen_api_test.go",
         "nosleep_external_test.go",
         "run_external_test.go",
@@ -57,8 +50,10 @@ go_test(
     deps = [
         ":scheduler",
         "//internal/core/app/scheduler",
+        "//internal/core/schedule",
         "//internal/kernel/clock",
         "//internal/kernel/errs",
+        "//internal/service/schedule",
     ],
 )
 

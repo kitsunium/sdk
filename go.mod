@@ -57,8 +57,17 @@ require (
 	github.com/kitsunium/sdk/pkg/v1/crypto v0.0.0-00010101000000-000000000000
 	github.com/kitsunium/sdk/pkg/v1/data v0.0.0-00010101000000-000000000000
 	github.com/kitsunium/sdk/pkg/v1/errs v0.0.0-00010101000000-000000000000
+	github.com/kitsunium/sdk/pkg/v1/id v0.0.0-00010101000000-000000000000
+	github.com/kitsunium/sdk/pkg/v1/lock v0.0.0-00010101000000-000000000000
 	github.com/kitsunium/sdk/pkg/v1/net v0.0.0-00010101000000-000000000000
 	github.com/kitsunium/sdk/pkg/v1/observe v0.0.0-00010101000000-000000000000
 	github.com/kitsunium/sdk/pkg/v1/proc v0.0.0-00010101000000-000000000000
 	github.com/kitsunium/sdk/pkg/v1/security v0.0.0-00010101000000-000000000000
+	github.com/kitsunium/sdk/pkg/v1/validation v0.0.0-00010101000000-000000000000
 )
+
+replace github.com/kitsunium/sdk/pkg/v1/id => ./pkg/v1/id
+
+replace github.com/kitsunium/sdk/pkg/v1/lock => ./pkg/v1/lock
+
+replace github.com/kitsunium/sdk/pkg/v1/validation => ./pkg/v1/validation

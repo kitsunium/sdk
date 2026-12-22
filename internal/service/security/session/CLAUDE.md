@@ -22,7 +22,7 @@ exactly as ADR 0018 §(a) prescribes.
 
 ## The store directory's rule, beside the other four
 
-`app/lock`, `proc/ipc`, `security/secret` and `data/queue` each refuse a
+`lock`, `proc/ipc`, `security/secret` and `data/queue` each refuse a
 directory by a rule of their own, and the five are compared side by side in
 `internal/kernel/fs/CLAUDE.md` §Five directory rules. They share the kernel's
 measurements (`pathchain`, `winacl`) and lock (`flock`), and no rule. This

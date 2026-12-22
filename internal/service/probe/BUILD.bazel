@@ -1,0 +1,36 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "probe",
+    srcs = [
+        "doc.go",
+        "register.go",
+    ],
+    importpath = "github.com/kitsunium/sdk/internal/service/probe",
+    visibility = [
+        "//:__subpackages__",
+        "//internal/service:service_consumers",
+    ],
+    deps = [
+        "//internal/core/probe",
+        "//internal/kernel/errs",
+    ],
+)
+
+alias(
+    name = "go_default_library",
+    actual = ":probe",
+    visibility = [
+        "//:__subpackages__",
+        "//internal/service:service_consumers",
+    ],
+)
+
+go_test(
+    name = "probe_test",
+    srcs = ["gen_api_test.go"],
+    deps = [
+        ":probe",
+        "//internal/core/probe",
+    ],
+)

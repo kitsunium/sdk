@@ -34,7 +34,7 @@ go_test(
         ":spool",
         "//internal/kernel/errs",
         "//internal/service/app/mail/spool",
-        "//pkg/v1/app/id",
         "//pkg/v1/app/mail",
+        "//pkg/v1/id",
     ],
 )

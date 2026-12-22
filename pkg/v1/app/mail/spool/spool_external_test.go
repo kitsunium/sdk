@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kitsunium/sdk/pkg/v1/app/id"
 	"github.com/kitsunium/sdk/pkg/v1/app/mail"
 	"github.com/kitsunium/sdk/pkg/v1/app/mail/spool"
+	"github.com/kitsunium/sdk/pkg/v1/id"
 )
 
 // attemptRecorder is a transport that notes the attempt its context carries
@@ -80,7 +80,7 @@ func TestTheSpoolThroughTheFacade(t *testing.T) {
 	}
 }
 
-// mintedIDs returns one identifier from every generator pkg/v1/app/id offers,
+// mintedIDs returns one identifier from every generator pkg/v1/id offers,
 // the TypeID under the longest prefix a TypeID allows among them.
 func mintedIDs(t *testing.T) []string {
 	t.Helper()
@@ -100,7 +100,7 @@ func mintedIDs(t *testing.T) []string {
 }
 
 // TestSendWithIDThroughTheFacade pins the caller's identifier through public
-// names: every identifier pkg/v1/app/id mints is one a spool keeps, the events
+// names: every identifier pkg/v1/id mints is one a spool keeps, the events
 // carry it and the Message-ID is made of it, and an identifier no mail can
 // keep — not a dot-atom, or longer than MaxIDBytes — is InvalidMailID
 // for errors.Is.

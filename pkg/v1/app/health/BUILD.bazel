@@ -13,6 +13,7 @@ go_library(
     deps = [
         "//internal/core/app/health",
         "//internal/core/app/lifecycle",
+        "//internal/core/probe",
         "//internal/service/app/health",
     ],
 )
@@ -35,6 +36,7 @@ go_test(
         ":health",
         "//internal/core/app/health",
         "//internal/core/app/lifecycle",
+        "//internal/core/probe",
         "//internal/service/app/health",
         "//pkg/v1/app/lifecycle",
         "//pkg/v1/errs",

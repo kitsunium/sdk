@@ -1,0 +1,344 @@
+apiVersion: kit.kitsunium/design/v2
+domain: probe
+packages:
+  - doc: Package probe defines readiness and liveness callbacks and their registration contract.
+    path: github.com/kitsunium/sdk/internal/core/probe
+    imports:
+      errs: github.com/kitsunium/sdk/internal/kernel/errs
+    types:
+      - doc: |-
+          Check is the body of a startup or readiness check: work that may reach
+          outside the process, bounded by the context it is given.
+
+          It MUST honour ctx. The engine cancels it when the check's own budget
+          expires, and a check that ignores that cancellation turns a probe endpoint
+          into a place the process can hang — the failure a health domain exists to
+          prevent, not to cause.
+
+          A nil error means the check passed. Any non-nil error means it failed; the
+          error travels verbatim into the report, and only its errs Public half is
+          ever rendered into an HTTP body.
+        name: Check
+        underlying: func(ctx context.Context) error
+      - doc: |-
+          SelfCheck is the body of a LIVENESS check: process-local evidence that this
+          process can still do its job.
+
+          It takes no context ON PURPOSE. Every API that talks to something outside
+          this process wants one, so a SelfCheck cannot hold a dependency call without
+          a closure that visibly throws the deadline away — which is a decision
+          somebody has to write down, not a slip.
+
+          What belongs here: a supervised goroutine that stopped reporting, a queue
+          that has not drained in an hour, a deadlock detector, a broken in-memory
+          invariant. What does NOT belong here, ever: a database, a cache, a broker,
+          an HTTP dependency, a DNS lookup, or a mutex whose holder is waiting on one
+          of those.
+
+          A nil error means the process is alive.
+        name: SelfCheck
+        underlying: func() error
+      - doc: |-
+          LivenessCheckValue registers PROCESS-LOCAL evidence that this process is not
+          irrecoverable. A liveness failure restarts the replica.
+
+          Its body is a [SelfCheck] — a func() error, with no context — and that is
+          the whole mechanism by which a dependency check cannot land here: every API
+          that talks to something outside this process takes a context, and a
+          SelfCheck has none to give it. `LivenessCheckValue{Check: db.PingContext}`
+          does not compile, and neither does any assignment or conversion between the
+          two function types.
+
+          What a closure can still do, the type cannot prevent — but wrapping a
+          dependency call in `func() error { return db.Ping() }`, inside a literal
+          spelled Liveness, is a decision in the diff rather than a slip.
+
+          The zero value is not registrable and is refused by AddLiveness
+          ([InvalidCheck]).
+        name: LivenessCheckValue
+        struct:
+          fields:
+            - doc: |-
+                Name identifies the check in the report and in every error field. It
+                must be non-empty and unique among liveness checks.
+              name: Name
+              type: string
+            - doc: 'Check is the body: process-local evidence only.'
+              name: Check
+              type: SelfCheck
+            - doc: |-
+                Timeout is the time budget the registry applies to this check.
+
+                A SelfCheck cannot be cancelled — it has no context to cancel — so the
+                budget bounds the WAIT and not the work: the engine stops waiting,
+                reports the check as timed out, and does not start it again until the
+                abandoned run finally returns. A liveness check that can outlive a
+                budget is itself evidence worth reporting.
+              name: Timeout
+              type: time.Duration
+      - doc: |-
+          ReadinessCheckValue registers a check that gates ROUTING: the datastore, the
+          broker, the cache, the downstream API. This is where every dependency check
+          belongs, and the only registration that can express one.
+
+          A readiness failure removes the replica from routing. It never restarts it,
+          which is what stops a slow dependency from becoming a restart loop.
+
+          The zero value is not registrable and is refused by AddReadiness
+          ([InvalidCheck]).
+        name: ReadinessCheckValue
+        struct:
+          fields:
+            - doc: |-
+                Name identifies the check in the report and in every error field. It
+                must be non-empty and unique among readiness checks.
+              name: Name
+              type: string
+            - doc: |-
+                Check is the body. It is given a context carrying its own budget and
+                MUST honour it: a readiness endpoint that blocks is a second outage on
+                top of the one it was trying to report.
+              name: Check
+              type: Check
+            - doc: |-
+                Timeout is the time budget the registry applies to this check.
+              name: Timeout
+              type: time.Duration
+            - doc: |-
+                NonCritical downgrades this check's failure from unhealthy to degraded,
+                so the replica KEEPS taking traffic while the check fails.
+
+                The field is negative — NonCritical rather than Critical — so that its
+                zero value is the strict reading. A `Critical bool` would have made
+                every check somebody forgot to mark into one that can never take a
+                replica out of rotation, which is the failure worth making impossible.
+
+                Use it for a dependency whose absence degrades the response rather than
+                preventing it: a recommendation service, a metrics sink, a warm cache
+                in front of a datastore that also answers directly.
+              name: NonCritical
+              type: bool
+            - doc: |-
+                MaxAge caches this check's LAST SUCCESSFUL result for up to that long,
+                so an expensive check is not paid for on every poll.
+
+                Zero means no cache — every probe runs the check — because a probe that
+                silently reports a measurement nobody asked it to keep is the more
+                surprising of the two behaviours.
+
+                A value above the registry's ceiling is REFUSED at registration
+                (the service's StaleCacheWindow) rather than clamped: the caller asked for a
+                staleness the SDK will not vouch for, and quietly serving a different
+                number is the same lie in a smaller size.
+
+                Only SUCCESSES are cached. A failure is re-measured on every probe,
+                because the answer an operator needs promptly is the one that says the
+                outage ended.
+              name: MaxAge
+              type: time.Duration
+    codes:
+      - const:
+          - doc: |-
+              CodeInvalidCheck identifies a registration refused because the check could
+              never run: an empty name or a nil body.
+            name: CodeInvalidCheck
+            note: 'range: 0.2.29.0 - 0.2.29.255'
+            value: '0x00_02_1D_01'
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeDuplicateCheck identifies a registration refused because the name is
+              already taken on that probe.
+            name: CodeDuplicateCheck
+            value: '0x00_02_1D_02'
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeUnknownProbe identifies a Probe value this package never mints,
+              including the zero value.
+            name: CodeUnknownProbe
+            value: '0x00_02_1D_03'
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeCheckPanicked identifies a check whose body panicked; the engine
+              recovered it and turned it into that check's failure.
+            name: CodeCheckPanicked
+            value: '0x00_02_1D_04'
+        type: errs.Code
+    sentinels:
+      - var:
+          - code: CodeInvalidCheck
+            doc: |-
+              InvalidCheck is returned by every Add for a check that could never run.
+              The "missing" field names which half is absent.
+            exit: CONFIG
+            name: InvalidCheck
+            private: 'core/probe: check has an empty name or a nil body; the field names which'
+            public: The health check is not runnable and was refused
+            reason: INVALID_CHECK
+          - code: CodeDuplicateCheck
+            doc: |-
+              DuplicateCheck is returned by an Add whose name is already registered
+              on that probe. Names are how a result and an error identify a check, so
+              two checks sharing one would make every report ambiguous.
+
+              The namespace is PER PROBE: the same name may appear once on readiness
+              and once on liveness, because they are different questions about
+              different evidence and an operator reading "cache" on both is reading
+              two answers, not a collision.
+            exit: CONFIG
+            name: DuplicateCheck
+            private: 'core/probe: check names are unique per probe; the fields carry the name and the probe'
+            public: A health check is already registered under that name
+            reason: DUPLICATE_CHECK
+          - code: CodeUnknownProbe
+            doc: |-
+              UnknownProbe is the result carried by a report for a Probe value this
+              package never mints. The probe answers StatusUnhealthy rather than
+              guessing: picking liveness for a caller who did not say what they
+              wanted is how a dependency outage becomes a restart loop.
+            exit: CONFIG
+            name: UnknownProbe
+            private: 'core/probe: probe must be ProbeStartup, ProbeReadiness or ProbeLiveness; the field carries the value'
+            public: The requested health probe does not exist
+            reason: UNKNOWN_PROBE
+          - code: CodeCheckPanicked
+            doc: |-
+              CheckPanicked is the failure of a check whose body panicked. The engine
+              recovers it rather than letting it reach the runtime, because a panic
+              escaping a probe would take the whole process down over a health
+              question — the health endpoint becoming the outage.
+
+              The recovered value travels as a FIELD, never as the wrap origin, so a
+              panic carrying an *errs.Error cannot hijack this code, and the panic
+              text — which routinely carries an address or a query — cannot reach an
+              HTTP body through the Public of an error it did not write.
+            name: CheckPanicked
+            private: 'core/probe: check panicked; the fields carry its name, its probe, and the panic value'
+            public: The health check panicked and was recovered
+            reason: CHECK_PANICKED
+    ports:
+      - name: Registry
+        doc: |-
+          Registry accepts a readiness check and a process-local liveness check.
+          A server needs no startup, drain or report operations.
+        methods:
+          - doc: AddReadiness registers a readiness check or returns the registration error.
+            in:
+              - name: check
+                type: ReadinessCheckValue
+            name: AddReadiness
+            out:
+              - type: error
+          - doc: AddLiveness registers a local liveness check or returns the registration error.
+            in:
+              - name: check
+                type: LivenessCheckValue
+            name: AddLiveness
+            out:
+              - type: error
+  - doc: Package probe registers a pair of checks with a caller-provided registry.
+    path: github.com/kitsunium/sdk/internal/service/probe
+    functions:
+      - doc: |-
+          Register attaches readiness first, then liveness under the same name.
+          A refusal stops registration. A readiness check already accepted by
+          the registry stays registered if it refuses liveness.
+        name: Register
+        in:
+          - name: registry
+            type: coreprobe.Registry
+          - name: name
+            type: string
+          - name: ready
+            type: coreprobe.Check
+          - name: live
+            type: coreprobe.SelfCheck
+        out:
+          - type: error
+    imports:
+      coreprobe: github.com/kitsunium/sdk/internal/core/probe
+  - doc: Package probe connects readiness and liveness callbacks to a registry selected by the caller.
+    path: github.com/kitsunium/sdk/pkg/v1/probe
+    facade:
+      - alias:
+          - doc: |-
+              Check is the public alias for the ctx-aware body of a startup or readiness
+              check. It is the shape a dependency call has.
+            name: Check
+            target: corehealth.Check
+      - alias:
+          - doc: |-
+              SelfCheck is the public alias for the body of a LIVENESS check. It takes no
+              context, which is what keeps a dependency call out of the probe that
+              restarts the process.
+            name: SelfCheck
+            target: corehealth.SelfCheck
+      - alias:
+          - doc: |-
+              ReadinessCheck is the public alias for a check that gates routing. Every
+              dependency check belongs here.
+            name: ReadinessCheck
+            target: corehealth.ReadinessCheckValue
+      - alias:
+          - doc: |-
+              LivenessCheck is the public alias for process-local evidence that the
+              process is not irrecoverable.
+            name: LivenessCheck
+            target: corehealth.LivenessCheckValue
+      - var:
+          - doc: |-
+              InvalidCheck is returned by every Add for a check that could never run
+              — an empty Name or a nil Check. The "missing" field names which.
+            name: InvalidCheck
+            reexport: corehealth.InvalidCheck
+            type: error
+            typed: true
+          - doc: |-
+              DuplicateCheck is returned by an Add whose name is already registered
+              on that probe. The namespace is per probe, so the same name may appear
+              once on readiness and once on liveness.
+            name: DuplicateCheck
+            reexport: corehealth.DuplicateCheck
+            type: error
+            typed: true
+          - doc: |-
+              UnknownProbe is carried by a report for a Probe value the SDK never
+              mints, including the zero value.
+            name: UnknownProbe
+            reexport: corehealth.UnknownProbe
+            type: error
+            typed: true
+          - doc: |-
+              CheckPanicked is the failure of a check whose body panicked. It was
+              recovered; the panic value travels as a field and never reaches a body.
+            name: CheckPanicked
+            reexport: corehealth.CheckPanicked
+            type: error
+            typed: true
+      - alias:
+          - name: Registry
+            target: corehealth.Registry
+            doc: Registry is the minimal destination of a readiness and liveness pair.
+      - func:
+          doc: |-
+            Register attaches readiness first, then liveness under the same name.
+            A refusal stops registration. A readiness check already accepted by
+            the registry stays registered if it refuses liveness.
+          name: Register
+          in:
+            - name: registry
+              type: Registry
+            - name: name
+              type: string
+            - name: ready
+              type: Check
+            - name: live
+              type: SelfCheck
+          out:
+            - type: error
+          forward: svcprobe.Register
+    imports:
+      corehealth: github.com/kitsunium/sdk/internal/core/probe
+      svcprobe: github.com/kitsunium/sdk/internal/service/probe

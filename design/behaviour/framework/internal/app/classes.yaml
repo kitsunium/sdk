@@ -10645,7 +10645,7 @@ imports:
   hmac: crypto/hmac
   http: net/http
   httpbody: github.com/kitsunium/sdk/pkg/v1/data/codec/strictjson/httpbody
-  id: github.com/kitsunium/sdk/pkg/v1/app/id
+  id: github.com/kitsunium/sdk/pkg/v1/id
   io: io
   ipc: github.com/kitsunium/sdk/pkg/v1/proc/ipc
   iter: iter
@@ -10655,7 +10655,7 @@ imports:
   jsonshape: github.com/kitsunium/sdk/pkg/v1/data/codec/jsonshape
   kdf: github.com/kitsunium/sdk/pkg/v1/crypto/kdf
   lifecycle: github.com/kitsunium/sdk/pkg/v1/app/lifecycle
-  lock: github.com/kitsunium/sdk/pkg/v1/app/lock
+  lock: github.com/kitsunium/sdk/pkg/v1/lock
   logger: github.com/kitsunium/sdk/pkg/v1/observe/logger
   mac: github.com/kitsunium/sdk/pkg/v1/crypto/mac
   mail: github.com/kitsunium/sdk/pkg/v1/app/mail
@@ -10697,7 +10697,7 @@ imports:
   trace: github.com/kitsunium/sdk/pkg/v1/observe/trace
   url: net/url
   utf8: unicode/utf8
-  validation: github.com/kitsunium/sdk/pkg/v1/app/validation
+  validation: github.com/kitsunium/sdk/pkg/v1/validation
   vfs: github.com/kitsunium/sdk/pkg/v1/data/vfs
 package:
   docFile: doc.go

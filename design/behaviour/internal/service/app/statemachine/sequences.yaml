@@ -318,7 +318,7 @@ sequences:
           		state: d.state, arrows: slices.Clone(d.arrows), order: slices.Clone(d.order), after: slices.Clone(d.after),
           		enter:  make(map[S][]func(context.Context, *E) error, len(d.enter)),
           		events: make(map[eventKey[S]]int), auto: make(map[S][]int), content: make(map[S]bool),
-          		creation: arrow[E, S]{event: corestm.CreateEvent, to: d.initial, trigger: corestm.TriggerStart},
+          		creation: arrow[E, S]{event: corestm.CreateEvent, to: d.initial, trigger: coretr.TriggerStart},
           	}
       - loop:
           do:
@@ -335,14 +335,14 @@ sequences:
                   - set: "b.events[eventKey[S]{event: x.event, from: x.from}]"
                     value: i
                   - continue: true
-                when: x.trigger == corestm.TriggerEvent
+                when: x.trigger == coretr.TriggerEvent
             - set: b.auto[x.from]
               value: append(b.auto[x.from], i)
             - opt:
                 do:
                   - set: b.content[x.from]
                     value: "true"
-                when: x.trigger != corestm.TriggerDelay
+                when: x.trigger != coretr.TriggerDelay
           key: i
           range: b.arrows
           value: x
@@ -382,13 +382,13 @@ sequences:
     steps:
       - switch:
           cases:
-            - case: corestm.TriggerGuard
+            - case: coretr.TriggerGuard
               do:
                 - return: time.Time{}, x.guard(e)
-            - case: corestm.TriggerDeadline
+            - case: coretr.TriggerDeadline
               do:
                 - return: x.instant(e)
-            - case: corestm.TriggerDelay
+            - case: coretr.TriggerDelay
               do:
                 - return: entered.Add(x.delay), true
                   to: entered.Add
@@ -999,7 +999,7 @@ sequences:
       - id: d.add
         kind: internal
     steps:
-      - return: "d.add(arrow[E, S]{event: event, from: from, to: to, trigger: corestm.TriggerEvent})"
+      - return: "d.add(arrow[E, S]{event: event, from: from, to: to, trigger: coretr.TriggerEvent})"
         to: d.add
   - of: (*MachineSpec).After
     participants:
@@ -1017,7 +1017,7 @@ sequences:
             - eval: d.problem(corestm.DelayInvalid, errs.String("event", event))
               to: d.problem
           when: delay <= 0
-      - return: "d.add(arrow[E, S]{event: event, from: from, to: to, trigger: corestm.TriggerDelay, delay: delay})"
+      - return: "d.add(arrow[E, S]{event: event, from: from, to: to, trigger: coretr.TriggerDelay, delay: delay})"
         to: d.add
   - of: (*MachineSpec).At
     participants:
@@ -1035,7 +1035,7 @@ sequences:
             - eval: d.problem(corestm.FunctionMissing, errs.String("function", "instant"), errs.String("event", event))
               to: d.problem
           when: instant == nil
-      - return: "d.add(arrow[E, S]{event: event, from: from, to: to, trigger: corestm.TriggerDeadline, instant: instant})"
+      - return: "d.add(arrow[E, S]{event: event, from: from, to: to, trigger: coretr.TriggerDeadline, instant: instant})"
         to: d.add
   - of: (*MachineSpec).When
     participants:
@@ -1053,7 +1053,7 @@ sequences:
             - eval: d.problem(corestm.FunctionMissing, errs.String("function", "guard"), errs.String("event", event))
               to: d.problem
           when: guard == nil
-      - return: "d.add(arrow[E, S]{event: event, from: from, to: to, trigger: corestm.TriggerGuard, guard: guard})"
+      - return: "d.add(arrow[E, S]{event: event, from: from, to: to, trigger: coretr.TriggerGuard, guard: guard})"
         to: d.add
   - of: (*MachineSpec).OnEnter
     participants:
@@ -1120,11 +1120,11 @@ sequences:
   - of: (*MachineSpec).Transitions
     steps:
       - bind: out
-        eval: make([]TransitionValue[S], 0, len(d.arrows))
+        eval: make([]svctr.StepValue[S], 0, len(d.arrows))
       - loop:
           do:
             - set: out
-              value: "append(out, TransitionValue[S]{Event: x.event, From: x.from, To: x.to, Trigger: x.trigger, Delay: x.delay})"
+              value: "append(out, svctr.StepValue[S]{Event: x.event, From: x.from, To: x.to, Trigger: x.trigger, Delay: x.delay})"
           key: _
           range: d.arrows
           value: x
@@ -1150,7 +1150,7 @@ sequences:
       - return: |-
           slices.ContainsFunc(d.arrows, func(x arrow[E, S]) bool {
           		//: the name, the state left, and the kind all have to agree.
-          		return x.event == event && x.from == current && x.trigger == corestm.TriggerEvent
+          		return x.event == event && x.from == current && x.trigger == coretr.TriggerEvent
           	})
         to: slices
   - of: (*MachineSpec).add
