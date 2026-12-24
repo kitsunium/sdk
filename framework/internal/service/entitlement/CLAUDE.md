@@ -21,7 +21,7 @@ reaches the SDK only through `pkg/v1/*` and `internal/kernel/errs`
 
 | File | Role |
 |---|---|
-| `service.go` | the `Service` handle, `Verify`, the origin fallback, `matchSubject` |
+| `service.go` | the `Service` handle, `Verify`, the origin fallback, `identify` (which key the roster names) then `matchSubject` (its proof) |
 | `anchors.go` | the ORDERED list of vendor keys this verifier accepts, its bound, and the two readers |
 | `roster_parse.go` | `ParseRoster` — two documents, raw + detached signature |
 | `crypto.go` | the crypto domain's operations, asked through `pkg/v1/crypto/sign` and `pkg/v1/crypto/hash` (ADR 0158 §2): `verifiedBy`, the package's one ed25519 check (roster, bundle, Roughtime); `payloadDigest`, the SHA-256 a mark compares; `sha512Prefix`, a Roughtime Merkle node. RS256 is not here — see `oidc.go` |
@@ -148,6 +148,9 @@ it.
 - Call `keepVerifiedBundle` before the last refusal, or from `rememberRoster`:
   that one also returns with nothing installed, and what it was given may still
   be refused. `Test_Service_LastVerifiedBundle_ignoresARefusedDocument` pins it.
+- Ask `PreviousHolder` for a key before the current one was read and found not to
+  be the published one, or let its failure replace the current key's refusal: a
+  fault of the current key must be reported, not worked around (ADR 0272).
 - Return `UpdateRequiredError.GrantErr` from `Unwrap`, or `Verify`'s zero grant as
   anything else below the floor: a caller dispatching on sentinels must read one
   answer, "update" (ADR 0271).

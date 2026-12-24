@@ -728,8 +728,11 @@ files:
       - (*Service).authorise
       - (*Service).currentRoster
       - (*Service).rosterFrom
+      - subjectMatch
       - (*Service).matchSubject
-      - (*Service).prove
+      - (*Service).identify
+      - (*Service).previousHolder
+      - provePossession
       - regularFile
       - closeBestEffort
       - (*Service).fetch
@@ -1574,6 +1577,39 @@ functions:
   - name: NewServiceWithOrigins
     params: client Getter, identity coreent.Identity, vendor []byte, origins []coreent.OriginValue
     results: "*Service"
+  - doc: |-
+      provePossession demands a possession proof, bound to the authorised fingerprint when the
+      identity can accept one.
+
+      # What the two calls claim, and why they are different claims
+
+      coreent.Identity's three methods cannot express "prove possession of the key
+      the roster authorised". The engine asks Fingerprint what this machine
+      presents, compares that answer itself, and then asks ProvePossession for a
+      proof — so the authorised value never traverses the port and the
+      implementation signs with whatever it finds on the SECOND call. Anything that
+      replaced the material in between (a rotation, a remounted volume, a deliberate
+      swap) is signed for, and the implementation had no way to notice: the strongest
+      thing it can do unaided is remember the key object across the two calls and
+      refuse a proof with nothing remembered, which detects a change without ever
+      learning what the key was supposed to be.
+
+      coreent.BoundProver carries the missing half, and is a SIBLING rather than a
+      fourth parameter on ProvePossession because Identity is reachable through a
+      pkg/v1 alias — ADR 0039, with ADR 0040 §4 removing the v0 licence from
+      interfaces. See BoundProver's own comment for why widening would not even buy
+      the guarantee that tempts it.
+
+      # Why the fallback is not a weakening
+
+      An identity that does not implement the sibling gets exactly the behaviour it
+      had: the same call, the same refusal, the same window between the two. This
+      function cannot close that window for an implementation that has not asked to
+      have it closed, and a type assertion is how the absence is discovered — the
+      same shape ADR 0052 uses for Deadliner and ADR 0049 for EntryFetcher.
+    name: provePossession
+    params: holder coreent.Identity, subject, authorised string
+    results: error
   - doc: |-
       regularFile reports whether path is a regular file, following symlinks.
 
@@ -2952,41 +2988,26 @@ types:
         name: matchSubject
         params: roster *coreent.RosterValue, subject string, now time.Time
         recv: s *Service
-        results: matched coreent.SubjectValue, err error
+        results: matched subjectMatch, err error
       - doc: |-
-          prove demands a possession proof, bound to the authorised fingerprint when the
-          identity can accept one.
-
-          # What the two calls claim, and why they are different claims
-
-          coreent.Identity's three methods cannot express "prove possession of the key
-          the roster authorised". The engine asks Fingerprint what this machine
-          presents, compares that answer itself, and then asks ProvePossession for a
-          proof — so the authorised value never traverses the port and the
-          implementation signs with whatever it finds on the SECOND call. Anything that
-          replaced the material in between (a rotation, a remounted volume, a deliberate
-          swap) is signed for, and the implementation had no way to notice: the strongest
-          thing it can do unaided is remember the key object across the two calls and
-          refuse a proof with nothing remembered, which detects a change without ever
-          learning what the key was supposed to be.
-
-          coreent.BoundProver carries the missing half, and is a SIBLING rather than a
-          fourth parameter on ProvePossession because Identity is reachable through a
-          pkg/v1 alias — ADR 0039, with ADR 0040 §4 removing the v0 licence from
-          interfaces. See BoundProver's own comment for why widening would not even buy
-          the guarantee that tempts it.
-
-          # Why the fallback is not a weakening
-
-          An identity that does not implement the sibling gets exactly the behaviour it
-          had: the same call, the same refusal, the same window between the two. This
-          function cannot close that window for an implementation that has not asked to
-          have it closed, and a type assertion is how the absence is discovered — the
-          same shape ADR 0052 uses for Deadliner and ADR 0049 for EntryFetcher.
-        name: prove
-        params: subject, authorised string
+          identify finds the roster's entry for this subject and which of the machine's
+          keys it publishes. It asks for no proof, so it never uses a private key: what
+          it answers is what the roster says of the key this machine names, not that
+          the machine holds it.
+        name: identify
+        params: roster *coreent.RosterValue, subject string, now time.Time
         recv: s *Service
-        results: error
+        results: match subjectMatch, err error
+      - doc: |-
+          previousHolder returns the key this machine is replacing, when the identity
+          offers one and the roster publishes exactly that one.
+
+          A previous key that is missing, unreadable or not the published one is no
+          answer rather than an error: the refusal then belongs to the current key.
+        name: previousHolder
+        params: subject, published string
+        recv: s *Service
+        results: previous coreent.Identity, ok bool
       - doc: |-
           fetch retrieves one roster artefact, mapping every failure to
           coreent.ErrRosterUnreachable so callers can distinguish "cannot decide" from
@@ -3015,6 +3036,23 @@ types:
         params: raw []byte
         recv: s *Service
     name: Service
+  - doc: |-
+      subjectMatch is what the roster and this machine agree on for one subject,
+      before anything has been proven.
+    fields:
+      - doc: record is the roster's entry for the subject.
+        name: record
+        type: coreent.SubjectValue
+      - doc: holder is the identity whose fingerprint that entry publishes.
+        name: holder
+        type: coreent.Identity
+      - doc: |-
+          previous is whether holder is the key this machine is replacing rather
+          than the one it presents first.
+        name: previous
+        type: bool
+    kind: struct
+    name: subjectMatch
   - fields:
       - doc: Current is the version of the binary that was refused.
         name: Current

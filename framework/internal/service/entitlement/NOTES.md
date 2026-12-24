@@ -35,9 +35,10 @@ runs *before anything reads a date* after three that read dates.
    Actions: mint an OIDC token, verify it against the
    issuer's published RSA keys, then look the account up in the roster. It costs
    no device seat.
-6. Otherwise match the identity: compare the local `Fingerprint` against what the
-   roster publishes, refuse a subject whose own term has closed, then require
-   `ProvePossession`.
+6. Otherwise match the identity: refuse a subject whose own term has closed,
+   compare the local `Fingerprint` against what the roster publishes — on a
+   mismatch, and only then, the key a `PreviousHolder` offers (ADR 0272) — then
+   require `ProvePossession` of the one that matched.
 7. Return a `GrantValue` bounded by the earliest of the verification's lifetime
    and every document it rested on — the roster's expiry, the subject's term,
    and for a CI seat the Actions token's own expiry.
@@ -124,7 +125,7 @@ into a revocation.
   `ProvePossession` — so the authorised value never crossed the port and an
   implementation signed with whatever the second call found. A rotation landing
   mid-verification, a remounted volume or a swapped `<uuid>.pub` was signed for.
-  `(*Service).prove` prefers `coreent.BoundProver` by type assertion and falls
+  `provePossession` prefers `coreent.BoundProver` by type assertion and falls
   back to the three-method call, which is ADR 0052's `Deadliner` mechanism: the
   absence is how a caller discovers which world it is in. The fallback is not a
   weakening and not optional — every implementation written against the frozen

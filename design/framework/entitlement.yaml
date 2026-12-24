@@ -29,6 +29,22 @@ packages:
           window stays open for it, which is said here rather than left to be found.
         name: BoundProver
         target: coreent.BoundProver
+      - doc: |-
+          PreviousHolder is Identity's sibling for a machine that is replacing its key: the
+          roster still names the old one until the vendor publishes the new one.
+
+          Implement it to offer the key you replaced, and the verifier will accept it as
+          long as the roster names it:
+
+          	func (k *MyKeys) Previous(subject string) (previous entitlement.Identity, ok bool)
+
+          The current key always comes first. The previous one is asked for only when the
+          roster publishes another fingerprint than the current key's, it is held to the
+          same proof, and Grant.PreviousKey then says so. Without this interface nothing
+          changes. Keeping the old key until the roster has caught up, and removing it
+          afterwards, is yours. ADR 0272.
+        name: PreviousHolder
+        target: coreent.PreviousHolder
       - doc: Roster is a published, vendor-signed entitlement roster.
         name: Roster
         target: coreent.RosterValue
@@ -1304,6 +1320,39 @@ packages:
                 - type: error
         name: BoundProver
       - doc: |-
+          PreviousHolder is Identity's sibling for a machine that is replacing its key.
+
+          Between the day a machine creates a new key and the day the roster publishes
+          it, the roster still names the old one. The three methods present one key, so a
+          machine that holds both was refused for the whole of that wait. This is how it
+          offers the other one.
+
+          The engine asks only when the current key's fingerprint is not the one the
+          roster publishes, and holds what it gets to the same rules: its fingerprint must
+          be the published one, and it must prove possession, through BoundProver when it
+          implements it. An Identity that does not implement this is unchanged.
+
+          A sibling and not a fourth method for the reason BoundProver is one.
+        interface:
+          methods:
+            - doc: |-
+                Previous returns the identity this machine presented for subject before the
+                current one, and whether there is one.
+
+                It is asked for its Fingerprint and its proof, never for Discover, and an
+                earlier identity it may offer in turn is ignored: one step back, not a
+                history. A nil identity is read as none.
+              in:
+                - name: subject
+                  type: string
+              name: Previous
+              out:
+                - name: previous
+                  type: Identity
+                - name: ok
+                  type: bool
+        name: PreviousHolder
+      - doc: |-
           GrantValue records a verification that succeeded, and how long that
           verification may be remembered.
 
@@ -1434,6 +1483,15 @@ packages:
                 run without reading the token.
               name: CI
               type: CIAccountValue
+            - doc: |-
+                PreviousKey records that the roster still names the key this machine is
+                replacing, and that this key, offered by a PreviousHolder, is the one that
+                proved possession.
+
+                It changes nothing about the grant's authority or its deadline. It exists so
+                the fact can be SAID: the vendor has not published the new key yet.
+              name: PreviousKey
+              type: bool
       - doc: |-
           OriginValue is one publication point for the roster pair.
 

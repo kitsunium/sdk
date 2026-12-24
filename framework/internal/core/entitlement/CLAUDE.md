@@ -20,7 +20,7 @@ else (framework/CLAUDE.md rule 1).
 | File | Role |
 |---|---|
 | `doc.go` | the package comment — kit writes it from the design (ADR 0167) |
-| `entitlement.go` | the `Identity` port and its `BoundProver` sibling |
+| `entitlement.go` | the `Identity` port and its siblings: `BoundProver` (ADR 0092), `PreviousHolder` (ADR 0272) |
 | `roster.go` | `RosterValue` (+ its lookups `SubjectFor` / `CIEntitlementFor`), `SubjectValue`, `CIEntitlementValue`, `RosterLifetime` |
 | `ciaccount.go` | `CIAccountValue` and its roster `Key` (`github:<id>`, `gitlab:<host>:<id>`), `GitLabHost` — which issuers name an instance (ADR 0264) |
 | `grant.go` | `GrantValue` (+ `Deadline` / `Expired`) — what a successful verification hands back — and `GrantDeadline` |
@@ -62,7 +62,7 @@ else (framework/CLAUDE.md rule 1).
 - **The sibling's ABSENCE is documented, not papered over.** An `Identity` that
   does not implement `BoundProver` keeps the window between the two calls open,
   and nothing here can close it for an implementation that has not offered to
-  have it closed. Said in the port's doc comment, in `(*Service).prove`'s, and in
+  have it closed. Said in the port's doc comment, in `provePossession`'s, and in
   ADR 0092 — never guaranteed in one place and caveated in another.
 - **`ErrRosterUnreachable` is not a refusal.** It says "cannot decide", and a
   caller that treats it as "decided no" turns a network outage into a

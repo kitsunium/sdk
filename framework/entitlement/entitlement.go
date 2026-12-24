@@ -161,6 +161,21 @@ type Identity = coreent.Identity
 // window stays open for it, which is said here rather than left to be found.
 type BoundProver = coreent.BoundProver
 
+// PreviousHolder is Identity's sibling for a machine that is replacing its key: the
+// roster still names the old one until the vendor publishes the new one.
+//
+// Implement it to offer the key you replaced, and the verifier will accept it as
+// long as the roster names it:
+//
+//	func (k *MyKeys) Previous(subject string) (previous entitlement.Identity, ok bool)
+//
+// The current key always comes first. The previous one is asked for only when the
+// roster publishes another fingerprint than the current key's, it is held to the
+// same proof, and Grant.PreviousKey then says so. Without this interface nothing
+// changes. Keeping the old key until the roster has caught up, and removing it
+// afterwards, is yours. ADR 0272.
+type PreviousHolder = coreent.PreviousHolder
+
 // Roster is a published, vendor-signed entitlement roster.
 type Roster = coreent.RosterValue
 

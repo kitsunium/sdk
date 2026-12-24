@@ -5791,6 +5791,18 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.PreviousHolder",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/framework/entitlement",
+      "name": "PreviousHolder",
+      "spelled": "coreent.PreviousHolder",
+      "canonical": "github.com/kitsunium/sdk/framework/internal/core/entitlement.PreviousHolder",
+      "owner": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.PreviousHolder",
+      "doc": "PreviousHolder is Identity's sibling for a machine that is replacing its key: the\nroster still names the old one until the vendor publishes the new one.\n\nImplement it to offer the key you replaced, and the verifier will accept it as\nlong as the roster names it:\n\n\tfunc (k *MyKeys) Previous(subject string) (previous entitlement.Identity, ok bool)\n\nThe current key always comes first. The previous one is asked for only when the\nroster publishes another fingerprint than the current key's, it is held to the\nsame proof, and Grant.PreviousKey then says so. Without this interface nothing\nchanges. Keeping the old key until the roster has caught up, and removing it\nafterwards, is yours. ADR 0272.\n",
+      "file": "framework/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/entitlement.Product",
       "kind": "alias",
       "package": "github.com/kitsunium/sdk/framework/entitlement",
@@ -19283,8 +19295,8 @@
       "kind": "type",
       "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
       "name": "GrantValue",
-      "spelled": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool; CI CIAccountValue}",
-      "canonical": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool; CI github.com/kitsunium/sdk/framework/internal/core/entitlement.CIAccountValue}",
+      "spelled": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool; CI CIAccountValue; PreviousKey bool}",
+      "canonical": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool; CI github.com/kitsunium/sdk/framework/internal/core/entitlement.CIAccountValue; PreviousKey bool}",
       "fields": [
         {
           "name": "Subject",
@@ -19310,6 +19322,11 @@
           "name": "CI",
           "type": "CIAccountValue",
           "doc": "CI is the account a CI seat was granted to, and the zero value for a\ndevice. It is what the forge's signed token asserted and the roster\ncovers, so a caller can say which forge and which account authorised the\nrun without reading the token.\n"
+        },
+        {
+          "name": "PreviousKey",
+          "type": "bool",
+          "doc": "PreviousKey records that the roster still names the key this machine is\nreplacing, and that this key, offered by a PreviousHolder, is the one that\nproved possession.\n\nIt changes nothing about the grant's authority or its deadline. It exists so\nthe fact can be SAID: the vendor has not published the new key yet.\n"
         }
       ],
       "doc": "GrantValue records a verification that succeeded, and how long that\nverification may be remembered.\n\nThe timestamp alone is not enough to age against, which is the defect this\ntype carried until NotAfter existed. A grant used to expire at\nVerifiedAt+RosterLifetime and nothing else, so a daemon that happened to\nverify late in a roster's window kept serving for a further 24 hours after\nthat window closed — up to 47 hours after the vendor last signed anything,\nin a scheme whose single dial is a 24-hour bound. It outlived the subject's\nOWN term too: a licence expiring at noon left a daemon that verified at\n11:59 serving until the following day.\n",
@@ -19408,6 +19425,29 @@
       ],
       "doc": "OriginValue is one publication point for the roster pair.\n\nIt carries no trust of its own: the vendor signature over the bytes is\nwhat authorises anything, so an origin is only ever an availability\nchoice. That is precisely why the list can be extended freely — a hostile\nentry gains nothing, and a dead one is skipped.\n",
       "file": "framework/internal/core/entitlement/origin.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.PreviousHolder",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "PreviousHolder",
+      "spelled": "interface{Previous(subject string) (previous Identity, ok bool)}",
+      "canonical": "interface{Previous(subject string) (previous github.com/kitsunium/sdk/framework/internal/core/entitlement.Identity, ok bool)}",
+      "doc": "PreviousHolder is Identity's sibling for a machine that is replacing its key.\n\nBetween the day a machine creates a new key and the day the roster publishes\nit, the roster still names the old one. The three methods present one key, so a\nmachine that holds both was refused for the whole of that wait. This is how it\noffers the other one.\n\nThe engine asks only when the current key's fingerprint is not the one the\nroster publishes, and holds what it gets to the same rules: its fingerprint must\nbe the published one, and it must prove possession, through BoundProver when it\nimplements it. An Identity that does not implement this is unchanged.\n\nA sibling and not a fourth method for the reason BoundProver is one.\n",
+      "file": "framework/internal/core/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.PreviousHolder.Previous",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "Previous",
+      "recv": "PreviousHolder",
+      "spelled": "func(subject string) (previous Identity, ok bool)",
+      "canonical": "func(subject string) (previous github.com/kitsunium/sdk/framework/internal/core/entitlement.Identity, ok bool)",
+      "doc": "Previous returns the identity this machine presented for subject before the\ncurrent one, and whether there is one.\n\nIt is asked for its Fingerprint and its proof, never for Discover, and an\nearlier identity it may offer in turn is ignored: one step back, not a\nhistory. A nil identity is read as none.\n",
+      "file": "framework/internal/core/entitlement/entitlement.go",
       "layer": "framework"
     },
     {

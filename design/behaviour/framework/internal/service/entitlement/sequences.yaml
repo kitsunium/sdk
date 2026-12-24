@@ -3702,7 +3702,9 @@ sequences:
           coreent.GrantValue{
           		Subject:    subject,
           		VerifiedAt: now,
-          		NotAfter:   coreent.GrantDeadline(now, roster.ExpiresAt, matched.ExpiresAt),
+          		NotAfter:   coreent.GrantDeadline(now, roster.ExpiresAt, matched.record.ExpiresAt),
+          		//: Which of the machine's keys the roster names, for the operator.
+          		PreviousKey: matched.previous,
           	}, nil
   - of: (*Service).currentRoster
     participants:
@@ -3796,11 +3798,38 @@ sequences:
         kind: actor
       - id: (*Service).matchSubject
         kind: self
+      - id: s.identify
+        kind: internal
+      - id: provePossession
+        kind: internal
+    steps:
+      - bind: matched, identifyErr
+        eval: s.identify(roster, subject, now)
+        to: s.identify
+      - opt:
+          do:
+            - return: subjectMatch{}, identifyErr
+          when: identifyErr != nil
+      - opt:
+          do:
+            - return: subjectMatch{}, proveErr
+          init:
+            bind: proveErr
+            eval: provePossession(matched.holder, subject, matched.record.Fingerprint)
+            to: provePossession
+          when: proveErr != nil
+      - return: matched, nil
+  - of: (*Service).identify
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).identify
+        kind: self
       - id: roster.SubjectFor
         kind: value
       - id: s.identity.Fingerprint
         kind: value
-      - id: s.prove
+      - id: s.previousHolder
         kind: internal
     steps:
       - bind: want, lookupErr
@@ -3808,12 +3837,12 @@ sequences:
         to: roster.SubjectFor
       - opt:
           do:
-            - return: coreent.SubjectValue{}, lookupErr
+            - return: subjectMatch{}, lookupErr
           when: lookupErr != nil
       - opt:
           do:
             - return: |-
-                coreent.SubjectValue{}, refuse(coreent.ErrLicenseExpired,
+                subjectMatch{}, refuse(coreent.ErrLicenseExpired,
                 			errs.String("subject", subject),
                 			errs.String("expired_at", want.ExpiresAt.UTC().Format(time.RFC3339)))
           when: "!want.ExpiresAt.IsZero() && now.After(want.ExpiresAt)"
@@ -3822,33 +3851,65 @@ sequences:
         to: s.identity.Fingerprint
       - opt:
           do:
-            - return: coreent.SubjectValue{}, printErr
+            - return: subjectMatch{}, printErr
           when: printErr != nil
       - opt:
           do:
-            - return: |-
-                coreent.SubjectValue{}, refuse(coreent.ErrKeyMismatch,
-                			errs.String("subject", subject),
-                			errs.String("condition", "the local fingerprint differs from the one the roster publishes"))
-          when: got != want.Fingerprint
+            - return: "subjectMatch{record: want, holder: s.identity}, nil"
+          when: got == want.Fingerprint
       - opt:
           do:
-            - return: coreent.SubjectValue{}, proveErr
+            - return: "subjectMatch{record: want, holder: previous, previous: true}, nil"
           init:
-            bind: proveErr
-            eval: s.prove(subject, want.Fingerprint)
-            to: s.prove
-          when: proveErr != nil
-      - return: want, nil
-  - of: (*Service).prove
+            bind: previous, ok
+            eval: s.previousHolder(subject, want.Fingerprint)
+            to: s.previousHolder
+          when: ok
+      - return: |-
+          subjectMatch{}, refuse(coreent.ErrKeyMismatch,
+          		errs.String("subject", subject),
+          		errs.String("condition", "the local fingerprint differs from the one the roster publishes"))
+  - of: (*Service).previousHolder
     participants:
       - id: caller
         kind: actor
-      - id: (*Service).prove
+      - id: (*Service).previousHolder
+        kind: self
+      - id: rotating.Previous
+        kind: value
+      - id: previous.Fingerprint
+        kind: value
+    steps:
+      - bind: rotating, offers
+        eval: s.identity.(coreent.PreviousHolder)
+      - opt:
+          do:
+            - return: nil, false
+          when: "!offers"
+      - bind: previous, held
+        eval: rotating.Previous(subject)
+        to: rotating.Previous
+      - opt:
+          do:
+            - return: nil, false
+          when: "!held || previous == nil"
+      - bind: got, printErr
+        eval: previous.Fingerprint(subject)
+        to: previous.Fingerprint
+      - opt:
+          do:
+            - return: nil, false
+          when: printErr != nil || got != published
+      - return: previous, true
+  - of: provePossession
+    participants:
+      - id: caller
+        kind: actor
+      - id: provePossession
         kind: self
       - id: bound.ProvePossessionFor
         kind: value
-      - id: s.identity.ProvePossession
+      - id: holder.ProvePossession
         kind: value
     steps:
       - opt:
@@ -3857,10 +3918,10 @@ sequences:
               to: bound.ProvePossessionFor
           init:
             bind: bound, ok
-            eval: s.identity.(coreent.BoundProver)
+            eval: holder.(coreent.BoundProver)
           when: ok
-      - return: s.identity.ProvePossession(subject)
-        to: s.identity.ProvePossession
+      - return: holder.ProvePossession(subject)
+        to: holder.ProvePossession
   - of: regularFile
     participants:
       - id: caller

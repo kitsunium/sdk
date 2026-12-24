@@ -84,6 +84,7 @@ go_test(
         "oidc_external_test.go",
         "oidc_internal_test.go",
         "possession_internal_test.go",
+        "previous_key_internal_test.go",
         "product_internal_test.go",
         "roster_parse_internal_test.go",
         "roughtime_external_test.go",

@@ -98,6 +98,8 @@ No clock skew is added to the bound. The two-minute allowance exists to ADMIT a 
   - [func \(Identity\) Fingerprint\(subject string\) \(fingerprint string, err error\)](<#Identity.Fingerprint>)
   - [func \(Identity\) ProvePossession\(subject string\) error](<#Identity.ProvePossession>)
 - [type Origin](<#Origin>)
+- [type PreviousHolder](<#PreviousHolder>)
+  - [func \(PreviousHolder\) Previous\(subject string\) \(previous Identity, ok bool\)](<#PreviousHolder.Previous>)
 - [type Product](<#Product>)
   - [func \(\*Product\) DefaultCacheDir\(\) string](<#Product.DefaultCacheDir>)
   - [func \(\*Product\) Label\(\) string](<#Product.Label>)
@@ -732,9 +734,9 @@ Grant is an alias of `github.com/kitsunium/sdk/framework/internal/core/entitleme
 ```go
 type Grant struct {
 	// Subject is the client UUID that was verified.
-	Subject    string
+	Subject     string
 	// VerifiedAt is when the roster was last successfully authenticated.
-	VerifiedAt time.Time
+	VerifiedAt  time.Time
 	// NotAfter is the instant this grant stops authorising anything: the
 	// EARLIEST of the verification's own lifetime and every document the
 	// verification rested on — the roster's expiry, the subject's term, and
@@ -753,7 +755,7 @@ type Grant struct {
 	// Deadline() and not this field: the method resolves that fallback and the
 	// field cannot. Honouring either is the consumer's job — nothing in this
 	// SDK revokes anything when the instant passes. See Expired.
-	NotAfter   time.Time
+	NotAfter    time.Time
 	// Offline records that no origin answered and the decision rested on the
 	// last bundle this machine authenticated.
 	//
@@ -763,12 +765,19 @@ type Grant struct {
 	// be SAID. A binary quietly running on a copy of a document it can no
 	// longer fetch is the one state where "it worked" and "it is still true"
 	// come apart, and the operator is the only party who can act on that.
-	Offline    bool
+	Offline     bool
 	// CI is the account a CI seat was granted to, and the zero value for a
 	// device. It is what the forge's signed token asserted and the roster
 	// covers, so a caller can say which forge and which account authorised the
 	// run without reading the token.
-	CI         CIAccountValue
+	CI          CIAccountValue
+	// PreviousKey records that the roster still names the key this machine is
+	// replacing, and that this key, offered by a PreviousHolder, is the one that
+	// proved possession.
+	//
+	// It changes nothing about the grant's authority or its deadline. It exists so
+	// the fact can be SAID: the vendor has not published the new key yet.
+	PreviousKey bool
 }
 ```
 
@@ -904,6 +913,48 @@ type Origin struct {
 	BundleURL string
 }
 ```
+
+<a name="PreviousHolder"></a>
+## type [PreviousHolder](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
+
+PreviousHolder is Identity's sibling for a machine that is replacing its key: the roster still names the old one until the vendor publishes the new one.
+
+Implement it to offer the key you replaced, and the verifier will accept it as long as the roster names it:
+
+```
+func (k *MyKeys) Previous(subject string) (previous entitlement.Identity, ok bool)
+```
+
+The current key always comes first. The previous one is asked for only when the roster publishes another fingerprint than the current key's, it is held to the same proof, and Grant.PreviousKey then says so. Without this interface nothing changes. Keeping the old key until the roster has caught up, and removing it afterwards, is yours. ADR 0272.
+
+```go
+type PreviousHolder = coreent.PreviousHolder
+```
+
+PreviousHolder is an alias of `github.com/kitsunium/sdk/framework/internal/core/entitlement.PreviousHolder`, declared as:
+
+```go
+type PreviousHolder interface {
+	// Previous returns the identity this machine presented for subject before the
+	// current one, and whether there is one.
+	//
+	// It is asked for its Fingerprint and its proof, never for Discover, and an
+	// earlier identity it may offer in turn is ignored: one step back, not a
+	// history. A nil identity is read as none.
+	Previous(subject string) (previous Identity, ok bool)
+}
+```
+
+<a name="PreviousHolder.Previous"></a>
+### func \(PreviousHolder\) [Previous](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement.go>)
+
+```go
+func (PreviousHolder) Previous(subject string) (previous Identity, ok bool)
+```
+
+Previous returns the identity this machine presented for subject before the current one, and whether there is one.
+
+It is asked for its Fingerprint and its proof, never for Discover, and an earlier identity it may offer in turn is ignored: one step back, not a history. A nil identity is read as none.
 
 <a name="Product"></a>
 ## type [Product](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)

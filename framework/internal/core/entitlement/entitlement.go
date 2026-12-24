@@ -89,3 +89,26 @@ type BoundProver interface {
 	// contract already requires.
 	ProvePossessionFor(subject, authorised string) error
 }
+
+// PreviousHolder is Identity's sibling for a machine that is replacing its key.
+//
+// Between the day a machine creates a new key and the day the roster publishes
+// it, the roster still names the old one. The three methods present one key, so a
+// machine that holds both was refused for the whole of that wait. This is how it
+// offers the other one.
+//
+// The engine asks only when the current key's fingerprint is not the one the
+// roster publishes, and holds what it gets to the same rules: its fingerprint must
+// be the published one, and it must prove possession, through BoundProver when it
+// implements it. An Identity that does not implement this is unchanged.
+//
+// A sibling and not a fourth method for the reason BoundProver is one.
+type PreviousHolder interface {
+	// Previous returns the identity this machine presented for subject before the
+	// current one, and whether there is one.
+	//
+	// It is asked for its Fingerprint and its proof, never for Discover, and an
+	// earlier identity it may offer in turn is ignored: one step back, not a
+	// history. A nil identity is read as none.
+	Previous(subject string) (previous Identity, ok bool)
+}
