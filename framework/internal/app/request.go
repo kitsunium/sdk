@@ -19,6 +19,19 @@ import (
 // it, and a header can be as long as a client likes.
 const maxUserAgent int = 256
 
+const (
+	// redirectAllowed is an endpoint whose response is Empty.
+	redirectAllowed redirectRule = iota
+	// redirectHasBody is an endpoint that declares a response.
+	redirectHasBody
+	// redirectQueued is a queued command: its answer, 202, does not wait for
+	// the handler.
+	redirectQueued
+)
+
+// notOfThisSite is what a refused path answers its caller.
+const notOfThisSite string = "the redirect is not to a path of this site"
+
 // discardLogger is the logger of code running outside any app: it writes
 // nothing.
 var discardLogger = sync.OnceValue(func() logger.Logger {
@@ -62,19 +75,6 @@ type responseKey struct{}
 // redirectRule says whether what a request is for may redirect it, decided by
 // its declaration.
 type redirectRule uint8
-
-const (
-	// redirectAllowed is an endpoint whose response is Empty.
-	redirectAllowed redirectRule = iota
-	// redirectHasBody is an endpoint that declares a response.
-	redirectHasBody
-	// redirectQueued is a queued command: its answer, 202, does not wait for
-	// the handler.
-	redirectQueued
-)
-
-// notOfThisSite is what a refused path answers its caller.
-const notOfThisSite string = "the redirect is not to a path of this site"
 
 // The request-scoped helpers a handler uses: cookies, where the browser goes
 // instead of an answer (ADR 0274), the client's address and user agent, the
