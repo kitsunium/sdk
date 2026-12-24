@@ -72,7 +72,15 @@ const CodeUpdateRequired errs.Code = coreent.CodeUpdateRequired
 // the day it is needed — see Product.Validate.
 const CodeProductInvalid errs.Code = coreent.CodeProductInvalid
 
-// The fourteen sentinels, re-exported so errors.Is answers on them. They are
+// CodeRosterNotCached identifies a machine with no cached roster to read a status
+// from.
+const CodeRosterNotCached errs.Code = coreent.CodeRosterNotCached
+
+// CodeRosterCacheUnreadable identifies a cached roster file that cannot be read as
+// one.
+const CodeRosterCacheUnreadable errs.Code = coreent.CodeRosterCacheUnreadable
+
+// The sixteen sentinels, re-exported so errors.Is answers on them. They are
 // the SAME values core declares, not copies, so a caller may compare across the
 // facade boundary; each also carries the matching Code above, so errs.HasCode
 // and errors.Is are two ways of asking one question.
@@ -133,6 +141,12 @@ var (
 
 	// ErrUpdateRequired identifies a build below the floor the roster mandates.
 	ErrUpdateRequired = coreent.ErrUpdateRequired
+
+	// ErrRosterNotCached identifies a machine with no cached roster to read a status from.
+	ErrRosterNotCached = coreent.ErrRosterNotCached
+
+	// ErrRosterCacheUnreadable identifies a cached roster file that cannot be read as one.
+	ErrRosterCacheUnreadable = coreent.ErrRosterCacheUnreadable
 )
 
 // Identity is the machine's half of the proof. It aliases the core port.
@@ -161,6 +175,21 @@ type Identity = coreent.Identity
 // window stays open for it, which is said here rather than left to be found.
 type BoundProver = coreent.BoundProver
 
+// PreviousOfferer is Identity's sibling for a machine that is replacing its key: the
+// roster still names the old one until the vendor publishes the new one.
+//
+// Implement it to offer the key you replaced, and the verifier will accept it as
+// long as the roster names it:
+//
+//	func (k *MyKeys) OfferPrevious(subject string) (previous entitlement.Identity, ok bool)
+//
+// The current key always comes first. The previous one is asked for only when the
+// roster publishes another fingerprint than the current key's, it is held to the
+// same proof, and Grant.PreviousKey then says so. Without this interface nothing
+// changes. Keeping the old key until the roster has caught up, and removing it
+// afterwards, is yours. ADR 0272.
+type PreviousOfferer = coreent.PreviousOfferer
+
 // Roster is a published, vendor-signed entitlement roster.
 type Roster = coreent.RosterValue
 
@@ -185,6 +214,16 @@ type CIAccount = coreent.CIAccountValue
 //
 // Honouring it is YOURS. See the package comment.
 type Grant = coreent.GrantValue
+
+// Status is what the last cached roster says of the key this machine names, as
+// Service.CachedStatus reports it: the subject, its own term, the roster's signed
+// dates and the version it requires.
+//
+// It is for showing, not for gating. The service read it without a request and
+// without a possession proof, so it is not a [Grant] and never stands in for one:
+// Verify stays the only gate. What the methods of your [Identity] do on the way is
+// yours. ExpiresAt is zero for a license with no end date. ADR 0273.
+type Status = coreent.StatusValue
 
 // Origin is one place a roster is published.
 type Origin = coreent.OriginValue
@@ -277,6 +316,10 @@ type RoughtimeServer = svcent.RoughtimeServerValue
 // about. It exists as a TYPE rather than a message because a caller that cannot
 // read the required version out of the refusal re-runs the upgrade, gets the
 // same refusal, and loops forever.
+//
+// A refusal Verify returns also says what the version kept from being granted:
+// Grant, or GrantErr when the machine is not entitled either (ADR 0271).
+// Neither authorises anything, and errors.Is answers [ErrUpdateRequired] alone.
 type UpdateRequiredError = svcent.UpdateRequiredError
 
 // NewWithGetter returns a verifier whose roster fetches go through client.

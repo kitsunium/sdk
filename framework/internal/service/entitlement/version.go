@@ -101,6 +101,16 @@ type UpdateRequiredError struct {
 	Current string
 	// Required is the lowest version the roster accepts.
 	Required string
+	// Grant is what Verify would have returned had the version cleared the
+	// floor, or nil when the machine is not entitled either. It authorises
+	// nothing: the refusal stands, and it only tells a machine the vendor would
+	// serve once updated from one it would not.
+	Grant *coreent.GrantValue
+	// GrantErr is why Grant is nil, and nil when Grant is set. It is a field and
+	// not part of the Unwrap chain, so errors.Is answers ErrUpdateRequired on
+	// this refusal and never, say, ErrRevoked. Both fields are nil on a refusal
+	// UpdateRefusal built, since no roster was read for it.
+	GrantErr error
 }
 
 // Error renders both versions: "from what, to what" is the only question
@@ -121,4 +131,16 @@ func (e *UpdateRequiredError) Unwrap() error {
 func UpdateRefusal(current, floor string) error {
 	//: A typed error so the caller can read the floor back, not just show it.
 	return &UpdateRequiredError{Current: current, Required: floor}
+}
+
+// floorRefusal builds the refusal Verify returns, carrying what authorise
+// answered. A grant is carried only when authorise refused nothing.
+func floorRefusal(current, floor string, authorised coreent.GrantValue, authErr error) error {
+	//: Not entitled either: say why, and hand over no grant to misread.
+	if authErr != nil {
+		//: Refused for the version, with the other reason beside it.
+		return &UpdateRequiredError{Current: current, Required: floor, GrantErr: authErr}
+	}
+	//: Entitled but for the version.
+	return &UpdateRequiredError{Current: current, Required: floor, Grant: &authorised}
 }

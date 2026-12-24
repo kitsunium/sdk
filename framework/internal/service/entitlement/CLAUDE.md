@@ -21,7 +21,7 @@ reaches the SDK only through `pkg/v1/*` and `internal/kernel/errs`
 
 | File | Role |
 |---|---|
-| `service.go` | the `Service` handle, `Verify`, the origin fallback, `matchSubject` |
+| `service.go` | the `Service` handle, `Verify`, the origin fallback, `identify` (which key the roster names) then `matchSubject` (its proof) |
 | `anchors.go` | the ORDERED list of vendor keys this verifier accepts, its bound, and the two readers |
 | `roster_parse.go` | `ParseRoster` — two documents, raw + detached signature |
 | `crypto.go` | the crypto domain's operations, asked through `pkg/v1/crypto/sign` and `pkg/v1/crypto/hash` (ADR 0158 §2): `verifiedBy`, the package's one ed25519 check (roster, bundle, Roughtime); `payloadDigest`, the SHA-256 a mark compares; `sha512Prefix`, a Roughtime Merkle node. RS256 is not here — see `oidc.go` |
@@ -36,8 +36,9 @@ reaches the SDK only through `pkg/v1/*` and `internal/kernel/errs`
 | `jwks.go` | the issuer's published RSA keys |
 | `oidc.go` | the token's claim set and its strict decoding |
 | `roughtime*.go` | signed network time — advisory, fail-open, servers ship empty |
+| `status.go` | `CachedStatus` — what the cached roster says of the key this machine names, through `Verify`'s own checks up to `identify`; of its own, no network, no write, no guard, no proof; what the `Identity`'s methods do is their author's (ADR 0273) |
 | `verified_bundle.go` | `LastVerifiedBundle` — a copy of the bytes last accepted, for a caller that hands them on; filled by `rosterFrom` and `cachedRoster` only, after their last refusal (ADR 0268) |
-| `version.go` | the version floor a roster can mandate |
+| `version.go` | the version floor a roster can mandate; `UpdateRequiredError` also carries the grant `authorise` gave, or why it gave none (ADR 0271) |
 | `product.go` | `ProductValue`, `Label`, `PublishedOrigins`, `Validate` |
 | `gen_codes.go` | the one code this implementation owns, `0.3.67.*`, and its sentinel — written by kit gen from `design/framework/entitlement.yaml` (ADR 0164) |
 | `wrap.go` | `refuse` / `classify` / `classifyForeign` / `annotate`, plus `diagnose` |
@@ -70,9 +71,9 @@ on a real job, ADR 0264 §5), so the same exposure is 3 h 02 there.
 
 ### Errors
 
-Fourteen sentinels, all `errs.Define`-typed in `framework/internal/core/entitlement`,
+Sixteen sentinels, all `errs.Define`-typed in `framework/internal/core/entitlement`,
 range `0.2.35.*`. `errors.Is` and `errs.HasCode` both work through the
-wrapping. A fifteenth code, `CodeProductInvalid`, has no sentinel: `Validate`
+wrapping. One more code, `CodeProductInvalid`, has no sentinel: `Validate`
 mints one error per failure with `errs.Wrap`, because the caller needs to know
 WHICH assertion the product failed.
 
@@ -84,6 +85,7 @@ WHICH assertion the product failed.
 | CI | `ErrCIUnverifiable`, `ErrCIUnknownKey`, `ErrCINotEntitled` | fall back to a device seat |
 | tamper | `ErrRosterUnsigned`, `ErrClockRegressed` | do not retry |
 | other | `ErrRosterStale`, `ErrUpdateRequired` | refresh, or upgrade |
+| `CachedStatus` only | `ErrRosterNotCached`, `ErrRosterCacheUnreadable` | verify online once; if the second persists, repair the cache path or its permissions |
 | construction | `CodeProductInvalid` (no sentinel) | fix the product's origin list |
 
 ### Identity
@@ -148,6 +150,16 @@ it.
 - Call `keepVerifiedBundle` before the last refusal, or from `rememberRoster`:
   that one also returns with nothing installed, and what it was given may still
   be refused. `Test_Service_LastVerifiedBundle_ignoresARefusedDocument` pins it.
+- Ask `PreviousOfferer` for a key before the current one was read and found not to
+  be the published one, or let its failure replace the current key's refusal: a
+  fault of the current key must be reported, not worked around (ADR 0272).
+- Give `CachedStatus` a check of its own, the cache guard, `keepVerifiedBundle` or a
+  proof. It shares `readCappedFile`, `judgeClock`, `parseBundleAnyAnchor` and
+  `identify` with `Verify`, and `Test_Service_CachedStatus_touchesNothing` compares
+  the directory before and after (ADR 0273).
+- Return `UpdateRequiredError.GrantErr` from `Unwrap`, or `Verify`'s zero grant as
+  anything else below the floor: a caller dispatching on sentinels must read one
+  answer, "update" (ADR 0271).
 - Add a JWKS cache, or a refresh keyed on an unknown `kid`, without reading the
   three tests named above first. The absence is the mechanism: it is what makes a
   rotation a non-event, and the refresh is the repair for the staleness only a

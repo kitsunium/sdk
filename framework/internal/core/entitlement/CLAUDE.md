@@ -5,7 +5,7 @@
 
 The contract for deciding whether this machine is entitled to run this build
 (ADR 0079): the one port the decision needs from its environment, the values a
-vendor-signed roster carries, and the fourteen sentinels a refusal can name.
+vendor-signed roster carries, and the sixteen sentinels a refusal can name.
 Interfaces and immutable values only.
 
 Code range `0.2.35.*` (`0x00_02_23_*`), owned solely by this package. It is a
@@ -20,12 +20,13 @@ else (framework/CLAUDE.md rule 1).
 | File | Role |
 |---|---|
 | `doc.go` | the package comment — kit writes it from the design (ADR 0167) |
-| `entitlement.go` | the `Identity` port and its `BoundProver` sibling |
+| `entitlement_interface.go` | the `Identity` port and its siblings: `BoundProver` (ADR 0092), `PreviousOfferer`, which offers the key a machine is replacing (ADR 0272) |
 | `roster.go` | `RosterValue` (+ its lookups `SubjectFor` / `CIEntitlementFor`), `SubjectValue`, `CIEntitlementValue`, `RosterLifetime` |
 | `ciaccount.go` | `CIAccountValue` and its roster `Key` (`github:<id>`, `gitlab:<host>:<id>`), `GitLabHost` — which issuers name an instance (ADR 0264) |
 | `grant.go` | `GrantValue` (+ `Deadline` / `Expired`) — what a successful verification hands back — and `GrantDeadline` |
+| `status.go` | `StatusValue` — what a cached roster says, never a grant (ADR 0273) |
 | `origin.go` | `OriginValue` — one place a roster is published |
-| `gen_codes.go` | the range (fifteen codes) and its fourteen sentinels — written by kit gen from `design/framework/entitlement.yaml` (ADR 0164) |
+| `gen_codes.go` | the range (seventeen codes) and its sixteen sentinels — written by kit gen from `design/framework/entitlement.yaml` (ADR 0164) |
 | `grant_internal_test.go` | the three dates a grant is bounded by |
 | `roster_internal_test.go` | the public/private split of both roster lookups |
 | `port_internal_test.go` | the freeze, guarded by a compile rather than by a comment |
@@ -62,7 +63,7 @@ else (framework/CLAUDE.md rule 1).
 - **The sibling's ABSENCE is documented, not papered over.** An `Identity` that
   does not implement `BoundProver` keeps the window between the two calls open,
   and nothing here can close it for an implementation that has not offered to
-  have it closed. Said in the port's doc comment, in `(*Service).prove`'s, and in
+  have it closed. Said in the port's doc comment, in `provePossession`'s, and in
   ADR 0092 — never guaranteed in one place and caveated in another.
 - **`ErrRosterUnreachable` is not a refusal.** It says "cannot decide", and a
   caller that treats it as "decided no" turns a network outage into a

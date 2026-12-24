@@ -102,7 +102,7 @@
 // it is oidc.go's, and its doc comment says why it stays local.
 //
 // Package entitlement — the one error code this IMPLEMENTATION owns and the
-// sentinel that carries it, as opposed to the fifteen the CONTRACT declares in
+// sentinel that carries it, as opposed to the seventeen the CONTRACT declares in
 // framework/internal/core/entitlement.
 //
 // The split is the same one ADR 0079 drew through the domain: core names the

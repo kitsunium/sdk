@@ -52,6 +52,13 @@ type GrantValue struct {
 	// covers, so a caller can say which forge and which account authorised the
 	// run without reading the token.
 	CI CIAccountValue
+	// PreviousKey records that the roster still names the key this machine is
+	// replacing, and that this key, offered by a PreviousOfferer, is the one that
+	// proved possession.
+	//
+	// It changes nothing about the grant's authority or its deadline. It exists so
+	// the fact can be SAID: the vendor has not published the new key yet.
+	PreviousKey bool
 }
 
 // GrantDeadline computes NotAfter from the verification's own lifetime and

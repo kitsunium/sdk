@@ -46,7 +46,7 @@ A proven CI run costs no device seat, so it is tried before the device path. Eve
 
 Package entitlement — the crypto domain's operations this engine uses: a signature check and two digests, asked through pkg/v1 rather than crypto/\* (ADR 0158 §2). RS256, which the crypto domain has no scheme for, is not here: it is oidc.go's, and its doc comment says why it stays local.
 
-Package entitlement — the one error code this IMPLEMENTATION owns and the sentinel that carries it, as opposed to the fifteen the CONTRACT declares in framework/internal/core/entitlement.
+Package entitlement — the one error code this IMPLEMENTATION owns and the sentinel that carries it, as opposed to the seventeen the CONTRACT declares in framework/internal/core/entitlement.
 
 The split is the same one ADR 0079 drew through the domain: core names the operator situations every implementation of the port must be able to report — revoked, expired, unreachable, no possession — and this range names the failures that exist only because this engine has a cache, a network and a filesystem. A caller matching on the contract's codes is unaffected by anything declared here.
 
@@ -151,6 +151,7 @@ The third, annotate, adds a field to an error whose identity belongs to somebody
   - [func \(\*ProductValue\) Validate\(\) error](<#ProductValue.Validate>)
 - [type RoughtimeServerValue](<#RoughtimeServerValue>)
 - [type Service](<#Service>)
+  - [func \(\*Service\) CachedStatus\(now time.Time\) \(status coreent.StatusValue, err error\)](<#Service.CachedStatus>)
   - [func \(\*Service\) LastVerifiedBundle\(\) \(raw \[\]byte, ok bool\)](<#Service.LastVerifiedBundle>)
   - [func \(\*Service\) Verify\(now time.Time\) \(grant coreent.GrantValue, err error\)](<#Service.Verify>)
   - [func \(\*Service\) WithAnchors\(anchors \[\]\[\]byte\) \*Service](<#Service.WithAnchors>)
@@ -669,6 +670,23 @@ It DOES keep the last bundle it authenticated, which reverses half of an earlier
 type Service struct{}
 ```
 
+<a name="Service.CachedStatus"></a>
+### func \(Service\) [CachedStatus](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/status.go>)
+
+```go
+func (*Service) CachedStatus(now time.Time) (status coreent.StatusValue, err error)
+```
+
+CachedStatus reports what the last roster this machine cached says of the key it names, for a caller that shows a license rather than gates on it.
+
+The service itself makes no request, creates or modifies no file, and asks for no possession proof. It does call the Identity it was given: Discover, Fingerprint and, when that one offers another key, OfferPrevious. What those do is their author's: one that reads the network or uses a private key does so here too.
+
+The roster is checked on every call as Verify checks it: its signature against the same anchors, its window, the local clock against the newest signed instant already known, then the subject's term and the fingerprint. The network time servers are not asked.
+
+A status authorises nothing. It does not say this machine holds the key, a revocation newer than the cached roster is not in it, and a version below RequiredVersion is reported rather than refused. Verify stays the only gate.
+
+Errors come with a zero status: ErrRosterNotCached when nothing is cached, ErrRosterCacheUnreadable when what is there is not a readable roster, ErrRosterUnsigned, ErrRosterStale or ErrClockRegressed when it cannot be trusted now, ErrRevoked, ErrLicenseExpired or ErrKeyMismatch when it does not cover this machine, and ErrNoLicense or ErrAmbiguousLicense when this machine names no single key. Never ErrNoPossession, since nothing is proven, nor ErrRosterUnreachable, since no origin is asked.
+
 <a name="Service.LastVerifiedBundle"></a>
 ### func \(Service\) [LastVerifiedBundle](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/verified_bundle.go>)
 
@@ -691,7 +709,7 @@ func (*Service) Verify(now time.Time) (grant coreent.GrantValue, err error)
 
 Verify performs a full cold verification: fetch, authenticate, match, and prove possession. Every call reaches for the network first — this is the path a fresh process takes — and when no origin answers it falls back to the last bundle this machine authenticated, which is refused by the same signature and window rules that would refuse it over HTTPS. A machine that has never fetched one successfully still cannot start.
 
-The ORDER below is load-bearing, and neither the offline fallback nor the clock ratchet disturbs it. The ratchet runs FIRST, before anything reads a date: a function that is about to compare four deadlines against the local clock should establish that the clock has not been moved before it starts, not after. The mandatory-update floor runs BEFORE the subject is looked up on purpose: an out-of-date binary must be told to upgrade whether or not its licence is also in order, and the upgrade path is the same either way. Because the cached roster is substituted inside currentRoster rather than around it, that floor applies to a cached document exactly as it does to a fetched one — which is what stops an out-of-date binary from skipping it by going offline, including by going offline with a copy in hand.
+The ORDER below is load-bearing, and neither the offline fallback nor the clock ratchet disturbs it. The ratchet runs FIRST, before anything reads a date: a function that is about to compare four deadlines against the local clock should establish that the clock has not been moved before it starts, not after. The mandatory-update floor wins over the subject lookup on purpose: an out-of-date binary must be told to upgrade whether or not its licence is also in order, and the upgrade path is the same either way. The lookup still runs, and the refusal carries its answer (UpdateRequiredError). Because the cached roster is substituted inside currentRoster rather than around it, that floor applies to a cached document exactly as it does to a fetched one — which is what stops an out-of-date binary from skipping it by going offline, including by going offline with a copy in hand.
 
 <a name="Service.WithAnchors"></a>
 ### func \(Service\) [WithAnchors](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/service.go>)
@@ -778,6 +796,16 @@ type UpdateRequiredError struct {
 	Current  string
 	// Required is the lowest version the roster accepts.
 	Required string
+	// Grant is what Verify would have returned had the version cleared the
+	// floor, or nil when the machine is not entitled either. It authorises
+	// nothing: the refusal stands, and it only tells a machine the vendor would
+	// serve once updated from one it would not.
+	Grant    *coreent.GrantValue
+	// GrantErr is why Grant is nil, and nil when Grant is set. It is a field and
+	// not part of the Unwrap chain, so errors.Is answers ErrUpdateRequired on
+	// this refusal and never, say, ErrRevoked. Both fields are nil on a refusal
+	// UpdateRefusal built, since no roster was read for it.
+	GrantErr error
 }
 ```
 

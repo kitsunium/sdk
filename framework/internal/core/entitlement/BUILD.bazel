@@ -7,11 +7,12 @@ go_library(
     srcs = [
         "ciaccount.go",
         "doc.go",
-        "entitlement.go",
+        "entitlement_interface.go",
         "gen_codes.go",
         "grant.go",
         "origin.go",
         "roster.go",
+        "status.go",
     ],
     importpath = "github.com/kitsunium/sdk/framework/internal/core/entitlement",
     visibility = [

@@ -115,7 +115,8 @@ files:
   - decls:
       - Identity
       - BoundProver
-    name: entitlement.go
+      - PreviousOfferer
+    name: entitlement_interface.go
   - decls:
       - GrantValue
       - GrantDeadline
@@ -136,6 +137,9 @@ files:
       - SubjectValue
       - (*RosterValue).SubjectFor
     name: roster.go
+  - decls:
+      - StatusValue
+    name: status.go
 functions:
   - name: GitLabHost
     params: issuer string
@@ -246,6 +250,18 @@ types:
       	// contract already requires.
       	ProvePossessionFor(subject, authorised string) error
       }
+  - kind: named
+    name: PreviousOfferer
+    underlying: |-
+      interface {
+      	// OfferPrevious returns the identity this machine presented for subject before the
+      	// current one, and whether there is one.
+      	//
+      	// It is asked for its Fingerprint and its proof, never for Discover, and an
+      	// earlier identity it may offer in turn is ignored: one step back, not a
+      	// history. A nil identity is read as none.
+      	OfferPrevious(subject string) (previous Identity, ok bool)
+      }
   - fields:
       - doc: Subject is the client UUID that was verified.
         name: Subject
@@ -293,6 +309,15 @@ types:
           run without reading the token.
         name: CI
         type: CIAccountValue
+      - doc: |-
+          PreviousKey records that the roster still names the key this machine is
+          replacing, and that this key, offered by a PreviousOfferer, is the one that
+          proved possession.
+
+          It changes nothing about the grant's authority or its deadline. It exists so
+          the fact can be SAID: the vendor has not published the new key yet.
+        name: PreviousKey
+        type: bool
     kind: struct
     methods:
       - name: Deadline
@@ -454,3 +479,32 @@ types:
         type: time.Time
     kind: struct
     name: SubjectValue
+  - fields:
+      - doc: Subject is the client UUID this machine is enrolled as.
+        name: Subject
+        type: string
+      - doc: |-
+          ExpiresAt closes this subject's own term. The zero value means the roster
+          records no term, which is never an expiry: it is what a caller reads as
+          "no end date".
+        name: ExpiresAt
+        type: time.Time
+      - doc: |-
+          RosterIssuedAt is when the vendor signed the roster that says so. It identifies
+          that roster and gives the age of the answer. It does not say when this machine
+          last verified online: a cached roster can have been copied from another one.
+          It is the signed date and not the cache file's, which anybody can set.
+        name: RosterIssuedAt
+        type: time.Time
+      - doc: |-
+          RosterExpiresAt is when that roster stops being usable offline, and a machine
+          that has not reached an origin by then is refused.
+        name: RosterExpiresAt
+        type: time.Time
+      - doc: |-
+          RequiredVersion is the lowest version the roster accepts, or empty when it
+          mandates none. It is reported and not enforced here; Verify enforces it.
+        name: RequiredVersion
+        type: string
+    kind: struct
+    name: StatusValue

@@ -98,6 +98,8 @@ No clock skew is added to the bound. The two-minute allowance exists to ADMIT a 
   - [func \(Identity\) Fingerprint\(subject string\) \(fingerprint string, err error\)](<#Identity.Fingerprint>)
   - [func \(Identity\) ProvePossession\(subject string\) error](<#Identity.ProvePossession>)
 - [type Origin](<#Origin>)
+- [type PreviousOfferer](<#PreviousOfferer>)
+  - [func \(PreviousOfferer\) OfferPrevious\(subject string\) \(previous Identity, ok bool\)](<#PreviousOfferer.OfferPrevious>)
 - [type Product](<#Product>)
   - [func \(\*Product\) DefaultCacheDir\(\) string](<#Product.DefaultCacheDir>)
   - [func \(\*Product\) Label\(\) string](<#Product.Label>)
@@ -108,6 +110,7 @@ No clock skew is added to the bound. The two-minute allowance exists to ADMIT a 
   - [func \(\*Roster\) SubjectFor\(uuid string\) \(subject SubjectValue, err error\)](<#Roster.SubjectFor>)
 - [type RoughtimeServer](<#RoughtimeServer>)
 - [type Service](<#Service>)
+  - [func \(\*Service\) CachedStatus\(now time.Time\) \(status coreent.StatusValue, err error\)](<#Service.CachedStatus>)
   - [func \(\*Service\) LastVerifiedBundle\(\) \(raw \[\]byte, ok bool\)](<#Service.LastVerifiedBundle>)
   - [func \(\*Service\) Verify\(now time.Time\) \(grant coreent.GrantValue, err error\)](<#Service.Verify>)
   - [func \(\*Service\) WithAnchors\(anchors \[\]\[\]byte\) \*Service](<#Service.WithAnchors>)
@@ -116,6 +119,7 @@ No clock skew is added to the bound. The two-minute allowance exists to ADMIT a 
   - [func \(\*Service\) WithOrigins\(origins \[\]coreent.OriginValue\) \*Service](<#Service.WithOrigins>)
   - [func \(\*Service\) WithTimeServers\(servers \[\]RoughtimeServerValue\) \*Service](<#Service.WithTimeServers>)
   - [func \(\*Service\) WithVersion\(version string\) \*Service](<#Service.WithVersion>)
+- [type Status](<#Status>)
 - [type Subject](<#Subject>)
 - [type UpdateRequiredError](<#UpdateRequiredError>)
   - [func \(\*UpdateRequiredError\) Error\(\) string](<#UpdateRequiredError.Error>)
@@ -261,6 +265,28 @@ CodeRevoked identifies a subject absent from a roster that was itself valid.
 Initialised with `github.com/kitsunium/sdk/framework/internal/core/entitlement.CodeRevoked`.
 
 Code `0.2.35.4`
+
+<a name="CodeRosterCacheUnreadable"></a>
+```go
+const CodeRosterCacheUnreadable errs.Code = 140049
+```
+
+CodeRosterCacheUnreadable identifies a cached roster file that cannot be read as one.
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/core/entitlement.CodeRosterCacheUnreadable`.
+
+Code `0.2.35.17`
+
+<a name="CodeRosterNotCached"></a>
+```go
+const CodeRosterNotCached errs.Code = 140048
+```
+
+CodeRosterNotCached identifies a machine with no cached roster to read a status from.
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/core/entitlement.CodeRosterNotCached`.
+
+Code `0.2.35.16`
 
 <a name="CodeRosterStale"></a>
 ```go
@@ -426,6 +452,28 @@ ErrRevoked identifies a subject absent from a roster that was itself valid.
 Initialised with `github.com/kitsunium/sdk/framework/internal/core/entitlement.ErrRevoked`.
 
 Code `0.2.35.4` · reason `REVOKED` · public "this entitlement has been revoked"
+
+<a name="ErrRosterCacheUnreadable"></a>
+```go
+var ErrRosterCacheUnreadable *errs.Error
+```
+
+ErrRosterCacheUnreadable identifies a cached roster file that cannot be read as one.
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/core/entitlement.ErrRosterCacheUnreadable`.
+
+Code `0.2.35.17` · reason `ROSTER_CACHE_UNREADABLE` · public "the cached roster could not be read"
+
+<a name="ErrRosterNotCached"></a>
+```go
+var ErrRosterNotCached *errs.Error
+```
+
+ErrRosterNotCached identifies a machine with no cached roster to read a status from.
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/core/entitlement.ErrRosterNotCached`.
+
+Code `0.2.35.16` · reason `ROSTER_NOT_CACHED` · public "no roster is cached on this machine"
 
 <a name="ErrRosterStale"></a>
 ```go
@@ -593,7 +641,7 @@ type BoundProver interface {
 ```
 
 <a name="BoundProver.ProvePossessionFor"></a>
-### func \(BoundProver\) [ProvePossessionFor](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement.go>)
+### func \(BoundProver\) [ProvePossessionFor](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
 
 ```go
 func (BoundProver) ProvePossessionFor(subject string, authorised string) error
@@ -732,9 +780,9 @@ Grant is an alias of `github.com/kitsunium/sdk/framework/internal/core/entitleme
 ```go
 type Grant struct {
 	// Subject is the client UUID that was verified.
-	Subject    string
+	Subject     string
 	// VerifiedAt is when the roster was last successfully authenticated.
-	VerifiedAt time.Time
+	VerifiedAt  time.Time
 	// NotAfter is the instant this grant stops authorising anything: the
 	// EARLIEST of the verification's own lifetime and every document the
 	// verification rested on — the roster's expiry, the subject's term, and
@@ -753,7 +801,7 @@ type Grant struct {
 	// Deadline() and not this field: the method resolves that fallback and the
 	// field cannot. Honouring either is the consumer's job — nothing in this
 	// SDK revokes anything when the instant passes. See Expired.
-	NotAfter   time.Time
+	NotAfter    time.Time
 	// Offline records that no origin answered and the decision rested on the
 	// last bundle this machine authenticated.
 	//
@@ -763,12 +811,19 @@ type Grant struct {
 	// be SAID. A binary quietly running on a copy of a document it can no
 	// longer fetch is the one state where "it worked" and "it is still true"
 	// come apart, and the operator is the only party who can act on that.
-	Offline    bool
+	Offline     bool
 	// CI is the account a CI seat was granted to, and the zero value for a
 	// device. It is what the forge's signed token asserted and the roster
 	// covers, so a caller can say which forge and which account authorised the
 	// run without reading the token.
-	CI         CIAccountValue
+	CI          CIAccountValue
+	// PreviousKey records that the roster still names the key this machine is
+	// replacing, and that this key, offered by a PreviousOfferer, is the one that
+	// proved possession.
+	//
+	// It changes nothing about the grant's authority or its deadline. It exists so
+	// the fact can be SAID: the vendor has not published the new key yet.
+	PreviousKey bool
 }
 ```
 
@@ -850,7 +905,7 @@ type Identity interface {
 ```
 
 <a name="Identity.Discover"></a>
-### func \(Identity\) [Discover](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement.go>)
+### func \(Identity\) [Discover](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
 
 ```go
 func (Identity) Discover() (subject string, err error)
@@ -861,7 +916,7 @@ Discover returns the subject identifier this machine is enrolled as.
 It refuses rather than choosing when more than one identity is present: picking one silently would make revocation unverifiable, since the operator could not tell which identity was checked.
 
 <a name="Identity.Fingerprint"></a>
-### func \(Identity\) [Fingerprint](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement.go>)
+### func \(Identity\) [Fingerprint](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
 
 ```go
 func (Identity) Fingerprint(subject string) (fingerprint string, err error)
@@ -870,7 +925,7 @@ func (Identity) Fingerprint(subject string) (fingerprint string, err error)
 Fingerprint returns the published fingerprint of the subject's public key, in whatever spelling the roster uses. It is compared by byte equality against the roster's entry and never parsed.
 
 <a name="Identity.ProvePossession"></a>
-### func \(Identity\) [ProvePossession](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement.go>)
+### func \(Identity\) [ProvePossession](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
 
 ```go
 func (Identity) ProvePossession(subject string) error
@@ -904,6 +959,48 @@ type Origin struct {
 	BundleURL string
 }
 ```
+
+<a name="PreviousOfferer"></a>
+## type [PreviousOfferer](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
+
+PreviousOfferer is Identity's sibling for a machine that is replacing its key: the roster still names the old one until the vendor publishes the new one.
+
+Implement it to offer the key you replaced, and the verifier will accept it as long as the roster names it:
+
+```
+func (k *MyKeys) OfferPrevious(subject string) (previous entitlement.Identity, ok bool)
+```
+
+The current key always comes first. The previous one is asked for only when the roster publishes another fingerprint than the current key's, it is held to the same proof, and Grant.PreviousKey then says so. Without this interface nothing changes. Keeping the old key until the roster has caught up, and removing it afterwards, is yours. ADR 0272.
+
+```go
+type PreviousOfferer = coreent.PreviousOfferer
+```
+
+PreviousOfferer is an alias of `github.com/kitsunium/sdk/framework/internal/core/entitlement.PreviousOfferer`, declared as:
+
+```go
+type PreviousOfferer interface {
+	// OfferPrevious returns the identity this machine presented for subject before the
+	// current one, and whether there is one.
+	//
+	// It is asked for its Fingerprint and its proof, never for Discover, and an
+	// earlier identity it may offer in turn is ignored: one step back, not a
+	// history. A nil identity is read as none.
+	OfferPrevious(subject string) (previous Identity, ok bool)
+}
+```
+
+<a name="PreviousOfferer.OfferPrevious"></a>
+### func \(PreviousOfferer\) [OfferPrevious](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
+
+```go
+func (PreviousOfferer) OfferPrevious(subject string) (previous Identity, ok bool)
+```
+
+OfferPrevious returns the identity this machine presented for subject before the current one, and whether there is one.
+
+It is asked for its Fingerprint and its proof, never for Discover, and an earlier identity it may offer in turn is ignored: one step back, not a history. A nil identity is read as none.
 
 <a name="Product"></a>
 ## type [Product](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
@@ -1162,6 +1259,23 @@ Service is an alias of `github.com/kitsunium/sdk/framework/internal/service/enti
 type Service struct{}
 ```
 
+<a name="Service.CachedStatus"></a>
+### func \(Service\) [CachedStatus](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/status.go>)
+
+```go
+func (*Service) CachedStatus(now time.Time) (status coreent.StatusValue, err error)
+```
+
+CachedStatus reports what the last roster this machine cached says of the key it names, for a caller that shows a license rather than gates on it.
+
+The service itself makes no request, creates or modifies no file, and asks for no possession proof. It does call the Identity it was given: Discover, Fingerprint and, when that one offers another key, OfferPrevious. What those do is their author's: one that reads the network or uses a private key does so here too.
+
+The roster is checked on every call as Verify checks it: its signature against the same anchors, its window, the local clock against the newest signed instant already known, then the subject's term and the fingerprint. The network time servers are not asked.
+
+A status authorises nothing. It does not say this machine holds the key, a revocation newer than the cached roster is not in it, and a version below RequiredVersion is reported rather than refused. Verify stays the only gate.
+
+Errors come with a zero status: ErrRosterNotCached when nothing is cached, ErrRosterCacheUnreadable when what is there is not a readable roster, ErrRosterUnsigned, ErrRosterStale or ErrClockRegressed when it cannot be trusted now, ErrRevoked, ErrLicenseExpired or ErrKeyMismatch when it does not cover this machine, and ErrNoLicense or ErrAmbiguousLicense when this machine names no single key. Never ErrNoPossession, since nothing is proven, nor ErrRosterUnreachable, since no origin is asked.
+
 <a name="Service.LastVerifiedBundle"></a>
 ### func \(Service\) [LastVerifiedBundle](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/verified_bundle.go>)
 
@@ -1184,7 +1298,7 @@ func (*Service) Verify(now time.Time) (grant coreent.GrantValue, err error)
 
 Verify performs a full cold verification: fetch, authenticate, match, and prove possession. Every call reaches for the network first — this is the path a fresh process takes — and when no origin answers it falls back to the last bundle this machine authenticated, which is refused by the same signature and window rules that would refuse it over HTTPS. A machine that has never fetched one successfully still cannot start.
 
-The ORDER below is load-bearing, and neither the offline fallback nor the clock ratchet disturbs it. The ratchet runs FIRST, before anything reads a date: a function that is about to compare four deadlines against the local clock should establish that the clock has not been moved before it starts, not after. The mandatory-update floor runs BEFORE the subject is looked up on purpose: an out-of-date binary must be told to upgrade whether or not its licence is also in order, and the upgrade path is the same either way. Because the cached roster is substituted inside currentRoster rather than around it, that floor applies to a cached document exactly as it does to a fetched one — which is what stops an out-of-date binary from skipping it by going offline, including by going offline with a copy in hand.
+The ORDER below is load-bearing, and neither the offline fallback nor the clock ratchet disturbs it. The ratchet runs FIRST, before anything reads a date: a function that is about to compare four deadlines against the local clock should establish that the clock has not been moved before it starts, not after. The mandatory-update floor wins over the subject lookup on purpose: an out-of-date binary must be told to upgrade whether or not its licence is also in order, and the upgrade path is the same either way. The lookup still runs, and the refusal carries its answer (UpdateRequiredError). Because the cached roster is substituted inside currentRoster rather than around it, that floor applies to a cached document exactly as it does to a fetched one — which is what stops an out-of-date binary from skipping it by going offline, including by going offline with a copy in hand.
 
 <a name="Service.WithAnchors"></a>
 ### func \(Service\) [WithAnchors](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/service.go>)
@@ -1258,6 +1372,41 @@ WithVersion records the binary's own version so Verify can apply the roster's ma
 
 It is a separate call rather than a constructor parameter because pkg/license must not import the command package that owns the version string, and because a caller with nothing to declare — a test, a tool embedding the check — should not have to invent one.
 
+<a name="Status"></a>
+## type [Status](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
+
+Status is what the last cached roster says of the key this machine names, as Service.CachedStatus reports it: the subject, its own term, the roster's signed dates and the version it requires.
+
+It is for showing, not for gating. The service read it without a request and without a possession proof, so it is not a [Grant](#Grant) and never stands in for one: Verify stays the only gate. What the methods of your [Identity](#Identity) do on the way is yours. ExpiresAt is zero for a license with no end date. ADR 0273.
+
+```go
+type Status = coreent.StatusValue
+```
+
+Status is an alias of `github.com/kitsunium/sdk/framework/internal/core/entitlement.StatusValue`, declared as:
+
+```go
+type Status struct {
+	// Subject is the client UUID this machine is enrolled as.
+	Subject         string
+	// ExpiresAt closes this subject's own term. The zero value means the roster
+	// records no term, which is never an expiry: it is what a caller reads as
+	// "no end date".
+	ExpiresAt       time.Time
+	// RosterIssuedAt is when the vendor signed the roster that says so. It identifies
+	// that roster and gives the age of the answer. It does not say when this machine
+	// last verified online: a cached roster can have been copied from another one.
+	// It is the signed date and not the cache file's, which anybody can set.
+	RosterIssuedAt  time.Time
+	// RosterExpiresAt is when that roster stops being usable offline, and a machine
+	// that has not reached an origin by then is refused.
+	RosterExpiresAt time.Time
+	// RequiredVersion is the lowest version the roster accepts, or empty when it
+	// mandates none. It is reported and not enforced here; Verify enforces it.
+	RequiredVersion string
+}
+```
+
 <a name="Subject"></a>
 ## type [Subject](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
 
@@ -1288,6 +1437,8 @@ type Subject struct {
 
 UpdateRequiredError carries the two versions a version-floor refusal is about. It exists as a TYPE rather than a message because a caller that cannot read the required version out of the refusal re-runs the upgrade, gets the same refusal, and loops forever.
 
+A refusal Verify returns also says what the version kept from being granted: Grant, or GrantErr when the machine is not entitled either (ADR 0271). Neither authorises anything, and errors.Is answers [ErrUpdateRequired](#ErrUpdateRequired) alone.
+
 ```go
 type UpdateRequiredError = svcent.UpdateRequiredError
 ```
@@ -1300,6 +1451,16 @@ type UpdateRequiredError struct {
 	Current  string
 	// Required is the lowest version the roster accepts.
 	Required string
+	// Grant is what Verify would have returned had the version cleared the
+	// floor, or nil when the machine is not entitled either. It authorises
+	// nothing: the refusal stands, and it only tells a machine the vendor would
+	// serve once updated from one it would not.
+	Grant    *coreent.GrantValue
+	// GrantErr is why Grant is nil, and nil when Grant is set. It is a field and
+	// not part of the Unwrap chain, so errors.Is answers ErrUpdateRequired on
+	// this refusal and never, say, ErrRevoked. Both fields are nil on a refusal
+	// UpdateRefusal built, since no roster was read for it.
+	GrantErr error
 }
 ```
 

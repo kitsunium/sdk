@@ -278,9 +278,10 @@ func NewServiceWithOrigins(client Getter, identity coreent.Identity, vendor []by
 // date: a function that is about to compare four deadlines against the local
 // clock should establish that the clock has not been moved before it starts,
 // not after. The
-// mandatory-update floor runs BEFORE the subject is looked up on purpose: an
+// mandatory-update floor wins over the subject lookup on purpose: an
 // out-of-date binary must be told to upgrade whether or not its licence is
-// also in order, and the upgrade path is the same either way. Because the
+// also in order, and the upgrade path is the same either way. The lookup still
+// runs, and the refusal carries its answer (UpdateRequiredError). Because the
 // cached roster is substituted inside currentRoster rather than around it,
 // that floor applies to a cached document exactly as it does to a fetched one
 // — which is what stops an out-of-date binary from skipping it by going
@@ -315,26 +316,30 @@ func (s *Service) Verify(now time.Time) (grant coreent.GrantValue, err error) {
 		return coreent.GrantValue{}, rosterErr
 	}
 
-	//: The floor is carried by the same signed document, so an out-of-date
-	//: binary cannot skip it by going offline nor forge its way past it.
-	if RequiresUpdate(s.version, roster.RequiredVersion) {
-		//: Name both versions; "from what, to what" is the only question.
-		return coreent.GrantValue{}, UpdateRefusal(s.version, roster.RequiredVersion)
-	}
-
 	//: Which of the two entitlements answers is a decision of its own, and
 	//: keeping it out of here is what leaves this function as the ORDER —
 	//: which is the part that is load-bearing.
 	authorised, authErr := s.authorise(roster, subject, discoverErr, now)
+	//: Recorded in ONE place, on whichever grant came back, so a CI seat and
+	//: a device grant can never disagree about where the roster came from.
+	if authErr == nil {
+		authorised.Offline = offline
+	}
+
+	//: The floor is carried by the same signed document, so an out-of-date
+	//: binary cannot skip it by going offline nor forge its way past it. It is
+	//: judged BEFORE the authorisation's own error is returned: a build below
+	//: the floor is told to update whatever else is wrong, and what else is
+	//: wrong travels inside that refusal.
+	if RequiresUpdate(s.version, roster.RequiredVersion) {
+		//: Name both versions, and what the version kept from being granted.
+		return coreent.GrantValue{}, floorRefusal(s.version, roster.RequiredVersion, authorised, authErr)
+	}
 	//: Propagate whatever refused.
 	if authErr != nil {
 		//: Refused.
 		return coreent.GrantValue{}, authErr
 	}
-
-	//: Recorded in ONE place, on whichever grant came back, so a CI seat and
-	//: a device grant can never disagree about where the roster came from.
-	authorised.Offline = offline
 	//: Entitled.
 	return authorised, nil
 }
@@ -389,7 +394,9 @@ func (s *Service) authorise(roster *coreent.RosterValue, subject string, discove
 	return coreent.GrantValue{
 		Subject:    subject,
 		VerifiedAt: now,
-		NotAfter:   coreent.GrantDeadline(now, roster.ExpiresAt, matched.ExpiresAt),
+		NotAfter:   coreent.GrantDeadline(now, roster.ExpiresAt, matched.record.ExpiresAt),
+		//: Which of the machine's keys the roster names, for the operator.
+		PreviousKey: matched.previous,
 	}, nil
 }
 
@@ -525,24 +532,79 @@ func (s *Service) rosterFrom(origin coreent.OriginValue, now time.Time) (roster 
 	return parsed, nil
 }
 
+// subjectMatch is what the roster and this machine agree on for one subject,
+// before anything has been proven.
+type subjectMatch struct {
+	// record is the roster's entry for the subject.
+	record coreent.SubjectValue
+	// holder is the identity whose fingerprint that entry publishes.
+	holder coreent.Identity
+	// previous is whether holder is the key this machine is replacing rather
+	// than the one it presents first.
+	previous bool
+}
+
 // matchSubject checks the local key against what the roster publishes for
 // this subject, rejects a subject whose own term has closed, then requires a
 // fresh possession proof. Order matters: the cheap comparisons run before the
 // signing round trip.
-func (s *Service) matchSubject(roster *coreent.RosterValue, subject string, now time.Time) (matched coreent.SubjectValue, err error) {
+func (s *Service) matchSubject(roster *coreent.RosterValue, subject string, now time.Time) (matched subjectMatch, err error) {
+	matched, identifyErr := s.identify(roster, subject, now)
+	//: Nothing to prove for a subject the roster refuses or a key it does not name.
+	if identifyErr != nil {
+		//: Propagate the refusal.
+		return subjectMatch{}, identifyErr
+	}
+	//: Possession is the last gate and the one that makes publication safe:
+	//: without it a caller holds only material the roster hands to everyone.
+	//: The fingerprint the roster AUTHORISED is handed over with the request,
+	//: so an implementation that can bind the proof to it does not have to
+	//: infer it from the call above.
+	if proveErr := provePossession(matched.holder, subject, matched.record.Fingerprint); proveErr != nil {
+		//: Holding the published half proves nothing; refuse.
+		return subjectMatch{}, matched.proofRefusal(subject, proveErr)
+	}
+	//: Hand back the roster's record so the caller can bound the grant by
+	//: this subject's own term as well as by the roster's window.
+	return matched, nil
+}
+
+// proofRefusal words the refusal of a key that matched and was not proven.
+//
+// The current key's is the identity's own, unchanged. A previous key's is always
+// ErrNoPossession: an identity whose private half is gone may answer "no
+// license", or "mismatch" when the material moved, and neither is true of a
+// machine that is enrolled and presents another key first.
+func (m *subjectMatch) proofRefusal(subject string, cause error) error {
+	//: The answer callers of the current key have always had.
+	if !m.previous {
+		//: Propagate it verbatim.
+		return cause
+	}
+	//: refuse and not classify: wrapping would keep the identity's own code.
+	return refuse(coreent.ErrNoPossession,
+		errs.String("stage", "prove_previous_key"),
+		errs.String("subject", subject),
+		errs.String("detail", diagnose(cause)))
+}
+
+// identify finds the roster's entry for this subject and which of the machine's
+// keys it publishes. It asks for no proof: what it answers is what the roster says
+// of the key this machine names, not that the machine holds it.
+func (s *Service) identify(roster *coreent.RosterValue, subject string, now time.Time) (match subjectMatch, err error) {
 	want, lookupErr := roster.SubjectFor(subject)
 	//: Absence from a verified roster reports as revoked; SubjectFor's own
 	//: doc explains why that sentinel also covers "never approved".
 	if lookupErr != nil {
 		//: Propagate the refusal.
-		return coreent.SubjectValue{}, lookupErr
+		return subjectMatch{}, lookupErr
 	}
 	//: A subject can outlive its own term even while the roster itself is
 	//: fresh — the two dates bound different things. A zero ExpiresAt means
 	//: no term was recorded, not an instantly-closed one.
 	if !want.ExpiresAt.IsZero() && now.After(want.ExpiresAt) {
 		//: Refuse a subject whose individual term has closed.
-		return coreent.SubjectValue{}, refuse(coreent.ErrLicenseExpired,
+		return subjectMatch{}, refuse(coreent.ErrLicenseExpired,
 			errs.String("subject", subject),
 			errs.String("expired_at", want.ExpiresAt.UTC().Format(time.RFC3339)))
 	}
@@ -551,33 +613,57 @@ func (s *Service) matchSubject(roster *coreent.RosterValue, subject string, now 
 	//: A subject listed upstream but with no local material cannot be matched.
 	if printErr != nil {
 		//: Propagate the absent-licence case.
-		return coreent.SubjectValue{}, printErr
+		return subjectMatch{}, printErr
 	}
 	//: The published fingerprint is the identity; a local key that does not
 	//: match it belongs to someone else. Byte equality, never a parse: the
 	//: roster's spelling is the contract.
-	if got != want.Fingerprint {
-		//: Refuse an identity the roster does not recognise.
-		return coreent.SubjectValue{}, refuse(coreent.ErrKeyMismatch,
-			errs.String("subject", subject),
-			errs.String("condition", "the local fingerprint differs from the one the roster publishes"))
+	if got == want.Fingerprint {
+		//: The key this machine presents first is the published one.
+		return subjectMatch{record: want, holder: s.identity}, nil
 	}
-
-	//: Possession is the last gate and the one that makes publication safe:
-	//: without it a caller holds only material the roster hands to everyone.
-	//: The fingerprint the roster AUTHORISED is handed over with the request,
-	//: so an implementation that can bind the proof to it does not have to
-	//: infer it from the call above.
-	if proveErr := s.prove(subject, want.Fingerprint); proveErr != nil {
-		//: Holding the published half proves nothing; refuse.
-		return coreent.SubjectValue{}, proveErr
+	//: Someone else's, or this machine's own from before a rotation the roster
+	//: has not caught up with.
+	if previous, ok := s.previousIdentity(subject, want.Fingerprint); ok {
+		//: The published key is the one being replaced.
+		return subjectMatch{record: want, holder: previous, previous: true}, nil
 	}
-	//: Hand back the roster's record so the caller can bound the grant by
-	//: this subject's own term as well as by the roster's window.
-	return want, nil
+	//: Refuse an identity the roster does not recognise, in the terms of the
+	//: key this machine presents.
+	return subjectMatch{}, refuse(coreent.ErrKeyMismatch,
+		errs.String("subject", subject),
+		errs.String("condition", "the local fingerprint differs from the one the roster publishes"))
 }
 
-// prove demands a possession proof, bound to the authorised fingerprint when the
+// previousIdentity returns the key this machine is replacing, when the identity
+// offers one and the roster publishes exactly that one.
+//
+// A previous key that is missing, unreadable or not the published one is no
+// answer rather than an error: the refusal then belongs to the current key.
+func (s *Service) previousIdentity(subject, published string) (previous coreent.Identity, ok bool) {
+	rotating, offers := s.identity.(coreent.PreviousOfferer)
+	//: An identity that never rotates does not implement the sibling.
+	if !offers {
+		//: Nothing to try.
+		return nil, false
+	}
+	previous, held := rotating.OfferPrevious(subject)
+	//: A nil identity offered as one is read as none, never dereferenced.
+	if !held || previous == nil {
+		//: Nothing to try.
+		return nil, false
+	}
+	got, printErr := previous.Fingerprint(subject)
+	//: The same byte equality the current key is held to.
+	if printErr != nil || got != published {
+		//: Not the key the roster names.
+		return nil, false
+	}
+	//: The published key, still to be proven.
+	return previous, true
+}
+
+// provePossession demands a possession proof, bound to the authorised fingerprint when the
 // identity can accept one.
 //
 // # What the two calls claim, and why they are different claims
@@ -606,17 +692,17 @@ func (s *Service) matchSubject(roster *coreent.RosterValue, subject string, now 
 // function cannot close that window for an implementation that has not asked to
 // have it closed, and a type assertion is how the absence is discovered — the
 // same shape ADR 0052 uses for Deadliner and ADR 0049 for EntryFetcher.
-func (s *Service) prove(subject, authorised string) error {
+func provePossession(holder coreent.Identity, subject, authorised string) error {
 	//: Prefer the bound proof when the identity can make it: the roster's own
 	//: value, in the roster's own spelling, so the implementation binds rather
 	//: than infers.
-	if bound, ok := s.identity.(coreent.BoundProver); ok {
+	if bound, ok := holder.(coreent.BoundProver); ok {
 		//: Possession of the key the roster authorised.
 		return bound.ProvePossessionFor(subject, authorised)
 	}
 	//: Possession of whatever this machine holds, which is all the three-method
 	//: port can ask for.
-	return s.identity.ProvePossession(subject)
+	return holder.ProvePossession(subject)
 }
 
 // regularFile reports whether path is a regular file, following symlinks.

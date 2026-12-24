@@ -20,6 +20,7 @@ Every code keeps its value (ADR 0160).
 |---|---|---|
 | `Identity` | type alias | `= coreent.Identity` — the three-method port, FROZEN |
 | `BoundProver` | type alias | `= coreent.BoundProver` — the opt-in sibling that binds a proof to the authorised fingerprint (ADR 0092) |
+| `PreviousOfferer` | type alias | `= coreent.PreviousOfferer` — the opt-in sibling that offers the key a machine is replacing; `Grant.PreviousKey` says it answered (ADR 0272) |
 | `Roster` / `Subject` / `CIEntitlement` | type alias | what a signed roster carries |
 | `CIAccount`, `CIProviderGitHub`, `CIProviderGitLab` | type alias, constants | `Grant.CI`: the forge, host and id a CI seat was granted to (ADR 0264) |
 | `Grant` | type alias | what a successful verification hands back — read `Deadline()`, not the `NotAfter` field, to act on it |
@@ -28,14 +29,15 @@ Every code keeps its value (ADR 0160).
 | `Service` | type alias | `= svcent.Service` — the engine handle (ADR 0074) |
 | `New` | func | delegates verbatim to `svcent.NewService` — one anchor, which IS the one-element list |
 | `NewWithAnchors` | func | several vendor keys, ordered, so a signing key can be rotated in band (ADR 0091) |
+| `Status` | type alias | `= coreent.StatusValue` — what `Service.CachedStatus` reports from the cached roster; the service itself uses no network, no write and no proof, the caller's `Identity` answers for its own methods; never a `Grant` (ADR 0273) |
 | `RosterLifetime` | const | 24 h — the window a signed roster stays usable |
-| `Code*` | const | the fifteen codes, for `errs.HasCode` |
-| `Err*` | var | the fourteen sentinels, for `errors.Is` |
+| `Code*` | const | the seventeen codes, for `errs.HasCode` |
+| `Err*` | var | the sixteen sentinels, for `errors.Is`; `ErrRosterNotCached` and `ErrRosterCacheUnreadable` are `CachedStatus`'s alone |
 | `Bundle` | type alias | the one-document roster form, for a caller that serves or caches one |
 | `Getter` | type alias | the roster HTTP surface, substitutable in a consumer's own suite |
 | `BearerFetch` | type alias | `= svcent.BearerFetch` — the one credentialed request (the Actions token mint), what `Service.WithBearerFetch` takes; the default refuses redirects |
 | `RoughtimeServer` | type alias | `= svcent.RoughtimeServerValue` — one Roughtime server and its pinned key, what `Service.WithTimeServers` takes; advisory, off by default, and no server ships |
-| `UpdateRequiredError` | type alias | the version-floor refusal, carrying both versions |
+| `UpdateRequiredError` | type alias | the version-floor refusal, carrying both versions, and the `Grant` the version kept from being given or `GrantErr` (ADR 0271) |
 | `NewWithGetter` | func | a verifier whose fetches go through your client |
 | `RequiresUpdate` / `UpdateRefusal` | func | the version floor, without a Service |
 

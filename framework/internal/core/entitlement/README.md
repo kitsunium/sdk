@@ -51,9 +51,12 @@ Package entitlement - the signed roster: the only statement the binary trusts, a
   - [func \(Identity\) Fingerprint\(subject string\) \(fingerprint string, err error\)](<#Identity.Fingerprint>)
   - [func \(Identity\) ProvePossession\(subject string\) error](<#Identity.ProvePossession>)
 - [type OriginValue](<#OriginValue>)
+- [type PreviousOfferer](<#PreviousOfferer>)
+  - [func \(PreviousOfferer\) OfferPrevious\(subject string\) \(previous Identity, ok bool\)](<#PreviousOfferer.OfferPrevious>)
 - [type RosterValue](<#RosterValue>)
   - [func \(\*RosterValue\) CIEntitlementFor\(accountID string, now time.Time\) \(entitlement CIEntitlementValue, err error\)](<#RosterValue.CIEntitlementFor>)
   - [func \(\*RosterValue\) SubjectFor\(uuid string\) \(subject SubjectValue, err error\)](<#RosterValue.SubjectFor>)
+- [type StatusValue](<#StatusValue>)
 - [type SubjectValue](<#SubjectValue>)
 
 ## Constants
@@ -170,6 +173,24 @@ const CodeRevoked errs.Code = 140036
 CodeRevoked identifies a subject absent from a roster that was itself valid.
 
 Code `0.2.35.4`
+
+<a name="CodeRosterCacheUnreadable"></a>
+```go
+const CodeRosterCacheUnreadable errs.Code = 140049
+```
+
+CodeRosterCacheUnreadable identifies a cached roster file that cannot be read as one.
+
+Code `0.2.35.17`
+
+<a name="CodeRosterNotCached"></a>
+```go
+const CodeRosterNotCached errs.Code = 140048
+```
+
+CodeRosterNotCached identifies a machine with no cached roster to read a status from.
+
+Code `0.2.35.16`
 
 <a name="CodeRosterStale"></a>
 ```go
@@ -314,6 +335,24 @@ ErrRevoked reports that the licence UUID is absent from a roster that was itself
 
 Code `0.2.35.4` · reason `REVOKED` · public "this entitlement has been revoked"
 
+<a name="ErrRosterCacheUnreadable"></a>
+```go
+var ErrRosterCacheUnreadable *errs.Error
+```
+
+ErrRosterCacheUnreadable reports that something sits where the cached roster should be and is not a readable one: damaged, too large, not a regular file or not permitted. It is not a forgery claim, which is ErrRosterUnsigned. A verification that reaches an origin tries to replace the file and succeeds without it, so a path or a permission that prevents the write has to be repaired by hand. Only CachedStatus returns it.
+
+Code `0.2.35.17` · reason `ROSTER_CACHE_UNREADABLE` · public "the cached roster could not be read"
+
+<a name="ErrRosterNotCached"></a>
+```go
+var ErrRosterNotCached *errs.Error
+```
+
+ErrRosterNotCached reports that no roster is cached here, so there is no status to read: no verification has succeeded online on this machine, its cache was cleared, or the verifier was built without one. Only CachedStatus returns it; Verify reports the network instead, as ErrRosterUnreachable.
+
+Code `0.2.35.16` · reason `ROSTER_NOT_CACHED` · public "no roster is cached on this machine"
+
 <a name="ErrRosterStale"></a>
 ```go
 var ErrRosterStale *errs.Error
@@ -389,7 +428,7 @@ Variadic rather than a fourth parameter so the two existing call sites compile u
 checkTiming allows clockSkew when ADMITTING an Actions token, which is the permissive direction and the right one there: refusing a genuine token over two minutes of drift would break a working runner. Adding the same allowance to a BOUND would run the opposite way — it would extend the grant past the proof — so the bound is the claim as written.
 
 <a name="BoundProver"></a>
-## type [BoundProver](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement.go>)
+## type [BoundProver](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
 
 BoundProver is Identity's sibling for the one claim the three methods cannot make: possession of the key the ROSTER authorised, rather than of whatever this machine holds at the moment it is asked.
 
@@ -424,7 +463,7 @@ type BoundProver interface {
 ```
 
 <a name="BoundProver.ProvePossessionFor"></a>
-### func \(BoundProver\) [ProvePossessionFor](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement.go>)
+### func \(BoundProver\) [ProvePossessionFor](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
 
 ```go
 func (BoundProver) ProvePossessionFor(subject string, authorised string) error
@@ -494,9 +533,9 @@ The timestamp alone is not enough to age against, which is the defect this type 
 ```go
 type GrantValue struct {
 	// Subject is the client UUID that was verified.
-	Subject    string
+	Subject     string
 	// VerifiedAt is when the roster was last successfully authenticated.
-	VerifiedAt time.Time
+	VerifiedAt  time.Time
 	// NotAfter is the instant this grant stops authorising anything: the
 	// EARLIEST of the verification's own lifetime and every document the
 	// verification rested on — the roster's expiry, the subject's term, and
@@ -515,7 +554,7 @@ type GrantValue struct {
 	// Deadline() and not this field: the method resolves that fallback and the
 	// field cannot. Honouring either is the consumer's job — nothing in this
 	// SDK revokes anything when the instant passes. See Expired.
-	NotAfter   time.Time
+	NotAfter    time.Time
 	// Offline records that no origin answered and the decision rested on the
 	// last bundle this machine authenticated.
 	//
@@ -525,12 +564,19 @@ type GrantValue struct {
 	// be SAID. A binary quietly running on a copy of a document it can no
 	// longer fetch is the one state where "it worked" and "it is still true"
 	// come apart, and the operator is the only party who can act on that.
-	Offline    bool
+	Offline     bool
 	// CI is the account a CI seat was granted to, and the zero value for a
 	// device. It is what the forge's signed token asserted and the roster
 	// covers, so a caller can say which forge and which account authorised the
 	// run without reading the token.
-	CI         CIAccountValue
+	CI          CIAccountValue
+	// PreviousKey records that the roster still names the key this machine is
+	// replacing, and that this key, offered by a PreviousOfferer, is the one that
+	// proved possession.
+	//
+	// It changes nothing about the grant's authority or its deadline. It exists so
+	// the fact can be SAID: the vendor has not published the new key yet.
+	PreviousKey bool
 }
 ```
 
@@ -575,7 +621,7 @@ A POINTER receiver on a read-only method, which is unusual and deliberate: the s
 It is a method-set change and therefore a source-level API change, named here rather than left to be discovered: Expired is no longer in GrantValue's VALUE method set, so a NON-ADDRESSABLE grant — a map entry, a composite literal used inline — stops compiling against it. Every caller in this repository holds an addressable grant, and pkg/license has no consumer outside the module, which is what makes the trade payable; a released SDK would not.
 
 <a name="Identity"></a>
-## type [Identity](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement.go>)
+## type [Identity](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
 
 Identity is the machine's half of the proof: which subject this machine claims to be, and evidence that it holds the private key the roster publishes a fingerprint for.
 
@@ -610,7 +656,7 @@ type Identity interface {
 ```
 
 <a name="Identity.Discover"></a>
-### func \(Identity\) [Discover](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement.go>)
+### func \(Identity\) [Discover](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
 
 ```go
 func (Identity) Discover() (subject string, err error)
@@ -621,7 +667,7 @@ Discover returns the subject identifier this machine is enrolled as.
 It refuses rather than choosing when more than one identity is present: picking one silently would make revocation unverifiable, since the operator could not tell which identity was checked.
 
 <a name="Identity.Fingerprint"></a>
-### func \(Identity\) [Fingerprint](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement.go>)
+### func \(Identity\) [Fingerprint](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
 
 ```go
 func (Identity) Fingerprint(subject string) (fingerprint string, err error)
@@ -630,7 +676,7 @@ func (Identity) Fingerprint(subject string) (fingerprint string, err error)
 Fingerprint returns the published fingerprint of the subject's public key, in whatever spelling the roster uses. It is compared by byte equality against the roster's entry and never parsed.
 
 <a name="Identity.ProvePossession"></a>
-### func \(Identity\) [ProvePossession](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement.go>)
+### func \(Identity\) [ProvePossession](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
 
 ```go
 func (Identity) ProvePossession(subject string) error
@@ -660,6 +706,40 @@ type OriginValue struct {
 	BundleURL string
 }
 ```
+
+<a name="PreviousOfferer"></a>
+## type [PreviousOfferer](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
+
+PreviousOfferer is Identity's sibling for a machine that is replacing its key.
+
+Between the day a machine creates a new key and the day the roster publishes it, the roster still names the old one. The three methods present one key, so a machine that holds both was refused for the whole of that wait. This is how it offers the other one.
+
+The engine asks only when the current key's fingerprint is not the one the roster publishes, and holds what it gets to the same rules: its fingerprint must be the published one, and it must prove possession, through BoundProver when it implements it. An Identity that does not implement this is unchanged.
+
+A sibling and not a fourth method for the reason BoundProver is one.
+
+```go
+type PreviousOfferer interface {
+	// OfferPrevious returns the identity this machine presented for subject before the
+	// current one, and whether there is one.
+	//
+	// It is asked for its Fingerprint and its proof, never for Discover, and an
+	// earlier identity it may offer in turn is ignored: one step back, not a
+	// history. A nil identity is read as none.
+	OfferPrevious(subject string) (previous Identity, ok bool)
+}
+```
+
+<a name="PreviousOfferer.OfferPrevious"></a>
+### func \(PreviousOfferer\) [OfferPrevious](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
+
+```go
+func (PreviousOfferer) OfferPrevious(subject string) (previous Identity, ok bool)
+```
+
+OfferPrevious returns the identity this machine presented for subject before the current one, and whether there is one.
+
+It is asked for its Fingerprint and its proof, never for Discover, and an earlier identity it may offer in turn is ignored: one step back, not a history. A nil identity is read as none.
 
 <a name="RosterValue"></a>
 ## type [RosterValue](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/roster.go>)
@@ -778,6 +858,35 @@ SubjectFor returns the roster's record for a subject. A missing entry reports Er
 The refused subject travels as a FIELD and not in the sentence. A revocation that quotes back the uuid it refused confirms that uuid to whoever presented it, which is a thing a refusal has no business doing; errs.FieldsOf still hands it to the operator's log.
 
 It is total on a nil receiver, which its sibling CIEntitlementFor has always been. Reachable through the Roster alias in framework/entitlement, where a consumer holding a nil roster got a panic from one method and a refusal from the other.
+
+<a name="StatusValue"></a>
+## type [StatusValue](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/status.go>)
+
+StatusValue is what the last roster this machine cached says of the key it names: whose license it is, until when, and how old the answer is.
+
+It is NOT a grant and nothing in this package accepts one in its place. It was read without asking for a possession proof, so it does not say the machine holds the key, and it is no newer than the roster it came from.
+
+```go
+type StatusValue struct {
+	// Subject is the client UUID this machine is enrolled as.
+	Subject         string
+	// ExpiresAt closes this subject's own term. The zero value means the roster
+	// records no term, which is never an expiry: it is what a caller reads as
+	// "no end date".
+	ExpiresAt       time.Time
+	// RosterIssuedAt is when the vendor signed the roster that says so. It identifies
+	// that roster and gives the age of the answer. It does not say when this machine
+	// last verified online: a cached roster can have been copied from another one.
+	// It is the signed date and not the cache file's, which anybody can set.
+	RosterIssuedAt  time.Time
+	// RosterExpiresAt is when that roster stops being usable offline, and a machine
+	// that has not reached an origin by then is refused.
+	RosterExpiresAt time.Time
+	// RequiredVersion is the lowest version the roster accepts, or empty when it
+	// mandates none. It is reported and not enforced here; Verify enforces it.
+	RequiredVersion string
+}
+```
 
 <a name="SubjectValue"></a>
 ## type [SubjectValue](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/roster.go>)

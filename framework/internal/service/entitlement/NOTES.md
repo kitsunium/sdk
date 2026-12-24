@@ -26,16 +26,19 @@ runs *before anything reads a date* after three that read dates.
    three wins; any that fails is treated like an unreachable one and the loop
    moves on. When none clears them, the last authenticated bundle is replayed
    from the cache (see Offline).
-4. Apply the roster's mandatory-update floor. BEFORE the subject lookup on
+4. Apply the roster's mandatory-update floor. It wins over steps 5 and 6 on
    purpose: an out-of-date binary must be told to upgrade whether or not its
-   licence is also in order.
+   licence is also in order. Those steps still run below the floor, and the
+   refusal carries what they answered — `UpdateRequiredError.Grant` or
+   `GrantErr`, never a second sentinel (ADR 0271).
 5. Try the CI seat — for a GitLab job, ADR 0264 and `gitlab.go`; for GitHub
    Actions: mint an OIDC token, verify it against the
    issuer's published RSA keys, then look the account up in the roster. It costs
    no device seat.
-6. Otherwise match the identity: compare the local `Fingerprint` against what the
-   roster publishes, refuse a subject whose own term has closed, then require
-   `ProvePossession`.
+6. Otherwise match the identity: refuse a subject whose own term has closed,
+   compare the local `Fingerprint` against what the roster publishes — on a
+   mismatch, and only then, the key a `PreviousOfferer` offers (ADR 0272) — then
+   require `ProvePossession` of the one that matched.
 7. Return a `GrantValue` bounded by the earliest of the verification's lifetime
    and every document it rested on — the roster's expiry, the subject's term,
    and for a CI seat the Actions token's own expiry.
@@ -87,6 +90,11 @@ When nothing is cached either, the refusal is `RosterUnreachable` and it names
 the NETWORK. It is not a refusal; a caller that treats it as one turns an outage
 into a revocation.
 
+`CachedStatus` reads the same file for a caller that shows a license rather than
+gates on it (ADR 0273). It runs steps 1, 2 without the network time, 3's checks
+on the cached bytes, and 6 up to the proof, and stops there. Those steps make no
+request and write nothing; the `Identity` they call answers for its own methods.
+
 ## Why-this-shape
 
 - **The anchor is a LIST, and one key had no way out.** `Service.vendor []byte`
@@ -122,7 +130,7 @@ into a revocation.
   `ProvePossession` — so the authorised value never crossed the port and an
   implementation signed with whatever the second call found. A rotation landing
   mid-verification, a remounted volume or a swapped `<uuid>.pub` was signed for.
-  `(*Service).prove` prefers `coreent.BoundProver` by type assertion and falls
+  `provePossession` prefers `coreent.BoundProver` by type assertion and falls
   back to the three-method call, which is ADR 0052's `Deadliner` mechanism: the
   absence is how a caller discovers which world it is in. The fallback is not a
   weakening and not optional — every implementation written against the frozen
@@ -288,7 +296,7 @@ into a revocation.
   control — antivirus, backup, indexer — still can, and that residue is
   accepted and logged rather than retried past.
 - **The public sentence names no particular, and that is the point.** Every
-  refusal here is built with `refuse` or `classify` over one of the fourteen
+  refusal here is built with `refuse` or `classify` over one of the sixteen
   contract sentinels, so `err.Error()` is the wire-safe half and nothing else:
   no url, no host, no path, no subject, no kid. Where it happened travels in
   `Fields`, and `particulars` reads it back.

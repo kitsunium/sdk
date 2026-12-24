@@ -558,7 +558,7 @@ sequences:
         kind: self
       - id: s.holdCacheForRead
         kind: internal
-      - id: s.markFloorNow
+      - id: s.newestMark
         kind: internal
     steps:
       - opt:
@@ -570,6 +570,17 @@ sequences:
           type: markRecord
       - eval: s.holdCacheForRead(func() { mark = s.markWhileHeld() })
         to: s.holdCacheForRead
+      - return: s.newestMark(mark)
+        to: s.newestMark
+  - of: (*Service).newestMark
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).newestMark
+        kind: self
+      - id: s.markFloorNow
+        kind: internal
+    steps:
       - opt:
           do:
             - return: floor.issued
@@ -686,14 +697,20 @@ sequences:
         kind: actor
       - id: (*Service).checkClock
         kind: self
-      - id: s.signedHighWaterMark
+      - id: judgeClock
         kind: internal
+    steps:
+      - return: judgeClock(s.signedHighWaterMark(), now)
+        to: judgeClock
+  - of: judgeClock
+    participants:
+      - id: caller
+        kind: actor
+      - id: judgeClock
+        kind: self
       - id: refuse
         kind: internal
     steps:
-      - bind: mark
-        eval: s.signedHighWaterMark()
-        to: s.signedHighWaterMark
       - opt:
           do:
             - return: nil
@@ -3646,19 +3663,22 @@ sequences:
           do:
             - return: coreent.GrantValue{}, rosterErr
           when: rosterErr != nil
-      - opt:
-          do:
-            - return: coreent.GrantValue{}, UpdateRefusal(s.version, roster.RequiredVersion)
-          when: RequiresUpdate(s.version, roster.RequiredVersion)
       - bind: authorised, authErr
         eval: s.authorise(roster, subject, discoverErr, now)
         to: s.authorise
       - opt:
           do:
+            - set: authorised.Offline
+              value: offline
+          when: authErr == nil
+      - opt:
+          do:
+            - return: coreent.GrantValue{}, floorRefusal(s.version, roster.RequiredVersion, authorised, authErr)
+          when: RequiresUpdate(s.version, roster.RequiredVersion)
+      - opt:
+          do:
             - return: coreent.GrantValue{}, authErr
           when: authErr != nil
-      - set: authorised.Offline
-        value: offline
       - return: authorised, nil
   - of: (*Service).authorise
     participants:
@@ -3699,7 +3719,9 @@ sequences:
           coreent.GrantValue{
           		Subject:    subject,
           		VerifiedAt: now,
-          		NotAfter:   coreent.GrantDeadline(now, roster.ExpiresAt, matched.ExpiresAt),
+          		NotAfter:   coreent.GrantDeadline(now, roster.ExpiresAt, matched.record.ExpiresAt),
+          		//: Which of the machine's keys the roster names, for the operator.
+          		PreviousKey: matched.previous,
           	}, nil
   - of: (*Service).currentRoster
     participants:
@@ -3793,11 +3815,57 @@ sequences:
         kind: actor
       - id: (*Service).matchSubject
         kind: self
+      - id: s.identify
+        kind: internal
+      - id: provePossession
+        kind: internal
+    steps:
+      - bind: matched, identifyErr
+        eval: s.identify(roster, subject, now)
+        to: s.identify
+      - opt:
+          do:
+            - return: subjectMatch{}, identifyErr
+          when: identifyErr != nil
+      - opt:
+          do:
+            - return: subjectMatch{}, matched.proofRefusal(subject, proveErr)
+          init:
+            bind: proveErr
+            eval: provePossession(matched.holder, subject, matched.record.Fingerprint)
+            to: provePossession
+          when: proveErr != nil
+      - return: matched, nil
+  - of: (*subjectMatch).proofRefusal
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*subjectMatch).proofRefusal
+        kind: self
+      - id: refuse
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: cause
+          when: "!m.previous"
+      - return: |-
+          refuse(coreent.ErrNoPossession,
+          		errs.String("stage", "prove_previous_key"),
+          		errs.String("subject", subject),
+          		errs.String("detail", diagnose(cause)))
+        to: refuse
+  - of: (*Service).identify
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).identify
+        kind: self
       - id: roster.SubjectFor
         kind: value
       - id: s.identity.Fingerprint
         kind: value
-      - id: s.prove
+      - id: s.previousIdentity
         kind: internal
     steps:
       - bind: want, lookupErr
@@ -3805,12 +3873,12 @@ sequences:
         to: roster.SubjectFor
       - opt:
           do:
-            - return: coreent.SubjectValue{}, lookupErr
+            - return: subjectMatch{}, lookupErr
           when: lookupErr != nil
       - opt:
           do:
             - return: |-
-                coreent.SubjectValue{}, refuse(coreent.ErrLicenseExpired,
+                subjectMatch{}, refuse(coreent.ErrLicenseExpired,
                 			errs.String("subject", subject),
                 			errs.String("expired_at", want.ExpiresAt.UTC().Format(time.RFC3339)))
           when: "!want.ExpiresAt.IsZero() && now.After(want.ExpiresAt)"
@@ -3819,33 +3887,65 @@ sequences:
         to: s.identity.Fingerprint
       - opt:
           do:
-            - return: coreent.SubjectValue{}, printErr
+            - return: subjectMatch{}, printErr
           when: printErr != nil
       - opt:
           do:
-            - return: |-
-                coreent.SubjectValue{}, refuse(coreent.ErrKeyMismatch,
-                			errs.String("subject", subject),
-                			errs.String("condition", "the local fingerprint differs from the one the roster publishes"))
-          when: got != want.Fingerprint
+            - return: "subjectMatch{record: want, holder: s.identity}, nil"
+          when: got == want.Fingerprint
       - opt:
           do:
-            - return: coreent.SubjectValue{}, proveErr
+            - return: "subjectMatch{record: want, holder: previous, previous: true}, nil"
           init:
-            bind: proveErr
-            eval: s.prove(subject, want.Fingerprint)
-            to: s.prove
-          when: proveErr != nil
-      - return: want, nil
-  - of: (*Service).prove
+            bind: previous, ok
+            eval: s.previousIdentity(subject, want.Fingerprint)
+            to: s.previousIdentity
+          when: ok
+      - return: |-
+          subjectMatch{}, refuse(coreent.ErrKeyMismatch,
+          		errs.String("subject", subject),
+          		errs.String("condition", "the local fingerprint differs from the one the roster publishes"))
+  - of: (*Service).previousIdentity
     participants:
       - id: caller
         kind: actor
-      - id: (*Service).prove
+      - id: (*Service).previousIdentity
+        kind: self
+      - id: rotating.OfferPrevious
+        kind: value
+      - id: previous.Fingerprint
+        kind: value
+    steps:
+      - bind: rotating, offers
+        eval: s.identity.(coreent.PreviousOfferer)
+      - opt:
+          do:
+            - return: nil, false
+          when: "!offers"
+      - bind: previous, held
+        eval: rotating.OfferPrevious(subject)
+        to: rotating.OfferPrevious
+      - opt:
+          do:
+            - return: nil, false
+          when: "!held || previous == nil"
+      - bind: got, printErr
+        eval: previous.Fingerprint(subject)
+        to: previous.Fingerprint
+      - opt:
+          do:
+            - return: nil, false
+          when: printErr != nil || got != published
+      - return: previous, true
+  - of: provePossession
+    participants:
+      - id: caller
+        kind: actor
+      - id: provePossession
         kind: self
       - id: bound.ProvePossessionFor
         kind: value
-      - id: s.identity.ProvePossession
+      - id: holder.ProvePossession
         kind: value
     steps:
       - opt:
@@ -3854,10 +3954,10 @@ sequences:
               to: bound.ProvePossessionFor
           init:
             bind: bound, ok
-            eval: s.identity.(coreent.BoundProver)
+            eval: holder.(coreent.BoundProver)
           when: ok
-      - return: s.identity.ProvePossession(subject)
-        to: s.identity.ProvePossession
+      - return: holder.ProvePossession(subject)
+        to: holder.ProvePossession
   - of: regularFile
     participants:
       - id: caller
@@ -3967,6 +4067,127 @@ sequences:
                 			errs.Int("got_bytes", len(data)))
           when: int64(len(data)) > maxArtefactBytes
       - return: data, nil
+  - of: (*Service).CachedStatus
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).CachedStatus
+        kind: self
+      - id: s.identity.Discover
+        kind: value
+      - id: s.readForStatus
+        kind: internal
+      - id: judgeClock
+        kind: internal
+      - id: parseBundleAnyAnchor
+        kind: internal
+      - id: s.identify
+        kind: internal
+    steps:
+      - bind: subject, discoverErr
+        eval: s.identity.Discover()
+        to: s.identity.Discover
+      - opt:
+          do:
+            - return: coreent.StatusValue{}, discoverErr
+          when: discoverErr != nil
+      - bind: raw, readErr
+        eval: s.readForStatus()
+        to: s.readForStatus
+      - opt:
+          do:
+            - return: coreent.StatusValue{}, readErr
+          when: readErr != nil
+      - opt:
+          do:
+            - return: coreent.StatusValue{}, clockErr
+          init:
+            bind: clockErr
+            eval: judgeClock(s.newestMark(bundleMarkAnyAnchor(raw, s.anchors)), now)
+            to: judgeClock
+          when: clockErr != nil
+      - bind: roster, parseErr
+        eval: parseBundleAnyAnchor(raw, s.anchors, now)
+        to: parseBundleAnyAnchor
+      - opt:
+          do:
+            - return: coreent.StatusValue{}, cacheRefusal(parseErr)
+          when: parseErr != nil
+      - bind: match, matchErr
+        eval: s.identify(roster, subject, now)
+        to: s.identify
+      - opt:
+          do:
+            - return: coreent.StatusValue{}, matchErr
+          when: matchErr != nil
+      - return: |-
+          coreent.StatusValue{
+          		Subject:         subject,
+          		ExpiresAt:       match.record.ExpiresAt,
+          		RosterIssuedAt:  roster.IssuedAt,
+          		RosterExpiresAt: roster.ExpiresAt,
+          		RequiredVersion: roster.RequiredVersion,
+          	}, nil
+  - of: (*Service).readForStatus
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).readForStatus
+        kind: self
+      - id: cachedBundlePath
+        kind: internal
+      - id: readCappedFile
+        kind: internal
+      - id: os
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - return: |-
+                nil, refuse(coreent.ErrRosterNotCached,
+                			errs.String("stage", readCacheStage),
+                			errs.String("condition", "no cache directory configured, so there is nowhere to look"))
+          when: s.cacheDir == ""
+      - bind: path
+        eval: cachedBundlePath(s.cacheDir)
+        to: cachedBundlePath
+      - bind: raw, readErr
+        eval: readCappedFile(path)
+        to: readCappedFile
+      - opt:
+          do:
+            - return: raw, nil
+          when: readErr == nil
+      - opt:
+          do:
+            - return: |-
+                nil, refuse(coreent.ErrRosterNotCached,
+                			errs.String("stage", readCacheStage),
+                			errs.String("path", path))
+          init:
+            bind: _, statErr
+            eval: os.Stat(path)
+            to: os
+          when: errors.Is(statErr, fs.ErrNotExist)
+      - return: nil, cacheRefusal(readErr)
+  - of: cacheRefusal
+    participants:
+      - id: caller
+        kind: actor
+      - id: cacheRefusal
+        kind: self
+      - id: refuse
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: cause
+          when: "!errors.Is(cause, coreent.ErrRosterUnreachable)"
+      - return: |-
+          refuse(coreent.ErrRosterCacheUnreadable,
+          		errs.String("stage", readCacheStage),
+          		errs.String("detail", particulars(cause)))
+        to: refuse
   - of: (*Service).LastVerifiedBundle
     participants:
       - id: caller
@@ -4062,6 +4283,13 @@ sequences:
   - of: UpdateRefusal
     steps:
       - return: "&UpdateRequiredError{Current: current, Required: floor}"
+  - of: floorRefusal
+    steps:
+      - opt:
+          do:
+            - return: "&UpdateRequiredError{Current: current, Required: floor, GrantErr: authErr}"
+          when: authErr != nil
+      - return: "&UpdateRequiredError{Current: current, Required: floor, Grant: &authorised}"
   - of: refuse
     participants:
       - id: caller

@@ -83,3 +83,13 @@ func TestAThreeMethodDoubleIsNotABoundProver(t *testing.T) {
 		t.Fatal("a three-method double satisfies BoundProver — the sibling has been folded into the port")
 	}
 }
+
+// TestAThreeMethodDoubleIsNotAPreviousOfferer pins the same separation for the
+// second sibling: an identity that never rotates is not asked for an earlier key.
+func TestAThreeMethodDoubleIsNotAPreviousOfferer(t *testing.T) {
+	t.Parallel()
+
+	if _, ok := threeMethodPort.(PreviousOfferer); ok {
+		t.Fatal("a three-method double satisfies PreviousOfferer — the sibling has been folded into the port")
+	}
+}

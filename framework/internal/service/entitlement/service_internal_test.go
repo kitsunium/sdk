@@ -453,8 +453,8 @@ func (s *stubStatusGetter) Get(_ string) (*http.Response, error) {
 // Test_Service_authorise pins the seat-or-device decision in isolation, which
 // is what Verify delegates to so that Verify itself stays the ORDER.
 //
-// The order in Verify is load-bearing — the update floor runs before the
-// subject lookup so an out-of-date binary cannot skip it by going offline —
+// The order in Verify is load-bearing — the update floor wins over whatever this
+// step answers, so an out-of-date binary cannot skip it by going offline —
 // and that property is far easier to keep true when the step that does the
 // authorising is not interleaved with the steps that sequence it.
 func Test_Service_authorise(t *testing.T) {

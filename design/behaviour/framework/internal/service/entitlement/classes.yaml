@@ -493,6 +493,14 @@ constants:
         type: time.Duration
         value: 3 * time.Second
     name: fetchTimeout
+  - doc: |-
+      readCacheStage names the cache read in the stage field of the two refusals
+      below, as the readers in cache.go spell it.
+    items:
+      - name: readCacheStage
+        type: string
+        value: "\"read_cache\""
+    name: readCacheStage
   - doc: fieldSeparator joins one rendered field to the next in a diagnostic line.
     items:
       - name: fieldSeparator
@@ -529,6 +537,7 @@ files:
       - (*Service).cachedRoster
       - readCappedFile
       - (*Service).signedHighWaterMark
+      - (*Service).newestMark
       - (*Service).raiseMarkFloor
       - (*Service).markFloorNow
       - judgeAgainstFloor
@@ -537,6 +546,7 @@ files:
       - bundleMark
       - (*Service).markWhileHeld
       - (*Service).checkClock
+      - judgeClock
       - (*Service).checkClockAndTime
     name: cache.go
   - decls:
@@ -728,14 +738,24 @@ files:
       - (*Service).authorise
       - (*Service).currentRoster
       - (*Service).rosterFrom
+      - subjectMatch
       - (*Service).matchSubject
-      - (*Service).prove
+      - (*subjectMatch).proofRefusal
+      - (*Service).identify
+      - (*Service).previousIdentity
+      - provePossession
       - regularFile
       - closeBestEffort
       - (*Service).fetch
       - fetchWith
       - readBounded
     name: service.go
+  - decls:
+      - readCacheStage
+      - (*Service).CachedStatus
+      - (*Service).readForStatus
+      - cacheRefusal
+    name: status.go
   - decls:
       - (*Service).LastVerifiedBundle
       - (*Service).keepVerifiedBundle
@@ -747,6 +767,7 @@ files:
       - (*UpdateRequiredError).Error
       - (*UpdateRequiredError).Unwrap
       - UpdateRefusal
+      - floorRefusal
     name: version.go
   - decls:
       - fieldSeparator
@@ -1032,6 +1053,15 @@ functions:
     name: bundleMark
     params: raw []byte, vendor ed25519.PublicKey
     results: markRecord
+  - doc: |-
+      judgeClock refuses a clock that reads earlier than mark, the newest signed
+      instant known, and accepts any clock when mark is zero.
+
+      It is apart from checkClock for CachedStatus, which gathers the same evidence
+      without the guard checkClock takes and must reach the same verdict.
+    name: judgeClock
+    params: mark, now time.Time
+    results: error
   - name: InCI
     results: bool
   - doc: |-
@@ -1209,7 +1239,7 @@ functions:
 
       It is not shared with that package for one concrete reason: its refusal
       carries a sentinel in the 0.3.44.* range, and this package may only emit
-      0.3.67.* and the contract's fifteen. Returning a name and a boolean rather
+      0.3.67.* and the contract's seventeen. Returning a name and a boolean rather
       than an error is what lets each call site refuse under ITS OWN sentinel.
 
       # What it does not do
@@ -1574,6 +1604,39 @@ functions:
     params: client Getter, identity coreent.Identity, vendor []byte, origins []coreent.OriginValue
     results: "*Service"
   - doc: |-
+      provePossession demands a possession proof, bound to the authorised fingerprint when the
+      identity can accept one.
+
+      # What the two calls claim, and why they are different claims
+
+      coreent.Identity's three methods cannot express "prove possession of the key
+      the roster authorised". The engine asks Fingerprint what this machine
+      presents, compares that answer itself, and then asks ProvePossession for a
+      proof — so the authorised value never traverses the port and the
+      implementation signs with whatever it finds on the SECOND call. Anything that
+      replaced the material in between (a rotation, a remounted volume, a deliberate
+      swap) is signed for, and the implementation had no way to notice: the strongest
+      thing it can do unaided is remember the key object across the two calls and
+      refuse a proof with nothing remembered, which detects a change without ever
+      learning what the key was supposed to be.
+
+      coreent.BoundProver carries the missing half, and is a SIBLING rather than a
+      fourth parameter on ProvePossession because Identity is reachable through a
+      pkg/v1 alias — ADR 0039, with ADR 0040 §4 removing the v0 licence from
+      interfaces. See BoundProver's own comment for why widening would not even buy
+      the guarantee that tempts it.
+
+      # Why the fallback is not a weakening
+
+      An identity that does not implement the sibling gets exactly the behaviour it
+      had: the same call, the same refusal, the same window between the two. This
+      function cannot close that window for an implementation that has not asked to
+      have it closed, and a type assertion is how the absence is discovered — the
+      same shape ADR 0052 uses for Deadliner and ADR 0049 for EntryFetcher.
+    name: provePossession
+    params: holder coreent.Identity, subject, authorised string
+    results: error
+  - doc: |-
       regularFile reports whether path is a regular file, following symlinks.
 
       Following them is deliberate and applies to BOTH halves of a pair: a key
@@ -1609,6 +1672,16 @@ functions:
     name: readBounded
     params: r io.Reader, what string
     results: body []byte, err error
+  - doc: |-
+      cacheRefusal words a refusal for a caller that asked no origin anything.
+
+      The readers it shares with Verify report bytes that are no roster as
+      ErrRosterUnreachable, which says an origin could not be reached. About a local
+      file that sentence is false, so it is replaced and its particulars are kept.
+      Any other refusal is already about the document and passes unchanged.
+    name: cacheRefusal
+    params: cause error
+    results: error
   - name: RequiresUpdate
     params: current, floor string
     results: bool
@@ -1620,6 +1693,12 @@ functions:
     results: string
   - name: UpdateRefusal
     params: current, floor string
+    results: error
+  - doc: |-
+      floorRefusal builds the refusal Verify returns, carrying what authorise
+      answered. A grant is carried only when authorise refused nothing.
+    name: floorRefusal
+    params: current, floor string, authorised coreent.GrantValue, authErr error
     results: error
   - doc: |-
       refuse reports a refusal this package reached on its own.
@@ -2496,6 +2575,13 @@ types:
         recv: s *Service
         results: time.Time
       - doc: |-
+          newestMark returns the later of the instant the cached bundle proves and the
+          one this process authenticated, or the zero time when neither is present.
+        name: newestMark
+        params: mark markRecord
+        recv: s *Service
+        results: time.Time
+      - doc: |-
           raiseMarkFloor moves the in-process floor under the mark forward, and never
           backward.
 
@@ -2945,41 +3031,25 @@ types:
         name: matchSubject
         params: roster *coreent.RosterValue, subject string, now time.Time
         recv: s *Service
-        results: matched coreent.SubjectValue, err error
+        results: matched subjectMatch, err error
       - doc: |-
-          prove demands a possession proof, bound to the authorised fingerprint when the
-          identity can accept one.
-
-          # What the two calls claim, and why they are different claims
-
-          coreent.Identity's three methods cannot express "prove possession of the key
-          the roster authorised". The engine asks Fingerprint what this machine
-          presents, compares that answer itself, and then asks ProvePossession for a
-          proof — so the authorised value never traverses the port and the
-          implementation signs with whatever it finds on the SECOND call. Anything that
-          replaced the material in between (a rotation, a remounted volume, a deliberate
-          swap) is signed for, and the implementation had no way to notice: the strongest
-          thing it can do unaided is remember the key object across the two calls and
-          refuse a proof with nothing remembered, which detects a change without ever
-          learning what the key was supposed to be.
-
-          coreent.BoundProver carries the missing half, and is a SIBLING rather than a
-          fourth parameter on ProvePossession because Identity is reachable through a
-          pkg/v1 alias — ADR 0039, with ADR 0040 §4 removing the v0 licence from
-          interfaces. See BoundProver's own comment for why widening would not even buy
-          the guarantee that tempts it.
-
-          # Why the fallback is not a weakening
-
-          An identity that does not implement the sibling gets exactly the behaviour it
-          had: the same call, the same refusal, the same window between the two. This
-          function cannot close that window for an implementation that has not asked to
-          have it closed, and a type assertion is how the absence is discovered — the
-          same shape ADR 0052 uses for Deadliner and ADR 0049 for EntryFetcher.
-        name: prove
-        params: subject, authorised string
+          identify finds the roster's entry for this subject and which of the machine's
+          keys it publishes. It asks for no proof: what it answers is what the roster says
+          of the key this machine names, not that the machine holds it.
+        name: identify
+        params: roster *coreent.RosterValue, subject string, now time.Time
         recv: s *Service
-        results: error
+        results: match subjectMatch, err error
+      - doc: |-
+          previousIdentity returns the key this machine is replacing, when the identity
+          offers one and the roster publishes exactly that one.
+
+          A previous key that is missing, unreadable or not the published one is no
+          answer rather than an error: the refusal then belongs to the current key.
+        name: previousIdentity
+        params: subject, published string
+        recv: s *Service
+        results: previous coreent.Identity, ok bool
       - doc: |-
           fetch retrieves one roster artefact, mapping every failure to
           coreent.ErrRosterUnreachable so callers can distinguish "cannot decide" from
@@ -2988,6 +3058,19 @@ types:
         params: url string
         recv: s *Service
         results: body []byte, err error
+      - name: CachedStatus
+        params: now time.Time
+        recv: s *Service
+        results: status coreent.StatusValue, err error
+      - doc: |-
+          readForStatus reads the cached bundle's bytes with no exclusion.
+
+          holdCacheForRead takes the cache lock on Windows, which can create the lock
+          file and wait for its holder. A status promises to do neither, and pays for it
+          there with a refresh that may have to be tried again.
+        name: readForStatus
+        recv: s *Service
+        results: raw []byte, err error
       - name: LastVerifiedBundle
         recv: s *Service
         results: raw []byte, ok bool
@@ -3008,6 +3091,35 @@ types:
         params: raw []byte
         recv: s *Service
     name: Service
+  - doc: |-
+      subjectMatch is what the roster and this machine agree on for one subject,
+      before anything has been proven.
+    fields:
+      - doc: record is the roster's entry for the subject.
+        name: record
+        type: coreent.SubjectValue
+      - doc: holder is the identity whose fingerprint that entry publishes.
+        name: holder
+        type: coreent.Identity
+      - doc: |-
+          previous is whether holder is the key this machine is replacing rather
+          than the one it presents first.
+        name: previous
+        type: bool
+    kind: struct
+    methods:
+      - doc: |-
+          proofRefusal words the refusal of a key that matched and was not proven.
+
+          The current key's is the identity's own, unchanged. A previous key's is always
+          ErrNoPossession: an identity whose private half is gone may answer "no
+          license", or "mismatch" when the material moved, and neither is true of a
+          machine that is enrolled and presents another key first.
+        name: proofRefusal
+        params: subject string, cause error
+        recv: m *subjectMatch
+        results: error
+    name: subjectMatch
   - fields:
       - doc: Current is the version of the binary that was refused.
         name: Current
@@ -3015,6 +3127,20 @@ types:
       - doc: Required is the lowest version the roster accepts.
         name: Required
         type: string
+      - doc: |-
+          Grant is what Verify would have returned had the version cleared the
+          floor, or nil when the machine is not entitled either. It authorises
+          nothing: the refusal stands, and it only tells a machine the vendor would
+          serve once updated from one it would not.
+        name: Grant
+        type: "*coreent.GrantValue"
+      - doc: |-
+          GrantErr is why Grant is nil, and nil when Grant is set. It is a field and
+          not part of the Unwrap chain, so errors.Is answers ErrUpdateRequired on
+          this refusal and never, say, ErrRevoked. Both fields are nil on a refusal
+          UpdateRefusal built, since no roster was read for it.
+        name: GrantErr
+        type: error
     kind: struct
     methods:
       - name: Error
