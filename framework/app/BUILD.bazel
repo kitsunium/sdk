@@ -101,6 +101,7 @@ go_test(
     data = glob(["*.go"]) + ["//framework/internal/app:audit_srcs"],  # keep
     deps = [
         ":app",
+        "//framework/app/jobs",
         "//framework/app/server",
         "//framework/app/studio",
         "//framework/internal/app",

@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/kitsunium/sdk/framework/app"
+	_ "github.com/kitsunium/sdk/framework/app/jobs"
 	_ "github.com/kitsunium/sdk/framework/app/server"
 	"github.com/kitsunium/sdk/pkg/v1/security/oidc"
 	"github.com/kitsunium/sdk/pkg/v1/security/session"
@@ -112,6 +114,17 @@ func (s *SignIn) Me(ctx context.Context, _ app.Empty) (Me, error) {
 	return Me{User: string(uid)}, nil
 }
 
+// Sweep drops the sessions that expired. A sign-in nobody finishes leaves one
+// behind, which no request will load again: only this removes it.
+func (s *SignIn) Sweep(ctx context.Context) error {
+	sweeper, ok := s.Store.(session.Sweeper)
+	if !ok {
+		return nil // a store that expires its records by itself
+	}
+	_, err := sweeper.Sweep(ctx)
+	return err
+}
+
 // remember keeps a session's identifier in the browser, sealed, for maxAge
 // seconds, or until it closes when maxAge is zero. The framework makes the
 // cookie HttpOnly, SameSite Lax — the provider's redirect has to carry it —
@@ -135,15 +148,17 @@ func (s *SignIn) open(sealed string) session.ID {
 	return id
 }
 
-// Service declares the two endpoints of the sign-in, and one that asks for a
-// user. Limit how often one client may start a sign-in: each creates a
-// session, until it expires.
+// Service declares the two endpoints of the sign-in, one that asks for a user,
+// and the job that sweeps the sessions. Each sign-in started creates one: the
+// rate limit bounds how fast a client makes them and frees none, the job frees
+// those that expired.
 func (s *SignIn) Service() *app.Service {
 	svc := app.NewService("accounts", "Signs users in with an identity provider.")
 	svc.AuthHandler("session", s.Authenticate)
 	svc.Endpoint("GET /login", s.Start, app.Name("login"), app.RateLimitPerClient(1, 10))
 	svc.Endpoint("GET "+callbackPath, s.Finish, app.Name("callback"))
 	svc.Endpoint("GET /me", s.Me, app.Name("me"), app.Auth())
+	svc.Every("sweep-sessions", time.Hour, s.Sweep)
 	return svc
 }
 

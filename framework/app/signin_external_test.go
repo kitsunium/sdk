@@ -20,6 +20,7 @@ import (
 
 	"github.com/kitsunium/sdk/framework/app"
 	_ "github.com/kitsunium/sdk/framework/app/studio"
+	"github.com/kitsunium/sdk/pkg/v1/clock"
 	"github.com/kitsunium/sdk/pkg/v1/crypto"
 	"github.com/kitsunium/sdk/pkg/v1/security/oidc"
 	"github.com/kitsunium/sdk/pkg/v1/security/secret"
@@ -172,6 +173,25 @@ func startSignIn(t *testing.T, p *identityProvider) (*app.App, *logBuffer) {
 		t.Fatalf("NewFlow: %v", err)
 	}
 	return a, logs
+}
+
+// A sign-in nobody finished leaves nothing behind once the example's job ran.
+func TestTheExampleSweepsAbandonedSignIns(t *testing.T) {
+	clk := clock.NewManualClock(time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC))
+	store, err := session.NewMemoryStore(session.Config{IdleTimeout: time.Minute, AbsoluteTimeout: time.Hour, Clock: clk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.New(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(2 * time.Minute)
+	if err := (&SignIn{Store: store}).Sweep(t.Context()); err != nil {
+		t.Fatalf("Sweep: %v", err)
+	}
+	if left, err := store.(session.Sweeper).Sweep(t.Context()); err != nil || left != 0 {
+		t.Errorf("the job left %d expired sessions, %v", left, err)
+	}
 }
 
 // The example signs a user in through its two redirects, and the addresses of
