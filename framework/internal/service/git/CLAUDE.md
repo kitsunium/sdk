@@ -104,6 +104,13 @@ Superseded by ADR 0154 (the charter); ADR 0087 stays as the incident's record, a
   nor empty, and answered false for every edited file — under-reporting is the
   one direction this domain must never move in.
 
+## What a resolution costs
+
+12 git processes in a clone, 15 where only a local `main` exists, whatever the
+number of files. `TestResolveStartsAFixedNumberOfGitProcesses` pins both, and git
+counts them (`GIT_TRACE2_EVENT`), not a shim. A change to that number updates the
+test and `BENCH.md` §1 together.
+
 ## Do NOT
 
 - Add a git invocation that bypasses `runGitOutput`. The hardening is applied

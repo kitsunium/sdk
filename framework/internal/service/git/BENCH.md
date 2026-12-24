@@ -3,8 +3,9 @@
 
 **"I want to ask `ContainsLine` once per diagnostic. Can I afford that?"**
 
-**Yes, and by three orders of magnitude.** Resolving a busy branch costs
-**≈155 µs**, once. Asking that resolution a question costs **≈49 ns**, and
+**Yes, and by three orders of magnitude.** Parsing and aggregating a busy branch
+costs **≈155 µs**, once, and the git processes that produce it cost far more
+(§1). Asking that resolution a question costs **≈49 ns**, and
 allocates **nothing**. The ratio is **≈3 180×**.
 
 A caller running 10 000 findings through `ContainsLine` spends **≈0.5 ms** on
@@ -14,6 +15,8 @@ than the branch that would check the cache.
 
 ## 1. The resolution is paid once and is the only cost that matters
 
+### The parsing, alone
+
 | | median | B/op | allocs/op |
 |---|---|---|---|
 | `GitResolve` (64 files × 4 hunks, parse + aggregation) | 155.3 µs | 62 588 | 786 |
@@ -22,17 +25,40 @@ That is **2.4 µs per changed file** and **12 allocations per file**, for a bran
 touching 64 files across 8 package directories with 4 hunks each — a deliberately
 busy shape.
 
-**What this row does NOT include is the git subprocesses.** The payloads are
-pre-rendered, so the number is pure parsing and aggregation. Real `Resolve` also
-pays `git merge-base`, `git diff -U0 -M -C` and `git diff --name-status -z`,
-which are *process spawns against a repository on disk* and will dominate this
-figure by one to two orders of magnitude on any real checkout. The benchmark is
-hermetic on purpose — it measures the part this package can regress, not the part
-git owns.
+This row has no git in it: the payloads are pre-rendered. It is the part a change
+to the parser can regress.
 
-So the honest reading of 155 µs is: **the parser is not where a slow
-changed-set comes from.** If `Resolve` feels slow, it is the subprocesses or the
-repository, and profiling the parser will find nothing.
+### The whole call, git processes included
+
+| `Resolve` on a clone | git processes | median | min–max | B/op | allocs/op |
+|---|---|---|---|---|---|
+| `ResolveProcesses/files=10` | **12** | 160.9 ms | 73.0 – 206.4 ms | 292 785 | 1 352 |
+| `ResolveProcesses/files=64` | **12** | 126.9 ms | 79.4 – 240.7 ms | 447 597 | 2 011 |
+
+**The times come from another machine than the row above, and a saturated one**
+(load average 54 to 61 on 8 virtual CPUs): do not divide one table by the other. The
+parsing row, run again there in the same process, had a median of 2.26 ms, so the
+whole call cost about 56 times the parsing. The 64-file row is not faster than the
+10-file one; the difference is the load. What the two rows say together is that
+the number of files does not show in the time, at these sizes.
+
+**The number of processes is exact.** git counts them itself (`GIT_TRACE2_EVENT`
+on a directory, one file per process), after the timed loop. It depends on the refs, not on
+the files:
+
+| Asked for | Processes |
+|---|---|
+| top level, shallow, `origin/HEAD`, merge-base, HEAD | 5 |
+| the branch, the index and the working tree, twice each (`--name-status -z`, then `-U0`) | 6 |
+| untracked files | 1 |
+| **a clone** | **12** |
+| no remote and only a local `main`: three refs asked for before it | **15** |
+
+`TestResolveStartsAFixedNumberOfGitProcesses` pins 12 and 15.
+
+So **the parser is not where a slow changed-set comes from.** If `Resolve` feels
+slow, it is the processes or the repository, and profiling the parser will find
+nothing.
 
 ## 2. The queries are flat, allocation-free, and effectively equal
 
@@ -69,15 +95,15 @@ A linter run over a 64-file branch, in round numbers:
 
 | work | count | unit | total |
 |---|---|---|---|
-| resolve the changed set | 1 | 155 µs | **155 µs** |
+| parse the changed set | 1 | 155 µs | **155 µs** |
 | `ContainsDir` per package | 100 | 32 ns | 3.2 µs |
 | `ContainsFile` per file | 2 000 | 46 ns | 92 µs |
 | `ContainsLine` per finding | 10 000 | 49 ns | 490 µs |
 
-**≈740 µs total**, of which the changed-set is ≈155 µs. Against a linter run
-measured in seconds, the whole changed-set mechanism is noise — and that is the
-point of the measurement: it says there is nothing here to optimise, with the
-numbers rather than with an assurance.
+**≈740 µs total** for everything this package computes itself. The 12 git
+processes come on top, once per run, and they are the larger part (§1): if there
+is something to optimise here, it is their number and not the parsing or the
+queries.
 
 ## Platform note
 
@@ -88,7 +114,8 @@ query runs — `Resolve` returns a finished value, and the suite pins that.
 
 ## Reproducibility envelope
 
-> Every figure is the **median of 8 full runs**, each a separate process. The
+> Every figure but the `ResolveProcesses` ones is the **median of 8 full runs**,
+> each a separate process. The
 > query rows are stable in shape and noisy in the last digit: their spreads
 > (9–18 %) are dominated by frequency scaling on a laptop CPU, not by anything
 > the code does — the B/op and allocs/op columns are **exactly 0 in all 8 runs**,
@@ -105,6 +132,8 @@ query runs — `Resolve` returns a finished value, and the suite pins that.
 > against a figure from another machine says nothing (rule 9); regenerate on
 > yours before drawing a delta.
 
+The rows other than `ResolveProcesses`:
+
 | Dimension | Value |
 |---|---|
 | CPU | 12th Gen Intel(R) Core(TM) i7-1255U (12 cores visible) |
@@ -116,6 +145,21 @@ query runs — `Resolve` returns a finished value, and the suite pins that.
 | Git commit | 13f0ee3 |
 | Generated (UTC) | 2026-09-12 |
 | Bench wall-clock | `-benchtime=1s`, median of 8 runs |
+
+The `ResolveProcesses` rows:
+
+| Dimension | Value |
+|---|---|
+| CPU | AMD EPYC 7351P 16-Core Processor (virtual machine, shared; 8 virtual CPUs visible) |
+| Load average | 60.95 at the start, 53.62 at the end |
+| OS / kernel | Linux 6.12.101+deb13-amd64 |
+| Architecture | amd64 |
+| Go toolchain | go1.27.5 linux/amd64, `GOMAXPROCS=2` |
+| git | 2.47.3 |
+| Repository | in the temporary directory: 10 or 64 files of 80 lines, 4 edits each, committed on a branch; clean index and working tree; no system or user configuration |
+| Git branch | perf/git-resolve-bench, on 8a49db7d |
+| Generated (UTC) | 2026-12-24 |
+| Bench wall-clock | `-benchtime=1s -count=8`, one process, median of 8 |
 
 ## Results
 
@@ -132,4 +176,15 @@ ChangedSetContainsLine/miss_unchanged_file-12      48.00    12.8%     42.77 – 
 ChangedSetContainsLine/miss_unchanged_line-12      49.95    12.2%     46.05 – 52.12          0       0
 ChangedSetContainsFile-12                          45.89    13.5%     44.42 – 50.61          0       0
 ChangedSetContainsDir-12                           32.37     9.3%     31.03 – 34.04          0       0
+```
+
+```
+goos: linux
+goarch: amd64
+pkg: github.com/kitsunium/sdk/framework/internal/service/git
+cpu: AMD EPYC 7351P 16-Core Processor
+
+benchmark                      median ns/op   spread   min–max                     git-processes/op      B/op   allocs/op
+ResolveProcesses/files=10-2     160 861 040      83%    72 975 319 – 206 365 191              12.00   292 785       1 352
+ResolveProcesses/files=64-2     126 934 166     127%    79 431 291 – 240 745 342              12.00   447 597       2 011
 ```
