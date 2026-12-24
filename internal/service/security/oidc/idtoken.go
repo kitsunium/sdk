@@ -11,7 +11,11 @@ import (
 	coretoken "github.com/kitsunium/sdk/internal/core/security/token"
 )
 
-// maxSubjectLen is OpenID Connect Core §2's bound on "sub".
+// maxSubjectLen is OpenID Connect Core §2's bound on "sub". It is applied to a
+// sign-in, whose subject becomes a key in somebody's database, and not to a token
+// no sign-in asked for: a GitLab CI job's subject spells the project's path and
+// the ref, which nested groups take past 255. That one is bounded by
+// maxIDTokenLen, which the token package checks before it reads a byte.
 const maxSubjectLen int = 255
 
 // VerifyIDToken authenticates an ID token and holds it to OpenID Connect Core
@@ -20,6 +24,15 @@ const maxSubjectLen int = 255
 // The signature is checked first, under the configured algorithm and a key the
 // provider publishes; then iss, aud, exp, iat, nbf, azp, sub and the nonce. A
 // refusal carries this package's code or the token package's, and no claim.
+//
+// It also serves alone, for a token no sign-in asked for, such as the one a
+// GitHub Actions or GitLab CI job presents to a server. Such a token has no
+// nonce: set Config.AllowMissingNonce and pass "". Its subject may then be longer
+// than the 255 characters a sign-in's is held to: do not store it as a key
+// without a bound of your own. The claims its issuer adds
+// come back as they were signed, through ClaimsValue.PrivateRaw. What the token
+// may do is the caller's decision, and so is refusing one shown twice, by its
+// "jti".
 //
 // A token without a "kid" header is refused, and so is a key set in which no key
 // has one: the key is selected by its identifier, never by trying them all.
@@ -61,11 +74,16 @@ func (p *Provider) VerifyIDToken(ctx context.Context, raw secret.Value, nonce st
 // The token package already checked iss, that aud holds this client, exp and
 // nbf.
 func (p *Provider) checkClaims(claims coretoken.ClaimsValue, nonce string) error {
-	//: §2: REQUIRED, at most 255 ASCII characters. It is a key in somebody's
-	//: database.
-	if subject := claims.Subject(); subject == "" || len(subject) > maxSubjectLen {
+	subject := claims.Subject()
+	//: §2: REQUIRED.
+	if subject == "" {
 		//: name the claim.
-		return claimsInvalid(coretoken.ClaimSubject, "it is absent or longer than 255 characters")
+		return claimsInvalid(coretoken.ClaimSubject, "it is absent")
+	}
+	//: §2: at most 255 ASCII characters, for a sign-in: it sent a nonce.
+	if nonce != "" && len(subject) > maxSubjectLen {
+		//: name the claim.
+		return claimsInvalid(coretoken.ClaimSubject, "it is longer than 255 characters")
 	}
 	issued := claims.IssuedAt()
 	//: §2: REQUIRED.

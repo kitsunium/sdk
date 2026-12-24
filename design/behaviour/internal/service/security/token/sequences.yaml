@@ -3707,6 +3707,26 @@ sequences:
           when: berr != nil
       - return: newJWSIssuer(binding, cfg)
         to: newJWSIssuer
+  - of: NewRS256Issuer
+    participants:
+      - id: caller
+        kind: actor
+      - id: NewRS256Issuer
+        kind: self
+      - id: bindRSAPrivate
+        kind: internal
+      - id: newJWSIssuer
+        kind: internal
+    steps:
+      - bind: binding, berr
+        eval: bindRSAPrivate(key)
+        to: bindRSAPrivate
+      - opt:
+          do:
+            - return: nil, berr
+          when: berr != nil
+      - return: newJWSIssuer(binding, cfg)
+        to: newJWSIssuer
   - of: NewHS256Verifier
     participants:
       - id: caller
@@ -4356,6 +4376,33 @@ sequences:
             - return: clock.System
           when: configured == nil
       - return: configured
+  - of: rs256Signing.algorithm
+    steps:
+      - return: coretoken.AlgorithmRS256
+  - of: rs256Signing.sign
+    participants:
+      - id: caller
+        kind: actor
+      - id: rs256Signing.sign
+        kind: self
+      - id: sha256
+        kind: stdlib
+      - id: rsa
+        kind: stdlib
+    steps:
+      - bind: digest
+        eval: sha256.Sum256(input)
+        to: sha256
+      - bind: sig, serr
+        eval: rsa.SignPKCS1v15(rand.Reader, b.key, crypto.SHA256, digest[:])
+        to: rsa
+      - opt:
+          do:
+            - return: |-
+                nil, errs.Wrap(coretoken.IssueFailed, errs.WrapParams{},
+                			errs.String("detail", "crypto/rsa did not sign"))
+          when: serr != nil
+      - return: sig, nil
   - of: rs256Verifying.algorithm
     steps:
       - return: coretoken.AlgorithmRS256
@@ -4372,6 +4419,92 @@ sequences:
         eval: sha256.Sum256(input)
         to: sha256
       - return: rsa.VerifyPKCS1v15(b.key, crypto.SHA256, digest[:], sig) == nil
+  - of: bindRSAPrivate
+    participants:
+      - id: caller
+        kind: actor
+      - id: bindRSAPrivate
+        kind: self
+      - id: bytes
+        kind: stdlib
+      - id: pem
+        kind: stdlib
+      - id: parseRSAPrivate
+        kind: internal
+      - id: bindRSAPublic
+        kind: internal
+    steps:
+      - bind: text
+        eval: bytes.TrimSpace(key.Reveal())
+        to: bytes
+      - opt:
+          do:
+            - return: rs256Signing{}, keyUnsuitable("RS256 signing needs one PEM private key and nothing before it")
+          when: "!bytes.HasPrefix(text, []byte(pemBegin)) || bytes.Count(text, []byte(pemBegin)) != 1"
+      - bind: block, rest
+        eval: pem.Decode(text)
+        to: pem
+      - opt:
+          do:
+            - return: rs256Signing{}, keyUnsuitable("RS256 signing needs a PEM private key")
+          when: block == nil
+      - opt:
+          do:
+            - return: rs256Signing{}, keyUnsuitable("the PEM text holds something after the private key")
+          when: len(bytes.TrimSpace(rest)) != 0
+      - bind: private, ok
+        eval: parseRSAPrivate(block)
+        to: parseRSAPrivate
+      - opt:
+          do:
+            - return: "rs256Signing{}, keyUnsuitable(\"the PEM block is not an unencrypted PKCS #1 or PKCS #8 RSA private key\")"
+          when: "!ok"
+      - opt:
+          do:
+            - return: rs256Signing{}, keyUnsuitable("the RSA private key does not have exactly two primes")
+          when: len(private.Primes) != rsaPrimes
+      - opt:
+          do:
+            - return: rs256Signing{}, berr
+          init:
+            bind: _, berr
+            eval: bindRSAPublic(&private.PublicKey)
+            to: bindRSAPublic
+          when: berr != nil
+      - return: "rs256Signing{key: private}, nil"
+  - of: parseRSAPrivate
+    participants:
+      - id: caller
+        kind: actor
+      - id: parseRSAPrivate
+        kind: self
+      - id: x509
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - return: nil, false
+          when: len(block.Headers) != 0
+      - switch:
+          cases:
+            - case: pemPKCS1
+              do:
+                - bind: parsed, err
+                  eval: x509.ParsePKCS1PrivateKey(block.Bytes)
+                  to: x509
+                - return: parsed, err == nil
+            - case: pemPKCS8
+              do:
+                - bind: parsed, err
+                  eval: x509.ParsePKCS8PrivateKey(block.Bytes)
+                  to: x509
+                - bind: private, isRSA
+                  eval: parsed.(*rsa.PrivateKey)
+                - return: private, err == nil && isRSA
+            - default: true
+              do:
+                - return: nil, false
+          "on": block.Type
   - of: validateIssuerConfig
     participants:
       - id: caller

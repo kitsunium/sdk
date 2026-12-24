@@ -4,10 +4,14 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"testing"
 	"time"
 
 	"github.com/kitsunium/sdk/pkg/v1/crypto"
+	"github.com/kitsunium/sdk/pkg/v1/security/secret"
 	"github.com/kitsunium/sdk/pkg/v1/security/token"
 )
 
@@ -127,6 +131,25 @@ func BenchmarkVerify_ES256(b *testing.B) {
 	b.ResetTimer()
 	for b.Loop() {
 		claimsSink, errSink = verifier.Verify(signed)
+	}
+}
+
+func BenchmarkIssue_RS256(b *testing.B) {
+	priv, err := rsa.GenerateKey(nil, 2048)
+	if err != nil {
+		b.Fatalf("GenerateKey: %v", err)
+	}
+	issuer, err := token.NewRS256Issuer(secret.New(pem.EncodeToMemory(&pem.Block{
+		Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(priv),
+	})), benchIssuerConfig())
+	if err != nil {
+		b.Fatalf("NewRS256Issuer: %v", err)
+	}
+	claims := benchClaims()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		strSink, errSink = issuer.Issue(claims)
 	}
 }
 

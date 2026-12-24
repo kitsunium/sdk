@@ -41,8 +41,8 @@ var rsaKeys = sync.OnceValue(func() [2]*rsa.PrivateKey {
 // segment renders one JWS segment.
 func segment(raw []byte) string { return base64.RawURLEncoding.EncodeToString(raw) }
 
-// signRS256 mints a compact RS256 token with crypto/rsa: the SDK has no RS256
-// issuer to mint it with.
+// signRS256 mints a compact RS256 token with crypto/rsa, so that the verifier
+// is judged by another implementation than this package's issuer.
 func signRS256(t *testing.T, key *rsa.PrivateKey, header, payload string) string {
 	t.Helper()
 	input := segment([]byte(header)) + "." + segment([]byte(payload))

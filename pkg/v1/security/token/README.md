@@ -74,7 +74,17 @@ ver, err := token.NewSetVerifier(set, token.VerifierConfig{
 
 Parsing is the only way to obtain a [JWK](#JWK): the type has no exported field and no UnmarshalJSON, so its validation — strict base64url, coordinates at the curve's fixed length, the point on its curve, a private "d" deriving exactly the declared public key — is not a step a caller can skip by decoding some other way. [NewJWKSet](#NewJWKSet) assembles a set from keys already parsed. A refusal carries one of the CodeJWK\* codes, matchable with errs.HasCode; a set is accepted whole or not at all, so one member of a family the SDK does not model refuses the document.
 
-An RSA key is accepted in its public form, from 2048 to 8192 bits, and binds RS256: that is what the identity providers a relying party cannot choose for publish. The SDK verifies RS256 and never signs with it.
+An RSA key is accepted in its public form, from 2048 to 8192 bits, and binds RS256: that is what the identity providers a relying party cannot choose for publish.
+
+[NewRS256Issuer](#NewRS256Issuer) signs for a recipient that accepts nothing else. A GitHub App is the case: its token lives ten minutes at most, and an "iat" a minute in the past absorbs a clock that is ahead.
+
+```
+app, err := token.NewRS256Issuer(privateKeyPEM, token.IssuerConfig{ // a secret.Value
+    Issuer:   clientID,
+    Lifetime: 9 * time.Minute,
+})
+jwt, err := app.Issue(token.NewClaims().WithIssuedAt(time.Now().Add(-time.Minute)))
+```
 
 ### What is always refused
 
@@ -124,6 +134,7 @@ Move it between calls, or guard it with a mutex if a verifier reads it from anot
 - [func NewJWKSet\(keys ...JWK\) JWKSet](<#NewJWKSet>)
 - [func NewPasetoV4Issuer\(priv ed25519.PrivateKey, cfg PasetoIssuerConfig\) \(issuer Issuer, err error\)](<#NewPasetoV4Issuer>)
 - [func NewPasetoV4Verifier\(pub ed25519.PublicKey, cfg PasetoVerifierConfig\) \(verifier Verifier, err error\)](<#NewPasetoV4Verifier>)
+- [func NewRS256Issuer\(key secret.Value, cfg IssuerConfig\) \(issuer Issuer, err error\)](<#NewRS256Issuer>)
 - [func NewRS256Verifier\(pub \*rsa.PublicKey, cfg VerifierConfig\) \(verifier Verifier, err error\)](<#NewRS256Verifier>)
 - [func NewSetVerifier\(set JWKSet, cfg VerifierConfig\) \(verifier Verifier, err error\)](<#NewSetVerifier>)
 - [func NewVerifierFromJWK\(key JWK, cfg VerifierConfig\) \(verifier Verifier, err error\)](<#NewVerifierFromJWK>)
@@ -283,7 +294,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/security/token.Algorith
 const AlgorithmRS256 Algorithm = 5
 ```
 
-AlgorithmRS256 is JOSE "RS256" — RSASSA-PKCS1-v1\_5 with SHA-256 (RFC 7518 §3.3). It verifies only: there is no RS256 issuer.
+AlgorithmRS256 is JOSE "RS256" — RSASSA-PKCS1-v1\_5 with SHA-256 (RFC 7518 §3.3), for parties that offer nothing else.
 
 Initialised with `github.com/kitsunium/sdk/internal/core/security/token.AlgorithmRS256`.
 
@@ -1368,6 +1379,38 @@ func NewPasetoV4Verifier(pub ed25519.PublicKey, cfg PasetoVerifierConfig) (verif
 
 NewPasetoV4Verifier returns a PASETO v4.public verifier bound to pub. A token of any other PASETO version or purpose — including v4.local — is refused with [SchemeUnsupported](#SchemeUnsupported).
 
+<a name="NewRS256Issuer"></a>
+## func [NewRS256Issuer](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/security/token/gen_facade.go>)
+
+```go
+func NewRS256Issuer(key secret.Value, cfg IssuerConfig) (issuer Issuer, err error)
+```
+
+NewRS256Issuer returns a JWT issuer signing with RSASSA-PKCS1-v1\_5 and SHA-256 under key, a PEM private key in PKCS #1 or PKCS #8 form.
+
+It exists for a recipient that accepts nothing else: a GitHub App proves who it is with an RS256 token under the key file GitHub gave it. Between two parties that can choose, reach for [NewEdDSAIssuer](#NewEdDSAIssuer) or [NewES256Issuer](#NewES256Issuer).
+
+The key is a value of pkg/v1/security/secret because an \*rsa.PrivateKey prints its own private exponent. It must be unencrypted, alone in the text, of two primes, and within the bounds of [NewRS256Verifier](#NewRS256Verifier); anything else is refused with [KeyUnsuitable](#KeyUnsuitable), which quotes nothing of it.
+
+<details><summary>Example</summary>
+<p>
+
+A key that is not one is refused by name, and the refusal quotes nothing.
+
+```go
+_, err := token.NewRS256Issuer(secret.FromString("/run/secrets/app.pem"), token.IssuerConfig{Lifetime: 9 * time.Minute})
+fmt.Println(errors.Is(err, token.KeyUnsuitable))
+```
+
+#### Output
+
+```
+true
+```
+
+</p>
+</details>
+
 <a name="NewRS256Verifier"></a>
 ## func [NewRS256Verifier](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/security/token/gen_facade.go>)
 
@@ -1375,7 +1418,7 @@ NewPasetoV4Verifier returns a PASETO v4.public verifier bound to pub. A token of
 func NewRS256Verifier(pub *rsa.PublicKey, cfg VerifierConfig) (verifier Verifier, err error)
 ```
 
-NewRS256Verifier returns a JWT verifier bound to RSASSA-PKCS1-v1\_5 with SHA-256 under pub, for issuers a relying party cannot choose the algorithm of. There is no RS256 issuer.
+NewRS256Verifier returns a JWT verifier bound to RSASSA-PKCS1-v1\_5 with SHA-256 under pub, for issuers a relying party cannot choose the algorithm of.
 
 pub must have an odd modulus of 2048 to 8192 bits and an odd exponent from 3 to 2^31-1, or it is refused with [KeyUnsuitable](#KeyUnsuitable); it is copied.
 

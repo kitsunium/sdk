@@ -92,6 +92,44 @@ func TestVerifyIDTokenHoldsTheClaims(t *testing.T) {
 	}
 }
 
+// TestASubjectIsBoundedWhereItNamesAUser pins which bound applies: 255
+// characters for a sign-in, whose subject becomes a key, and the token's own
+// size for one no sign-in asked for, whose subject may spell a long path.
+func TestASubjectIsBoundedWhereItNamesAUser(t *testing.T) {
+	t.Parallel()
+	nonce, long := oidc.NewNonce(), strings.Repeat("s", 300)
+	missing := func(cfg *oidc.Config) { cfg.AllowMissingNonce = true }
+	for name, tc := range map[string]struct {
+		subject any
+		carried any
+		nonce   string
+		change  func(*oidc.Config)
+		want    errs.Code // zero accepts
+	}{
+		"no sign-in":                {subject: long, change: missing},
+		"a sign-in":                 {long, nonce, nonce, func(*oidc.Config) {}, coreoidc.CodeClaimsInvalid},
+		"a sign-in, nonce optional": {long, nonce, nonce, missing, coreoidc.CodeClaimsInvalid},
+		"a sign-in, nonce dropped":  {long, nil, nonce, missing, coreoidc.CodeClaimsInvalid},
+		"no sign-in, no subject":    {change: missing, want: coreoidc.CodeClaimsInvalid},
+		"no sign-in, past the token's size": {
+			subject: strings.Repeat("s", 64<<10), change: missing, want: coretoken.CodeTooLarge,
+		},
+	} {
+		fake := newFakeProvider(t)
+		raw := mint(t, signingKeys()[0], "k1", fake.claims(nonce, map[string]any{"sub": tc.subject, "nonce": tc.carried}))
+		claims, err := fake.discover(t, tc.change).VerifyIDToken(t.Context(), secret.FromString(raw), tc.nonce)
+		if tc.want == 0 {
+			if err != nil || claims.Subject() != tc.subject {
+				t.Errorf("%s: VerifyIDToken = (%v, %v), want the subject", name, claims, err)
+			}
+			continue
+		}
+		if !errs.HasCode(err, tc.want) || !claims.IsZero() {
+			t.Errorf("%s: VerifyIDToken err = %v, want code %v", name, err, tc.want)
+		}
+	}
+}
+
 // TestVerifyIDTokenBindsTheAlgorithm is algorithm confusion against a provider
 // whose RSA key is published, by definition.
 func TestVerifyIDTokenBindsTheAlgorithm(t *testing.T) {

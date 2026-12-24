@@ -87,9 +87,9 @@ The codes and sentinels — `Malformed` (.1), `MissingMember` (.2),
 | `EC` | `P-384`, `P-521` | `x`, `y` | `d` | **none** — representable, not signable here |
 | `OKP` | `Ed25519` | `x` | `d` (32-octet **seed**) | `service/crypto/sign/ed25519sig` (JOSE `EdDSA`) |
 | `oct` | — | *none* | `k` | `service/crypto/mac/hmacsha2` (JOSE `HS256`) |
-| `RSA` | — | `n`, `e` | **refused** | `crypto/rsa`, verification only (JOSE `RS256`) |
+| `RSA` | — | `n`, `e` | **refused** | `crypto/rsa` (JOSE `RS256`) |
 
-**RSA is public only** (ADR 0269). The SDK verifies RS256 and never signs it, so
+**RSA is public only** (ADR 0269). The RS256 issuer reads PEM, not a JWK, so
 a key carrying `d` is `UnsupportedKeyType` rather than stripped. `n` is an odd
 integer of 2048 to 8192 bits and `e` an odd integer from 3 to 2^31−1, or the key
 is `OutOfBounds`; both are minimal octets, so a leading zero is
