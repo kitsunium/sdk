@@ -1,9 +1,6 @@
 package entitlement
 
-import (
-	"bytes"
-	"time"
-)
+import "bytes"
 
 // LastVerifiedBundle returns the signed roster bundle this Service last accepted,
 // byte for byte as it was published, so a caller can hand it to a process that
@@ -38,20 +35,22 @@ func (s *Service) LastVerifiedBundle() (raw []byte, ok bool) {
 // they can raise, so bytes merely received never arrive here. It takes ownership
 // of raw, which neither of them writes to afterwards.
 //
-// A roster issued before the one held is dropped. Two verifications can finish
-// in the opposite order to the one they were judged in, and the offline fallback
-// can read a cache older than what this process fetched but could not install. An
-// equal instant replaces: it is normally the same statement, possibly signed
-// again under a new key, and that copy is the one a verifier holding only the new
-// key can read.
-func (s *Service) keepVerifiedBundle(raw []byte, issued time.Time) {
+// judgeMark decides, against the mark of the bundle held: a newer roster
+// replaces, an older one does not, and at an equal instant only the same
+// statement does, possibly signed again under a new key. Both of those last cases
+// happen: two verifications can finish in the opposite order to the one they were
+// judged in, and the offline fallback can read a cache that differs from what
+// this process fetched but could not install.
+func (s *Service) keepVerifiedBundle(raw []byte) {
+	//: Read before the lock, so a reader never waits for a signature check.
+	offered := bundleMarkAnyAnchor(raw, s.anchors)
 	s.verifiedMu.Lock()
 	//: Released at the point it was acquired.
 	defer s.verifiedMu.Unlock()
-	//: Never back to an earlier roster.
-	if issued.Before(s.verifiedIssued) {
-		//: Keep the newer one.
+	//: Older, or another statement at the same instant.
+	if !judgeMark(offered, s.verifiedMark).install {
+		//: Keep the one already held.
 		return
 	}
-	s.verifiedRaw, s.verifiedIssued = raw, issued
+	s.verifiedRaw, s.verifiedMark = raw, offered
 }

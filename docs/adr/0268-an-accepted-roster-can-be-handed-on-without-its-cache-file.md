@@ -39,8 +39,9 @@ reach.
 
 4. **It never goes back.** A roster issued before the one held is dropped, which
    covers two verifications finishing out of order and a cache older than what
-   this process fetched. At an equal instant the later bytes win: they are
-   normally the same statement, possibly signed again under a new key during a rotation.
+   this process fetched. At an equal instant the later bytes win only when they
+   are the same statement, possibly signed again under a new key during a
+   rotation; another statement leaves the one held in place.
 
 5. **The caller owns what it gets.** Each call returns a copy. The value lives on
    the `Service`, behind its own mutex, as the in-process mark does; the
@@ -54,8 +55,10 @@ reach.
 - The value carries no judgement about the present. Its window can close after
   it was accepted, and `WithAnchors` does not re-judge it. Whoever receives the
   bytes verifies them in full, with its own anchors and clock.
-- A `Service` with no cache directory compares nothing, as before, so it can act
-  on a roster older than an earlier one. The accessor still returns the newer.
+- What `Verify` acts on is unchanged, so the two can differ. The offline
+  fallback, or a `Service` with no cache directory, can act on a roster that is
+  older than the one held, or that says something else at the same instant. The
+  accessor still returns the one held.
 - The cache, the log lines, the errors and the fields of `Grant` are unchanged.
 
 ## Breaking changes

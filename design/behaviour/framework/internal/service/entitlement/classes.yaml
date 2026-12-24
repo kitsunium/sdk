@@ -2365,7 +2365,7 @@ types:
         name: markFloor
         type: markRecord
       - doc: |-
-          verifiedMu guards verifiedRaw and verifiedIssued, which a reader may ask
+          verifiedMu guards verifiedRaw and verifiedMark, which a reader may ask
           for while a verification replaces them.
         name: verifiedMu
         type: sync.Mutex
@@ -2376,10 +2376,10 @@ types:
         name: verifiedRaw
         type: "[]byte"
       - doc: |-
-          verifiedIssued is the signed instant verifiedRaw carries, so an older
-          roster never replaces it.
-        name: verifiedIssued
-        type: time.Time
+          verifiedMark is what verifiedRaw proves about time, so neither an older
+          roster nor another statement signed at the same instant replaces it.
+        name: verifiedMark
+        type: markRecord
       - doc: |-
           timeServers are the Roughtime servers consulted to corroborate the
           local clock. Empty disables the check, which is what committed source
@@ -2998,14 +2998,14 @@ types:
           they can raise, so bytes merely received never arrive here. It takes ownership
           of raw, which neither of them writes to afterwards.
 
-          A roster issued before the one held is dropped. Two verifications can finish
-          in the opposite order to the one they were judged in, and the offline fallback
-          can read a cache older than what this process fetched but could not install. An
-          equal instant replaces: it is normally the same statement, possibly signed
-          again under a new key, and that copy is the one a verifier holding only the new
-          key can read.
+          judgeMark decides, against the mark of the bundle held: a newer roster
+          replaces, an older one does not, and at an equal instant only the same
+          statement does, possibly signed again under a new key. Both of those last cases
+          happen: two verifications can finish in the opposite order to the one they were
+          judged in, and the offline fallback can read a cache that differs from what
+          this process fetched but could not install.
         name: keepVerifiedBundle
-        params: raw []byte, issued time.Time
+        params: raw []byte
         recv: s *Service
     name: Service
   - fields:

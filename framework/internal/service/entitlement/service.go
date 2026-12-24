@@ -115,16 +115,16 @@ type Service struct {
 	// only refuse a document that is strictly older — leaving the case the
 	// disk comparison already refuses unrefused here.
 	markFloor markRecord
-	// verifiedMu guards verifiedRaw and verifiedIssued, which a reader may ask
+	// verifiedMu guards verifiedRaw and verifiedMark, which a reader may ask
 	// for while a verification replaces them.
 	verifiedMu sync.Mutex
 	// verifiedRaw is the bundle LastVerifiedBundle hands out, or nil before the
 	// first accepted roster. Kept apart from the cache file, which a directory
 	// that cannot be written or a guard held elsewhere leaves absent or stale.
 	verifiedRaw []byte
-	// verifiedIssued is the signed instant verifiedRaw carries, so an older
-	// roster never replaces it.
-	verifiedIssued time.Time
+	// verifiedMark is what verifiedRaw proves about time, so neither an older
+	// roster nor another statement signed at the same instant replaces it.
+	verifiedMark markRecord
 	// timeServers are the Roughtime servers consulted to corroborate the
 	// local clock. Empty disables the check, which is what committed source
 	// ships and what every test constructor gets: a Service must not reach
@@ -520,7 +520,7 @@ func (s *Service) rosterFrom(origin coreent.OriginValue, now time.Time) (roster 
 		return nil, markErr
 	}
 	//: Past the last refusal, so these bytes may be handed on.
-	s.keepVerifiedBundle(raw, parsed.IssuedAt)
+	s.keepVerifiedBundle(raw)
 	//: Authenticated, fresh, not superseded, and remembered.
 	return parsed, nil
 }

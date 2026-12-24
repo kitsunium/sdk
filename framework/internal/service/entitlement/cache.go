@@ -501,7 +501,7 @@ func (s *Service) cachedRoster(now time.Time) (roster *coreent.RosterValue, err 
 		return nil, parseErr
 	}
 	//: Authenticated here, so they may be handed on like a fetched bundle.
-	s.keepVerifiedBundle(raw, parsed.IssuedAt)
+	s.keepVerifiedBundle(raw)
 	//: The roster the offline verification acts on.
 	return parsed, nil
 }

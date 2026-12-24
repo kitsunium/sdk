@@ -282,9 +282,9 @@ func Test_Service_LastVerifiedBundle_answersFromTheCacheOffline(t *testing.T) {
 }
 
 // Test_Service_keepVerifiedBundle pins which of two accepted rosters stays: the
-// newer one, whatever order two verifications finish in. An equal instant takes
-// the later bytes, so the same roster signed again under a new key replaces the
-// copy signed under the retired one.
+// newer one, whatever order two verifications finish in. At an equal instant the
+// statement already held stays, and only the same statement signed again, under
+// another key, replaces its bytes.
 func Test_Service_keepVerifiedBundle(t *testing.T) {
 	t.Parallel()
 
@@ -292,24 +292,49 @@ func Test_Service_keepVerifiedBundle(t *testing.T) {
 
 	tests := []struct {
 		name string
-		// second is when the roster kept after the first one was issued.
-		second time.Time
-		want   string
+		// issued is when the second roster was signed; the first is at base.
+		issued time.Time
+		// relaxed makes the second roster a different statement.
+		relaxed bool
+		// resigned signs the second roster with the other accepted key.
+		resigned bool
+		// wantSecond is whether the second roster's bytes are the ones kept.
+		wantSecond bool
 	}{
-		{name: "a newer roster replaces", second: base.Add(time.Hour), want: "second"},
-		{name: "the same instant replaces", second: base, want: "second"},
-		{name: "an older roster does not", second: base.Add(-time.Hour), want: "first"},
+		{name: "a newer roster replaces", issued: base.Add(time.Hour), wantSecond: true},
+		{name: "the same statement signed again replaces", issued: base, resigned: true, wantSecond: true},
+		{name: "another statement at the same instant does not", issued: base, relaxed: true},
+		{name: "an older roster does not", issued: base.Add(-time.Hour)},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			svc := &Service{}
-			svc.keepVerifiedBundle([]byte("first"), base)
-			svc.keepVerifiedBundle([]byte("second"), tt.second)
-			if raw, ok := svc.LastVerifiedBundle(); !ok || string(raw) != tt.want {
-				t.Errorf("LastVerifiedBundle() = (%q, %t), want (%q, true)", raw, ok, tt.want)
+			pub, priv, err := ed25519.GenerateKey(nil)
+			if err != nil {
+				t.Fatalf("generating vendor key: %v", err)
+			}
+			nextPub, nextPriv, err := ed25519.GenerateKey(nil)
+			if err != nil {
+				t.Fatalf("generating the next vendor key: %v", err)
+			}
+			signer := priv
+			if tt.resigned {
+				signer = nextPriv
+			}
+			first := signedBundle(t, priv, replaySeatedRoster(base, nil, false))
+			second := signedBundle(t, signer, replaySeatedRoster(tt.issued, nil, tt.relaxed))
+			want := first
+			if tt.wantSecond {
+				want = second
+			}
+
+			svc := (&Service{}).WithAnchors([][]byte{pub, nextPub})
+			svc.keepVerifiedBundle(first)
+			svc.keepVerifiedBundle(second)
+			if raw, ok := svc.LastVerifiedBundle(); !ok || !bytes.Equal(raw, want) {
+				t.Errorf("LastVerifiedBundle() = (%d bytes, %t), want the second roster = %t", len(raw), ok, tt.wantSecond)
 			}
 		})
 	}
@@ -332,7 +357,7 @@ func Test_Service_LastVerifiedBundle_isACopy(t *testing.T) {
 			t.Parallel()
 
 			svc := &Service{}
-			svc.keepVerifiedBundle([]byte(tt.kept), time.Now())
+			svc.keepVerifiedBundle([]byte(tt.kept))
 			first, _ := svc.LastVerifiedBundle()
 			clear(first)
 			if second, ok := svc.LastVerifiedBundle(); !ok || string(second) != tt.kept {
