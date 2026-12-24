@@ -21213,6 +21213,18 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/service/entitlement.(*Service).LastVerifiedBundle",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/framework/internal/service/entitlement",
+      "name": "LastVerifiedBundle",
+      "recv": "Service",
+      "spelled": "func() (raw []byte, ok bool)",
+      "canonical": "func() (raw []byte, ok bool)",
+      "doc": "LastVerifiedBundle returns the signed roster bundle this Service last accepted,\nbyte for byte as it was published, so a caller can hand it to a process that\nverifies it for itself. ok is false, and raw nil, until one has been accepted.\n\nAccepted means authenticated under an accepted anchor, inside its window at\nthe instant Verify was given, and not refused as older than one already known.\nIt says nothing about the grant: a roster that refuses this machine is kept\ntoo, because it is the one a second verifier must read. The bytes come from an\norigin or, when none answers, from the cache; a cache that cannot be written\ndoes not empty them.\n\nThey never go back to an earlier roster, and the window is not checked again\nhere: whoever receives them runs the whole verification. The slice is a copy\nthe caller owns. Safe for concurrent use, beside Verify included.\n",
+      "file": "framework/internal/service/entitlement/verified_bundle.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/internal/service/entitlement.(*Service).Verify",
       "kind": "method",
       "package": "github.com/kitsunium/sdk/framework/internal/service/entitlement",

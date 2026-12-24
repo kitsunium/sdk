@@ -476,6 +476,8 @@ sequences:
         kind: internal
       - id: parseBundleAnyAnchor
         kind: internal
+      - id: s.keepVerifiedBundle
+        kind: internal
     steps:
       - opt:
           do:
@@ -499,8 +501,16 @@ sequences:
           do:
             - return: nil, readErr
           when: readErr != nil
-      - return: parseBundleAnyAnchor(raw, s.anchors, now)
+      - bind: parsed, parseErr
+        eval: parseBundleAnyAnchor(raw, s.anchors, now)
         to: parseBundleAnyAnchor
+      - opt:
+          do:
+            - return: nil, parseErr
+          when: parseErr != nil
+      - eval: s.keepVerifiedBundle(raw)
+        to: s.keepVerifiedBundle
+      - return: parsed, nil
   - of: readCappedFile
     participants:
       - id: caller
@@ -3749,6 +3759,8 @@ sequences:
         kind: internal
       - id: s.rememberRoster
         kind: internal
+      - id: s.keepVerifiedBundle
+        kind: internal
     steps:
       - bind: raw, fetchErr
         eval: s.fetch(origin.BundleURL)
@@ -3772,6 +3784,8 @@ sequences:
             eval: s.rememberRoster(raw)
             to: s.rememberRoster
           when: markErr != nil
+      - eval: s.keepVerifiedBundle(raw)
+        to: s.keepVerifiedBundle
       - return: parsed, nil
   - of: (*Service).matchSubject
     participants:
@@ -3953,6 +3967,43 @@ sequences:
                 			errs.Int("got_bytes", len(data)))
           when: int64(len(data)) > maxArtefactBytes
       - return: data, nil
+  - of: (*Service).LastVerifiedBundle
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).LastVerifiedBundle
+        kind: self
+      - id: bytes
+        kind: stdlib
+    steps:
+      - lock:
+          mutex: s.verifiedMu
+      - opt:
+          do:
+            - return: nil, false
+          when: s.verifiedRaw == nil
+      - return: bytes.Clone(s.verifiedRaw), true
+        to: bytes
+  - of: (*Service).keepVerifiedBundle
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).keepVerifiedBundle
+        kind: self
+      - id: bundleMarkAnyAnchor
+        kind: internal
+    steps:
+      - bind: offered
+        eval: bundleMarkAnyAnchor(raw, s.anchors)
+        to: bundleMarkAnyAnchor
+      - lock:
+          mutex: s.verifiedMu
+      - opt:
+          do:
+            - return: ""
+          when: "!judgeMark(offered, s.verifiedMark).install"
+      - set: s.verifiedRaw, s.verifiedMark
+        value: raw, offered
   - of: RequiresUpdate
     participants:
       - id: caller
