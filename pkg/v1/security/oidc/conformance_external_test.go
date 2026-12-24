@@ -246,7 +246,7 @@ func gitHubClient(t *testing.T) *oidc.Provider {
 	t.Helper()
 	server := newGitHub(t)
 	provider, err := oidc.NewProvider(oidc.Config{
-		Issuer: server.URL, ClientID: "app", ClientSecret: secret.FromString("s3cret"),
+		Issuer: server.URL + "/login/oauth", ClientID: "app", ClientSecret: secret.FromString("s3cret"),
 		RedirectURL: "https://app.example/callback", Scopes: []string{"read:user", "user:email"},
 		ClientAuth: oidc.ClientAuthPost,
 	}, oidc.Endpoints{
@@ -273,7 +273,7 @@ func TestConformanceGitHubSignsABrowserIn(t *testing.T) {
 		return flow
 	}
 	app := newApplication(t, store, site.who, flowOf)
-	if status, body, _ := visit(t, browser(t, app), app.URL+"/login"); status != http.StatusOK || body != server.URL+"#583231" {
+	if status, body, _ := visit(t, browser(t, app), app.URL+"/login"); status != http.StatusOK || body != server.URL+"/login/oauth#583231" {
 		t.Errorf("/login ended with %d %q, want 200 and the issuer#583231", status, body)
 	}
 	//: the same sign-in, read as if it had identified somebody by itself.

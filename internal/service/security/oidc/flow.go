@@ -163,7 +163,8 @@ func (f *Flow) Start(ctx context.Context) (start StartValue, err error) {
 // Finish completes the sign-in the callback answers. id names the browser's
 // session. callback is the address the browser came back to: a handler passes
 // its request's URL, and an application behind something that removes a path
-// prefix, a proxy or http.StripPrefix, passes the public address instead.
+// prefix, a proxy or http.StripPrefix, passes the public address instead,
+// rebuilt from the path it received and never copied from RedirectURL.
 //
 // In order: the callback arrived at RedirectURL's path and is well formed; its state is this session's, compared
 // in constant time; the session is consumed, so that a second callback finds

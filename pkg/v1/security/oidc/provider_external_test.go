@@ -175,7 +175,10 @@ func newGitHub(tb testing.TB) *httptest.Server {
 		_, _ = w.Write([]byte(form.Encode()))
 	})
 	mux.HandleFunc("GET /login/oauth/authorize", func(w http.ResponseWriter, r *http.Request) {
-		back := url.Values{"code": {"good"}, "state": {r.URL.Query().Get("state")}}
+		//: GitHub's metadata names this issuer and announces RFC 9207's "iss".
+		back := url.Values{
+			"code": {"good"}, "state": {r.URL.Query().Get("state")}, "iss": {"http://" + r.Host + "/login/oauth"},
+		}
 		http.Redirect(w, r, r.URL.Query().Get("redirect_uri")+"?"+back.Encode(), http.StatusFound)
 	})
 	mux.HandleFunc("GET /user", func(w http.ResponseWriter, r *http.Request) {

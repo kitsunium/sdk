@@ -39,9 +39,9 @@ Every Start creates a session. Run the store's session.Sweeper on a schedule, or
 
 ### Several providers
 
-Build one [Provider](#Provider) and one [Flow](#Flow) for each, with a Config.RedirectURL whose path is its own, such as /callback/gitlab and /callback/github. The route that was called chooses the Flow; the session never does. [Flow](#Flow).Finish refuses a callback that arrived at another path than its RedirectURL's.
+Build one [Provider](#Provider) and one [Flow](#Flow) for each, with a Config.RedirectURL whose path is its own and which has no query, such as /callback/gitlab and /callback/github. The route that was called chooses the Flow; the session never does. [Flow](#Flow).Finish refuses a callback that arrived at another path than its RedirectURL's.
 
-Behind a proxy that removes a path prefix, or http.StripPrefix, the request's URL is not the address the browser used: pass Finish the public one.
+Behind a proxy that removes a path prefix, or http.StripPrefix, the request's URL is not the address the browser used: pass Finish the public one. Rebuild it from the path that was RECEIVED, by putting the prefix back in front. Copying it from the RedirectURL would compare that setting with itself, and check nothing.
 
 Set Config.RequireResponseIssuer for a provider that sends the "iss" parameter of RFC 9207 without announcing it. One that announces it is always held to it.
 
@@ -53,9 +53,9 @@ Config.Issuer comes from the operator, never from a client: whoever chooses the 
 
 The signing algorithm is Config.SigningAlgorithm, RS256 by default, and never the token's own claim: an HS256 token keyed by the provider's public key is refused, and so is an unsecured one. HS256 cannot be configured.
 
-The provider's keys are cached for as long as its Cache-Control allows, at most a day. A token naming a key the cache lacks refreshes it, at most once per Config.KeyRefreshWindow; while no usable set is held, a failed fetch is tried again after 30 seconds at the latest. A key is selected by its "kid": a provider that publishes keys or signs tokens without one is refused.
+The provider's keys are cached for as long as its Cache-Control allows, at most a day. A token naming a key the cache lacks refreshes it, at most once per Config.KeyRefreshWindow; a failed fetch is tried again after 30 seconds at the latest. A key is selected by its "kid": a provider that publishes keys or signs tokens without one is refused.
 
-Config.AuthParams are requests, and the browser can remove them. An application that depends on "prompt", "acr\_values" or Google's "hd" checks the claim that answers it (auth\_time, acr, hd) itself.
+Config.AuthParams are requests, and the browser can remove them. An application that depends on "prompt", "acr\_values" or Google's "hd" checks the claim that answers it (auth\_time, acr, hd) itself, and refuses when it is ABSENT as when it has another value: a token without it says the request was not honoured.
 
 ### What is refused by name
 
@@ -707,9 +707,9 @@ type Config struct {
 	// PKCE alone protects.
 	ClientSecret          secret.Value
 	// RedirectURL is where the provider sends the browser back, exactly as
-	// registered: https, or http on a loopback host (RFC 8252 §7.3). Its path
-	// belongs to this provider alone: Flow.Finish refuses a callback that arrived
-	// anywhere else. Empty means a client that signs nobody in and only uses
+	// registered: https, or http on a loopback host (RFC 8252 §7.3), with no
+	// query. Its path belongs to this provider alone: Flow.Finish refuses a
+	// callback that arrived anywhere else. Empty means a client that signs nobody in and only uses
 	// ClientCredentials.
 	RedirectURL           string
 	// Scopes are the scopes requested. "openid" asks for an ID token; without
@@ -733,7 +733,8 @@ type Config struct {
 	// "login_hint". A parameter this client sets or relies on is refused. They are
 	// requests, which the browser can remove: an application that depends on
 	// "prompt", "acr_values" or Google's "hd" must check the claim that answers it
-	// (auth_time, acr, hd) in the verified ID token.
+	// (auth_time, acr, hd) in the verified ID token, and refuse a token without
+	// it: an absent claim means the request was not honoured.
 	AuthParams            url.Values
 	// RequireResponseIssuer refuses a callback without the "iss" parameter of RFC
 	// 9207. It is always required from a provider whose metadata announces it;
@@ -747,8 +748,8 @@ type Config struct {
 	// minutes.
 	Leeway                time.Duration
 	// KeyRefreshWindow is the least time between two fetches of the key set,
-	// from one second to one hour. Zero means 30 seconds. While no usable set is
-	// held the wait is at most 30 seconds, whatever this says.
+	// from one second to one hour. Zero means 30 seconds. After a fetch that
+	// failed the wait is at most 30 seconds, whatever this says.
 	KeyRefreshWindow      time.Duration
 	// Identity is the TLS identity of the calls to the provider: its roots for a
 	// private authority. The zero value trusts the host's roots.
@@ -805,7 +806,7 @@ type Flow struct{}
 func (*Flow) Finish(ctx context.Context, id coresession.ID, callback *url.URL) (login LoginValue, err error)
 ```
 
-Finish completes the sign-in the callback answers. id names the browser's session. callback is the address the browser came back to: a handler passes its request's URL, and an application behind something that removes a path prefix, a proxy or http.StripPrefix, passes the public address instead.
+Finish completes the sign-in the callback answers. id names the browser's session. callback is the address the browser came back to: a handler passes its request's URL, and an application behind something that removes a path prefix, a proxy or http.StripPrefix, passes the public address instead, rebuilt from the path it received and never copied from RedirectURL.
 
 In order: the callback arrived at RedirectURL's path and is well formed; its state is this session's, compared in constant time; the session is consumed, so that a second callback finds nothing; the sign-in is recent; the issuer is the right one (RFC 9207); the provider reported no error. Only then is the code exchanged and, when "openid" was requested, the ID token verified. A refusal before that costs no request.
 

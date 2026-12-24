@@ -115,10 +115,10 @@ constants:
         type: time.Duration
         value: 24 * time.Hour
       - doc: |-
-          emptyRetryWindow is the longest wait between two fetches while no usable
-          set is held: until one succeeds nobody can sign in, and a long
-          KeyRefreshWindow is meant for unknown keys, not for an outage.
-        name: emptyRetryWindow
+          failedRetryWindow is the longest wait after a fetch that failed: until one
+          succeeds a rotated key, or every key, stays unknown, and a long
+          KeyRefreshWindow is meant for invented keys, not for an outage.
+        name: failedRetryWindow
         type: time.Duration
         value: 30 * time.Second
       - doc: |-
@@ -213,6 +213,7 @@ files:
       - isLoopback
       - checkIssuer
       - checkRedirectURL
+      - checkPlainAddress
       - originOf
       - allowedOrigins
     name: address.go
@@ -375,9 +376,16 @@ functions:
     name: checkIssuer
     params: issuer string
     results: error
-  - doc: checkRedirectURL refuses a redirect URL a code should not travel to.
+  - doc: |-
+      checkRedirectURL refuses a redirect URL a code should not travel to, or one
+      that a callback cannot be held to: Flow.Finish compares paths, so two that
+      differ by their query alone would be one.
     name: checkRedirectURL
     params: redirect string
+    results: error
+  - doc: checkPlainAddress refuses what parseAddress refuses, and a query.
+    name: checkPlainAddress
+    params: field, raw string
     results: error
   - doc: |-
       originOf renders the scheme, host and port that make u's origin (RFC 6454
@@ -694,9 +702,9 @@ types:
         type: secret.Value
       - doc: |-
           RedirectURL is where the provider sends the browser back, exactly as
-          registered: https, or http on a loopback host (RFC 8252 §7.3). Its path
-          belongs to this provider alone: Flow.Finish refuses a callback that arrived
-          anywhere else. Empty means a client that signs nobody in and only uses
+          registered: https, or http on a loopback host (RFC 8252 §7.3), with no
+          query. Its path belongs to this provider alone: Flow.Finish refuses a
+          callback that arrived anywhere else. Empty means a client that signs nobody in and only uses
           ClientCredentials.
         name: RedirectURL
         type: string
@@ -732,7 +740,8 @@ types:
           "login_hint". A parameter this client sets or relies on is refused. They are
           requests, which the browser can remove: an application that depends on
           "prompt", "acr_values" or Google's "hd" must check the claim that answers it
-          (auth_time, acr, hd) in the verified ID token.
+          (auth_time, acr, hd) in the verified ID token, and refuse a token without
+          it: an absent claim means the request was not honoured.
         name: AuthParams
         type: url.Values
       - doc: |-
@@ -754,8 +763,8 @@ types:
         type: time.Duration
       - doc: |-
           KeyRefreshWindow is the least time between two fetches of the key set,
-          from one second to one hour. Zero means 30 seconds. While no usable set is
-          held the wait is at most 30 seconds, whatever this says.
+          from one second to one hour. Zero means 30 seconds. After a fetch that
+          failed the wait is at most 30 seconds, whatever this says.
         name: KeyRefreshWindow
         type: time.Duration
       - doc: |-
@@ -933,7 +942,7 @@ types:
       - doc: flight makes concurrent refreshes one fetch.
         name: flight
         type: singleflight.Group[struct{}, *keySet]
-      - doc: mu guards current and attempted.
+      - doc: mu guards current, attempted and failed.
         name: mu
         type: sync.Mutex
       - doc: current is the last set fetched, nil before the first.
@@ -944,6 +953,11 @@ types:
           the first.
         name: attempted
         type: time.Time
+      - doc: |-
+          failed is set when a fetch starts and cleared when it succeeds, so that no
+          way of failing can be forgotten.
+        name: failed
+        type: bool
     kind: struct
     methods:
       - doc: |-
@@ -974,8 +988,8 @@ types:
       - doc: |-
           admit reports the set that replaced seen, if one did, and otherwise whether a
           fetch may start now, in which case the window closes behind it. The window is
-          KeyRefreshWindow while a usable set is held, and at most emptyRetryWindow
-          while none is.
+          KeyRefreshWindow after a fetch that succeeded, and at most failedRetryWindow
+          after one that failed, whether a set is held or not.
         name: admit
         params: seen *keySet
         recv: k *keyCache

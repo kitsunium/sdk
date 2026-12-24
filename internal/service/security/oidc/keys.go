@@ -26,10 +26,10 @@ const (
 	// maxKeyLifetime caps the lifetime a response may ask for: a withdrawn key
 	// stops verifying within a day whatever the provider's cache headers say.
 	maxKeyLifetime time.Duration = 24 * time.Hour
-	// emptyRetryWindow is the longest wait between two fetches while no usable
-	// set is held: until one succeeds nobody can sign in, and a long
-	// KeyRefreshWindow is meant for unknown keys, not for an outage.
-	emptyRetryWindow time.Duration = 30 * time.Second
+	// failedRetryWindow is the longest wait after a fetch that failed: until one
+	// succeeds a rotated key, or every key, stays unknown, and a long
+	// KeyRefreshWindow is meant for invented keys, not for an outage.
+	failedRetryWindow time.Duration = 30 * time.Second
 	// maxPublishedKeys bounds how many members of a set are read. Providers
 	// publish a handful, and each one is parsed and bound.
 	maxPublishedKeys int = 64
@@ -57,13 +57,16 @@ type keyCache struct {
 	address string
 	// flight makes concurrent refreshes one fetch.
 	flight singleflight.Group[struct{}, *keySet]
-	// mu guards current and attempted.
+	// mu guards current, attempted and failed.
 	mu sync.Mutex
 	// current is the last set fetched, nil before the first.
 	current *keySet
 	// attempted is when the last fetch started, successful or not; zero before
 	// the first.
 	attempted time.Time
+	// failed is set when a fetch starts and cleared when it succeeds, so that no
+	// way of failing can be forgotten.
+	failed bool
 }
 
 // newKeyCache returns an empty cache: the first verification fills it.
@@ -156,8 +159,8 @@ func (k *keyCache) refresh(ctx context.Context, seen *keySet) (keys *keySet, err
 
 // admit reports the set that replaced seen, if one did, and otherwise whether a
 // fetch may start now, in which case the window closes behind it. The window is
-// KeyRefreshWindow while a usable set is held, and at most emptyRetryWindow
-// while none is.
+// KeyRefreshWindow after a fetch that succeeded, and at most failedRetryWindow
+// after one that failed, whether a set is held or not.
 func (k *keyCache) admit(seen *keySet) (newer *keySet, allowed bool) {
 	now := k.cfg.Clock.Now()
 	k.mu.Lock()
@@ -168,16 +171,16 @@ func (k *keyCache) admit(seen *keySet) (newer *keySet, allowed bool) {
 		return k.current, false
 	}
 	window := k.cfg.KeyRefreshWindow
-	//: nothing verifies until a fetch succeeds.
-	if k.current == nil || !now.Before(k.current.expires) {
-		window = min(window, emptyRetryWindow)
+	//: the provider is asked again soon, and still at a bounded rate.
+	if k.failed {
+		window = min(window, failedRetryWindow)
 	}
 	//: the last attempt is too recent.
 	if !k.attempted.IsZero() && now.Before(k.attempted.Add(window)) {
 		//: closed.
 		return nil, false
 	}
-	k.attempted = now
+	k.attempted, k.failed = now, true
 	//: open, and closed again from here.
 	return nil, true
 }
@@ -209,7 +212,7 @@ func (k *keyCache) fetch(ctx context.Context) (keys *keySet, err error) {
 	keys = &keySet{verifier: verifier, expires: now.Add(k.lifetime(header))}
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	k.current = keys
+	k.current, k.failed = keys, false
 	//: published to every caller.
 	return keys, nil
 }

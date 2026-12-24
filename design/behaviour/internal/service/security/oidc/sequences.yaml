@@ -53,13 +53,35 @@ sequences:
         kind: actor
       - id: checkIssuer
         kind: self
+      - id: checkPlainAddress
+        kind: internal
+    steps:
+      - return: checkPlainAddress("Issuer", issuer)
+        to: checkPlainAddress
+  - of: checkRedirectURL
+    participants:
+      - id: caller
+        kind: actor
+      - id: checkRedirectURL
+        kind: self
+      - id: checkPlainAddress
+        kind: internal
+    steps:
+      - return: checkPlainAddress("RedirectURL", redirect)
+        to: checkPlainAddress
+  - of: checkPlainAddress
+    participants:
+      - id: caller
+        kind: actor
+      - id: checkPlainAddress
+        kind: self
       - id: parseAddress
         kind: internal
       - id: configInvalid
         kind: internal
     steps:
       - bind: parsed, err
-        eval: parseAddress("Issuer", issuer)
+        eval: parseAddress(field, raw)
         to: parseAddress
       - opt:
           do:
@@ -67,23 +89,10 @@ sequences:
           when: err != nil
       - opt:
           do:
-            - return: configInvalid("Issuer", "it has a query")
+            - return: configInvalid(field, "it has a query")
               to: configInvalid
           when: parsed.RawQuery != "" || parsed.ForceQuery
       - return: nil
-  - of: checkRedirectURL
-    participants:
-      - id: caller
-        kind: actor
-      - id: checkRedirectURL
-        kind: self
-      - id: parseAddress
-        kind: internal
-    steps:
-      - bind: _, err
-        eval: parseAddress("RedirectURL", redirect)
-        to: parseAddress
-      - return: err
   - of: originOf
     participants:
       - id: caller
@@ -1470,14 +1479,14 @@ sequences:
       - opt:
           do:
             - set: window
-              value: min(window, emptyRetryWindow)
-          when: k.current == nil || !now.Before(k.current.expires)
+              value: min(window, failedRetryWindow)
+          when: k.failed
       - opt:
           do:
             - return: nil, false
           when: "!k.attempted.IsZero() && now.Before(k.attempted.Add(window))"
-      - set: k.attempted
-        value: now
+      - set: k.attempted, k.failed
+        value: now, true
       - return: nil, true
   - of: (*keyCache).fetch
     participants:
@@ -1526,8 +1535,8 @@ sequences:
         value: "&keySet{verifier: verifier, expires: now.Add(k.lifetime(header))}"
       - lock:
           mutex: k.mu
-      - set: k.current
-        value: keys
+      - set: k.current, k.failed
+        value: keys, false
       - return: keys, nil
   - of: (*keyCache).lifetime
     participants:

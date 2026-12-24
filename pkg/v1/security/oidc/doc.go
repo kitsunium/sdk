@@ -43,12 +43,14 @@
 // # Several providers
 //
 // Build one [Provider] and one [Flow] for each, with a Config.RedirectURL whose
-// path is its own, such as /callback/gitlab and /callback/github. The route that
+// path is its own and which has no query, such as /callback/gitlab and /callback/github. The route that
 // was called chooses the Flow; the session never does. [Flow].Finish refuses a
 // callback that arrived at another path than its RedirectURL's.
 //
 // Behind a proxy that removes a path prefix, or http.StripPrefix, the request's
-// URL is not the address the browser used: pass Finish the public one.
+// URL is not the address the browser used: pass Finish the public one. Rebuild it
+// from the path that was RECEIVED, by putting the prefix back in front. Copying it
+// from the RedirectURL would compare that setting with itself, and check nothing.
 //
 // Set Config.RequireResponseIssuer for a provider that sends the "iss" parameter
 // of RFC 9207 without announcing it. One that announces it is always held to it.
@@ -72,13 +74,14 @@
 //
 // The provider's keys are cached for as long as its Cache-Control allows, at
 // most a day. A token naming a key the cache lacks refreshes it, at most once
-// per Config.KeyRefreshWindow; while no usable set is held, a failed fetch is
-// tried again after 30 seconds at the latest. A key is selected by its "kid": a
+// per Config.KeyRefreshWindow; a failed fetch is tried again after 30 seconds at
+// the latest. A key is selected by its "kid": a
 // provider that publishes keys or signs tokens without one is refused.
 //
 // Config.AuthParams are requests, and the browser can remove them. An application
 // that depends on "prompt", "acr_values" or Google's "hd" checks the claim that
-// answers it (auth_time, acr, hd) itself.
+// answers it (auth_time, acr, hd) itself, and refuses when it is ABSENT as when it
+// has another value: a token without it says the request was not honoured.
 //
 // # What is refused by name
 //

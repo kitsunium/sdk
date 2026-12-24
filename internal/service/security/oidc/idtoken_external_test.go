@@ -196,9 +196,9 @@ func TestARotatedKeyRefreshesTheSetOnce(t *testing.T) {
 	}
 }
 
-// TestAFailedFetchIsRetriedWithoutAUsableSet pins the two waits: a client that
-// holds no key asks again after 30 seconds however long the window is, and one
-// that holds a usable set keeps to its window.
+// TestAFailedFetchIsRetriedWithoutAUsableSet pins the two waits: after a failure
+// a client that holds no key asks again in 30 seconds however long the window
+// is, and after a success it keeps to its window.
 func TestAFailedFetchIsRetriedWithoutAUsableSet(t *testing.T) {
 	t.Parallel()
 	scene := &keyScene{fake: newFakeProvider(t), clock: clock.NewManualClock(epoch), nonce: oidc.NewNonce()}
@@ -232,6 +232,50 @@ func TestAFailedFetchIsRetriedWithoutAUsableSet(t *testing.T) {
 	}
 	if got := scene.fake.count("/keys"); got != 2 {
 		t.Errorf("%d fetches, want 2", got)
+	}
+}
+
+// TestAFailedRefreshIsRetriedWithAUsableSet pins a rotation the provider fails
+// to publish at first: the new key is asked for again after 30 seconds, not a
+// whole window later, and the held set serves meanwhile.
+func TestAFailedRefreshIsRetriedWithAUsableSet(t *testing.T) {
+	t.Parallel()
+	scene := &keyScene{fake: newFakeProvider(t), clock: clock.NewManualClock(epoch), nonce: oidc.NewNonce()}
+	scene.provider = scene.fake.discover(t, func(cfg *oidc.Config) {
+		cfg.Clock, cfg.KeyRefreshWindow = scene.clock, 10*time.Minute
+	})
+	keys := signingKeys()
+	if err := scene.verify(t, keys[0], "k1"); err != nil {
+		t.Fatalf("the first key: %v", err)
+	}
+	scene.clock.Advance(10 * time.Minute)
+	scene.fake.set(func() {
+		scene.fake.keys = map[string]*rsa.PrivateKey{"k1": keys[0], "k2": keys[1]}
+		scene.fake.handlers["/keys"] = func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	})
+	if err := scene.verify(t, keys[1], "k2"); err == nil || errs.HasCode(err, coreoidc.CodeKeyUnknown) {
+		t.Fatalf("the failing refresh: err = %v, want the fetch's own failure", err)
+	}
+	scene.fake.set(func() { delete(scene.fake.handlers, "/keys") })
+	scene.clock.Advance(29 * time.Second)
+	if err := scene.verify(t, keys[1], "k2"); !errs.HasCode(err, coreoidc.CodeKeyUnknown) {
+		t.Fatalf("29 seconds later: err = %v, want KeyUnknown", err)
+	}
+	if err := scene.verify(t, keys[0], "k1"); err != nil {
+		t.Fatalf("the held key: %v", err)
+	}
+	scene.clock.Advance(time.Second)
+	if err := scene.verify(t, keys[1], "k2"); err != nil {
+		t.Fatalf("30 seconds later, the provider answers: %v", err)
+	}
+	scene.clock.Advance(9 * time.Minute)
+	if err := scene.verify(t, keys[1], "invented"); !errs.HasCode(err, coreoidc.CodeKeyUnknown) {
+		t.Fatalf("an invented kid: err = %v, want KeyUnknown", err)
+	}
+	if got := scene.fake.count("/keys"); got != 3 {
+		t.Errorf("%d fetches, want 3", got)
 	}
 }
 

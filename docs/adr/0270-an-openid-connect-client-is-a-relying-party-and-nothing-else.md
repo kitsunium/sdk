@@ -43,9 +43,9 @@ is each consumer forgetting a different one (kitsunium/sdk#865).
    response's `max-age`, an hour when it says nothing, at most a day. A `kid` the
    cache lacks refreshes it at most once per `Config.KeyRefreshWindow`, 30 seconds
    by default, whether the fetch succeeds or not: a stream of invented `kid`s must
-   not become a stream of requests to the provider. While no usable set is held
-   the wait is at most 30 seconds, however long the window: nobody can sign in
-   until a fetch succeeds. An expired set verifies nothing. A key is selected by
+   not become a stream of requests to the provider. After a fetch that failed the
+   wait is at most 30 seconds, however long the window and whether a set is held
+   or not: until one succeeds, a rotated key is refused. An expired set verifies nothing. A key is selected by
    its `kid`, so a provider without one is refused, by that name.
 
 6. **`Flow` owns the replay.** A state compared by the application is a state
@@ -59,7 +59,8 @@ is each consumer forgetting a different one (kitsunium/sdk#865).
    `Config.RequireResponseIssuer` says so.
 
    `Finish` takes the address the browser came back to, not its query alone, and
-   refuses one whose path is not `Config.RedirectURL`'s. An application with
+   refuses one whose path is not `Config.RedirectURL`'s. That setting has no query,
+   since two that differed by it alone would pass for one. An application with
    several providers gives each a redirect URL and a `Flow` of its own, chosen by
    the route (RFC 9700 §4.4.2.2). There is no type that groups flows: the router
    already does it.
@@ -94,7 +95,7 @@ is each consumer forgetting a different one (kitsunium/sdk#865).
   handlers whole, for a provider with ID tokens and for GitHub, and the
   conformance tests run them.
 - An application behind something that strips a path prefix passes `Finish` the
-  public address.
+  public address, rebuilt from the path it received.
 - Every `Flow.Start` creates a session: the store's `Sweeper` has to be run.
 - A refused connection and an untrusted certificate read alike, as `CallFailed`.
   The operator finds the cause at the network, not in the error.

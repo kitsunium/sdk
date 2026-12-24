@@ -28,8 +28,8 @@ browser session.
   key would be the client secret, and confusion would have somewhere to go.
 - **A request that carries a code or a secret follows no redirect.** Documents
   follow three, on their own origin.
-- **A key set is fetched at most once per window**, failure included; while no
-  usable set is held the wait is at most 30 seconds (`emptyRetryWindow`). One fetch
+- **A key set is fetched at most once per window**, failure included; after a
+  failed fetch the wait is at most 30 seconds (`failedRetryWindow`). One fetch
   serves every caller waiting for it. A fetch outlives the caller that started it,
   or a browser closing its tab would lock the next sign-in out for a window.
 - **An expired key set verifies nothing**, even when the provider is down: the

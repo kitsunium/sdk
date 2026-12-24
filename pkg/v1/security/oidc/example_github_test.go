@@ -20,17 +20,21 @@ type gitHubSite struct {
 	api string
 }
 
-// flow returns the flow of a GitHub OAuth application. GitHub publishes no
-// metadata for one, so the endpoints are written here, and "openid" is not
+// issuer is the identifier GitHub's metadata gives, https://github.com/login/oauth,
+// and the one its callback names. It is part of the key users are stored under.
+func (g gitHubSite) issuer() string { return g.web + "/login/oauth" }
+
+// flow returns the flow of a GitHub OAuth application. GitHub's discovery
+// document is not written for one, so the endpoints are written here, and "openid" is not
 // requested because no ID token would come.
 func (g gitHubSite) flow(id string, password secret.Value, redirectURL string, store session.Store) (*oidc.Flow, error) {
 	provider, err := oidc.NewProvider(oidc.Config{
-		Issuer: g.web, ClientID: id, ClientSecret: password,
+		Issuer: g.issuer(), ClientID: id, ClientSecret: password,
 		RedirectURL: redirectURL, Scopes: []string{"read:user", "user:email"},
 		ClientAuth: oidc.ClientAuthPost,
 	}, oidc.Endpoints{
-		Authorization: g.web + "/login/oauth/authorize",
-		Token:         g.web + "/login/oauth/access_token",
+		Authorization: g.issuer() + "/authorize",
+		Token:         g.issuer() + "/access_token",
 	})
 	if err != nil {
 		return nil, err
@@ -64,7 +68,7 @@ func (g gitHubSite) who(ctx context.Context, login oidc.Login) (key string, ok b
 	if err != nil || response.StatusCode != http.StatusOK || user.ID <= 0 {
 		return "", false
 	}
-	return g.web + "#" + strconv.FormatInt(user.ID, 10), true
+	return g.issuer() + "#" + strconv.FormatInt(user.ID, 10), true
 }
 
 // Signing in with GitHub, which gives no ID token: Login.Identity names nobody,

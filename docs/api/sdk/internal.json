@@ -100323,7 +100323,7 @@
         {
           "name": "RedirectURL",
           "type": "string",
-          "doc": "RedirectURL is where the provider sends the browser back, exactly as\nregistered: https, or http on a loopback host (RFC 8252 §7.3). Its path\nbelongs to this provider alone: Flow.Finish refuses a callback that arrived\nanywhere else. Empty means a client that signs nobody in and only uses\nClientCredentials.\n"
+          "doc": "RedirectURL is where the provider sends the browser back, exactly as\nregistered: https, or http on a loopback host (RFC 8252 §7.3), with no\nquery. Its path belongs to this provider alone: Flow.Finish refuses a\ncallback that arrived anywhere else. Empty means a client that signs nobody in and only uses\nClientCredentials.\n"
         },
         {
           "name": "Scopes",
@@ -100353,7 +100353,7 @@
         {
           "name": "AuthParams",
           "type": "url.Values",
-          "doc": "AuthParams are extra authorization parameters, such as \"prompt\" or\n\"login_hint\". A parameter this client sets or relies on is refused. They are\nrequests, which the browser can remove: an application that depends on\n\"prompt\", \"acr_values\" or Google's \"hd\" must check the claim that answers it\n(auth_time, acr, hd) in the verified ID token.\n"
+          "doc": "AuthParams are extra authorization parameters, such as \"prompt\" or\n\"login_hint\". A parameter this client sets or relies on is refused. They are\nrequests, which the browser can remove: an application that depends on\n\"prompt\", \"acr_values\" or Google's \"hd\" must check the claim that answers it\n(auth_time, acr, hd) in the verified ID token, and refuse a token without\nit: an absent claim means the request was not honoured.\n"
         },
         {
           "name": "RequireResponseIssuer",
@@ -100373,7 +100373,7 @@
         {
           "name": "KeyRefreshWindow",
           "type": "time.Duration",
-          "doc": "KeyRefreshWindow is the least time between two fetches of the key set,\nfrom one second to one hour. Zero means 30 seconds. While no usable set is\nheld the wait is at most 30 seconds, whatever this says.\n"
+          "doc": "KeyRefreshWindow is the least time between two fetches of the key set,\nfrom one second to one hour. Zero means 30 seconds. After a fetch that\nfailed the wait is at most 30 seconds, whatever this says.\n"
         },
         {
           "name": "Identity",
@@ -100449,7 +100449,7 @@
       "recv": "Flow",
       "spelled": "func(ctx context.Context, id coresession.ID, callback *url.URL) (login LoginValue, err error)",
       "canonical": "func(ctx context.Context, id github.com/kitsunium/sdk/internal/core/security/session.ID, callback *net/url.URL) (login github.com/kitsunium/sdk/internal/service/security/oidc.LoginValue, err error)",
-      "doc": "Finish completes the sign-in the callback answers. id names the browser's\nsession. callback is the address the browser came back to: a handler passes\nits request's URL, and an application behind something that removes a path\nprefix, a proxy or http.StripPrefix, passes the public address instead.\n\nIn order: the callback arrived at RedirectURL's path and is well formed; its state is this session's, compared\nin constant time; the session is consumed, so that a second callback finds\nnothing; the sign-in is recent; the issuer is the right one (RFC 9207); the\nprovider reported no error. Only then is the code exchanged and, when\n\"openid\" was requested, the ID token verified. A refusal before that costs no\nrequest.\n\nA wrong state consumes nothing: otherwise anybody able to send a browser to\nthe callback could cancel its sign-in.\n",
+      "doc": "Finish completes the sign-in the callback answers. id names the browser's\nsession. callback is the address the browser came back to: a handler passes\nits request's URL, and an application behind something that removes a path\nprefix, a proxy or http.StripPrefix, passes the public address instead,\nrebuilt from the path it received and never copied from RedirectURL.\n\nIn order: the callback arrived at RedirectURL's path and is well formed; its state is this session's, compared\nin constant time; the session is consumed, so that a second callback finds\nnothing; the sign-in is recent; the issuer is the right one (RFC 9207); the\nprovider reported no error. Only then is the code exchanged and, when\n\"openid\" was requested, the ID token verified. A refusal before that costs no\nrequest.\n\nA wrong state consumes nothing: otherwise anybody able to send a browser to\nthe callback could cancel its sign-in.\n",
       "file": "service/security/oidc/flow.go",
       "layer": "service",
       "family": "security"

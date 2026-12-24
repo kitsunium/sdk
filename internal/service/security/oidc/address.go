@@ -61,7 +61,21 @@ func isLoopback(host string) bool {
 // checkIssuer refuses an issuer that is not an identifier: OpenID Connect Core
 // §2 gives it no query and no fragment.
 func checkIssuer(issuer string) error {
-	parsed, err := parseAddress("Issuer", issuer)
+	//: ConfigInvalid, InsecureEndpoint, or nil.
+	return checkPlainAddress("Issuer", issuer)
+}
+
+// checkRedirectURL refuses a redirect URL a code should not travel to, or one
+// that a callback cannot be held to: Flow.Finish compares paths, so two that
+// differ by their query alone would be one.
+func checkRedirectURL(redirect string) error {
+	//: ConfigInvalid, InsecureEndpoint, or nil.
+	return checkPlainAddress("RedirectURL", redirect)
+}
+
+// checkPlainAddress refuses what parseAddress refuses, and a query.
+func checkPlainAddress(field, raw string) error {
+	parsed, err := parseAddress(field, raw)
 	//: ConfigInvalid or InsecureEndpoint.
 	if err != nil {
 		//: propagate.
@@ -70,17 +84,10 @@ func checkIssuer(issuer string) error {
 	//: a bare "?" is a query too.
 	if parsed.RawQuery != "" || parsed.ForceQuery {
 		//: name the field.
-		return configInvalid("Issuer", "it has a query")
+		return configInvalid(field, "it has a query")
 	}
-	//: an identifier.
+	//: scheme, host and path.
 	return nil
-}
-
-// checkRedirectURL refuses a redirect URL a code should not travel to.
-func checkRedirectURL(redirect string) error {
-	_, err := parseAddress("RedirectURL", redirect)
-	//: ConfigInvalid, InsecureEndpoint, or nil.
-	return err
 }
 
 // originOf renders the scheme, host and port that make u's origin (RFC 6454

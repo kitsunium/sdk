@@ -45,9 +45,9 @@ type Config struct {
 	// PKCE alone protects.
 	ClientSecret secret.Value
 	// RedirectURL is where the provider sends the browser back, exactly as
-	// registered: https, or http on a loopback host (RFC 8252 §7.3). Its path
-	// belongs to this provider alone: Flow.Finish refuses a callback that arrived
-	// anywhere else. Empty means a client that signs nobody in and only uses
+	// registered: https, or http on a loopback host (RFC 8252 §7.3), with no
+	// query. Its path belongs to this provider alone: Flow.Finish refuses a
+	// callback that arrived anywhere else. Empty means a client that signs nobody in and only uses
 	// ClientCredentials.
 	RedirectURL string
 	// Scopes are the scopes requested. "openid" asks for an ID token; without
@@ -71,7 +71,8 @@ type Config struct {
 	// "login_hint". A parameter this client sets or relies on is refused. They are
 	// requests, which the browser can remove: an application that depends on
 	// "prompt", "acr_values" or Google's "hd" must check the claim that answers it
-	// (auth_time, acr, hd) in the verified ID token.
+	// (auth_time, acr, hd) in the verified ID token, and refuse a token without
+	// it: an absent claim means the request was not honoured.
 	AuthParams url.Values
 	// RequireResponseIssuer refuses a callback without the "iss" parameter of RFC
 	// 9207. It is always required from a provider whose metadata announces it;
@@ -85,8 +86,8 @@ type Config struct {
 	// minutes.
 	Leeway time.Duration
 	// KeyRefreshWindow is the least time between two fetches of the key set,
-	// from one second to one hour. Zero means 30 seconds. While no usable set is
-	// held the wait is at most 30 seconds, whatever this says.
+	// from one second to one hour. Zero means 30 seconds. After a fetch that
+	// failed the wait is at most 30 seconds, whatever this says.
 	KeyRefreshWindow time.Duration
 	// Identity is the TLS identity of the calls to the provider: its roots for a
 	// private authority. The zero value trusts the host's roots.

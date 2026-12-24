@@ -168,10 +168,16 @@ func TestConfigRefusals(t *testing.T) {
 		},
 		"no client id":         {func(c *oidc.Config) { c.ClientID = "" }, coreoidc.CodeConfigInvalid},
 		"an http redirect URL": {func(c *oidc.Config) { c.RedirectURL = "http://app.example/cb" }, coreoidc.CodeInsecureEndpoint},
-		"no scope":             {func(c *oidc.Config) { c.Scopes = nil }, coreoidc.CodeConfigInvalid},
-		"two scopes in one":    {func(c *oidc.Config) { c.Scopes = []string{"openid email"} }, coreoidc.CodeConfigInvalid},
-		"HS256":                {func(c *oidc.Config) { c.SigningAlgorithm = coretoken.AlgorithmHS256 }, coreoidc.CodeConfigInvalid},
-		"PASETO":               {func(c *oidc.Config) { c.SigningAlgorithm = coretoken.AlgorithmPasetoV4Public }, coreoidc.CodeConfigInvalid},
+		"a redirect URL with a query": {
+			func(c *oidc.Config) { c.RedirectURL = "https://app.example/cb?provider=a" }, coreoidc.CodeConfigInvalid,
+		},
+		"a redirect URL with an empty query": {
+			func(c *oidc.Config) { c.RedirectURL = "https://app.example/cb?" }, coreoidc.CodeConfigInvalid,
+		},
+		"no scope":          {func(c *oidc.Config) { c.Scopes = nil }, coreoidc.CodeConfigInvalid},
+		"two scopes in one": {func(c *oidc.Config) { c.Scopes = []string{"openid email"} }, coreoidc.CodeConfigInvalid},
+		"HS256":             {func(c *oidc.Config) { c.SigningAlgorithm = coretoken.AlgorithmHS256 }, coreoidc.CodeConfigInvalid},
+		"PASETO":            {func(c *oidc.Config) { c.SigningAlgorithm = coretoken.AlgorithmPasetoV4Public }, coreoidc.CodeConfigInvalid},
 		"an unknown client authentication": {
 			func(c *oidc.Config) { c.ClientAuth = 9 }, coreoidc.CodeConfigInvalid,
 		},
