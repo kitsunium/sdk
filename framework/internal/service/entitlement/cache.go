@@ -585,6 +585,13 @@ func (s *Service) signedHighWaterMark() time.Time {
 	var mark markRecord
 	//: Under the guard on Windows only, for the same reason cachedRoster is.
 	s.holdCacheForRead(func() { mark = s.markWhileHeld() })
+	//: The newest signed instant this machine can prove it has seen.
+	return s.newestMark(mark)
+}
+
+// newestMark returns the later of the instant the cached bundle proves and the
+// one this process authenticated, or the zero time when neither is present.
+func (s *Service) newestMark(mark markRecord) time.Time {
 	//: What is on disk can be BEHIND what this process authenticated — an
 	//: install that stood down, or one the filesystem refused — and the disk is
 	//: not the evidence: the signature is. Take the later of the two. An absent
@@ -879,7 +886,16 @@ func (s *Service) markWhileHeld() markRecord {
 // except in the one case where setting the clock is the wrong advice, which is
 // why the ceiling below exists and why it refuses rather than forgiving.
 func (s *Service) checkClock(now time.Time) error {
-	mark := s.signedHighWaterMark()
+	//: The evidence is gathered under the cache guard, then judged.
+	return judgeClock(s.signedHighWaterMark(), now)
+}
+
+// judgeClock refuses a clock that reads earlier than mark, the newest signed
+// instant known, and accepts any clock when mark is zero.
+//
+// It is apart from checkClock for CachedStatus, which gathers the same evidence
+// without the guard checkClock takes and must reach the same verdict.
+func judgeClock(mark, now time.Time) error {
 	//: No evidence, or a clock that has not gone backwards.
 	if mark.IsZero() || !now.Before(mark) {
 		//: Nothing to refuse.

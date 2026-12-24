@@ -34,7 +34,7 @@ type nameFrame struct {
 //
 // It is not shared with that package for one concrete reason: its refusal
 // carries a sentinel in the 0.3.44.* range, and this package may only emit
-// 0.3.67.* and the contract's fifteen. Returning a name and a boolean rather
+// 0.3.67.* and the contract's seventeen. Returning a name and a boolean rather
 // than an error is what lets each call site refuse under ITS OWN sentinel.
 //
 // # What it does not do

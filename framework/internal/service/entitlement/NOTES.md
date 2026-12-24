@@ -90,6 +90,10 @@ When nothing is cached either, the refusal is `RosterUnreachable` and it names
 the NETWORK. It is not a refusal; a caller that treats it as one turns an outage
 into a revocation.
 
+`CachedStatus` reads the same file for a caller that shows a license rather than
+gates on it (ADR 0273). It runs steps 1, 2 without the network time, 3's checks
+on the cached bytes, and 6 up to the proof, and stops there.
+
 ## Why-this-shape
 
 - **The anchor is a LIST, and one key had no way out.** `Service.vendor []byte`
@@ -291,7 +295,7 @@ into a revocation.
   control — antivirus, backup, indexer — still can, and that residue is
   accepted and logged rather than retried past.
 - **The public sentence names no particular, and that is the point.** Every
-  refusal here is built with `refuse` or `classify` over one of the fourteen
+  refusal here is built with `refuse` or `classify` over one of the sixteen
   contract sentinels, so `err.Error()` is the wire-safe half and nothing else:
   no url, no host, no path, no subject, no kid. Where it happened travels in
   `Fields`, and `particulars` reads it back.

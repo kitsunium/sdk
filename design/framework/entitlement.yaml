@@ -72,6 +72,16 @@ packages:
           Honouring it is YOURS. See the package comment.
         name: Grant
         target: coreent.GrantValue
+      - doc: |-
+          Status is what the last cached roster says of the key this machine names, as
+          Service.CachedStatus reports it: the subject, its own term, the roster's signed
+          dates and the version it requires.
+
+          It is for showing, not for gating. It was read without the network and without a
+          possession proof, so it is not a [Grant] and never stands in for one: Verify
+          stays the only gate. ExpiresAt is zero for a license with no end date. ADR 0273.
+        name: Status
+        target: coreent.StatusValue
       - doc: Origin is one place a roster is published.
         name: Origin
         target: coreent.OriginValue
@@ -225,6 +235,18 @@ packages:
         name: CodeProductInvalid
         type: errs.Code
         value: "0x00_02_23_0F"
+      - doc: |-
+          CodeRosterNotCached identifies a machine with no cached roster to read a status
+          from.
+        name: CodeRosterNotCached
+        type: errs.Code
+        value: "0x00_02_23_10"
+      - doc: |-
+          CodeRosterCacheUnreadable identifies a cached roster file that cannot be read as
+          one.
+        name: CodeRosterCacheUnreadable
+        type: errs.Code
+        value: "0x00_02_23_11"
     doc: |-
       Package entitlement verifies a machine's entitlement to run a product:
       local key material plus a vendor-signed roster, turned into a grant or a
@@ -470,7 +492,7 @@ packages:
     path: github.com/kitsunium/sdk/framework/entitlement
     variables:
       - blockDoc: |-
-          The fourteen sentinels, re-exported so errors.Is answers on them. They are
+          The sixteen sentinels, re-exported so errors.Is answers on them. They are
           the SAME values core declares, not copies, so a caller may compare across the
           facade boundary; each also carries the matching Code above, so errs.HasCode
           and errors.Is are two ways of asking one question.
@@ -492,7 +514,7 @@ packages:
         name: ErrNoLicense
         type: "*errs.Error"
       - blockDoc: |-
-          The fourteen sentinels, re-exported so errors.Is answers on them. They are
+          The sixteen sentinels, re-exported so errors.Is answers on them. They are
           the SAME values core declares, not copies, so a caller may compare across the
           facade boundary; each also carries the matching Code above, so errs.HasCode
           and errors.Is are two ways of asking one question.
@@ -514,7 +536,7 @@ packages:
         name: ErrRosterUnsigned
         type: "*errs.Error"
       - blockDoc: |-
-          The fourteen sentinels, re-exported so errors.Is answers on them. They are
+          The sixteen sentinels, re-exported so errors.Is answers on them. They are
           the SAME values core declares, not copies, so a caller may compare across the
           facade boundary; each also carries the matching Code above, so errs.HasCode
           and errors.Is are two ways of asking one question.
@@ -538,7 +560,7 @@ packages:
         name: ErrRosterStale
         type: "*errs.Error"
       - blockDoc: |-
-          The fourteen sentinels, re-exported so errors.Is answers on them. They are
+          The sixteen sentinels, re-exported so errors.Is answers on them. They are
           the SAME values core declares, not copies, so a caller may compare across the
           facade boundary; each also carries the matching Code above, so errs.HasCode
           and errors.Is are two ways of asking one question.
@@ -560,7 +582,7 @@ packages:
         name: ErrRevoked
         type: "*errs.Error"
       - blockDoc: |-
-          The fourteen sentinels, re-exported so errors.Is answers on them. They are
+          The sixteen sentinels, re-exported so errors.Is answers on them. They are
           the SAME values core declares, not copies, so a caller may compare across the
           facade boundary; each also carries the matching Code above, so errs.HasCode
           and errors.Is are two ways of asking one question.
@@ -582,7 +604,7 @@ packages:
         name: ErrLicenseExpired
         type: "*errs.Error"
       - blockDoc: |-
-          The fourteen sentinels, re-exported so errors.Is answers on them. They are
+          The sixteen sentinels, re-exported so errors.Is answers on them. They are
           the SAME values core declares, not copies, so a caller may compare across the
           facade boundary; each also carries the matching Code above, so errs.HasCode
           and errors.Is are two ways of asking one question.
@@ -604,7 +626,7 @@ packages:
         name: ErrKeyMismatch
         type: "*errs.Error"
       - blockDoc: |-
-          The fourteen sentinels, re-exported so errors.Is answers on them. They are
+          The sixteen sentinels, re-exported so errors.Is answers on them. They are
           the SAME values core declares, not copies, so a caller may compare across the
           facade boundary; each also carries the matching Code above, so errs.HasCode
           and errors.Is are two ways of asking one question.
@@ -626,7 +648,7 @@ packages:
         name: ErrRosterUnreachable
         type: "*errs.Error"
       - blockDoc: |-
-          The fourteen sentinels, re-exported so errors.Is answers on them. They are
+          The sixteen sentinels, re-exported so errors.Is answers on them. They are
           the SAME values core declares, not copies, so a caller may compare across the
           facade boundary; each also carries the matching Code above, so errs.HasCode
           and errors.Is are two ways of asking one question.
@@ -648,7 +670,7 @@ packages:
         name: ErrAmbiguousLicense
         type: "*errs.Error"
       - blockDoc: |-
-          The fourteen sentinels, re-exported so errors.Is answers on them. They are
+          The sixteen sentinels, re-exported so errors.Is answers on them. They are
           the SAME values core declares, not copies, so a caller may compare across the
           facade boundary; each also carries the matching Code above, so errs.HasCode
           and errors.Is are two ways of asking one question.
@@ -670,7 +692,7 @@ packages:
         name: ErrCIUnverifiable
         type: "*errs.Error"
       - blockDoc: |-
-          The fourteen sentinels, re-exported so errors.Is answers on them. They are
+          The sixteen sentinels, re-exported so errors.Is answers on them. They are
           the SAME values core declares, not copies, so a caller may compare across the
           facade boundary; each also carries the matching Code above, so errs.HasCode
           and errors.Is are two ways of asking one question.
@@ -692,7 +714,7 @@ packages:
         name: ErrCIUnknownKey
         type: "*errs.Error"
       - blockDoc: |-
-          The fourteen sentinels, re-exported so errors.Is answers on them. They are
+          The sixteen sentinels, re-exported so errors.Is answers on them. They are
           the SAME values core declares, not copies, so a caller may compare across the
           facade boundary; each also carries the matching Code above, so errs.HasCode
           and errors.Is are two ways of asking one question.
@@ -714,7 +736,7 @@ packages:
         name: ErrCINotEntitled
         type: "*errs.Error"
       - blockDoc: |-
-          The fourteen sentinels, re-exported so errors.Is answers on them. They are
+          The sixteen sentinels, re-exported so errors.Is answers on them. They are
           the SAME values core declares, not copies, so a caller may compare across the
           facade boundary; each also carries the matching Code above, so errs.HasCode
           and errors.Is are two ways of asking one question.
@@ -736,7 +758,7 @@ packages:
         name: ErrNoPossession
         type: "*errs.Error"
       - blockDoc: |-
-          The fourteen sentinels, re-exported so errors.Is answers on them. They are
+          The sixteen sentinels, re-exported so errors.Is answers on them. They are
           the SAME values core declares, not copies, so a caller may compare across the
           facade boundary; each also carries the matching Code above, so errs.HasCode
           and errors.Is are two ways of asking one question.
@@ -758,7 +780,7 @@ packages:
         name: ErrClockRegressed
         type: "*errs.Error"
       - blockDoc: |-
-          The fourteen sentinels, re-exported so errors.Is answers on them. They are
+          The sixteen sentinels, re-exported so errors.Is answers on them. They are
           the SAME values core declares, not copies, so a caller may compare across the
           facade boundary; each also carries the matching Code above, so errs.HasCode
           and errors.Is are two ways of asking one question.
@@ -778,6 +800,50 @@ packages:
           revocation.
         doc: ErrUpdateRequired identifies a build below the floor the roster mandates.
         name: ErrUpdateRequired
+        type: "*errs.Error"
+      - blockDoc: |-
+          The sixteen sentinels, re-exported so errors.Is answers on them. They are
+          the SAME values core declares, not copies, so a caller may compare across the
+          facade boundary; each also carries the matching Code above, so errs.HasCode
+          and errors.Is are two ways of asking one question.
+
+          None is annotated `error`, and that is deliberate. The annotation would erase
+          the concrete type, and with it Code, Reason, Public and ExitCode — every one
+          of which a consumer reads directly off the sentinel to render a message or
+          exit a process. Without it they are reachable only through a type assertion
+          to a type a consumer cannot name, since internal/kernel/errs is internal.
+          pkg/v1/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
+          this package shipped as the outlier, when it was pkg/v1/entitlement.
+          TestTheSentinelsKeepTheirConcreteType
+          fails the BUILD if the annotation comes back.
+
+          A consumer that only needs ONE distinction needs this one: ErrRosterUnreachable
+          says "cannot decide", and treating it as "decided no" turns an outage into a
+          revocation.
+        doc: ErrRosterNotCached identifies a machine with no cached roster to read a status from.
+        name: ErrRosterNotCached
+        type: "*errs.Error"
+      - blockDoc: |-
+          The sixteen sentinels, re-exported so errors.Is answers on them. They are
+          the SAME values core declares, not copies, so a caller may compare across the
+          facade boundary; each also carries the matching Code above, so errs.HasCode
+          and errors.Is are two ways of asking one question.
+
+          None is annotated `error`, and that is deliberate. The annotation would erase
+          the concrete type, and with it Code, Reason, Public and ExitCode — every one
+          of which a consumer reads directly off the sentinel to render a message or
+          exit a process. Without it they are reachable only through a type assertion
+          to a type a consumer cannot name, since internal/kernel/errs is internal.
+          pkg/v1/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
+          this package shipped as the outlier, when it was pkg/v1/entitlement.
+          TestTheSentinelsKeepTheirConcreteType
+          fails the BUILD if the annotation comes back.
+
+          A consumer that only needs ONE distinction needs this one: ErrRosterUnreachable
+          says "cannot decide", and treating it as "decided no" turns an outage into a
+          revocation.
+        doc: ErrRosterCacheUnreadable identifies a cached roster file that cannot be read as one.
+        name: ErrRosterCacheUnreadable
         type: "*errs.Error"
   - codes:
       - const:
@@ -873,6 +939,20 @@ packages:
               survive the day it is needed — see ProductValue.Validate.
             name: CodeProductInvalid
             value: "0x00_02_23_0F"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeRosterNotCached identifies a machine with no cached roster to read a status
+              from.
+            name: CodeRosterNotCached
+            value: "0x00_02_23_10"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeRosterCacheUnreadable identifies a cached roster file that cannot be read as
+              one.
+            name: CodeRosterCacheUnreadable
+            value: "0x00_02_23_11"
         type: errs.Code
     constants:
       - doc: |-
@@ -1198,6 +1278,27 @@ packages:
             private: "core/entitlement: the running build is below the floor the roster mandates"
             public: a newer version is required
             reason: UPDATE_REQUIRED
+          - code: CodeRosterNotCached
+            doc: |-
+              ErrRosterNotCached reports that no roster is cached here, so there is no
+              status to read: no verification has succeeded online on this machine, its
+              cache was cleared, or the verifier was built without one. Only CachedStatus
+              returns it; Verify reports the network instead, as ErrRosterUnreachable.
+            name: ErrRosterNotCached
+            private: "core/entitlement: no roster is cached on this machine, so there is no status to read offline"
+            public: no roster is cached on this machine
+            reason: ROSTER_NOT_CACHED
+          - code: CodeRosterCacheUnreadable
+            doc: |-
+              ErrRosterCacheUnreadable reports that something sits where the cached roster
+              should be and is not a readable one: damaged, too large, not a regular file
+              or not permitted. It is not a forgery claim, which is ErrRosterUnsigned. A
+              verification that reaches an origin replaces the file. Only CachedStatus
+              returns it.
+            name: ErrRosterCacheUnreadable
+            private: "core/entitlement: the file kept as the cached roster could not be read as one; the fields say why"
+            public: the cached roster could not be read
+            reason: ROSTER_CACHE_UNREADABLE
     types:
       - doc: |-
           Identity is the machine's half of the proof: which subject this machine
@@ -1492,6 +1593,41 @@ packages:
                 the fact can be SAID: the vendor has not published the new key yet.
               name: PreviousKey
               type: bool
+      - doc: |-
+          StatusValue is what the last roster this machine cached says of the key it
+          names: whose license it is, until when, and how old the answer is.
+
+          It is NOT a grant and nothing in this package accepts one in its place. It was
+          read without asking for a possession proof, so it does not say the machine holds
+          the key, and it is no newer than the roster it came from.
+        name: StatusValue
+        struct:
+          fields:
+            - doc: Subject is the client UUID this machine is enrolled as.
+              name: Subject
+              type: string
+            - doc: |-
+                ExpiresAt closes this subject's own term. The zero value means the roster
+                records no term, which is never an expiry: it is what a caller reads as
+                "no end date".
+              name: ExpiresAt
+              type: time.Time
+            - doc: |-
+                RosterIssuedAt is when the vendor signed the roster that says so. The last
+                online verification is no earlier than it. It is the signed date and not the
+                cache file's, which anybody can set and a copy changes.
+              name: RosterIssuedAt
+              type: time.Time
+            - doc: |-
+                RosterExpiresAt is when that roster stops being usable offline, and a machine
+                that has not reached an origin by then is refused.
+              name: RosterExpiresAt
+              type: time.Time
+            - doc: |-
+                RequiredVersion is the lowest version the roster accepts, or empty when it
+                mandates none. It is reported and not enforced here; Verify enforces it.
+              name: RequiredVersion
+              type: string
       - doc: |-
           OriginValue is one publication point for the roster pair.
 
@@ -1894,7 +2030,7 @@ packages:
       it is oidc.go's, and its doc comment says why it stays local.
 
       Package entitlement — the one error code this IMPLEMENTATION owns and the
-      sentinel that carries it, as opposed to the fifteen the CONTRACT declares in
+      sentinel that carries it, as opposed to the seventeen the CONTRACT declares in
       framework/internal/core/entitlement.
 
       The split is the same one ADR 0079 drew through the domain: core names the
@@ -2849,6 +2985,37 @@ packages:
                 type: "[]byte"
               - name: ok
                 type: bool
+            recv: pointer
+          - doc: |-
+              CachedStatus reports what the last roster this machine cached says of the key it
+              names, for a caller that shows a license rather than gates on it.
+
+              It makes no request, creates or modifies no file, and never uses a private key,
+              so it neither waits for a network nor prompts anybody. The roster is checked on
+              every call as Verify checks it: its signature against the same anchors, its
+              window, the local clock against the newest signed instant already known, then the
+              subject's term and the fingerprint. The network time servers are not asked.
+
+              A status authorises nothing. It does not say this machine holds the key, a
+              revocation newer than the cached roster is not in it, and a version below
+              RequiredVersion is reported rather than refused. Verify stays the only gate.
+
+              Errors come with a zero status: ErrRosterNotCached when nothing is cached,
+              ErrRosterCacheUnreadable when what is there is not a readable roster,
+              ErrRosterUnsigned, ErrRosterStale or ErrClockRegressed when it cannot be
+              trusted now, ErrRevoked, ErrLicenseExpired or ErrKeyMismatch when it does not
+              cover this machine, and ErrNoLicense or ErrAmbiguousLicense when this machine
+              names no single key. Never ErrNoPossession, since nothing is proven, nor
+              ErrRosterUnreachable, since no origin is asked.
+            in:
+              - name: now
+                type: time.Time
+            name: CachedStatus
+            out:
+              - name: status
+                type: coreent.StatusValue
+              - name: err
+                type: error
             recv: pointer
           - doc: |-
               Verify performs a full cold verification: fetch, authenticate, match, and

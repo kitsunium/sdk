@@ -36,6 +36,7 @@ reaches the SDK only through `pkg/v1/*` and `internal/kernel/errs`
 | `jwks.go` | the issuer's published RSA keys |
 | `oidc.go` | the token's claim set and its strict decoding |
 | `roughtime*.go` | signed network time — advisory, fail-open, servers ship empty |
+| `status.go` | `CachedStatus` — what the cached roster says of the key this machine names, through `Verify`'s own checks up to `identify`; no network, no write, no guard, no proof (ADR 0273) |
 | `verified_bundle.go` | `LastVerifiedBundle` — a copy of the bytes last accepted, for a caller that hands them on; filled by `rosterFrom` and `cachedRoster` only, after their last refusal (ADR 0268) |
 | `version.go` | the version floor a roster can mandate; `UpdateRequiredError` also carries the grant `authorise` gave, or why it gave none (ADR 0271) |
 | `product.go` | `ProductValue`, `Label`, `PublishedOrigins`, `Validate` |
@@ -70,9 +71,9 @@ on a real job, ADR 0264 §5), so the same exposure is 3 h 02 there.
 
 ### Errors
 
-Fourteen sentinels, all `errs.Define`-typed in `framework/internal/core/entitlement`,
+Sixteen sentinels, all `errs.Define`-typed in `framework/internal/core/entitlement`,
 range `0.2.35.*`. `errors.Is` and `errs.HasCode` both work through the
-wrapping. A fifteenth code, `CodeProductInvalid`, has no sentinel: `Validate`
+wrapping. One more code, `CodeProductInvalid`, has no sentinel: `Validate`
 mints one error per failure with `errs.Wrap`, because the caller needs to know
 WHICH assertion the product failed.
 
@@ -84,6 +85,7 @@ WHICH assertion the product failed.
 | CI | `ErrCIUnverifiable`, `ErrCIUnknownKey`, `ErrCINotEntitled` | fall back to a device seat |
 | tamper | `ErrRosterUnsigned`, `ErrClockRegressed` | do not retry |
 | other | `ErrRosterStale`, `ErrUpdateRequired` | refresh, or upgrade |
+| `CachedStatus` only | `ErrRosterNotCached`, `ErrRosterCacheUnreadable` | verify online once |
 | construction | `CodeProductInvalid` (no sentinel) | fix the product's origin list |
 
 ### Identity
@@ -151,6 +153,10 @@ it.
 - Ask `PreviousHolder` for a key before the current one was read and found not to
   be the published one, or let its failure replace the current key's refusal: a
   fault of the current key must be reported, not worked around (ADR 0272).
+- Give `CachedStatus` a check of its own, the cache guard, `keepVerifiedBundle` or a
+  proof. It shares `readCappedFile`, `judgeClock`, `parseBundleAnyAnchor` and
+  `identify` with `Verify`, and `Test_Service_CachedStatus_touchesNothing` compares
+  the directory before and after (ADR 0273).
 - Return `UpdateRequiredError.GrantErr` from `Unwrap`, or `Verify`'s zero grant as
   anything else below the floor: a caller dispatching on sentinels must read one
   answer, "update" (ADR 0271).

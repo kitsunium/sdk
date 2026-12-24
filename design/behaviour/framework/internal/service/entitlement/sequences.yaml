@@ -558,7 +558,7 @@ sequences:
         kind: self
       - id: s.holdCacheForRead
         kind: internal
-      - id: s.markFloorNow
+      - id: s.newestMark
         kind: internal
     steps:
       - opt:
@@ -570,6 +570,17 @@ sequences:
           type: markRecord
       - eval: s.holdCacheForRead(func() { mark = s.markWhileHeld() })
         to: s.holdCacheForRead
+      - return: s.newestMark(mark)
+        to: s.newestMark
+  - of: (*Service).newestMark
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).newestMark
+        kind: self
+      - id: s.markFloorNow
+        kind: internal
+    steps:
       - opt:
           do:
             - return: floor.issued
@@ -686,14 +697,20 @@ sequences:
         kind: actor
       - id: (*Service).checkClock
         kind: self
-      - id: s.signedHighWaterMark
+      - id: judgeClock
         kind: internal
+    steps:
+      - return: judgeClock(s.signedHighWaterMark(), now)
+        to: judgeClock
+  - of: judgeClock
+    participants:
+      - id: caller
+        kind: actor
+      - id: judgeClock
+        kind: self
       - id: refuse
         kind: internal
     steps:
-      - bind: mark
-        eval: s.signedHighWaterMark()
-        to: s.signedHighWaterMark
       - opt:
           do:
             - return: nil
@@ -4031,6 +4048,127 @@ sequences:
                 			errs.Int("got_bytes", len(data)))
           when: int64(len(data)) > maxArtefactBytes
       - return: data, nil
+  - of: (*Service).CachedStatus
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).CachedStatus
+        kind: self
+      - id: s.identity.Discover
+        kind: value
+      - id: s.readForStatus
+        kind: internal
+      - id: judgeClock
+        kind: internal
+      - id: parseBundleAnyAnchor
+        kind: internal
+      - id: s.identify
+        kind: internal
+    steps:
+      - bind: subject, discoverErr
+        eval: s.identity.Discover()
+        to: s.identity.Discover
+      - opt:
+          do:
+            - return: coreent.StatusValue{}, discoverErr
+          when: discoverErr != nil
+      - bind: raw, readErr
+        eval: s.readForStatus()
+        to: s.readForStatus
+      - opt:
+          do:
+            - return: coreent.StatusValue{}, readErr
+          when: readErr != nil
+      - opt:
+          do:
+            - return: coreent.StatusValue{}, clockErr
+          init:
+            bind: clockErr
+            eval: judgeClock(s.newestMark(bundleMarkAnyAnchor(raw, s.anchors)), now)
+            to: judgeClock
+          when: clockErr != nil
+      - bind: roster, parseErr
+        eval: parseBundleAnyAnchor(raw, s.anchors, now)
+        to: parseBundleAnyAnchor
+      - opt:
+          do:
+            - return: coreent.StatusValue{}, cacheRefusal(parseErr)
+          when: parseErr != nil
+      - bind: match, matchErr
+        eval: s.identify(roster, subject, now)
+        to: s.identify
+      - opt:
+          do:
+            - return: coreent.StatusValue{}, matchErr
+          when: matchErr != nil
+      - return: |-
+          coreent.StatusValue{
+          		Subject:         subject,
+          		ExpiresAt:       match.record.ExpiresAt,
+          		RosterIssuedAt:  roster.IssuedAt,
+          		RosterExpiresAt: roster.ExpiresAt,
+          		RequiredVersion: roster.RequiredVersion,
+          	}, nil
+  - of: (*Service).readForStatus
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).readForStatus
+        kind: self
+      - id: cachedBundlePath
+        kind: internal
+      - id: readCappedFile
+        kind: internal
+      - id: os
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - return: |-
+                nil, refuse(coreent.ErrRosterNotCached,
+                			errs.String("stage", readCacheStage),
+                			errs.String("condition", "no cache directory configured, so there is nowhere to look"))
+          when: s.cacheDir == ""
+      - bind: path
+        eval: cachedBundlePath(s.cacheDir)
+        to: cachedBundlePath
+      - bind: raw, readErr
+        eval: readCappedFile(path)
+        to: readCappedFile
+      - opt:
+          do:
+            - return: raw, nil
+          when: readErr == nil
+      - opt:
+          do:
+            - return: |-
+                nil, refuse(coreent.ErrRosterNotCached,
+                			errs.String("stage", readCacheStage),
+                			errs.String("path", path))
+          init:
+            bind: _, statErr
+            eval: os.Stat(path)
+            to: os
+          when: errors.Is(statErr, fs.ErrNotExist)
+      - return: nil, cacheRefusal(readErr)
+  - of: cacheRefusal
+    participants:
+      - id: caller
+        kind: actor
+      - id: cacheRefusal
+        kind: self
+      - id: refuse
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: cause
+          when: "!errors.Is(cause, coreent.ErrRosterUnreachable)"
+      - return: |-
+          refuse(coreent.ErrRosterCacheUnreadable,
+          		errs.String("stage", readCacheStage),
+          		errs.String("detail", particulars(cause)))
+        to: refuse
   - of: (*Service).LastVerifiedBundle
     participants:
       - id: caller

@@ -127,6 +127,22 @@ constants:
         type: errs.Code
         value: coreent.CodeProductInvalid
     name: CodeProductInvalid
+  - doc: |-
+      CodeRosterNotCached identifies a machine with no cached roster to read a status
+      from.
+    items:
+      - name: CodeRosterNotCached
+        type: errs.Code
+        value: coreent.CodeRosterNotCached
+    name: CodeRosterNotCached
+  - doc: |-
+      CodeRosterCacheUnreadable identifies a cached roster file that cannot be read as
+      one.
+    items:
+      - name: CodeRosterCacheUnreadable
+        type: errs.Code
+        value: coreent.CodeRosterCacheUnreadable
+    name: CodeRosterCacheUnreadable
 files:
   - decls: []
     name: doc.go
@@ -149,6 +165,8 @@ files:
       - CodeClockRegressed
       - CodeUpdateRequired
       - CodeProductInvalid
+      - CodeRosterNotCached
+      - CodeRosterCacheUnreadable
       - ErrNoLicense
       - Identity
       - BoundProver
@@ -158,6 +176,7 @@ files:
       - CIEntitlement
       - CIAccount
       - Grant
+      - Status
       - Origin
       - Product
       - Service
@@ -286,6 +305,18 @@ types:
     name: Grant
     underlying: coreent.GrantValue
   - alias: true
+    doc: |-
+      Status is what the last cached roster says of the key this machine names, as
+      Service.CachedStatus reports it: the subject, its own term, the roster's signed
+      dates and the version it requires.
+
+      It is for showing, not for gating. It was read without the network and without a
+      possession proof, so it is not a [Grant] and never stands in for one: Verify
+      stays the only gate. ExpiresAt is zero for a license with no end date. ADR 0273.
+    kind: alias
+    name: Status
+    underlying: coreent.StatusValue
+  - alias: true
     doc: Origin is one place a roster is published.
     kind: alias
     name: Origin
@@ -365,7 +396,7 @@ types:
     underlying: svcent.UpdateRequiredError
 vars:
   - doc: |-
-      The fourteen sentinels, re-exported so errors.Is answers on them. They are
+      The sixteen sentinels, re-exported so errors.Is answers on them. They are
       the SAME values core declares, not copies, so a caller may compare across the
       facade boundary; each also carries the matching Code above, so errs.HasCode
       and errors.Is are two ways of asking one question.
@@ -429,4 +460,10 @@ vars:
       - doc: ErrUpdateRequired identifies a build below the floor the roster mandates.
         name: ErrUpdateRequired
         value: coreent.ErrUpdateRequired
+      - doc: ErrRosterNotCached identifies a machine with no cached roster to read a status from.
+        name: ErrRosterNotCached
+        value: coreent.ErrRosterNotCached
+      - doc: ErrRosterCacheUnreadable identifies a cached roster file that cannot be read as one.
+        name: ErrRosterCacheUnreadable
+        value: coreent.ErrRosterCacheUnreadable
     name: ErrNoLicense

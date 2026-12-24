@@ -56,6 +56,7 @@ Package entitlement - the signed roster: the only statement the binary trusts, a
 - [type RosterValue](<#RosterValue>)
   - [func \(\*RosterValue\) CIEntitlementFor\(accountID string, now time.Time\) \(entitlement CIEntitlementValue, err error\)](<#RosterValue.CIEntitlementFor>)
   - [func \(\*RosterValue\) SubjectFor\(uuid string\) \(subject SubjectValue, err error\)](<#RosterValue.SubjectFor>)
+- [type StatusValue](<#StatusValue>)
 - [type SubjectValue](<#SubjectValue>)
 
 ## Constants
@@ -172,6 +173,24 @@ const CodeRevoked errs.Code = 140036
 CodeRevoked identifies a subject absent from a roster that was itself valid.
 
 Code `0.2.35.4`
+
+<a name="CodeRosterCacheUnreadable"></a>
+```go
+const CodeRosterCacheUnreadable errs.Code = 140049
+```
+
+CodeRosterCacheUnreadable identifies a cached roster file that cannot be read as one.
+
+Code `0.2.35.17`
+
+<a name="CodeRosterNotCached"></a>
+```go
+const CodeRosterNotCached errs.Code = 140048
+```
+
+CodeRosterNotCached identifies a machine with no cached roster to read a status from.
+
+Code `0.2.35.16`
 
 <a name="CodeRosterStale"></a>
 ```go
@@ -315,6 +334,24 @@ var ErrRevoked *errs.Error
 ErrRevoked reports that the licence UUID is absent from a roster that was itself valid — the subject was removed upstream.
 
 Code `0.2.35.4` · reason `REVOKED` · public "this entitlement has been revoked"
+
+<a name="ErrRosterCacheUnreadable"></a>
+```go
+var ErrRosterCacheUnreadable *errs.Error
+```
+
+ErrRosterCacheUnreadable reports that something sits where the cached roster should be and is not a readable one: damaged, too large, not a regular file or not permitted. It is not a forgery claim, which is ErrRosterUnsigned. A verification that reaches an origin replaces the file. Only CachedStatus returns it.
+
+Code `0.2.35.17` · reason `ROSTER_CACHE_UNREADABLE` · public "the cached roster could not be read"
+
+<a name="ErrRosterNotCached"></a>
+```go
+var ErrRosterNotCached *errs.Error
+```
+
+ErrRosterNotCached reports that no roster is cached here, so there is no status to read: no verification has succeeded online on this machine, its cache was cleared, or the verifier was built without one. Only CachedStatus returns it; Verify reports the network instead, as ErrRosterUnreachable.
+
+Code `0.2.35.16` · reason `ROSTER_NOT_CACHED` · public "no roster is cached on this machine"
 
 <a name="ErrRosterStale"></a>
 ```go
@@ -821,6 +858,34 @@ SubjectFor returns the roster's record for a subject. A missing entry reports Er
 The refused subject travels as a FIELD and not in the sentence. A revocation that quotes back the uuid it refused confirms that uuid to whoever presented it, which is a thing a refusal has no business doing; errs.FieldsOf still hands it to the operator's log.
 
 It is total on a nil receiver, which its sibling CIEntitlementFor has always been. Reachable through the Roster alias in framework/entitlement, where a consumer holding a nil roster got a panic from one method and a refusal from the other.
+
+<a name="StatusValue"></a>
+## type [StatusValue](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/status.go>)
+
+StatusValue is what the last roster this machine cached says of the key it names: whose license it is, until when, and how old the answer is.
+
+It is NOT a grant and nothing in this package accepts one in its place. It was read without asking for a possession proof, so it does not say the machine holds the key, and it is no newer than the roster it came from.
+
+```go
+type StatusValue struct {
+	// Subject is the client UUID this machine is enrolled as.
+	Subject         string
+	// ExpiresAt closes this subject's own term. The zero value means the roster
+	// records no term, which is never an expiry: it is what a caller reads as
+	// "no end date".
+	ExpiresAt       time.Time
+	// RosterIssuedAt is when the vendor signed the roster that says so. The last
+	// online verification is no earlier than it. It is the signed date and not the
+	// cache file's, which anybody can set and a copy changes.
+	RosterIssuedAt  time.Time
+	// RosterExpiresAt is when that roster stops being usable offline, and a machine
+	// that has not reached an origin by then is refused.
+	RosterExpiresAt time.Time
+	// RequiredVersion is the lowest version the roster accepts, or empty when it
+	// mandates none. It is reported and not enforced here; Verify enforces it.
+	RequiredVersion string
+}
+```
 
 <a name="SubjectValue"></a>
 ## type [SubjectValue](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/roster.go>)

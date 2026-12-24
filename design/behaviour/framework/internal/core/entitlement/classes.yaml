@@ -137,6 +137,9 @@ files:
       - SubjectValue
       - (*RosterValue).SubjectFor
     name: roster.go
+  - decls:
+      - StatusValue
+    name: status.go
 functions:
   - name: GitLabHost
     params: issuer string
@@ -476,3 +479,31 @@ types:
         type: time.Time
     kind: struct
     name: SubjectValue
+  - fields:
+      - doc: Subject is the client UUID this machine is enrolled as.
+        name: Subject
+        type: string
+      - doc: |-
+          ExpiresAt closes this subject's own term. The zero value means the roster
+          records no term, which is never an expiry: it is what a caller reads as
+          "no end date".
+        name: ExpiresAt
+        type: time.Time
+      - doc: |-
+          RosterIssuedAt is when the vendor signed the roster that says so. The last
+          online verification is no earlier than it. It is the signed date and not the
+          cache file's, which anybody can set and a copy changes.
+        name: RosterIssuedAt
+        type: time.Time
+      - doc: |-
+          RosterExpiresAt is when that roster stops being usable offline, and a machine
+          that has not reached an origin by then is refused.
+        name: RosterExpiresAt
+        type: time.Time
+      - doc: |-
+          RequiredVersion is the lowest version the roster accepts, or empty when it
+          mandates none. It is reported and not enforced here; Verify enforces it.
+        name: RequiredVersion
+        type: string
+    kind: struct
+    name: StatusValue

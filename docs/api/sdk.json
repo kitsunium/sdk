@@ -246,7 +246,7 @@
       "name": "entitlement",
       "dir": "framework/internal/service/entitlement",
       "layer": "framework",
-      "doc": "Package entitlement — the trust anchors this verifier accepts, and why there\nis more than one of them.\n\n# The rotation that had no in-band path\n\nOne anchor is one key with no way out. An installation whose anchor must\nchange — because the vendor's signing key is being retired, or because it was\ncompromised — had no path in band: rosters signed by a new key B are refused\nagainst the anchor A the binary links in, BEFORE anything reads the version\nfloor that would have told it to upgrade; and a release signed by B is refused\nby the very installation that needs it. Blocked from both sides, with the only\nremaining route out of band — an operator fetching a binary by hand.\n\nAccepting an ORDERED LIST of anchors is what opens that path: publish B, and\nthe installations carrying {A, B} take it while those carrying only {A} keep\nreading A's rosters until they are updated. Neither side has to be updated\nfirst, which is the whole of what rotation needs.\n\n# The tension, stated rather than hidden\n\nEvery anchor on the list is a key whose compromise is ACCEPTED for as long as\nit stays there. A list is therefore strictly more surface than a single key,\nand the mitigation is not a mechanism — it is that the list is ORDERED, BOUNDED\nat maxAnchors, and decided at BUILD time. Nothing at runtime can add to it: no\nroster field, no environment variable, no cache file. A compromised key leaves\nthe list the way it entered — by shipping a build without it — and the bound is\nwhat keeps that a decision somebody has to make rather than a slot that is\nalways free.\n\nPackage entitlement - the published bundle: roster and signature in ONE\ndocument, because two documents cannot be fetched atomically.\n\nPackage entitlement - the offline fallback: re-presenting a roster this machine\nalready authenticated, under exactly the freshness rules that would apply to\nthe same bytes coming off the wire.\n\nThis reverses half of a documented decision, so it states which half.\nService used to hold no cache at all, on the grounds that \"a disk cache able\nto authorize would let a frozen file (or a frozen clock) keep a revoked\nsubject running forever\". The frozen FILE is answered here and was never the\nrisk it looked like: the cached bytes are the vendor's own signed bundle,\nthey go back through ParseBundle on every read, and coreent.ParseRoster refuses a\nwindow wider than coreent.RosterLifetime, one that has not opened, and one that has\nclosed. A frozen file therefore stops authorising at its own ExpiresAt —\nwhich is the bound errors.go already advertises for coreent.ErrRosterStale (\"it\nbounds how long a revoked client keeps working offline\"), a sentence that\ndescribed nothing until this file existed.\n\nThe frozen CLOCK is NOT answered, and no local mechanism can answer it. Every\nsource of time an offline process can read — the system clock, file mtimes,\na monotonic counter that dies at reboot — belongs to the party being checked.\nIt was not answered before this file either: a captured bundle served from a\nlocal origin, behind a trust store the holder controls, with the clock parked\ninside its window, ran the binary indefinitely without any cache. What this\nfile changes for such a holder is the effort, not the outcome; what it\nchanges for an honest one is that a laptop off the network keeps working\nuntil the last roster it saw expires.\n\nPackage entitlement - exclusion over the cache directory, which is the one\nthing write-then-rename does not provide.\n\nRenaming a staged file over an installed one is atomic for a READER: nobody\never observes half a bundle at the name they look for. It says nothing about\ntwo WRITERS, and the ratchet is not a write — it is a read, a comparison and\na write, and the comparison is only worth anything if nothing moves between\nit and the write it guards.\n\nThe exclusion is also what lets a refresh land on Windows. There, replacing\na file another handle holds open is refused, and every file Go opens is held\nthat way: syscall.Open asks for FILE_SHARE_READ|FILE_SHARE_WRITE and never\nFILE_SHARE_DELETE. Keeping readers and the writer off the bundle at the same\ntime removes the collision rather than retrying past it. Sharing DELETE from\nthe read side is NOT an alternative: measured on windows-latest, MoveFileEx\nstill refuses a destination held with FILE_SHARE_DELETE — see\nTest_windowsRenameOverAnOpenDestination, which asserts all three share modes\non a real kernel, and ADR 0079's Deferred section for what is still open.\n\nPackage entitlement - the read side of the cache guard where the kernel\nalready provides what the guard would buy.\n\nPackage entitlement - the read side of the cache guard where the kernel\ndoes not provide it, and a reader is what breaks a writer.\n\nPackage entitlement - obtaining the proof that a run is CI.\n\nThe token itself is fetched from the runner, which means the URL and the\nbearer credential both arrive as environment variables — attacker-controlled\ninput by the same standard as everything else this package reads. They are\nvalidated before use rather than trusted because of where they came from.\n\nPackage entitlement - authorising a CI run instead of a device.\n\nA proven CI run costs no device seat, so it is tried before the device path.\nEvery failure here is silent and falls through: not being in CI, having no\ntoken, not being covered are all ordinary situations, and the device check\nis what answers next. Only a device failure is ever reported to a human,\nbecause only a device failure is something they can act on.\n\nPackage entitlement — the crypto domain's operations this engine uses: a\nsignature check and two digests, asked through pkg/v1 rather than crypto/*\n(ADR 0158 §2). RS256, which the crypto domain has no scheme for, is not here:\nit is oidc.go's, and its doc comment says why it stays local.\n\nPackage entitlement — the one error code this IMPLEMENTATION owns and the\nsentinel that carries it, as opposed to the fifteen the CONTRACT declares in\nframework/internal/core/entitlement.\n\nThe split is the same one ADR 0079 drew through the domain: core names the\noperator situations every implementation of the port must be able to report —\nrevoked, expired, unreachable, no possession — and this range names the\nfailures that exist only because this engine has a cache, a network and a\nfilesystem. A caller matching on the contract's codes is unaffected by\nanything declared here.\n\nThe code and its sentinel share a file rather than the codes.go / errors.go\npair the larger service packages use: with exactly one of each, splitting\nthem puts a two-member group across two files and nothing else in either,\nwhich is what KTN-STRUCT-PARTITION is for.\n\nRegistered in design/sdk.yaml's codes.ranges, which kit writes into\ncodeRangeOwners (ADR 0035, ADR 0164), and in //:audit_sources, so a\ncode declared here that reaches into another package's range fails the build\nrather than passing quietly.\n\nThe Public below is wire-safe and names no path: the public half is the one\ndocumented safe to put in a response body, and every input this package has\nis a publication endpoint, an untrusted document or a directory on somebody's\ndisk. Where it happened lives in Private and in Fields, and diagnose renders\nthem for the one place here that is a log rather than a wire.\n\nPackage entitlement - refusing a JSON document that names one member twice.\n\nencoding/json accepts {\"a\":1,\"a\":2} and keeps the LAST value, silently. The\nroster's signature covers the RAW bytes and is verified before any decoding,\nso this is not a forgery a third party can mount: what it is, is a divergence\nbetween the party that PUBLISHED a document and the party that READS it. Two\nreaders of one byte-identical, correctly signed payload — one keeping the\nfirst member, one keeping the last — hold different rosters and can both\nprove the vendor signed what they hold.\n\nRefusing is the only reading that cannot contradict anybody. RFC 8725 §2.6\nstates the same rule for the JWT case.\n\nIt is not pkg/v1/data/codec/strictjson, although ADR 0158 §2 sends JSON there and\nstrictjson refuses a duplicate name too. strictjson also refuses every member\nits target does not declare — ADR 0102's one reading, with no mode to relax\nit — and the four documents read here must ignore one: RFC 7517 §4 for a JWK\nmember, RFC 7519 §4 for a claim, and a signed roster an older client still\nhas to read once the vendor adds a field. Measured: a JWK carrying a member\nits decoding type does not declare is refused MEMBER_UNKNOWN by strictjson.\n\nPackage entitlement - the published keys GitHub signs its OIDC tokens with.\n\nUnlike the roster, this set carries no vendor signature: it is authenticated\nby TLS to a fixed host and nothing else. That is weaker, and it is why a\ntoken verified against it grants only a free CI seat — never a licence. The\nworst a substituted JWKS can do is hand out seats it should not; it cannot\nmake an unlicensed machine licensed, because the device path does not\nconsult it at all.\n\nPackage entitlement - proving a run is CI, rather than taking its word for it.\n\nA CI seat is free, so \"am I in CI?\" becomes a question worth lying about.\nEvery environment variable that answers it — CI, GITHUB_ACTIONS, the absence\nof a TTY, the hostname — is one `export` away from being whatever the caller\nwants, so granting anything on that basis makes the device quota decorative.\n\nGitHub Actions can answer it properly. A workflow granted `id-token: write`\ncan exchange two runner-injected values for a JWT signed by GitHub, whose\nclaims name the repository and its owner. The request token is an ephemeral\nrunner secret: someone outside Actions cannot obtain one, and nobody can\nforge the signature without GitHub's private key.\n\nWhat this does NOT prove is that the process holding the token is the job it\nwas minted for. A token exfiltrated from a legitimate run stays usable off-CI\nuntil it expires. Closing that needs a server-side nonce, which the offline\nverification model rules out, so the residue is accepted and stated.\n\nStated as what it IS, which is not what this comment used to claim. \"The\nexposure is one free seat\" was never demonstrated and is not true. A short\ntoken bounds the DURATION a stolen proof keeps working; it says nothing about\nthe NUMBER of processes that can present it at once. Nothing ties a token to a\nconsumer: VerifyActionsToken is pure and offline, it keeps no record of what it\nhas already admitted, and two verifiers could not share one if it did. So one\nleaked token satisfies every verifier it reaches, all of them at the same time,\nfor as long as it is valid.\n\nThe honest bound is ONE FREE SEAT PER VERIFIER FOR UP TO 32 MINUTES:\nmaxTokenLifetime (30 min) is the widest window a token may claim, clockSkew\n(2 min) is what checkTiming allows on top when admitting one, and their sum is\nhow long after minting a stolen token still verifies. What makes that a bound\nrather than a sentence is ciseat.go handing the token's own expiry to\ncoreent.GrantDeadline — without it the GRANT outlived the proof by up to a day,\nand the duration this paragraph names described nothing at all.\n\nPackage entitlement — the product: which vendor's roster this binary trusts,\nand the names its artefacts carry.\n\nPackage entitlement — parsing and authenticating a published roster.\n\nThe signature check lives HERE rather than with the value it produces: core\ndeclares what a roster IS, and verifying one is a mechanism with a\ncryptographic dependency and a freshness policy.\n\nPackage entitlement - Roughtime: an Ed25519-signed statement of the current time,\nbound to a nonce this process just drew.\n\nWhat it is FOR, stated narrowly because the honest scope is narrow. The clock\nratchet in cache.go catches a clock moving backwards past vendor-signed\nevidence; it cannot catch a clock that is simply wrong in a direction the\nratchet never sees, and its resolution is the roster's publication interval.\nA signed timestamp bound to a fresh nonce answers both, and it is the only\nshape that does: an unsigned source (an NTP reply, an HTTPS Date header) is\nforged by anyone on the path, and a signed source without a nonce is replayed\nfrom a capture.\n\nWhat it is NOT. It needs the network, so it contributes nothing in the case\nthe offline grace window exists for — and an adversary who can substitute an\norigin can also drop UDP to a nonstandard port, which is the entire cost of\nevading it. It is therefore ADVISORY: unreachable or unverifiable means no\nsignal and the verification proceeds, because refusing a legitimate user\nwhose network blocks port 2002 would trade a real cost for a defence that\nattacker never has to face.\n\nIt also never advances the ratchet, and that restriction is load-bearing. A\nresponse this package accepted in error could otherwise pin the high-water\nmark into the future and refuse the machine permanently. The only thing a\nRoughtime answer can do is refuse a clock that disagrees with it NOW.\n\n# Interoperability is unverified\n\nThe constants below are taken from the Roughtime draft, and this client has\nnever completed a handshake with a live server: UDP/2002 is filtered on the\nnetwork this was written on, and three independent servers were probed with\nboth protocol variants for a total of zero replies. The verifier is tested\nagainst a server fixture in this package, which proves it is self-consistent\nand NOT that it speaks the same dialect as Cloudflare or Netnod.\n\nRoughtimeServers is empty in committed source for exactly that reason, in the\nsame spirit as vendorPublicKeyB64: the mechanism ships, the anchor does not.\nPopulating it is a deliberate act by somebody who has watched this client\nverify a real response, and until then every path here is inert.\n\nPackage entitlement - verifying a Roughtime answer.\n\nThree signatures and a proof, in an order chosen so nothing downstream runs\non bytes upstream has not vouched for: the long-term key signs a delegation,\nthe delegated key signs the response, the response commits to a Merkle root,\nand the root is shown to contain the nonce this process drew a moment ago.\nDrop any one of the four and the answer becomes replayable, forgeable, or\nabout somebody else's request.\n\nPackage entitlement - the Roughtime tagged-message encoding.\n\nSplit from roughtime.go because it is pure parsing of untrusted bytes and\nnothing else: every function here reads a length or an offset that a hostile\nserver chose, so every one of them bounds-checks before it indexes. Keeping\nthat apart from the signature checks makes it possible to read either half\nwithout holding the other in your head.\n\nPackage entitlement - orchestration: turn local key material plus a signed\nroster into a grant, or refuse. The fetch is attempted on every cold\nverification and the only thing on disk allowed to stand in for it is a\nbundle this machine already authenticated, read back through the same\nsignature and freshness checks — never a decision, always the same document.\n\nPackage entitlement - the mandatory-update floor. The roster says which\nversion is the lowest allowed to run; this decides whether the binary\nasking is above it.\n\nPackage entitlement — the three shapes every error in this package is built\nwith, so the choice at a call site is which sentinel rather than which\nspelling.\n\nThe split between the first two is whether this package DECIDED the failure\nor was TOLD about one. A decision has no cause to carry — nothing failed, a\nrule was applied to a document — and the sentinel itself is the whole of it.\nA report from outside has a cause that must survive, because\nerrors.Is(err, fs.ErrNotExist) and the text the operating system wrote are\nthe two things a wrapper most often destroys.\n\nThe third, annotate, adds a field to an error whose identity belongs to\nsomebody else.\n"
+      "doc": "Package entitlement — the trust anchors this verifier accepts, and why there\nis more than one of them.\n\n# The rotation that had no in-band path\n\nOne anchor is one key with no way out. An installation whose anchor must\nchange — because the vendor's signing key is being retired, or because it was\ncompromised — had no path in band: rosters signed by a new key B are refused\nagainst the anchor A the binary links in, BEFORE anything reads the version\nfloor that would have told it to upgrade; and a release signed by B is refused\nby the very installation that needs it. Blocked from both sides, with the only\nremaining route out of band — an operator fetching a binary by hand.\n\nAccepting an ORDERED LIST of anchors is what opens that path: publish B, and\nthe installations carrying {A, B} take it while those carrying only {A} keep\nreading A's rosters until they are updated. Neither side has to be updated\nfirst, which is the whole of what rotation needs.\n\n# The tension, stated rather than hidden\n\nEvery anchor on the list is a key whose compromise is ACCEPTED for as long as\nit stays there. A list is therefore strictly more surface than a single key,\nand the mitigation is not a mechanism — it is that the list is ORDERED, BOUNDED\nat maxAnchors, and decided at BUILD time. Nothing at runtime can add to it: no\nroster field, no environment variable, no cache file. A compromised key leaves\nthe list the way it entered — by shipping a build without it — and the bound is\nwhat keeps that a decision somebody has to make rather than a slot that is\nalways free.\n\nPackage entitlement - the published bundle: roster and signature in ONE\ndocument, because two documents cannot be fetched atomically.\n\nPackage entitlement - the offline fallback: re-presenting a roster this machine\nalready authenticated, under exactly the freshness rules that would apply to\nthe same bytes coming off the wire.\n\nThis reverses half of a documented decision, so it states which half.\nService used to hold no cache at all, on the grounds that \"a disk cache able\nto authorize would let a frozen file (or a frozen clock) keep a revoked\nsubject running forever\". The frozen FILE is answered here and was never the\nrisk it looked like: the cached bytes are the vendor's own signed bundle,\nthey go back through ParseBundle on every read, and coreent.ParseRoster refuses a\nwindow wider than coreent.RosterLifetime, one that has not opened, and one that has\nclosed. A frozen file therefore stops authorising at its own ExpiresAt —\nwhich is the bound errors.go already advertises for coreent.ErrRosterStale (\"it\nbounds how long a revoked client keeps working offline\"), a sentence that\ndescribed nothing until this file existed.\n\nThe frozen CLOCK is NOT answered, and no local mechanism can answer it. Every\nsource of time an offline process can read — the system clock, file mtimes,\na monotonic counter that dies at reboot — belongs to the party being checked.\nIt was not answered before this file either: a captured bundle served from a\nlocal origin, behind a trust store the holder controls, with the clock parked\ninside its window, ran the binary indefinitely without any cache. What this\nfile changes for such a holder is the effort, not the outcome; what it\nchanges for an honest one is that a laptop off the network keeps working\nuntil the last roster it saw expires.\n\nPackage entitlement - exclusion over the cache directory, which is the one\nthing write-then-rename does not provide.\n\nRenaming a staged file over an installed one is atomic for a READER: nobody\never observes half a bundle at the name they look for. It says nothing about\ntwo WRITERS, and the ratchet is not a write — it is a read, a comparison and\na write, and the comparison is only worth anything if nothing moves between\nit and the write it guards.\n\nThe exclusion is also what lets a refresh land on Windows. There, replacing\na file another handle holds open is refused, and every file Go opens is held\nthat way: syscall.Open asks for FILE_SHARE_READ|FILE_SHARE_WRITE and never\nFILE_SHARE_DELETE. Keeping readers and the writer off the bundle at the same\ntime removes the collision rather than retrying past it. Sharing DELETE from\nthe read side is NOT an alternative: measured on windows-latest, MoveFileEx\nstill refuses a destination held with FILE_SHARE_DELETE — see\nTest_windowsRenameOverAnOpenDestination, which asserts all three share modes\non a real kernel, and ADR 0079's Deferred section for what is still open.\n\nPackage entitlement - the read side of the cache guard where the kernel\nalready provides what the guard would buy.\n\nPackage entitlement - the read side of the cache guard where the kernel\ndoes not provide it, and a reader is what breaks a writer.\n\nPackage entitlement - obtaining the proof that a run is CI.\n\nThe token itself is fetched from the runner, which means the URL and the\nbearer credential both arrive as environment variables — attacker-controlled\ninput by the same standard as everything else this package reads. They are\nvalidated before use rather than trusted because of where they came from.\n\nPackage entitlement - authorising a CI run instead of a device.\n\nA proven CI run costs no device seat, so it is tried before the device path.\nEvery failure here is silent and falls through: not being in CI, having no\ntoken, not being covered are all ordinary situations, and the device check\nis what answers next. Only a device failure is ever reported to a human,\nbecause only a device failure is something they can act on.\n\nPackage entitlement — the crypto domain's operations this engine uses: a\nsignature check and two digests, asked through pkg/v1 rather than crypto/*\n(ADR 0158 §2). RS256, which the crypto domain has no scheme for, is not here:\nit is oidc.go's, and its doc comment says why it stays local.\n\nPackage entitlement — the one error code this IMPLEMENTATION owns and the\nsentinel that carries it, as opposed to the seventeen the CONTRACT declares in\nframework/internal/core/entitlement.\n\nThe split is the same one ADR 0079 drew through the domain: core names the\noperator situations every implementation of the port must be able to report —\nrevoked, expired, unreachable, no possession — and this range names the\nfailures that exist only because this engine has a cache, a network and a\nfilesystem. A caller matching on the contract's codes is unaffected by\nanything declared here.\n\nThe code and its sentinel share a file rather than the codes.go / errors.go\npair the larger service packages use: with exactly one of each, splitting\nthem puts a two-member group across two files and nothing else in either,\nwhich is what KTN-STRUCT-PARTITION is for.\n\nRegistered in design/sdk.yaml's codes.ranges, which kit writes into\ncodeRangeOwners (ADR 0035, ADR 0164), and in //:audit_sources, so a\ncode declared here that reaches into another package's range fails the build\nrather than passing quietly.\n\nThe Public below is wire-safe and names no path: the public half is the one\ndocumented safe to put in a response body, and every input this package has\nis a publication endpoint, an untrusted document or a directory on somebody's\ndisk. Where it happened lives in Private and in Fields, and diagnose renders\nthem for the one place here that is a log rather than a wire.\n\nPackage entitlement - refusing a JSON document that names one member twice.\n\nencoding/json accepts {\"a\":1,\"a\":2} and keeps the LAST value, silently. The\nroster's signature covers the RAW bytes and is verified before any decoding,\nso this is not a forgery a third party can mount: what it is, is a divergence\nbetween the party that PUBLISHED a document and the party that READS it. Two\nreaders of one byte-identical, correctly signed payload — one keeping the\nfirst member, one keeping the last — hold different rosters and can both\nprove the vendor signed what they hold.\n\nRefusing is the only reading that cannot contradict anybody. RFC 8725 §2.6\nstates the same rule for the JWT case.\n\nIt is not pkg/v1/data/codec/strictjson, although ADR 0158 §2 sends JSON there and\nstrictjson refuses a duplicate name too. strictjson also refuses every member\nits target does not declare — ADR 0102's one reading, with no mode to relax\nit — and the four documents read here must ignore one: RFC 7517 §4 for a JWK\nmember, RFC 7519 §4 for a claim, and a signed roster an older client still\nhas to read once the vendor adds a field. Measured: a JWK carrying a member\nits decoding type does not declare is refused MEMBER_UNKNOWN by strictjson.\n\nPackage entitlement - the published keys GitHub signs its OIDC tokens with.\n\nUnlike the roster, this set carries no vendor signature: it is authenticated\nby TLS to a fixed host and nothing else. That is weaker, and it is why a\ntoken verified against it grants only a free CI seat — never a licence. The\nworst a substituted JWKS can do is hand out seats it should not; it cannot\nmake an unlicensed machine licensed, because the device path does not\nconsult it at all.\n\nPackage entitlement - proving a run is CI, rather than taking its word for it.\n\nA CI seat is free, so \"am I in CI?\" becomes a question worth lying about.\nEvery environment variable that answers it — CI, GITHUB_ACTIONS, the absence\nof a TTY, the hostname — is one `export` away from being whatever the caller\nwants, so granting anything on that basis makes the device quota decorative.\n\nGitHub Actions can answer it properly. A workflow granted `id-token: write`\ncan exchange two runner-injected values for a JWT signed by GitHub, whose\nclaims name the repository and its owner. The request token is an ephemeral\nrunner secret: someone outside Actions cannot obtain one, and nobody can\nforge the signature without GitHub's private key.\n\nWhat this does NOT prove is that the process holding the token is the job it\nwas minted for. A token exfiltrated from a legitimate run stays usable off-CI\nuntil it expires. Closing that needs a server-side nonce, which the offline\nverification model rules out, so the residue is accepted and stated.\n\nStated as what it IS, which is not what this comment used to claim. \"The\nexposure is one free seat\" was never demonstrated and is not true. A short\ntoken bounds the DURATION a stolen proof keeps working; it says nothing about\nthe NUMBER of processes that can present it at once. Nothing ties a token to a\nconsumer: VerifyActionsToken is pure and offline, it keeps no record of what it\nhas already admitted, and two verifiers could not share one if it did. So one\nleaked token satisfies every verifier it reaches, all of them at the same time,\nfor as long as it is valid.\n\nThe honest bound is ONE FREE SEAT PER VERIFIER FOR UP TO 32 MINUTES:\nmaxTokenLifetime (30 min) is the widest window a token may claim, clockSkew\n(2 min) is what checkTiming allows on top when admitting one, and their sum is\nhow long after minting a stolen token still verifies. What makes that a bound\nrather than a sentence is ciseat.go handing the token's own expiry to\ncoreent.GrantDeadline — without it the GRANT outlived the proof by up to a day,\nand the duration this paragraph names described nothing at all.\n\nPackage entitlement — the product: which vendor's roster this binary trusts,\nand the names its artefacts carry.\n\nPackage entitlement — parsing and authenticating a published roster.\n\nThe signature check lives HERE rather than with the value it produces: core\ndeclares what a roster IS, and verifying one is a mechanism with a\ncryptographic dependency and a freshness policy.\n\nPackage entitlement - Roughtime: an Ed25519-signed statement of the current time,\nbound to a nonce this process just drew.\n\nWhat it is FOR, stated narrowly because the honest scope is narrow. The clock\nratchet in cache.go catches a clock moving backwards past vendor-signed\nevidence; it cannot catch a clock that is simply wrong in a direction the\nratchet never sees, and its resolution is the roster's publication interval.\nA signed timestamp bound to a fresh nonce answers both, and it is the only\nshape that does: an unsigned source (an NTP reply, an HTTPS Date header) is\nforged by anyone on the path, and a signed source without a nonce is replayed\nfrom a capture.\n\nWhat it is NOT. It needs the network, so it contributes nothing in the case\nthe offline grace window exists for — and an adversary who can substitute an\norigin can also drop UDP to a nonstandard port, which is the entire cost of\nevading it. It is therefore ADVISORY: unreachable or unverifiable means no\nsignal and the verification proceeds, because refusing a legitimate user\nwhose network blocks port 2002 would trade a real cost for a defence that\nattacker never has to face.\n\nIt also never advances the ratchet, and that restriction is load-bearing. A\nresponse this package accepted in error could otherwise pin the high-water\nmark into the future and refuse the machine permanently. The only thing a\nRoughtime answer can do is refuse a clock that disagrees with it NOW.\n\n# Interoperability is unverified\n\nThe constants below are taken from the Roughtime draft, and this client has\nnever completed a handshake with a live server: UDP/2002 is filtered on the\nnetwork this was written on, and three independent servers were probed with\nboth protocol variants for a total of zero replies. The verifier is tested\nagainst a server fixture in this package, which proves it is self-consistent\nand NOT that it speaks the same dialect as Cloudflare or Netnod.\n\nRoughtimeServers is empty in committed source for exactly that reason, in the\nsame spirit as vendorPublicKeyB64: the mechanism ships, the anchor does not.\nPopulating it is a deliberate act by somebody who has watched this client\nverify a real response, and until then every path here is inert.\n\nPackage entitlement - verifying a Roughtime answer.\n\nThree signatures and a proof, in an order chosen so nothing downstream runs\non bytes upstream has not vouched for: the long-term key signs a delegation,\nthe delegated key signs the response, the response commits to a Merkle root,\nand the root is shown to contain the nonce this process drew a moment ago.\nDrop any one of the four and the answer becomes replayable, forgeable, or\nabout somebody else's request.\n\nPackage entitlement - the Roughtime tagged-message encoding.\n\nSplit from roughtime.go because it is pure parsing of untrusted bytes and\nnothing else: every function here reads a length or an offset that a hostile\nserver chose, so every one of them bounds-checks before it indexes. Keeping\nthat apart from the signature checks makes it possible to read either half\nwithout holding the other in your head.\n\nPackage entitlement - orchestration: turn local key material plus a signed\nroster into a grant, or refuse. The fetch is attempted on every cold\nverification and the only thing on disk allowed to stand in for it is a\nbundle this machine already authenticated, read back through the same\nsignature and freshness checks — never a decision, always the same document.\n\nPackage entitlement - the mandatory-update floor. The roster says which\nversion is the lowest allowed to run; this decides whether the binary\nasking is above it.\n\nPackage entitlement — the three shapes every error in this package is built\nwith, so the choice at a call site is which sentinel rather than which\nspelling.\n\nThe split between the first two is whether this package DECIDED the failure\nor was TOLD about one. A decision has no cause to carry — nothing failed, a\nrule was applied to a document — and the sentinel itself is the whole of it.\nA report from outside has a cause that must survive, because\nerrors.Is(err, fs.ErrNotExist) and the text the operating system wrote are\nthe two things a wrapper most often destroys.\n\nThe third, annotate, adds a field to an error whose identity belongs to\nsomebody else.\n"
     },
     {
       "path": "github.com/kitsunium/sdk/framework/internal/service/gate",
@@ -5408,6 +5408,38 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.CodeRosterCacheUnreadable",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/entitlement",
+      "name": "CodeRosterCacheUnreadable",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "140049",
+      "init": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.CodeRosterCacheUnreadable",
+      "code": {
+        "value": "0.2.35.17"
+      },
+      "doc": "CodeRosterCacheUnreadable identifies a cached roster file that cannot be read as\none.\n",
+      "file": "framework/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.CodeRosterNotCached",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/entitlement",
+      "name": "CodeRosterNotCached",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "140048",
+      "init": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.CodeRosterNotCached",
+      "code": {
+        "value": "0.2.35.16"
+      },
+      "doc": "CodeRosterNotCached identifies a machine with no cached roster to read a status\nfrom.\n",
+      "file": "framework/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/entitlement.CodeRosterStale",
       "kind": "const",
       "package": "github.com/kitsunium/sdk/framework/entitlement",
@@ -5642,6 +5674,40 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.ErrRosterCacheUnreadable",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/framework/entitlement",
+      "name": "ErrRosterCacheUnreadable",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "init": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.ErrRosterCacheUnreadable",
+      "code": {
+        "value": "0.2.35.17",
+        "reason": "ROSTER_CACHE_UNREADABLE",
+        "public": "the cached roster could not be read"
+      },
+      "doc": "ErrRosterCacheUnreadable identifies a cached roster file that cannot be read as one.\n",
+      "file": "framework/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.ErrRosterNotCached",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/framework/entitlement",
+      "name": "ErrRosterNotCached",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "init": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.ErrRosterNotCached",
+      "code": {
+        "value": "0.2.35.16",
+        "reason": "ROSTER_NOT_CACHED",
+        "public": "no roster is cached on this machine"
+      },
+      "doc": "ErrRosterNotCached identifies a machine with no cached roster to read a status from.\n",
+      "file": "framework/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/entitlement.ErrRosterStale",
       "kind": "var",
       "package": "github.com/kitsunium/sdk/framework/entitlement",
@@ -5871,6 +5937,18 @@
       "canonical": "github.com/kitsunium/sdk/framework/internal/service/entitlement.Service",
       "owner": "go:github.com/kitsunium/sdk/framework/internal/service/entitlement.Service",
       "doc": "Service verifies entitlement. It aliases the service handle (ADR 0074).\n",
+      "file": "framework/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.Status",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/framework/entitlement",
+      "name": "Status",
+      "spelled": "coreent.StatusValue",
+      "canonical": "github.com/kitsunium/sdk/framework/internal/core/entitlement.StatusValue",
+      "owner": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.StatusValue",
+      "doc": "Status is what the last cached roster says of the key this machine names, as\nService.CachedStatus reports it: the subject, its own term, the roster's signed\ndates and the version it requires.\n\nIt is for showing, not for gating. It was read without the network and without a\npossession proof, so it is not a [Grant] and never stands in for one: Verify\nstays the only gate. ExpiresAt is zero for a license with no end date. ADR 0273.\n",
       "file": "framework/entitlement/entitlement.go",
       "layer": "framework"
     },
@@ -18985,6 +19063,36 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.CodeRosterCacheUnreadable",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "CodeRosterCacheUnreadable",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "140049",
+      "code": {
+        "value": "0.2.35.17"
+      },
+      "doc": "CodeRosterCacheUnreadable identifies a cached roster file that cannot be read as\none.\n",
+      "file": "framework/internal/core/entitlement/gen_codes.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.CodeRosterNotCached",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "CodeRosterNotCached",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "140048",
+      "code": {
+        "value": "0.2.35.16"
+      },
+      "doc": "CodeRosterNotCached identifies a machine with no cached roster to read a status\nfrom.\n",
+      "file": "framework/internal/core/entitlement/gen_codes.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.CodeRosterStale",
       "kind": "const",
       "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
@@ -19201,6 +19309,38 @@
         "public": "this entitlement has been revoked"
       },
       "doc": "ErrRevoked reports that the licence UUID is absent from a roster that\nwas itself valid — the subject was removed upstream.\n",
+      "file": "framework/internal/core/entitlement/gen_codes.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.ErrRosterCacheUnreadable",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "ErrRosterCacheUnreadable",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.35.17",
+        "reason": "ROSTER_CACHE_UNREADABLE",
+        "public": "the cached roster could not be read"
+      },
+      "doc": "ErrRosterCacheUnreadable reports that something sits where the cached roster\nshould be and is not a readable one: damaged, too large, not a regular file\nor not permitted. It is not a forgery claim, which is ErrRosterUnsigned. A\nverification that reaches an origin replaces the file. Only CachedStatus\nreturns it.\n",
+      "file": "framework/internal/core/entitlement/gen_codes.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.ErrRosterNotCached",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "ErrRosterNotCached",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.35.16",
+        "reason": "ROSTER_NOT_CACHED",
+        "public": "no roster is cached on this machine"
+      },
+      "doc": "ErrRosterNotCached reports that no roster is cached here, so there is no\nstatus to read: no verification has succeeded online on this machine, its\ncache was cleared, or the verifier was built without one. Only CachedStatus\nreturns it; Verify reports the network instead, as ErrRosterUnreachable.\n",
       "file": "framework/internal/core/entitlement/gen_codes.go",
       "layer": "framework"
     },
@@ -19539,6 +19679,44 @@
       "canonical": "func(uuid string) (subject github.com/kitsunium/sdk/framework/internal/core/entitlement.SubjectValue, err error)",
       "doc": "SubjectFor returns the roster's record for a subject. A missing entry\nreports ErrRevoked, but the roster is a stateless snapshot with no\nhistory: absence is exactly how a withdrawn licence looks, and it is\nindistinguishable here from a subject whose enrolment was never approved\nin the first place. Callers surfacing this to a human must name both\npossibilities rather than assert the more alarming one as fact.\n\nThe refused subject travels as a FIELD and not in the sentence. A revocation\nthat quotes back the uuid it refused confirms that uuid to whoever presented\nit, which is a thing a refusal has no business doing; errs.FieldsOf still\nhands it to the operator's log.\n\nIt is total on a nil receiver, which its sibling CIEntitlementFor has always\nbeen. Reachable through the Roster alias in framework/entitlement, where a\nconsumer holding a nil roster got a panic from one method and a refusal from\nthe other.\n",
       "file": "framework/internal/core/entitlement/roster.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.StatusValue",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "StatusValue",
+      "spelled": "struct{Subject string; ExpiresAt time.Time; RosterIssuedAt time.Time; RosterExpiresAt time.Time; RequiredVersion string}",
+      "canonical": "struct{Subject string; ExpiresAt time.Time; RosterIssuedAt time.Time; RosterExpiresAt time.Time; RequiredVersion string}",
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "string",
+          "doc": "Subject is the client UUID this machine is enrolled as.\n"
+        },
+        {
+          "name": "ExpiresAt",
+          "type": "time.Time",
+          "doc": "ExpiresAt closes this subject's own term. The zero value means the roster\nrecords no term, which is never an expiry: it is what a caller reads as\n\"no end date\".\n"
+        },
+        {
+          "name": "RosterIssuedAt",
+          "type": "time.Time",
+          "doc": "RosterIssuedAt is when the vendor signed the roster that says so. The last\nonline verification is no earlier than it. It is the signed date and not the\ncache file's, which anybody can set and a copy changes.\n"
+        },
+        {
+          "name": "RosterExpiresAt",
+          "type": "time.Time",
+          "doc": "RosterExpiresAt is when that roster stops being usable offline, and a machine\nthat has not reached an origin by then is refused.\n"
+        },
+        {
+          "name": "RequiredVersion",
+          "type": "string",
+          "doc": "RequiredVersion is the lowest version the roster accepts, or empty when it\nmandates none. It is reported and not enforced here; Verify enforces it.\n"
+        }
+      ],
+      "doc": "StatusValue is what the last roster this machine cached says of the key it\nnames: whose license it is, until when, and how old the answer is.\n\nIt is NOT a grant and nothing in this package accepts one in its place. It was\nread without asking for a possession proof, so it does not say the machine holds\nthe key, and it is no newer than the roster it came from.\n",
+      "file": "framework/internal/core/entitlement/status.go",
       "layer": "framework"
     },
     {
@@ -21325,6 +21503,18 @@
       "canonical": "struct{}",
       "doc": "Service verifies entitlement.\n\nIt DOES keep the last bundle it authenticated, which reverses half of an\nearlier decision — \"it holds no cached roster on purpose: a disk cache able\nto authorize would let a frozen file (or a frozen clock) keep a revoked\nsubject running forever\". The frozen file is answered: the cached bytes go\nback through ParseBundle on every read, so a frozen copy stops authorising\nat its own ExpiresAt, at most coreent.RosterLifetime after it was signed. The frozen\nclock is not answered and cannot be, here or anywhere else in an offline\nbinary — it was not answered before the cache existed either. cache.go\ncarries the full argument, next to the code it justifies.\n",
       "file": "framework/internal/service/entitlement/service.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/service/entitlement.(*Service).CachedStatus",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/framework/internal/service/entitlement",
+      "name": "CachedStatus",
+      "recv": "Service",
+      "spelled": "func(now time.Time) (status coreent.StatusValue, err error)",
+      "canonical": "func(now time.Time) (status github.com/kitsunium/sdk/framework/internal/core/entitlement.StatusValue, err error)",
+      "doc": "CachedStatus reports what the last roster this machine cached says of the key it\nnames, for a caller that shows a license rather than gates on it.\n\nIt makes no request, creates or modifies no file, and never uses a private key,\nso it neither waits for a network nor prompts anybody. The roster is checked on\nevery call as Verify checks it: its signature against the same anchors, its\nwindow, the local clock against the newest signed instant already known, then the\nsubject's term and the fingerprint. The network time servers are not asked.\n\nA status authorises nothing. It does not say this machine holds the key, a\nrevocation newer than the cached roster is not in it, and a version below\nRequiredVersion is reported rather than refused. Verify stays the only gate.\n\nErrors come with a zero status: ErrRosterNotCached when nothing is cached,\nErrRosterCacheUnreadable when what is there is not a readable roster,\nErrRosterUnsigned, ErrRosterStale or ErrClockRegressed when it cannot be\ntrusted now, ErrRevoked, ErrLicenseExpired or ErrKeyMismatch when it does not\ncover this machine, and ErrNoLicense or ErrAmbiguousLicense when this machine\nnames no single key. Never ErrNoPossession, since nothing is proven, nor\nErrRosterUnreachable, since no origin is asked.\n",
+      "file": "framework/internal/service/entitlement/status.go",
       "layer": "framework"
     },
     {

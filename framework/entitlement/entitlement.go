@@ -72,7 +72,15 @@ const CodeUpdateRequired errs.Code = coreent.CodeUpdateRequired
 // the day it is needed — see Product.Validate.
 const CodeProductInvalid errs.Code = coreent.CodeProductInvalid
 
-// The fourteen sentinels, re-exported so errors.Is answers on them. They are
+// CodeRosterNotCached identifies a machine with no cached roster to read a status
+// from.
+const CodeRosterNotCached errs.Code = coreent.CodeRosterNotCached
+
+// CodeRosterCacheUnreadable identifies a cached roster file that cannot be read as
+// one.
+const CodeRosterCacheUnreadable errs.Code = coreent.CodeRosterCacheUnreadable
+
+// The sixteen sentinels, re-exported so errors.Is answers on them. They are
 // the SAME values core declares, not copies, so a caller may compare across the
 // facade boundary; each also carries the matching Code above, so errs.HasCode
 // and errors.Is are two ways of asking one question.
@@ -133,6 +141,12 @@ var (
 
 	// ErrUpdateRequired identifies a build below the floor the roster mandates.
 	ErrUpdateRequired = coreent.ErrUpdateRequired
+
+	// ErrRosterNotCached identifies a machine with no cached roster to read a status from.
+	ErrRosterNotCached = coreent.ErrRosterNotCached
+
+	// ErrRosterCacheUnreadable identifies a cached roster file that cannot be read as one.
+	ErrRosterCacheUnreadable = coreent.ErrRosterCacheUnreadable
 )
 
 // Identity is the machine's half of the proof. It aliases the core port.
@@ -200,6 +214,15 @@ type CIAccount = coreent.CIAccountValue
 //
 // Honouring it is YOURS. See the package comment.
 type Grant = coreent.GrantValue
+
+// Status is what the last cached roster says of the key this machine names, as
+// Service.CachedStatus reports it: the subject, its own term, the roster's signed
+// dates and the version it requires.
+//
+// It is for showing, not for gating. It was read without the network and without a
+// possession proof, so it is not a [Grant] and never stands in for one: Verify
+// stays the only gate. ExpiresAt is zero for a license with no end date. ADR 0273.
+type Status = coreent.StatusValue
 
 // Origin is one place a roster is published.
 type Origin = coreent.OriginValue

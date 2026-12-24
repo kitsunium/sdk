@@ -110,6 +110,7 @@ No clock skew is added to the bound. The two-minute allowance exists to ADMIT a 
   - [func \(\*Roster\) SubjectFor\(uuid string\) \(subject SubjectValue, err error\)](<#Roster.SubjectFor>)
 - [type RoughtimeServer](<#RoughtimeServer>)
 - [type Service](<#Service>)
+  - [func \(\*Service\) CachedStatus\(now time.Time\) \(status coreent.StatusValue, err error\)](<#Service.CachedStatus>)
   - [func \(\*Service\) LastVerifiedBundle\(\) \(raw \[\]byte, ok bool\)](<#Service.LastVerifiedBundle>)
   - [func \(\*Service\) Verify\(now time.Time\) \(grant coreent.GrantValue, err error\)](<#Service.Verify>)
   - [func \(\*Service\) WithAnchors\(anchors \[\]\[\]byte\) \*Service](<#Service.WithAnchors>)
@@ -118,6 +119,7 @@ No clock skew is added to the bound. The two-minute allowance exists to ADMIT a 
   - [func \(\*Service\) WithOrigins\(origins \[\]coreent.OriginValue\) \*Service](<#Service.WithOrigins>)
   - [func \(\*Service\) WithTimeServers\(servers \[\]RoughtimeServerValue\) \*Service](<#Service.WithTimeServers>)
   - [func \(\*Service\) WithVersion\(version string\) \*Service](<#Service.WithVersion>)
+- [type Status](<#Status>)
 - [type Subject](<#Subject>)
 - [type UpdateRequiredError](<#UpdateRequiredError>)
   - [func \(\*UpdateRequiredError\) Error\(\) string](<#UpdateRequiredError.Error>)
@@ -263,6 +265,28 @@ CodeRevoked identifies a subject absent from a roster that was itself valid.
 Initialised with `github.com/kitsunium/sdk/framework/internal/core/entitlement.CodeRevoked`.
 
 Code `0.2.35.4`
+
+<a name="CodeRosterCacheUnreadable"></a>
+```go
+const CodeRosterCacheUnreadable errs.Code = 140049
+```
+
+CodeRosterCacheUnreadable identifies a cached roster file that cannot be read as one.
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/core/entitlement.CodeRosterCacheUnreadable`.
+
+Code `0.2.35.17`
+
+<a name="CodeRosterNotCached"></a>
+```go
+const CodeRosterNotCached errs.Code = 140048
+```
+
+CodeRosterNotCached identifies a machine with no cached roster to read a status from.
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/core/entitlement.CodeRosterNotCached`.
+
+Code `0.2.35.16`
 
 <a name="CodeRosterStale"></a>
 ```go
@@ -428,6 +452,28 @@ ErrRevoked identifies a subject absent from a roster that was itself valid.
 Initialised with `github.com/kitsunium/sdk/framework/internal/core/entitlement.ErrRevoked`.
 
 Code `0.2.35.4` · reason `REVOKED` · public "this entitlement has been revoked"
+
+<a name="ErrRosterCacheUnreadable"></a>
+```go
+var ErrRosterCacheUnreadable *errs.Error
+```
+
+ErrRosterCacheUnreadable identifies a cached roster file that cannot be read as one.
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/core/entitlement.ErrRosterCacheUnreadable`.
+
+Code `0.2.35.17` · reason `ROSTER_CACHE_UNREADABLE` · public "the cached roster could not be read"
+
+<a name="ErrRosterNotCached"></a>
+```go
+var ErrRosterNotCached *errs.Error
+```
+
+ErrRosterNotCached identifies a machine with no cached roster to read a status from.
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/core/entitlement.ErrRosterNotCached`.
+
+Code `0.2.35.16` · reason `ROSTER_NOT_CACHED` · public "no roster is cached on this machine"
 
 <a name="ErrRosterStale"></a>
 ```go
@@ -1213,6 +1259,21 @@ Service is an alias of `github.com/kitsunium/sdk/framework/internal/service/enti
 type Service struct{}
 ```
 
+<a name="Service.CachedStatus"></a>
+### func \(Service\) [CachedStatus](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/status.go>)
+
+```go
+func (*Service) CachedStatus(now time.Time) (status coreent.StatusValue, err error)
+```
+
+CachedStatus reports what the last roster this machine cached says of the key it names, for a caller that shows a license rather than gates on it.
+
+It makes no request, creates or modifies no file, and never uses a private key, so it neither waits for a network nor prompts anybody. The roster is checked on every call as Verify checks it: its signature against the same anchors, its window, the local clock against the newest signed instant already known, then the subject's term and the fingerprint. The network time servers are not asked.
+
+A status authorises nothing. It does not say this machine holds the key, a revocation newer than the cached roster is not in it, and a version below RequiredVersion is reported rather than refused. Verify stays the only gate.
+
+Errors come with a zero status: ErrRosterNotCached when nothing is cached, ErrRosterCacheUnreadable when what is there is not a readable roster, ErrRosterUnsigned, ErrRosterStale or ErrClockRegressed when it cannot be trusted now, ErrRevoked, ErrLicenseExpired or ErrKeyMismatch when it does not cover this machine, and ErrNoLicense or ErrAmbiguousLicense when this machine names no single key. Never ErrNoPossession, since nothing is proven, nor ErrRosterUnreachable, since no origin is asked.
+
 <a name="Service.LastVerifiedBundle"></a>
 ### func \(Service\) [LastVerifiedBundle](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/verified_bundle.go>)
 
@@ -1308,6 +1369,40 @@ func (*Service) WithVersion(version string) *Service
 WithVersion records the binary's own version so Verify can apply the roster's mandatory-update floor.
 
 It is a separate call rather than a constructor parameter because pkg/license must not import the command package that owns the version string, and because a caller with nothing to declare — a test, a tool embedding the check — should not have to invent one.
+
+<a name="Status"></a>
+## type [Status](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
+
+Status is what the last cached roster says of the key this machine names, as Service.CachedStatus reports it: the subject, its own term, the roster's signed dates and the version it requires.
+
+It is for showing, not for gating. It was read without the network and without a possession proof, so it is not a [Grant](#Grant) and never stands in for one: Verify stays the only gate. ExpiresAt is zero for a license with no end date. ADR 0273.
+
+```go
+type Status = coreent.StatusValue
+```
+
+Status is an alias of `github.com/kitsunium/sdk/framework/internal/core/entitlement.StatusValue`, declared as:
+
+```go
+type Status struct {
+	// Subject is the client UUID this machine is enrolled as.
+	Subject         string
+	// ExpiresAt closes this subject's own term. The zero value means the roster
+	// records no term, which is never an expiry: it is what a caller reads as
+	// "no end date".
+	ExpiresAt       time.Time
+	// RosterIssuedAt is when the vendor signed the roster that says so. The last
+	// online verification is no earlier than it. It is the signed date and not the
+	// cache file's, which anybody can set and a copy changes.
+	RosterIssuedAt  time.Time
+	// RosterExpiresAt is when that roster stops being usable offline, and a machine
+	// that has not reached an origin by then is refused.
+	RosterExpiresAt time.Time
+	// RequiredVersion is the lowest version the roster accepts, or empty when it
+	// mandates none. It is reported and not enforced here; Verify enforces it.
+	RequiredVersion string
+}
+```
 
 <a name="Subject"></a>
 ## type [Subject](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)

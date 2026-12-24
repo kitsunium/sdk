@@ -99,6 +99,8 @@ func TestTheFacadeCarriesBothWaysOfAskingWhy(t *testing.T) {
 		{name: "no possession", sentinel: entitlement.ErrNoPossession, code: entitlement.CodeNoPossession},
 		{name: "clock regressed", sentinel: entitlement.ErrClockRegressed, code: entitlement.CodeClockRegressed},
 		{name: "update required", sentinel: entitlement.ErrUpdateRequired, code: entitlement.CodeUpdateRequired},
+		{name: "roster not cached", sentinel: entitlement.ErrRosterNotCached, code: entitlement.CodeRosterNotCached},
+		{name: "roster cache unreadable", sentinel: entitlement.ErrRosterCacheUnreadable, code: entitlement.CodeRosterCacheUnreadable},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -311,7 +313,7 @@ func (refusingGetter) Get(url string) (resp *http.Response, err error) {
 	return nil, errors.New("no network in this test")
 }
 
-// TestTheSentinelsKeepTheirConcreteType pins the shape of the fourteen
+// TestTheSentinelsKeepTheirConcreteType pins the shape of the sixteen
 // re-exported sentinels, which is a thing a review can only catch by reading.
 //
 // They shipped declared as `ErrNoLicense error = coreent.ErrNoLicense`. The

@@ -12,6 +12,7 @@ go_library(
         "grant.go",
         "origin.go",
         "roster.go",
+        "status.go",
     ],
     importpath = "github.com/kitsunium/sdk/framework/internal/core/entitlement",
     visibility = [

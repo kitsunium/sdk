@@ -46,7 +46,7 @@ A proven CI run costs no device seat, so it is tried before the device path. Eve
 
 Package entitlement — the crypto domain's operations this engine uses: a signature check and two digests, asked through pkg/v1 rather than crypto/\* (ADR 0158 §2). RS256, which the crypto domain has no scheme for, is not here: it is oidc.go's, and its doc comment says why it stays local.
 
-Package entitlement — the one error code this IMPLEMENTATION owns and the sentinel that carries it, as opposed to the fifteen the CONTRACT declares in framework/internal/core/entitlement.
+Package entitlement — the one error code this IMPLEMENTATION owns and the sentinel that carries it, as opposed to the seventeen the CONTRACT declares in framework/internal/core/entitlement.
 
 The split is the same one ADR 0079 drew through the domain: core names the operator situations every implementation of the port must be able to report — revoked, expired, unreachable, no possession — and this range names the failures that exist only because this engine has a cache, a network and a filesystem. A caller matching on the contract's codes is unaffected by anything declared here.
 
@@ -151,6 +151,7 @@ The third, annotate, adds a field to an error whose identity belongs to somebody
   - [func \(\*ProductValue\) Validate\(\) error](<#ProductValue.Validate>)
 - [type RoughtimeServerValue](<#RoughtimeServerValue>)
 - [type Service](<#Service>)
+  - [func \(\*Service\) CachedStatus\(now time.Time\) \(status coreent.StatusValue, err error\)](<#Service.CachedStatus>)
   - [func \(\*Service\) LastVerifiedBundle\(\) \(raw \[\]byte, ok bool\)](<#Service.LastVerifiedBundle>)
   - [func \(\*Service\) Verify\(now time.Time\) \(grant coreent.GrantValue, err error\)](<#Service.Verify>)
   - [func \(\*Service\) WithAnchors\(anchors \[\]\[\]byte\) \*Service](<#Service.WithAnchors>)
@@ -668,6 +669,21 @@ It DOES keep the last bundle it authenticated, which reverses half of an earlier
 ```go
 type Service struct{}
 ```
+
+<a name="Service.CachedStatus"></a>
+### func \(Service\) [CachedStatus](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/status.go>)
+
+```go
+func (*Service) CachedStatus(now time.Time) (status coreent.StatusValue, err error)
+```
+
+CachedStatus reports what the last roster this machine cached says of the key it names, for a caller that shows a license rather than gates on it.
+
+It makes no request, creates or modifies no file, and never uses a private key, so it neither waits for a network nor prompts anybody. The roster is checked on every call as Verify checks it: its signature against the same anchors, its window, the local clock against the newest signed instant already known, then the subject's term and the fingerprint. The network time servers are not asked.
+
+A status authorises nothing. It does not say this machine holds the key, a revocation newer than the cached roster is not in it, and a version below RequiredVersion is reported rather than refused. Verify stays the only gate.
+
+Errors come with a zero status: ErrRosterNotCached when nothing is cached, ErrRosterCacheUnreadable when what is there is not a readable roster, ErrRosterUnsigned, ErrRosterStale or ErrClockRegressed when it cannot be trusted now, ErrRevoked, ErrLicenseExpired or ErrKeyMismatch when it does not cover this machine, and ErrNoLicense or ErrAmbiguousLicense when this machine names no single key. Never ErrNoPossession, since nothing is proven, nor ErrRosterUnreachable, since no origin is asked.
 
 <a name="Service.LastVerifiedBundle"></a>
 ### func \(Service\) [LastVerifiedBundle](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/verified_bundle.go>)

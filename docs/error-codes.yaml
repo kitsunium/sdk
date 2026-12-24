@@ -1461,6 +1461,14 @@ codes:
     const: CodeProductInvalid
     hex: "0x00_02_23_0F"
     package: framework/internal/core/entitlement
+  - code: "0.2.35.16"
+    const: CodeRosterNotCached
+    hex: "0x00_02_23_10"
+    package: framework/internal/core/entitlement
+  - code: "0.2.35.17"
+    const: CodeRosterCacheUnreadable
+    hex: "0x00_02_23_11"
+    package: framework/internal/core/entitlement
   - code: "0.2.36.1"
     const: CodePolicyInvalid
     hex: "0x00_02_24_01"

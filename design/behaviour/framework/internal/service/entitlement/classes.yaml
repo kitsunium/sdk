@@ -493,6 +493,14 @@ constants:
         type: time.Duration
         value: 3 * time.Second
     name: fetchTimeout
+  - doc: |-
+      readCacheStage names the cache read in the stage field of the two refusals
+      below, as the readers in cache.go spell it.
+    items:
+      - name: readCacheStage
+        type: string
+        value: "\"read_cache\""
+    name: readCacheStage
   - doc: fieldSeparator joins one rendered field to the next in a diagnostic line.
     items:
       - name: fieldSeparator
@@ -529,6 +537,7 @@ files:
       - (*Service).cachedRoster
       - readCappedFile
       - (*Service).signedHighWaterMark
+      - (*Service).newestMark
       - (*Service).raiseMarkFloor
       - (*Service).markFloorNow
       - judgeAgainstFloor
@@ -537,6 +546,7 @@ files:
       - bundleMark
       - (*Service).markWhileHeld
       - (*Service).checkClock
+      - judgeClock
       - (*Service).checkClockAndTime
     name: cache.go
   - decls:
@@ -739,6 +749,12 @@ files:
       - fetchWith
       - readBounded
     name: service.go
+  - decls:
+      - readCacheStage
+      - (*Service).CachedStatus
+      - (*Service).readForStatus
+      - cacheRefusal
+    name: status.go
   - decls:
       - (*Service).LastVerifiedBundle
       - (*Service).keepVerifiedBundle
@@ -1036,6 +1052,15 @@ functions:
     name: bundleMark
     params: raw []byte, vendor ed25519.PublicKey
     results: markRecord
+  - doc: |-
+      judgeClock refuses a clock that reads earlier than mark, the newest signed
+      instant known, and accepts any clock when mark is zero.
+
+      It is apart from checkClock for CachedStatus, which gathers the same evidence
+      without the guard checkClock takes and must reach the same verdict.
+    name: judgeClock
+    params: mark, now time.Time
+    results: error
   - name: InCI
     results: bool
   - doc: |-
@@ -1213,7 +1238,7 @@ functions:
 
       It is not shared with that package for one concrete reason: its refusal
       carries a sentinel in the 0.3.44.* range, and this package may only emit
-      0.3.67.* and the contract's fifteen. Returning a name and a boolean rather
+      0.3.67.* and the contract's seventeen. Returning a name and a boolean rather
       than an error is what lets each call site refuse under ITS OWN sentinel.
 
       # What it does not do
@@ -1646,6 +1671,16 @@ functions:
     name: readBounded
     params: r io.Reader, what string
     results: body []byte, err error
+  - doc: |-
+      cacheRefusal words a refusal for a caller that asked no origin anything.
+
+      The readers it shares with Verify report bytes that are no roster as
+      ErrRosterUnreachable, which says an origin could not be reached. About a local
+      file that sentence is false, so it is replaced and its particulars are kept.
+      Any other refusal is already about the document and passes unchanged.
+    name: cacheRefusal
+    params: cause error
+    results: error
   - name: RequiresUpdate
     params: current, floor string
     results: bool
@@ -2539,6 +2574,13 @@ types:
         recv: s *Service
         results: time.Time
       - doc: |-
+          newestMark returns the later of the instant the cached bundle proves and the
+          one this process authenticated, or the zero time when neither is present.
+        name: newestMark
+        params: mark markRecord
+        recv: s *Service
+        results: time.Time
+      - doc: |-
           raiseMarkFloor moves the in-process floor under the mark forward, and never
           backward.
 
@@ -3016,6 +3058,19 @@ types:
         params: url string
         recv: s *Service
         results: body []byte, err error
+      - name: CachedStatus
+        params: now time.Time
+        recv: s *Service
+        results: status coreent.StatusValue, err error
+      - doc: |-
+          readForStatus reads the cached bundle's bytes with no exclusion.
+
+          holdCacheForRead takes the cache lock on Windows, which can create the lock
+          file and wait for its holder. A status promises to do neither, and pays for it
+          there with a refresh that may have to be tried again.
+        name: readForStatus
+        recv: s *Service
+        results: raw []byte, err error
       - name: LastVerifiedBundle
         recv: s *Service
         results: raw []byte, ok bool
