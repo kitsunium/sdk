@@ -36,7 +36,7 @@ to the parser can regress.
 | `ResolveProcesses/files=64` | **12** | 126.9 ms | 79.4 – 240.7 ms | 447 597 | 2 011 |
 
 **The times come from another machine than the row above, and a saturated one**
-(load average 54 to 61 on 16 cores): do not divide one table by the other. The
+(load average 54 to 61 on 8 virtual CPUs): do not divide one table by the other. The
 parsing row, run again there in the same process, had a median of 2.26 ms, so the
 whole call cost about 56 times the parsing. The 64-file row is not faster than the
 10-file one; the difference is the load. What the two rows say together is that
@@ -150,7 +150,7 @@ The `ResolveProcesses` rows:
 
 | Dimension | Value |
 |---|---|
-| CPU | AMD EPYC 7351P 16-Core Processor (virtual machine, shared) |
+| CPU | AMD EPYC 7351P 16-Core Processor (virtual machine, shared; 8 virtual CPUs visible) |
 | Load average | 60.95 at the start, 53.62 at the end |
 | OS / kernel | Linux 6.12.101+deb13-amd64 |
 | Architecture | amd64 |
