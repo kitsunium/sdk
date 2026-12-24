@@ -353,6 +353,22 @@ internal${T}example.com/sdk/internal/service/data/codec/tlv${T}internal/service/
 internal${T}example.com/sdk/internal/service/data/codec${T}internal/service/data/codec" ]
 }
 
+# A directory with no Go file is no package: no test builds the programs under
+# its testdata/, and naming it would hand go test an import path that no module
+# provides. framework/app, which holds a package, still counts its program.
+@test "affected: a testdata program counts only under a directory that holds a package" {
+  fixture
+  put docs/migration/reference/testdata/cli/main.go 'package main'
+  g add -- docs/migration/reference/testdata/cli/main.go
+  stub_go
+  printf '%s\t\t\n' example.com/sdk/docs/migration/reference/testdata/cli example.com/sdk/internal/service/data/codec/tlv \
+    >"$WORK/answers/root.cli.deps"
+  SCOPE_TOUCHED=example.com/sdk/internal/service/data/codec/tlv SCOPE_TESTS='' run bash scripts/ci/scope.sh affected
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"docs/migration/reference"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *".${T}example.com/sdk/framework/app${T}framework/app"* ]]
+}
+
 @test "affected: a package's own tests reach no dependent, and a package excluded here is left out" {
   fixture
   stub_go

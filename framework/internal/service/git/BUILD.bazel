@@ -51,6 +51,7 @@ go_test(
         "gitdir_internal_test.go",
         "head_external_test.go",
         "head_internal_test.go",
+        "resolve_baseref_external_test.go",
         "resolve_deferred_external_test.go",
         "resolve_external_test.go",
         "resolve_internal_test.go",
