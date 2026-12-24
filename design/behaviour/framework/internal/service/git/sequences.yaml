@@ -649,6 +649,33 @@ sequences:
         eval: runGitOutput(ctx, repo, args...)
         to: runGitOutput
       - return: err == nil
+  - of: gitProbeStatus
+    participants:
+      - id: caller
+        kind: actor
+      - id: gitProbeStatus
+        kind: self
+      - id: runGitOutput
+        kind: internal
+    steps:
+      - bind: _, runErr
+        eval: runGitOutput(ctx, repo, args...)
+        to: runGitOutput
+      - opt:
+          do:
+            - return: true, nil
+          when: runErr == nil
+      - opt:
+          do:
+            - return: false, runErr
+          when: ctx.Err() != nil
+      - bind: exitErr, isExit
+        eval: errors.AsType[*exec.ExitError](runErr)
+      - opt:
+          do:
+            - return: false, nil
+          when: isExit && exitErr.ExitCode() == 1
+      - return: false, runErr
   - of: GitDir
     participants:
       - id: caller
@@ -1023,13 +1050,13 @@ sequences:
         kind: actor
       - id: Resolve
         kind: self
-      - id: repoTopLevel
-        kind: internal
       - id: fullFallback
+        kind: internal
+      - id: repoTopLevel
         kind: internal
       - id: shallowState
         kind: internal
-      - id: resolveBaseRef
+      - id: chooseBaseRef
         kind: internal
       - id: mergeBase
         kind: internal
@@ -1040,6 +1067,11 @@ sequences:
       - id: collectChanges
         kind: internal
     steps:
+      - opt:
+          do:
+            - return: fullFallback(refusedBaseRef(cfg.BaseRef))
+              to: fullFallback
+          when: cfg.BaseRef != "" && !isRefName(cfg.BaseRef)
       - bind: root, spelled, ok
         eval: repoTopLevel(ctx, cfg.Root)
         to: repoTopLevel
@@ -1061,20 +1093,27 @@ sequences:
             - return: fullFallback("shallow clone — everything in scope")
               to: fullFallback
           when: shallow
-      - bind: baseRef, ok
-        eval: resolveBaseRef(ctx, root)
-        to: resolveBaseRef
+      - bind: baseRef, reason
+        eval: chooseBaseRef(ctx, root, cfg.BaseRef)
+        to: chooseBaseRef
       - opt:
           do:
-            - return: fullFallback("default branch unresolved — everything in scope")
+            - return: fullFallback(reason)
               to: fullFallback
-          when: "!ok"
+          when: reason != ""
+      - bind: reported
+        eval: baseRef
+      - opt:
+          do:
+            - set: reported
+              value: cfg.BaseRef
+          when: cfg.BaseRef != ""
       - bind: baseSHA, ok
         eval: mergeBase(ctx, root, baseRef)
         to: mergeBase
       - opt:
           do:
-            - return: fullFallback("no merge-base with " + baseRef + " — everything in scope")
+            - return: fullFallback("no merge-base with " + reported + " — everything in scope")
               to: fullFallback
           when: "!ok"
       - bind: headSHA, err
@@ -1100,7 +1139,7 @@ sequences:
       - return: |-
           coregit.ResolutionValue{
           		Set:     set,
-          		BaseRef: baseRef,
+          		BaseRef: reported,
           		BaseSHA: baseSHA,
           		HeadSHA: headSHA,
           	}
@@ -1238,6 +1277,75 @@ sequences:
               do:
                 - return: false, false
           "on": out
+  - of: chooseBaseRef
+    participants:
+      - id: caller
+        kind: actor
+      - id: chooseBaseRef
+        kind: self
+      - id: resolveBaseRef
+        kind: internal
+      - id: gitProbeStatus
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - opt:
+                do:
+                  - return: def, ""
+                init:
+                  bind: def, ok
+                  eval: resolveBaseRef(ctx, root)
+                  to: resolveBaseRef
+                when: ok
+            - return: "\"\", \"default branch unresolved — everything in scope\""
+          when: requested == ""
+      - loop:
+          do:
+            - bind: present, err
+              eval: gitProbeStatus(ctx, root, "show-ref", "--verify", "--quiet", full)
+              to: gitProbeStatus
+            - opt:
+                do:
+                  - return: "\"\", fmt.Sprintf(\"base ref %q unreadable — everything in scope\", requested)"
+                when: err != nil
+            - opt:
+                do:
+                  - continue: true
+                when: "!present"
+            - bind: isCommit, err
+              eval: gitProbeStatus(ctx, root, "rev-parse", "--verify", "--quiet", full+"^{commit}")
+              to: gitProbeStatus
+            - opt:
+                do:
+                  - return: "\"\", fmt.Sprintf(\"base ref %q is not a readable commit — everything in scope\", requested)"
+                when: err != nil || !isCommit
+            - return: full, ""
+          key: _
+          range: namedRefCandidates(requested)
+          value: full
+      - return: "\"\", fmt.Sprintf(\"base ref %q unresolved — everything in scope\", requested)"
+  - of: refusedBaseRef
+    participants:
+      - id: caller
+        kind: actor
+      - id: refusedBaseRef
+        kind: self
+      - id: fmt
+        kind: stdlib
+    steps:
+      - return: "fmt.Sprintf(\"base ref %q refused: not a reference name — everything in scope\", requested)"
+        to: fmt
+  - of: namedRefCandidates
+    steps:
+      - opt:
+          do:
+            - return: "[]string{name}"
+          when: strings.HasPrefix(name, "refs/")
+      - return: "[]string{\"refs/heads/\" + name, \"refs/remotes/\" + name, \"refs/tags/\" + name}"
+  - of: isRevisionSyntax
+    steps:
+      - return: s == "@" || strings.Contains(s, "..") || strings.Contains(s, "@{")
   - of: resolveBaseRef
     participants:
       - id: caller

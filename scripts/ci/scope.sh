@@ -31,7 +31,9 @@
 #       caller (GOOS, GOARCH, GOFLAGS' tags, GOEXPERIMENT): one line each,
 #       `<module>\t<import path>\t<directory>`, the directory relative to the
 #       repository. A Go program under a package's testdata/ — built by that
-#       package's tests — counts as part of it. Exit 1 when go list fails.
+#       package's tests — counts as part of it; under a directory that holds no
+#       Go file there is no such package, and the program counts nowhere. Exit 1
+#       when go list fails.
 #
 #   lane NAME [CONFIG...] [-- IMPORTPATH...]
 #       `NAME=run` or `NAME=skip`: run unless SCOPE_MODE is scoped and no
@@ -436,11 +438,14 @@ report_classes() {
 
 # testdata_programs MODULE — the directories under a testdata/ of MODULE
 # holding Go files, outside nested modules and fixture modules, one per line,
-# relative to the repository.
+# relative to the repository. Only under a package: the directory before the
+# first testdata/ must hold a Go file git tracks, directly. Without one no test
+# builds the program, and its name is an import path no module provides.
 testdata_programs() {
   local mod="$1"
   (cd "$root" && git ls-files -- "$mod") | awk -v mod="$mod" '
     /\/testdata\// && /\.go$/ { d = $0; sub(/\/[^\/]*$/, "", d); progs[d] = 1 }
+    /\.go$/ { d = $0; if (sub(/\/[^\/]*$/, "", d) == 0) d = "."; pkg[d] = 1 }
     $0 == "go.mod" { mods["."] = 1 }
     /\/go\.mod$/ { d = $0; sub(/\/go\.mod$/, "", d); mods[d] = 1 }
     END {
@@ -448,6 +453,9 @@ testdata_programs() {
         # Inside a nested module, or under a go.mod of its own: not this
         # module'"'"'s program.
         ok = 1
+        owner = p
+        sub(/\/testdata(\/.*)?$/, "", owner)
+        if (!(owner in pkg)) continue
         for (m in mods) {
           if (m == mod) continue
           if (m == "." ) continue

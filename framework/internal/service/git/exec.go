@@ -3,6 +3,7 @@ package git
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os/exec"
 	"strings"
 
@@ -206,4 +207,34 @@ func gitProbe(ctx context.Context, repo string, args ...string) bool {
 	_, err := runGitOutput(ctx, repo, args...)
 	//: Success (nil error) means the probe condition holds.
 	return err == nil
+}
+
+// gitProbeStatus is gitProbe for a probe whose exit status 1 means "no" and any
+// other failure means "could not tell": present is true on success, false with a
+// nil error on exit status 1, and false with the error on anything else — a
+// repository git cannot read (128), a git that is not there, a cancelled
+// context. gitProbe folds all of them into false, which is right where a
+// failure and an absence call for the same step and wrong where an absence
+// sends the caller on to a lower-priority candidate.
+func gitProbeStatus(ctx context.Context, repo string, args ...string) (present bool, err error) {
+	_, runErr := runGitOutput(ctx, repo, args...)
+	//: Success: the probe condition holds.
+	if runErr == nil {
+		//: Present.
+		return true, nil
+	}
+	//: A cancelled or expired context kills git with a signal, which is not an
+	//: exit status 1 and must not read as one.
+	if ctx.Err() != nil {
+		//: Operational failure.
+		return false, runErr
+	}
+	exitErr, isExit := errors.AsType[*exec.ExitError](runErr)
+	//: git's own "no" — the only status that means absent.
+	if isExit && exitErr.ExitCode() == 1 {
+		//: Absent, and nothing went wrong.
+		return false, nil
+	}
+	//: Any other status: the probe did not answer.
+	return false, runErr
 }

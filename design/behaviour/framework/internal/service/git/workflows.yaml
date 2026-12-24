@@ -19,3 +19,18 @@ workflows:
           range: ranges
           value: r
       - return: "false"
+  - of: isRefName
+    steps:
+      - opt:
+          do:
+            - return: "false"
+          when: s == "" || s[0] == '-' || isRevisionSyntax(s)
+      - loop:
+          do:
+            - opt:
+                do:
+                  - return: "false"
+                when: s[i] <= ' ' || s[i] == asciiDEL || strings.IndexByte(refSyntaxBytes, s[i]) >= 0
+          key: i
+          range: len(s)
+      - return: "true"

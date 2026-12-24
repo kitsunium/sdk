@@ -2,6 +2,7 @@
 package git
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -66,6 +67,53 @@ func Test_gitProbe(t *testing.T) {
 			//: The probe result must mirror command success.
 			if got := gitProbe(t.Context(), t.TempDir(), tt.args...); got != tt.want {
 				t.Errorf("gitProbe(%v) = %v, want %v", tt.args, got, tt.want)
+			}
+		})
+	}
+}
+
+// Test_gitProbeStatus separates git's "no" (exit status 1) from a probe that
+// could not answer: only the first may send a caller to its next candidate.
+func Test_gitProbeStatus(t *testing.T) {
+	t.Parallel()
+
+	repo := t.TempDir()
+	runProbeGit := func(args ...string) {
+		t.Helper()
+		//: A fixture failure is a setup bug.
+		if _, err := runGitOutput(t.Context(), repo, args...); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	runProbeGit("init", "-q")
+	runProbeGit("-c", "user.email=a@b", "-c", "user.name=x", "commit", "-q", "--allow-empty", "-m", "c")
+	runProbeGit("update-ref", "refs/heads/ok", "HEAD")
+	//: A ref file naming an object that does not exist: show-ref exits 128.
+	if err := os.WriteFile(filepath.Join(repo, ".git", "refs", "heads", "broken"), []byte("1111111111111111111111111111111111111111\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	tests := []struct {
+		name        string
+		ctx         context.Context
+		ref         string
+		wantPresent bool
+		wantErr     bool
+	}{
+		{name: "present", ctx: t.Context(), ref: "refs/heads/ok", wantPresent: true},
+		{name: "absent is exit status 1", ctx: t.Context(), ref: "refs/heads/none"},
+		{name: "unreadable is an error", ctx: t.Context(), ref: "refs/heads/broken", wantErr: true},
+		{name: "cancelled context is an error", ctx: cancelled, ref: "refs/heads/none", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			present, err := gitProbeStatus(tt.ctx, repo, "show-ref", "--verify", "--quiet", tt.ref)
+			//: Both answers must match: the error is the discriminating one.
+			if present != tt.wantPresent || (err != nil) != tt.wantErr {
+				t.Errorf("gitProbeStatus(%s) = %v, %v; want %v, err=%v", tt.ref, present, err, tt.wantPresent, tt.wantErr)
 			}
 		})
 	}

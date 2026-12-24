@@ -15,12 +15,12 @@ code of its own: it emits the core's `0.2.33.*` sentinels.
 
 | File | Role |
 |---|---|
-| `exec.go` | the hardened runner — `runGitOutput`, `runGitBlob`, `gitProbe`, `hardenedGitConfig`, `extDiffGuard` |
-| `resolve.go` | `Resolve`, the four diff sources it folds together, `shallowState`, `spelledTopLevel` |
+| `exec.go` | the hardened runner — `runGitOutput`, `runGitBlob`, `gitProbe`, `gitProbeStatus`, `hardenedGitConfig`, `extDiffGuard` |
+| `resolve.go` | `Resolve`, the four diff sources it folds together, `shallowState`, `spelledTopLevel`, `chooseBaseRef` / `isRefName` (the reference, ADR 0254) |
 | `diff_parse.go` | unified-diff and `--name-status -z` parsing, each path filtered through `IncludeFunc` |
 | `changed_set.go` | `ChangedSetValue`, the concrete `core/git.ChangedSet`, and its `spelledAs` rewrite |
 | `changed_set_compliance.go` | the compile-time proof that `ChangedSetValue` satisfies `core/git.ChangedSet` |
-| `config.go` | `Config` — where the repository is, and the caller's file filter (`IncludeFunc`) |
+| `config.go` | `Config` — where the repository is, the caller's file filter (`IncludeFunc`) and the reference to compare with (`BaseRef`, ADR 0254) |
 | `gitdir.go` | `GitDir`, memoized per root and re-validated on every call |
 | `show.go` | `ShowFile` — a blob at a commit, or the two refusals |
 | `head.go` | `Head` + `HeadValue` — HEAD's commit, its committer date, tracked changes; `committerTime` reads the raw commit object (ADR 0100) |
@@ -103,6 +103,20 @@ Superseded by ADR 0154 (the charter); ADR 0087 stays as the incident's record, a
 - *Lesson*: a repository reached through a link resolved, was neither degraded
   nor empty, and answered false for every edited file — under-reporting is the
   one direction this domain must never move in.
+
+## What a resolution costs
+
+12 git processes in a clone, 15 where only a local `main` exists, whatever the
+number of files. `TestResolveStartsAFixedNumberOfGitProcesses` pins both, and git
+counts them (`GIT_TRACE2_EVENT`), not a shim. A change to that number updates the
+test and `BENCH.md` §1 together.
+
+## Rules from ADR 0254
+
+- **A named `BaseRef` is the only candidate.** Never fall back to the default branch for it: that answers a question the caller did not ask.
+- **Refuse the shape before git sees it.** `isRefName` rejects a leading `-`, space, control byte, DEL and revision syntax (`~ ^ : ? * [ \`, `..`, `@{`, `@`); it does not judge existence.
+- **Look a name up by namespace.** `namedRefCandidates`: heads, remotes, tags — never `rev-parse`'s own order, where a tag outranks a branch.
+- **Tell an absence from a failed probe.** `gitProbeStatus`: `show-ref` exit 1 is absent and tries the next namespace; any other failure, or a found ref that is not a commit, degrades — never falls through to a lower namespace (a tag `develop` on HEAD would empty the set undegraded).
 
 ## Do NOT
 
