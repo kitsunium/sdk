@@ -256,7 +256,11 @@ func (c *Command[C, R]) handle(ctx context.Context, a *App, sp *span, env queued
 	if sp.detailed() {
 		sp.request(env.Input)
 	}
-	_, err := c.pipe.around(withCommand(ctx, c.id), a, c, env.Input, c.handling(a, env.Key))
+	_, err := c.pipe.around(withoutResponse(withCommand(ctx, c.id), c.id), a, c, env.Input, c.handling(a, env.Key))
+	if errs.HasCode(err, CodeRedirectRefused) {
+		// The handler asks for it again at every delivery.
+		return doNotRetry(err)
+	}
 	return err
 }
 

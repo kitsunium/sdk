@@ -15276,12 +15276,13 @@ sequences:
       - return: |-
           http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
           		ctx, sp := e.requestSpan(a, w, r, name)
-          		ctx, rs := withResponseState(ctx, a, r)
+          		rs := &responseState{node: e.id, operation: e.operation(), noBody: e.pipe.noBody, queued: e.accepted}
+          		ctx = withResponseState(ctx, a, r, rs)
           		ctx, out := e.handle(ctx, a, w, r, sp)
           		out.err = callerLeft(ctx, out.err)
           		// Cookies go out before the status line, errors included.
-          		rs.write(ctx, w, a)
-          		sp.attr("http.status", strconv.Itoa(e.answer(ctx, a, w, out)))
+          		location := rs.write(ctx, w, a)
+          		sp.attr("http.status", strconv.Itoa(e.answer(ctx, a, w, out, location)))
           		if sp.detailed() {
           			sp.replied(out.resp, out.err, e.pipe.noBody)
           		}
@@ -15369,6 +15370,13 @@ sequences:
         eval: e.pipe.invoke(ctx, a, e, req, nil)
         to: e.pipe.invoke
       - return: "ctx, outcome[Resp]{resp: resp, err: err}"
+  - of: (*EndpointService).operation
+    steps:
+      - opt:
+          do:
+            - return: "\"\""
+          when: e.exposes == nil
+      - return: e.exposes.base().id
   - of: (*EndpointService).answer
     participants:
       - id: caller
@@ -15377,14 +15385,22 @@ sequences:
         kind: self
       - id: accepted
         kind: internal
+      - id: redirected
+        kind: internal
       - id: a.reply
         kind: internal
     steps:
-      - opt:
-          do:
-            - return: accepted(w)
-              to: accepted
-          when: e.accepted && out.err == nil
+      - switch:
+          cases:
+            - case: out.err != nil
+            - case: e.accepted
+              do:
+                - return: accepted(w)
+                  to: accepted
+            - case: location != ""
+              do:
+                - return: redirected(w, location)
+                  to: redirected
       - return: a.reply(ctx, w, out.resp, out.err, e.pipe.noBody)
         to: a.reply
   - of: (*App).reply
@@ -28145,6 +28161,13 @@ sequences:
         value: op(ctx)
       - return: resp, err
   - of: (*pipeline).call
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*pipeline).call
+        kind: self
+      - id: forgetRedirect
+        kind: internal
     steps:
       - bind: handler
         eval: p.handler
@@ -28156,6 +28179,8 @@ sequences:
             bind: fn
             eval: replaced[Req, Resp](ctx, a, n)
           when: fn != nil
+      - eval: forgetRedirect(ctx, n.base().id)
+        to: forgetRedirect
       - return: handler(ctx, req)
   - of: panicked
     participants:
@@ -38634,6 +38659,8 @@ sequences:
         kind: internal
       - id: c.pipe.around
         kind: internal
+      - id: doNotRetry
+        kind: internal
     steps:
       - opt:
           do:
@@ -38641,8 +38668,13 @@ sequences:
               to: sp.request
           when: sp.detailed()
       - bind: _, err
-        eval: c.pipe.around(withCommand(ctx, c.id), a, c, env.Input, c.handling(a, env.Key))
+        eval: c.pipe.around(withoutResponse(withCommand(ctx, c.id), c.id), a, c, env.Input, c.handling(a, env.Key))
         to: c.pipe.around
+      - opt:
+          do:
+            - return: doNotRetry(err)
+              to: doNotRetry
+          when: errs.HasCode(err, CodeRedirectRefused)
       - return: err
   - of: queuedEnvelope.restore
     participants:
@@ -42265,6 +42297,44 @@ sequences:
     steps:
       - eval: "SetCookie(ctx, &http.Cookie{Name: name, Value: \"\", MaxAge: -1})"
         to: SetCookie
+  - of: Redirect
+    participants:
+      - id: caller
+        kind: actor
+      - id: Redirect
+        kind: self
+      - id: Invalid(public).Wrap
+        kind: internal
+      - id: redirectTo
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - leaf: a const or type declaration in a body
+              stmt: const public = "the redirect is not to a path of this site"
+            - return: Invalid(public).Wrap(failure(CodeRedirectRefused, "REDIRECT_PATH", public, nil))
+              to: Invalid(public).Wrap
+          when: "!isSitePath(path)"
+      - return: redirectTo(ctx, path)
+        to: redirectTo
+  - of: RedirectExternal
+    participants:
+      - id: caller
+        kind: actor
+      - id: RedirectExternal
+        kind: self
+      - id: failure
+        kind: internal
+      - id: redirectTo
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: failure(CodeRedirectRefused, "REDIRECT_ADDRESS", "the redirect is not to an https address", nil)
+              to: failure
+          when: "!isSecureAddress(address)"
+      - return: redirectTo(ctx, address)
+        to: redirectTo
   - of: ClientIP
     participants:
       - id: caller
@@ -42387,9 +42457,9 @@ sequences:
       - id: context
         kind: stdlib
     steps:
-      - bind: rs
-        eval: "&responseState{clientIP: clientAddr(r, a.cfg.trustedProxies), userAgent: clipRunes(r.UserAgent(), maxUserAgent)}"
-      - return: context.WithValue(ctx, responseKey{}, rs), rs
+      - set: rs.clientIP, rs.userAgent
+        value: clientAddr(r, a.cfg.trustedProxies), clipRunes(r.UserAgent(), maxUserAgent)
+      - return: context.WithValue(ctx, responseKey{}, rs)
         to: context
   - of: (*responseState).add
     steps:
@@ -42425,13 +42495,13 @@ sequences:
         to: rs.mu.Lock
       - set: rs.sealed
         value: "true"
-      - bind: cookies
-        eval: rs.cookies
+      - bind: cookies, location
+        eval: rs.cookies, rs.location
       - eval: rs.mu.Unlock()
         to: rs.mu.Unlock
       - opt:
           do:
-            - return: ""
+            - return: location
           when: len(cookies) == 0
       - bind: dev
         eval: a.cfg.env == EnvDev
@@ -42482,6 +42552,182 @@ sequences:
           key: _
           range: out
           value: c
+      - return: location
+  - of: redirectTo
+    participants:
+      - id: caller
+        kind: actor
+      - id: redirectTo
+        kind: self
+      - id: responseStateOf
+        kind: internal
+      - id: rs.redirect
+        kind: internal
+    steps:
+      - bind: rs
+        eval: responseStateOf(ctx)
+        to: responseStateOf
+      - opt:
+          do:
+            - return: nil
+          when: rs == nil || !rs.answeredBy(currentNode(ctx))
+      - return: rs.redirect(location)
+        to: rs.redirect
+  - of: (*responseState).answeredBy
+    steps:
+      - return: node != "" && (node == rs.node || node == rs.operation)
+  - of: (*responseState).redirect
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*responseState).redirect
+        kind: self
+      - id: failure
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: "failure(CodeRedirectRefused, \"REDIRECT_QUEUED\", \"a queued command is answered before it runs: it cannot redirect\", nil)"
+              to: failure
+          when: rs.queued
+      - opt:
+          do:
+            - return: failure(CodeRedirectRefused, "REDIRECT_RESPONSE", "an endpoint that declares a response cannot redirect", nil)
+              to: failure
+          when: "!rs.noBody"
+      - lock:
+          mutex: rs.mu
+      - opt:
+          do:
+            - set: rs.location
+              value: location
+          when: "!rs.sealed"
+      - return: nil
+  - of: forgetRedirect
+    participants:
+      - id: caller
+        kind: actor
+      - id: forgetRedirect
+        kind: self
+      - id: responseStateOf
+        kind: internal
+    steps:
+      - bind: rs
+        eval: responseStateOf(ctx)
+        to: responseStateOf
+      - opt:
+          do:
+            - return: ""
+          when: rs == nil || !rs.answeredBy(node)
+      - lock:
+          mutex: rs.mu
+      - opt:
+          do:
+            - set: rs.location
+              value: "\"\""
+          when: "!rs.sealed"
+  - of: withoutResponse
+    participants:
+      - id: caller
+        kind: actor
+      - id: withoutResponse
+        kind: self
+      - id: context
+        kind: stdlib
+    steps:
+      - return: "context.WithValue(ctx, responseKey{}, &responseState{node: node, queued: true, sealed: true})"
+        to: context
+  - of: redirected
+    participants:
+      - id: caller
+        kind: actor
+      - id: redirected
+        kind: self
+      - id: w.Header
+        kind: value
+      - id: h.Set
+        kind: value
+      - id: w.WriteHeader
+        kind: value
+    steps:
+      - bind: h
+        eval: w.Header()
+        to: w.Header
+      - eval: h.Set("Cache-Control", "no-store")
+        to: h.Set
+      - eval: h.Set("X-Content-Type-Options", "nosniff")
+        to: h.Set
+      - eval: h.Set("Location", location)
+        to: h.Set
+      - eval: w.WriteHeader(http.StatusSeeOther)
+        to: w.WriteHeader
+      - return: http.StatusSeeOther
+  - of: isSitePath
+    participants:
+      - id: caller
+        kind: actor
+      - id: isSitePath
+        kind: self
+      - id: url
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - return: "false"
+          when: "!strings.HasPrefix(raw, \"/\") || strings.HasPrefix(raw, \"//\") || !isPlain(raw)"
+      - bind: u, err
+        eval: url.Parse(raw)
+        to: url
+      - return: err == nil && u.Scheme == "" && u.Host == "" && u.User == nil
+  - of: isSecureAddress
+    participants:
+      - id: caller
+        kind: actor
+      - id: isSecureAddress
+        kind: self
+      - id: url
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - return: "false"
+          when: "!isPlain(raw)"
+      - bind: u, err
+        eval: url.Parse(raw)
+        to: url
+      - opt:
+          do:
+            - return: "false"
+          when: err != nil || u.Opaque != "" || u.Hostname() == "" || u.User != nil
+      - return: u.Scheme == "https" || u.Scheme == "http" && isThisMachine(u.Hostname())
+  - of: isPlain
+    participants:
+      - id: caller
+        kind: actor
+      - id: isPlain
+        kind: self
+      - id: strings
+        kind: stdlib
+    steps:
+      - return: "!strings.ContainsFunc(raw, func(r rune) bool { return r <= ' ' || r > '~' || r == '\\\\' })"
+        to: strings
+  - of: isThisMachine
+    participants:
+      - id: caller
+        kind: actor
+      - id: isThisMachine
+        kind: self
+      - id: netip
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - return: "true"
+          when: strings.EqualFold(host, "localhost")
+      - bind: addr, err
+        eval: netip.ParseAddr(host)
+        to: netip
+      - return: err == nil && addr.IsLoopback()
   - of: harden
     steps:
       - bind: h

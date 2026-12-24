@@ -3037,6 +3037,7 @@ files:
       - outcome
       - (*EndpointService).requestSpan
       - (*EndpointService).handle
+      - (*EndpointService).operation
       - (*EndpointService).answer
       - (*App).reply
       - callerLeft
@@ -4609,6 +4610,8 @@ files:
       - responseKey
       - SetCookie
       - ClearCookie
+      - Redirect
+      - RedirectExternal
       - ClientIP
       - UserAgent
       - Now
@@ -4620,6 +4623,16 @@ files:
       - withResponseState
       - (*responseState).add
       - (*responseState).write
+      - redirectTo
+      - (*responseState).answeredBy
+      - (*responseState).redirect
+      - forgetRedirect
+      - withoutResponse
+      - redirected
+      - isSitePath
+      - isSecureAddress
+      - isPlain
+      - isThisMachine
       - harden
       - clipRunes
     name: request.go
@@ -8965,6 +8978,12 @@ functions:
     params: ctx context.Context, c *http.Cookie
   - name: ClearCookie
     params: ctx context.Context, name string
+  - name: Redirect
+    params: ctx context.Context, path string
+    results: error
+  - name: RedirectExternal
+    params: ctx context.Context, address string
+    results: error
   - name: ClientIP
     params: ctx context.Context
     results: string
@@ -8995,10 +9014,52 @@ functions:
     name: responseStateOf
     params: ctx context.Context
     results: "*responseState"
-  - doc: withResponseState returns ctx carrying the response state of r.
+  - doc: withResponseState returns ctx carrying rs, for the request r.
     name: withResponseState
-    params: ctx context.Context, a *App, r *http.Request
-    results: context.Context, *responseState
+    params: ctx context.Context, a *App, r *http.Request, rs *responseState
+    results: context.Context
+  - doc: |-
+      redirectTo keeps location for the response of the request ctx serves, when
+      ctx runs the operation the request is for.
+    name: redirectTo
+    params: ctx context.Context, location string
+    results: error
+  - doc: |-
+      forgetRedirect drops the redirect asked for before a run of node's
+      handler: by a run its transaction rolled back, by an operation's rule.
+    name: forgetRedirect
+    params: ctx context.Context, node string
+  - doc: |-
+      withoutResponse returns ctx for the handling of the queued command node:
+      its caller was answered, and a redirect it asks for is refused.
+    name: withoutResponse
+    params: ctx context.Context, node string
+    results: context.Context
+  - doc: redirected answers 303 to location, without a body (RFC 9110 §15.4.4).
+    name: redirected
+    params: w http.ResponseWriter, location string
+    results: int
+  - doc: isSitePath reports whether a browser reads raw as a path of this site.
+    name: isSitePath
+    params: raw string
+    results: bool
+  - doc: |-
+      isSecureAddress reports whether raw is a whole https address, or an http
+      one on this machine (RFC 8252 §7.3), with a host and no credentials.
+    name: isSecureAddress
+    params: raw string
+    results: bool
+  - doc: |-
+      isPlain reports whether raw holds only what a browser reads as written:
+      printable ASCII, without a space — it drops tabs and line feeds, and trims
+      the ends — and without a backslash, which it reads as a slash.
+    name: isPlain
+    params: raw string
+    results: bool
+  - doc: isThisMachine reports whether host is a loopback address or localhost.
+    name: isThisMachine
+    params: host string
+    results: bool
   - doc: |-
       harden returns a copy of c with kit's defaults: Path "/", HttpOnly,
       SameSite Lax, and Secure outside dev.
@@ -17335,10 +17396,17 @@ types:
         recv: e *EndpointService[Req, Resp]
         results: context.Context, outcome[Resp]
       - doc: |-
-          answer writes what a request gets — 202 for a queued command's
-          exposure, the result or the error — and returns the status sent.
+          operation is the node of the command or the query the endpoint exposes,
+          "" for none.
+        name: operation
+        recv: e *EndpointService[Req, Resp]
+        results: string
+      - doc: |-
+          answer writes what a request gets — 202 for a queued command's exposure,
+          the redirect to location the handler asked for, the result, or the error,
+          which wins over them all — and returns the status sent.
         name: answer
-        params: ctx context.Context, a *App, w http.ResponseWriter, out outcome[Resp]
+        params: ctx context.Context, a *App, w http.ResponseWriter, out outcome[Resp], location string
         recv: e *EndpointService[Req, Resp]
         results: int
       - doc: mount registers the endpoint's route on r, or says why it cannot.
@@ -22326,14 +22394,38 @@ types:
       puts one in the handler's context; an in-process call has none.
     fields:
       - doc: |-
-          mu guards cookies and sealed: a policy such as Timeout may return
-          while the handler still runs, so a late SetCookie races the response.
+          mu guards cookies, location and sealed: a goroutine the handler left
+          running may ask for a cookie or a redirect while the response is
+          written.
         name: mu
         type: sync.Mutex
       - name: cookies
         type: "[]*http.Cookie"
-      - doc: "sealed is set once the response is written: later cookies are dropped."
+      - doc: |-
+          location is where the handler sends the browser ([Redirect]), "" for
+          an answer of the endpoint's own.
+        name: location
+        type: string
+      - doc: |-
+          sealed is set once the response is written: later cookies, and a later
+          redirect, are dropped.
         name: sealed
+        type: bool
+      - doc: |-
+          node is the endpoint the request is for, and operation the command or
+          the query it exposes, "" for none: they alone may redirect.
+        name: node
+        type: string
+      - doc: |-
+          node is the endpoint the request is for, and operation the command or
+          the query it exposes, "" for none: they alone may redirect.
+        name: operation
+        type: string
+      - doc: noBody is set when the endpoint's response is Empty.
+        name: noBody
+        type: bool
+      - doc: queued is set when the answer, 202, does not wait for the handler.
+        name: queued
         type: bool
       - name: clientIP
         type: string
@@ -22346,13 +22438,27 @@ types:
         params: c *http.Cookie
         recv: rs *responseState
       - doc: |-
-          write adds the cookies to the response headers — before the status line —
-          hardened, the last one set winning for a name, path and domain. A cookie
-          net/http would refuse is dropped and logged, by name only: its value is
-          often a secret.
+          write seals the response, adds the cookies to its headers — before the
+          status line — and returns where the handler sends the browser, "" for
+          nowhere. The cookies are hardened, the last one set winning for a name,
+          path and domain. A cookie net/http would refuse is dropped and logged, by
+          name only: its value is often a secret.
         name: write
         params: ctx context.Context, w http.ResponseWriter, a *App
         recv: rs *responseState
+        results: location string
+      - doc: |-
+          answeredBy reports whether node is the operation the request is for: an
+          operation it calls in process has no response of its own.
+        name: answeredBy
+        params: node string
+        recv: rs *responseState
+        results: bool
+      - doc: redirect keeps location, unless the response is already written.
+        name: redirect
+        params: location string
+        recv: rs *responseState
+        results: error
     name: responseState
   - kind: struct
     name: responseKey

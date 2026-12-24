@@ -107,6 +107,7 @@ add a new invariant to both.
 
 - **Auth spans carry no edge.**
 - **A 429 says when to retry; a caller that left is no failure.**
+- **A redirect promises nothing the graph denies, and its address is written nowhere** (ADR 0274).
 - **Auth runs before decoding.**
 - **An in-process call is not authenticated again.**
 - **Credentials never leave the mailer.**

@@ -381,6 +381,7 @@ go_test(
         "queued_test.go",
         "ratelimit_internal_test.go",
         "records_keys_internal_test.go",
+        "redirect_test.go",
         "relay_internal_test.go",
         "renamed_refs_internal_test.go",
         "renamed_rest_test.go",

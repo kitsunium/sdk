@@ -495,6 +495,14 @@ constants:
         type: errs.Code
         value: iapp.CodeTransactionReadOnly
       - doc: |-
+          CodeRedirectRefused refuses a redirect ([Redirect],
+          [RedirectExternal]): an address a browser would not read as the call
+          says, an endpoint that declares a response, or a queued command. The
+          address is never named.
+        name: CodeRedirectRefused
+        type: errs.Code
+        value: iapp.CodeRedirectRefused
+      - doc: |-
           The signals the framework ends one of its own steps with and catches itself — a
           caller never receives one —, typed when the SDK made rule 2 a gate.
         name: CodeSealErased
@@ -885,6 +893,8 @@ files:
   - decls:
       - SetCookie
       - ClearCookie
+      - Redirect
+      - RedirectExternal
       - ClientIP
       - UserAgent
       - Now
@@ -1305,6 +1315,12 @@ functions:
     params: ctx context.Context, c *http.Cookie
   - name: ClearCookie
     params: ctx context.Context, name string
+  - name: Redirect
+    params: ctx context.Context, path string
+    results: error
+  - name: RedirectExternal
+    params: ctx context.Context, address string
+    results: error
   - name: ClientIP
     params: ctx context.Context
     results: string
@@ -1697,7 +1713,8 @@ types:
   - alias: true
     doc: |-
       Empty is the request or the response of an endpoint that has none. An
-      endpoint answering EmptyValue replies 204 No Content.
+      endpoint answering EmptyValue replies 204 No Content, or the redirect its
+      handler asked for ([Redirect]).
     kind: alias
     name: Empty
     underlying: iapp.EmptyValue

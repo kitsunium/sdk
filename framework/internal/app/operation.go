@@ -145,6 +145,7 @@ func (p *pipeline[Req, Resp]) call(ctx context.Context, a *App, n node, req Req)
 	if fn := replaced[Req, Resp](ctx, a, n); fn != nil {
 		handler = fn
 	}
+	forgetRedirect(ctx, n.base().id)
 	return handler(ctx, req)
 }
 

@@ -231,6 +231,10 @@ sequences:
     steps:
       - eval: iapp.ClearCookie(ctx, name)
         to: iapp
+  - forward: iapp.Redirect
+    of: Redirect
+  - forward: iapp.RedirectExternal
+    of: RedirectExternal
   - forward: iapp.ClientIP
     of: ClientIP
   - forward: iapp.UserAgent
