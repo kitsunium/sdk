@@ -1,0 +1,12 @@
+# Derived from the code by kit design derive. DO NOT EDIT.
+apiVersion: design/behaviour/v1
+files:
+  - decls: []
+    name: doc.go
+imports: {}
+package:
+  docFile: doc.go
+  importPath: github.com/kitsunium/sdk/pkg/v1/security/oidc
+  name: oidc
+  purpose: "Package oidc is an OpenID Connect client: it signs a browser in with GitLab, GitHub, or any provider that speaks the authorization code flow, and it verifies what comes back."
+types: []

@@ -281,6 +281,9 @@ codes:
     - range: 0.2.38
       owner: internal/core/data/stream
       note: ADR 0231
+    - range: 0.2.39
+      owner: internal/core/security/oidc
+      note: ADR 0270
     - range: 0.2.56
       owner: internal/core/transition
     - range: 0.2.57

@@ -666,6 +666,14 @@
       "doc": "Package authz — hosts AttrValue, one typed fact about a request.\n\nPackage authz declares the SDK's authorization port: the [Policy] that\nanswers \"may this subject perform this action on this resource\", the\nthree-valued [Decision] it answers with, the [RequestValue] that carries the\nquestion, and the [Condition] an attribute rule is written as. A core\nsibling admitted by ADR 0057.\n\nThe port is a FUNCTION type rather than an interface — the shape\ninternal/core/CLAUDE.md already admits for resilience.Operation,\nscheduler.Job, lifecycle.Start and validation.Constraint. ADR 0039's rule is\nthat a published port must not grow a method, because pkg/v1 aliases publish\nthe shape and Go interfaces are structural; a func type satisfies that rule\nstructurally, since it cannot grow a method at all.\n\n# The SDK ships the evaluation, not the vocabulary\n\n\"Who is an admin\", \"what a role is called\", \"which routes are protected\" and\n\"what happens to a denied request\" are questions only the application can\nanswer, and every library in this domain that tried to answer them grew a\npolicy language to do it. This package therefore ships NO policy DSL, no\nexpression parser, no role catalogue and no relationship tuple store: a\n[Condition] is an ordinary Go func, a grant table is data the caller writes,\nand composition is function composition. The engine evaluates; the\nvocabulary is the caller's. See ADR 0057 §D1.\n\n# It answers \"may this\", never \"who is this\"\n\nIdentity arrives from internal/core/security/session (a server-side session, opaque\nand revocable) or internal/core/security/token (a self-contained signed claim set).\nThis package takes the SUBJECT those produce and nothing else — it\nauthenticates nobody, mints nothing, and reads no header. Handing it a\nsubject the caller has not authenticated produces a perfectly valid decision\nabout a principal that does not exist.\n\n# Three states, and the default is refusal\n\nA [Decision] is [Allow], [Deny] or [Abstain]. Abstention is a real answer —\n\"this policy has no opinion about this request\" — and it is deliberately not\nspelled as either of the other two. An evaluator that returned Deny where it\nmerely had no grant would veto every other policy composed with it; one that\nreturned Allow would authorize by silence. Both mistakes are unwritable here\nbecause the third state exists.\n\nNothing in this package converts an abstention into a grant. The closure —\nthe single place where \"nobody said Allow\" becomes a refusal — lives in\ninternal/service/security/authz.Check, and it closes toward Deny. See ADR 0057 §D3.\n\nThe concrete evaluators (RBAC over a grant table, ABAC over conditions), the\ndeny-overrides combiner and the built-in conditions live in\ninternal/service/security/authz; this package owns the contract, the domain values\nand the typed sentinels.\n\nPackage authz — ranges 0.2.26.* (the domain's verdicts) and 0.3.56.* (the\nengine's construction refusals) — ADR 0057, declared here since ADR 0160.\n\nPackage authz — hosts Decision, the three-valued verdict a Policy returns.\n\nPackage authz — declares the sentinel *errs.Error outcomes: the four\nverdicts of the port, and the three construction refusals of the engine in\ninternal/service/security/authz (ADR 0160). Each var's name equals its\nerrs.Define Reason in SCREAMING_SNAKE form.\n\nPackage authz — hosts RequestValue, the question a Policy answers.\n"
     },
     {
+      "path": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "oidc",
+      "dir": "core/security/oidc",
+      "layer": "core",
+      "family": "security",
+      "doc": "Package oidc declares the vocabulary of the OpenID Connect client: the\nrefusals a caller matches on (range 0.2.39.*), how a client authenticates at\nthe token endpoint, which endpoints a provider offers, and the tokens an\nexchange returns.\n\nThe client itself is internal/service/security/oidc. There is no port here:\na relying party does not swap implementations of OpenID Connect, it changes\nprovider, and a provider is a value (ADR 0270).\n"
+    },
+    {
       "path": "github.com/kitsunium/sdk/internal/core/security/redact",
       "name": "redact",
       "dir": "core/security/redact",
@@ -1888,6 +1896,14 @@
       "layer": "service",
       "family": "security",
       "doc": "Package authz — hosts the attribute-based evaluator.\n\nPackage authz implements the authorization port declared in\ninternal/core/security/authz: the deny-overrides combiner, the closure that turns a\nthree-valued [coreauthz.Decision] into one refusal, an RBAC evaluator over a\ngrant table, an ABAC evaluator over conditions, and the built-in conditions\nthose rules are written with. ADR 0057.\n\n# There is no policy language, and that is the decision\n\nEvery general-purpose authorization library in this space eventually grows\none: a string grammar for conditions, a matcher syntax for resources, a file\nformat for the whole rule set. It is always justified as configurability and\nit always ends in the same place — a second, weaker language inside a\nprogram that already has one, with its own parser, its own precedence rules,\nits own injection surface and no type checker.\n\nThis package refuses it. A condition is a Go func, a grant table is a Go\nslice, a resource is a string compared by equality. What a DSL would buy —\nchanging a rule without recompiling — is a deployment property the caller\ncan have by loading their own rule data through internal/service/app/config and\nbuilding the policy from it, which keeps the parsing in their vocabulary\nrather than the SDK's. See ADR 0057 §D1.\n\n# No relationship model either\n\nThere is no tuple store, no \"object#relation@subject\" grammar, no graph to\nwalk. A Zanzibar-shaped model is a database with a consistency protocol,\nnot a library function, and half of it is the storage this SDK does not have\nan opinion about. RBAC over the grants the caller supplies and ABAC over the\nattributes the caller attaches cover the two questions a request-path check\ncan answer in microseconds without one.\n\n# The pieces\n\n  - [NewRBAC] — role-based grants. It answers Allow or Abstain and NEVER\n    Deny for an ungranted request; see its doc for why that distinction is\n    the difference between a composable evaluator and one that vetoes every\n    policy it is combined with.\n  - [NewABAC] — attribute rules, each with an explicit Allow or Deny effect\n    and a [coreauthz.Condition]. This is where an explicit refusal comes\n    from.\n  - [DenyOverrides] — the one combiner. Refusal wins, always.\n  - [Check] — the closure. It is the only place in the SDK where \"nobody\n    said Allow\" becomes an error, and it is the only place a caller should\n    get a verdict from unless they need the raw decision.\n\nPackage authz — hosts the condition combinators.\n\nAll three share one rule: an unevaluable branch is ABSORBING. If any branch\nreports that it could not be evaluated, the combinator reports the same and\nevaluates no answer from the others.\n\nThat rule is what stops an absent attribute from being laundered into a\ngrant. Negation is the sharpest case — Not over a condition that could not\nbe evaluated must not become \"true\" — but AnyOf is the same defect one step\nfurther out: returning true because a sibling branch held would mean a\nrequest that omits an attribute satisfies a rule the attribute was there to\nconstrain.\n\nPackage authz — hosts DenyOverrides, the one combining algorithm.\n\nPackage authz — hosts the built-in conditions an ABAC rule is written with.\n\nEvery one of them reports an ABSENT or WRONG-KIND attribute as an error\nrather than as false. That is the rule the whole domain turns on: a\ncomparison against an attribute the request does not carry is not a\ncomparison that failed, it is one that never happened, and the two have\nopposite consequences the moment a rule is negated or combined.\n\nThere is deliberately no Always condition. An unconditional rule is a grant\nwith no reason, and the caller who wants one writes the predicate at the\ncall site, where it appears in the diff and in review.\n\nPackage authz — hosts GrantValue, one row of the role → permissions table.\n\nPackage authz — hosts the role-based evaluator.\n\nPackage authz — hosts RBACConfig, the arguments NewRBAC is built from.\n\nPackage authz — hosts the construction-time refusals.\n\nEvery check in this file rejects a policy that could never answer correctly,\nat the moment it is assembled rather than on the request that trips over it.\nA policy is built once at start-up and evaluated on every request; a fault\nfound here costs one process start, and the same fault found at evaluation\ntime costs one silent misbehaviour per request until somebody notices.\n"
+    },
+    {
+      "path": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "oidc",
+      "dir": "service/security/oidc",
+      "layer": "service",
+      "family": "security",
+      "doc": "Package oidc is an OpenID Connect client: the relying party's half of the\nauthorization code flow, with PKCE S256 and nothing else.\n\nA Provider is one identity provider seen by one client. Discover reads its\npublished metadata, NewProvider takes endpoints written by hand. It builds\nthe authorization URL, exchanges the code, verifies the ID token against a\ncached key set, reads userinfo, and asks for a client-credentials token.\n\nA Flow is a Provider with a session store: it keeps the state, the nonce and\nthe code verifier on the server, bound to the browser's session, and consumes\nthem once. A web application wants a Flow; a Provider alone leaves state,\nnonce and replay to its caller.\n"
     },
     {
       "path": "github.com/kitsunium/sdk/internal/service/security/redact",
@@ -59221,6 +59237,816 @@
       "family": "security"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CallbackInvalid",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CallbackInvalid",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.11",
+        "reason": "CALLBACK_INVALID",
+        "public": "The sign-in response is malformed"
+      },
+      "doc": "CallbackInvalid is returned for a callback that repeats a parameter, or\ncarries neither a code nor an error.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ClaimsInvalid",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "ClaimsInvalid",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.17",
+        "reason": "CLAIMS_INVALID",
+        "public": "The identity token cannot be accepted"
+      },
+      "doc": "ClaimsInvalid is returned for an authenticated ID token breaking a rule\nOpenID Connect adds to a JWT. The \"claim\" names it; its value is never quoted.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ClientAuth",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "ClientAuth",
+      "spelled": "uint8",
+      "canonical": "uint8",
+      "doc": "ClientAuth is how a client proves itself at the token endpoint (OpenID\nConnect Core §9).\n",
+      "file": "core/security/oidc/client_auth.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ClientAuth.Known",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "Known",
+      "recv": "ClientAuth",
+      "spelled": "func() bool",
+      "canonical": "func() bool",
+      "doc": "Known reports whether a is one of the declared methods.\n",
+      "file": "core/security/oidc/client_auth.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ClientAuth.String",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "String",
+      "recv": "ClientAuth",
+      "spelled": "func() string",
+      "canonical": "func() string",
+      "doc": "String reports the registered name of the method, or \"auto\".\n",
+      "file": "core/security/oidc/client_auth.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ClientAuthAuto",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "ClientAuthAuto",
+      "spelled": "ClientAuth",
+      "canonical": "github.com/kitsunium/sdk/internal/core/security/oidc.ClientAuth",
+      "value": "0",
+      "doc": "ClientAuthAuto takes the method from discovery: client_secret_basic when\nthe provider offers it or says nothing, since RFC 6749 §2.3.1 makes it the\none every server supports, and client_secret_post otherwise. A client with\nno secret sends its identifier alone.\n",
+      "file": "core/security/oidc/client_auth.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ClientAuthBasic",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "ClientAuthBasic",
+      "spelled": "ClientAuth",
+      "canonical": "github.com/kitsunium/sdk/internal/core/security/oidc.ClientAuth",
+      "value": "1",
+      "doc": "ClientAuthBasic sends the credentials in the Authorization header.\n",
+      "file": "core/security/oidc/client_auth.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ClientAuthPost",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "ClientAuthPost",
+      "spelled": "ClientAuth",
+      "canonical": "github.com/kitsunium/sdk/internal/core/security/oidc.ClientAuth",
+      "value": "2",
+      "doc": "ClientAuthPost sends the credentials in the request body.\n",
+      "file": "core/security/oidc/client_auth.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeCallbackInvalid",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodeCallbackInvalid",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141067",
+      "code": {
+        "value": "0.2.39.11"
+      },
+      "doc": "CodeCallbackInvalid identifies a callback that repeats a parameter or\ncarries neither a code nor an error.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeClaimsInvalid",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodeClaimsInvalid",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141073",
+      "code": {
+        "value": "0.2.39.17"
+      },
+      "doc": "CodeClaimsInvalid identifies an authenticated ID token that breaks an OpenID\nConnect rule: \"sub\", \"iat\", \"azp\", or an audience nobody listed.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeConfigInvalid",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodeConfigInvalid",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141057",
+      "code": {
+        "value": "0.2.39.1"
+      },
+      "doc": "CodeConfigInvalid identifies a configuration that could never work: a missing\nissuer, client id or redirect URL, an algorithm the client does not verify, a\nreserved authorization parameter.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeEndpointMissing",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodeEndpointMissing",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141064",
+      "code": {
+        "value": "0.2.39.8"
+      },
+      "doc": "CodeEndpointMissing identifies a call to an endpoint the provider does not\npublish.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeFlowExpired",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodeFlowExpired",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141066",
+      "code": {
+        "value": "0.2.39.10"
+      },
+      "doc": "CodeFlowExpired identifies a callback that arrived after the sign-in's\nlifetime.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeFlowUnsupported",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodeFlowUnsupported",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141059",
+      "code": {
+        "value": "0.2.39.3"
+      },
+      "doc": "CodeFlowUnsupported identifies a request for the implicit or hybrid flow,\nwhich put tokens in a URL (RFC 9700 §2.1.2).\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeIDTokenMissing",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodeIDTokenMissing",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141070",
+      "code": {
+        "value": "0.2.39.14"
+      },
+      "doc": "CodeIDTokenMissing identifies a sign-in that asked for \"openid\" and got no\nID token.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeInsecureEndpoint",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodeInsecureEndpoint",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141058",
+      "code": {
+        "value": "0.2.39.2"
+      },
+      "doc": "CodeInsecureEndpoint identifies an address that is not https outside a\nloopback host (OpenID Connect Core §3.1.2.1, RFC 8252 §8.3).\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeIssuerMismatch",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodeIssuerMismatch",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141062",
+      "code": {
+        "value": "0.2.39.6"
+      },
+      "doc": "CodeIssuerMismatch identifies a discovery document or an authorization\nresponse naming another issuer than the configured one.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeKeyUnknown",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodeKeyUnknown",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141075",
+      "code": {
+        "value": "0.2.39.19"
+      },
+      "doc": "CodeKeyUnknown identifies an ID token naming a key the provider does not\npublish, after at most one refresh.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeKeysUnavailable",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodeKeysUnavailable",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141076",
+      "code": {
+        "value": "0.2.39.20"
+      },
+      "doc": "CodeKeysUnavailable identifies a key set that is absent or expired while the\nrefresh window is closed.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeMetadataInvalid",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodeMetadataInvalid",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141063",
+      "code": {
+        "value": "0.2.39.7"
+      },
+      "doc": "CodeMetadataInvalid identifies a discovery document or a key set this client\ncannot use.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeNonceMismatch",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodeNonceMismatch",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141072",
+      "code": {
+        "value": "0.2.39.16"
+      },
+      "doc": "CodeNonceMismatch identifies an ID token whose \"nonce\" is not the one\nsent.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeNonceMissing",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodeNonceMissing",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141071",
+      "code": {
+        "value": "0.2.39.15"
+      },
+      "doc": "CodeNonceMissing identifies an ID token with no \"nonce\" where one was sent.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeParameterInvalid",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodeParameterInvalid",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141061",
+      "code": {
+        "value": "0.2.39.5"
+      },
+      "doc": "CodeParameterInvalid identifies an argument no request can be built from:\na short state, a code verifier outside RFC 7636 §4.1, an empty code.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodePlainPKCERefused",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodePlainPKCERefused",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141060",
+      "code": {
+        "value": "0.2.39.4"
+      },
+      "doc": "CodePlainPKCERefused identifies the \"plain\" PKCE method, configured or the\nonly one a provider advertises (RFC 7636 §4.2).\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeProviderRefused",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodeProviderRefused",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141068",
+      "code": {
+        "value": "0.2.39.12"
+      },
+      "doc": "CodeProviderRefused identifies an error the provider reported, in the\ncallback or from the token endpoint.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeResponseInvalid",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodeResponseInvalid",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141069",
+      "code": {
+        "value": "0.2.39.13"
+      },
+      "doc": "CodeResponseInvalid identifies a token or userinfo response this client\ncannot use.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeStateMismatch",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodeStateMismatch",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141065",
+      "code": {
+        "value": "0.2.39.9"
+      },
+      "doc": "CodeStateMismatch identifies a callback whose \"state\" is absent or is not\nthe one its browser session started with.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeSubjectMismatch",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "CodeSubjectMismatch",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "141074",
+      "code": {
+        "value": "0.2.39.18"
+      },
+      "doc": "CodeSubjectMismatch identifies a userinfo response about another subject.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ConfigInvalid",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "ConfigInvalid",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.1",
+        "reason": "CONFIG_INVALID",
+        "public": "The OpenID Connect client configuration is invalid"
+      },
+      "doc": "ConfigInvalid is returned for a configuration this client refuses to start\nwith. The \"field\" names the setting; its value is never quoted.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.EndpointMissing",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "EndpointMissing",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.8",
+        "reason": "ENDPOINT_MISSING",
+        "public": "The identity provider does not offer this operation"
+      },
+      "doc": "EndpointMissing is returned for a call to an endpoint the provider does not\npublish, such as userinfo on GitHub.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.EndpointsValue",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "EndpointsValue",
+      "spelled": "struct{Authorization string; Token string; UserInfo string; Keys string}",
+      "canonical": "struct{Authorization string; Token string; UserInfo string; Keys string}",
+      "fields": [
+        {
+          "name": "Authorization",
+          "type": "string",
+          "doc": "Authorization is where the browser is sent (RFC 6749 §3.1).\n"
+        },
+        {
+          "name": "Token",
+          "type": "string",
+          "doc": "Token is where a code is exchanged (RFC 6749 §3.2).\n"
+        },
+        {
+          "name": "UserInfo",
+          "type": "string",
+          "doc": "UserInfo serves claims about the signed-in user (OpenID Connect Core\n§5.3). GitHub publishes none.\n"
+        },
+        {
+          "name": "Keys",
+          "type": "string",
+          "doc": "Keys is the JWK Set the ID tokens are verified against (jwks_uri).\n"
+        }
+      ],
+      "doc": "EndpointsValue is where a provider answers. An empty field is an endpoint the\nprovider does not offer.\n",
+      "file": "core/security/oidc/endpoints_value.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.FlowExpired",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "FlowExpired",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.10",
+        "reason": "FLOW_EXPIRED",
+        "public": "The sign-in took too long, start again"
+      },
+      "doc": "FlowExpired is returned for a callback that arrived too late. The sign-in\nis consumed; start another.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.FlowUnsupported",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "FlowUnsupported",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.3",
+        "reason": "FLOW_UNSUPPORTED",
+        "public": "Only the authorization code flow is supported"
+      },
+      "doc": "FlowUnsupported is returned for a configuration asking for the implicit or\nhybrid flow.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.IDTokenMissing",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "IDTokenMissing",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.14",
+        "reason": "ID_TOKEN_MISSING",
+        "public": "The identity provider sent no ID token"
+      },
+      "doc": "IDTokenMissing is returned for a sign-in that asked for \"openid\" and\nreceived no ID token.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.InsecureEndpoint",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "InsecureEndpoint",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.2",
+        "reason": "INSECURE_ENDPOINT",
+        "public": "An OpenID Connect address must use HTTPS"
+      },
+      "doc": "InsecureEndpoint is returned for an http address outside a loopback host.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.IssuerMismatch",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "IssuerMismatch",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.6",
+        "reason": "ISSUER_MISMATCH",
+        "public": "The response comes from another issuer"
+      },
+      "doc": "IssuerMismatch is returned for a discovery document or an authorization\nresponse that names another issuer.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.KeyUnknown",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "KeyUnknown",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.19",
+        "reason": "KEY_UNKNOWN",
+        "public": "The identity token is signed by an unknown key"
+      },
+      "doc": "KeyUnknown is returned for an ID token naming a key the provider does\nnot publish. The key set was refreshed at most once for it.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.KeysUnavailable",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "KeysUnavailable",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.20",
+        "reason": "KEYS_UNAVAILABLE",
+        "public": "The identity provider keys are not available"
+      },
+      "doc": "KeysUnavailable is returned for a key set that is absent or expired while\nthe refresh window is closed: nothing can be verified until it opens.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.MetadataInvalid",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "MetadataInvalid",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.7",
+        "reason": "METADATA_INVALID",
+        "public": "The identity provider published unusable metadata"
+      },
+      "doc": "MetadataInvalid is returned for a discovery document or a key set that is\nmalformed, incomplete, or points at an origin nobody listed.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.NonceMismatch",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "NonceMismatch",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.16",
+        "reason": "NONCE_MISMATCH",
+        "public": "The identity token belongs to another sign-in"
+      },
+      "doc": "NonceMismatch is returned for an ID token minted for another sign-in. No\nsetting accepts it.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.NonceMissing",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "NonceMissing",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.15",
+        "reason": "NONCE_MISSING",
+        "public": "The identity token carries no nonce"
+      },
+      "doc": "NonceMissing is returned for an ID token with no \"nonce\", unless\nConfig.AllowMissingNonce accepts it.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ParameterInvalid",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "ParameterInvalid",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.5",
+        "reason": "PARAMETER_INVALID",
+        "public": "An OpenID Connect request parameter is invalid"
+      },
+      "doc": "ParameterInvalid is returned for a call argument that is empty, too short to\nbe unguessable, or malformed. The \"parameter\" names it.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.PlainPKCERefused",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "PlainPKCERefused",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.4",
+        "reason": "PLAIN_PKCE_REFUSED",
+        "public": "PKCE must use the S256 method"
+      },
+      "doc": "PlainPKCERefused is returned for the \"plain\" PKCE method: it shows the\nverifier to whoever sees the authorization request.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ProviderRefused",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "ProviderRefused",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.12",
+        "reason": "PROVIDER_REFUSED",
+        "public": "The identity provider refused the request"
+      },
+      "doc": "ProviderRefused is returned for an error the provider reported. The\n\"provider_error\" field holds its code when it is a known one and \"other\" when it\nis not; the provider's description is never copied.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ResponseInvalid",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "ResponseInvalid",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.13",
+        "reason": "RESPONSE_INVALID",
+        "public": "The identity provider sent an unusable response"
+      },
+      "doc": "ResponseInvalid is returned for a token or userinfo response that is not the\nJSON object its specification describes.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.StateMismatch",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "StateMismatch",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.9",
+        "reason": "STATE_MISMATCH",
+        "public": "The sign-in response does not match a sign-in started here"
+      },
+      "doc": "StateMismatch is returned for a callback this browser did not start:\nits \"state\" is absent or different. No request was made.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.SubjectMismatch",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "SubjectMismatch",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.39.18",
+        "reason": "SUBJECT_MISMATCH",
+        "public": "The user information describes someone else"
+      },
+      "doc": "SubjectMismatch is returned for a userinfo response whose \"sub\" is absent or\nis not the ID token's.\n",
+      "file": "core/security/oidc/gen_codes.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/oidc.TokensValue",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/internal/core/security/oidc",
+      "name": "TokensValue",
+      "spelled": "struct{Access secret.Value; Refresh secret.Value; IDToken secret.Value; Scopes []string; Expiry time.Time}",
+      "canonical": "struct{Access github.com/kitsunium/sdk/internal/core/security/secret.Value; Refresh github.com/kitsunium/sdk/internal/core/security/secret.Value; IDToken github.com/kitsunium/sdk/internal/core/security/secret.Value; Scopes []string; Expiry time.Time}",
+      "fields": [
+        {
+          "name": "Access",
+          "type": "secret.Value",
+          "doc": "Access is the access token, always present.\n"
+        },
+        {
+          "name": "Refresh",
+          "type": "secret.Value",
+          "doc": "Refresh is the refresh token, zero when the provider issued none. This\nclient stores it for nobody and never uses it.\n"
+        },
+        {
+          "name": "IDToken",
+          "type": "secret.Value",
+          "doc": "IDToken is the raw ID token, zero when the provider sent none. It proves\nnothing until VerifyIDToken accepts it.\n"
+        },
+        {
+          "name": "Scopes",
+          "type": "[]string",
+          "doc": "Scopes are the scopes granted, which may be fewer than those requested.\nWhen the provider does not say, they are the requested ones (RFC 6749\n§5.1).\n"
+        },
+        {
+          "name": "Expiry",
+          "type": "time.Time",
+          "doc": "Expiry is when the access token stops working, zero when the provider does\nnot say.\n"
+        }
+      ],
+      "doc": "TokensValue is a successful answer of the token endpoint (RFC 6749 §5.1).\n\nEvery token is a secret.Value: printing, logging or encoding the struct shows\nthat a token is there and never which.\n",
+      "file": "core/security/oidc/tokens_value.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/internal/core/security/redact.CodeDocumentInvalid",
       "kind": "const",
       "package": "github.com/kitsunium/sdk/internal/core/security/redact",
@@ -99468,6 +100294,435 @@
       ],
       "doc": "RuleValue is one attribute rule: which requests it is about, what it decides\nwhen it fires, and the condition under which it fires.\n",
       "file": "service/security/authz/abac.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.Config",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "Config",
+      "spelled": "struct{Issuer string; ClientID string; ClientSecret secret.Value; RedirectURL string; Scopes []string; ClientAuth coreoidc.ClientAuth; SigningAlgorithm coretoken.Algorithm; EndpointOrigins []string; TrustedAudiences []string; AuthParams url.Values; AllowMissingNonce bool; Leeway time.Duration; KeyRefreshWindow time.Duration; Identity corenet.IdentityValue; Clock clock.Clock}",
+      "canonical": "struct{Issuer string; ClientID string; ClientSecret github.com/kitsunium/sdk/internal/core/security/secret.Value; RedirectURL string; Scopes []string; ClientAuth github.com/kitsunium/sdk/internal/core/security/oidc.ClientAuth; SigningAlgorithm github.com/kitsunium/sdk/internal/core/security/token.Algorithm; EndpointOrigins []string; TrustedAudiences []string; AuthParams net/url.Values; AllowMissingNonce bool; Leeway time.Duration; KeyRefreshWindow time.Duration; Identity github.com/kitsunium/sdk/internal/core/net.IdentityValue; Clock github.com/kitsunium/sdk/internal/kernel/clock.Clock}",
+      "fields": [
+        {
+          "name": "Issuer",
+          "type": "string",
+          "doc": "Issuer is the provider's identifier, compared byte for byte with the\ndiscovery document, the ID token and the authorization response. It must\nbe https, or http on a loopback host.\n"
+        },
+        {
+          "name": "ClientID",
+          "type": "string",
+          "doc": "ClientID is the identifier the provider registered.\n"
+        },
+        {
+          "name": "ClientSecret",
+          "type": "secret.Value",
+          "doc": "ClientSecret authenticates the client. Zero means a public client, which\nPKCE alone protects.\n"
+        },
+        {
+          "name": "RedirectURL",
+          "type": "string",
+          "doc": "RedirectURL is where the provider sends the browser back, exactly as\nregistered: https, or http on a loopback host (RFC 8252 §7.3). Empty means\na client that signs nobody in and only uses ClientCredentials.\n"
+        },
+        {
+          "name": "Scopes",
+          "type": "[]string",
+          "doc": "Scopes are the scopes requested. \"openid\" asks for an ID token; without\nit this is a plain OAuth 2.0 client. At least one is required when\nRedirectURL is set.\n"
+        },
+        {
+          "name": "ClientAuth",
+          "type": "coreoidc.ClientAuth",
+          "doc": "ClientAuth is how the client authenticates at the token endpoint. The\nzero value takes it from discovery.\n"
+        },
+        {
+          "name": "SigningAlgorithm",
+          "type": "coretoken.Algorithm",
+          "doc": "SigningAlgorithm is the one algorithm an ID token may be signed with. The\nzero value means RS256, the OpenID Connect default. It is never read from\nthe token, and only a public-key algorithm is accepted.\n"
+        },
+        {
+          "name": "EndpointOrigins",
+          "type": "[]string",
+          "doc": "EndpointOrigins lists the origins, besides the issuer's own, that the\ndiscovery document may point at, such as \"https://oauth2.example.com\".\n"
+        },
+        {
+          "name": "TrustedAudiences",
+          "type": "[]string",
+          "doc": "TrustedAudiences lists the audiences, besides ClientID, an ID token may\ncarry. A token naming another one is refused.\n"
+        },
+        {
+          "name": "AuthParams",
+          "type": "url.Values",
+          "doc": "AuthParams are extra authorization parameters, such as \"prompt\" or\n\"login_hint\". A parameter this client sets or relies on is refused.\n"
+        },
+        {
+          "name": "AllowMissingNonce",
+          "type": "bool",
+          "doc": "AllowMissingNonce accepts an ID token with no nonce, for a provider that\ndoes not return it. One carrying the wrong nonce is refused all the same.\n"
+        },
+        {
+          "name": "Leeway",
+          "type": "time.Duration",
+          "doc": "Leeway is the clock skew tolerated on exp, nbf and iat, at most five\nminutes.\n"
+        },
+        {
+          "name": "KeyRefreshWindow",
+          "type": "time.Duration",
+          "doc": "KeyRefreshWindow is the least time between two fetches of the key set,\nfrom one second to one hour. Zero means 30 seconds.\n"
+        },
+        {
+          "name": "Identity",
+          "type": "corenet.IdentityValue",
+          "doc": "Identity is the TLS identity of the calls to the provider: its roots for a\nprivate authority. The zero value trusts the host's roots.\n"
+        },
+        {
+          "name": "Clock",
+          "type": "clock.Clock",
+          "doc": "Clock is the time source; nil means the system's.\n"
+        }
+      ],
+      "doc": "Config is one client registered with one identity provider. Discover and\nNewProvider take it by value and copy what it points at, so that nothing the\ncaller does afterwards changes a provider. The zero value of every optional\nfield is its safest setting.\n",
+      "file": "service/security/oidc/config.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.DefaultFlowTTL",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "DefaultFlowTTL",
+      "spelled": "time.Duration",
+      "canonical": "time.Duration",
+      "value": "600000000000",
+      "doc": "DefaultFlowTTL is how long a sign-in may take when a config leaves TTL at\nzero: long enough for a second factor, short enough for a code left in a\nbrowser's history.\n",
+      "file": "service/security/oidc/flow_config.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.DefaultKeyRefreshWindow",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "DefaultKeyRefreshWindow",
+      "spelled": "time.Duration",
+      "canonical": "time.Duration",
+      "value": "30000000000",
+      "doc": "DefaultKeyRefreshWindow is the least time between two fetches of the key\nset when a config leaves KeyRefreshWindow at zero.\n",
+      "file": "service/security/oidc/config.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.Discover",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "Discover",
+      "spelled": "func(ctx context.Context, cfg Config) (provider *Provider, err error)",
+      "canonical": "func(ctx context.Context, cfg github.com/kitsunium/sdk/internal/service/security/oidc.Config) (provider *github.com/kitsunium/sdk/internal/service/security/oidc.Provider, err error)",
+      "doc": "Discover reads the issuer's metadata (OpenID Connect Discovery §4) and\nreturns the provider it describes.\n\nThe document must name exactly cfg.Issuer, and every endpoint must be https\non the issuer's origin or on one cfg.EndpointOrigins lists. It is read once:\nan endpoint that moves is seen by the next call to Discover.\n",
+      "file": "service/security/oidc/provider.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.Flow",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "Flow",
+      "spelled": "struct{}",
+      "canonical": "struct{}",
+      "doc": "Flow signs a browser in: a Provider, and a session store that remembers what\nwas sent and forgets it the first time it comes back. It is safe for\nconcurrent use.\n\nThe browser is recognised by the session identifier, which travels in a\ncookie the application seals with a session.Sealer. Nothing here writes a\ncookie.\n",
+      "file": "service/security/oidc/flow.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.(*Flow).Finish",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "Finish",
+      "recv": "Flow",
+      "spelled": "func(ctx context.Context, id coresession.ID, query url.Values) (login LoginValue, err error)",
+      "canonical": "func(ctx context.Context, id github.com/kitsunium/sdk/internal/core/security/session.ID, query net/url.Values) (login github.com/kitsunium/sdk/internal/service/security/oidc.LoginValue, err error)",
+      "doc": "Finish completes the sign-in the callback answers. id names the browser's\nsession, query is the callback's.\n\nIn order: the callback is well formed; its state is this session's, compared\nin constant time; the session is consumed, so that a second callback finds\nnothing; the sign-in is recent; the issuer is the right one (RFC 9207); the\nprovider reported no error. Only then is the code exchanged and, when\n\"openid\" was requested, the ID token verified. A refusal before that costs no\nrequest.\n\nA wrong state consumes nothing: otherwise anybody able to send a browser to\nthe callback could cancel its sign-in.\n",
+      "file": "service/security/oidc/flow.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.(*Flow).Start",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "Start",
+      "recv": "Flow",
+      "spelled": "func(ctx context.Context) (start StartValue, err error)",
+      "canonical": "func(ctx context.Context) (start github.com/kitsunium/sdk/internal/service/security/oidc.StartValue, err error)",
+      "doc": "Start begins a sign-in: a new anonymous session holding a fresh state, nonce\nand code verifier, and the address to send the browser to.\n",
+      "file": "service/security/oidc/flow.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.FlowConfig",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "FlowConfig",
+      "spelled": "struct{TTL time.Duration}",
+      "canonical": "struct{TTL time.Duration}",
+      "fields": [
+        {
+          "name": "TTL",
+          "type": "time.Duration",
+          "doc": "TTL is how long after Start a callback is accepted, at most one hour. Zero\nmeans DefaultFlowTTL. The session store's own timeouts apply as well.\n"
+        }
+      ],
+      "doc": "FlowConfig configures a Flow. The zero value is usable.\n",
+      "file": "service/security/oidc/flow_config.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.LoginValue",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "LoginValue",
+      "spelled": "struct{Tokens coreoidc.TokensValue; Claims coretoken.ClaimsValue; Session coresession.SessionValue}",
+      "canonical": "struct{Tokens github.com/kitsunium/sdk/internal/core/security/oidc.TokensValue; Claims github.com/kitsunium/sdk/internal/core/security/token.ClaimsValue; Session github.com/kitsunium/sdk/internal/core/security/session.SessionValue}",
+      "fields": [
+        {
+          "name": "Tokens",
+          "type": "coreoidc.TokensValue",
+          "doc": "Tokens are what the provider issued.\n"
+        },
+        {
+          "name": "Claims",
+          "type": "coretoken.ClaimsValue",
+          "doc": "Claims are the verified ID token's, zero when \"openid\" was not requested.\n"
+        },
+        {
+          "name": "Session",
+          "type": "coresession.SessionValue",
+          "doc": "Session is still anonymous, under a new identifier, with whatever the\napplication had stored in it. Store.Regenerate binds the user to it.\n"
+        }
+      ],
+      "doc": "LoginValue is a sign-in that succeeded: what the provider issued, whom it\nidentified, and the session to bind that user to.\n",
+      "file": "service/security/oidc/flow.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.MaxFlowTTL",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "MaxFlowTTL",
+      "spelled": "time.Duration",
+      "canonical": "time.Duration",
+      "value": "3600000000000",
+      "init": "go:time.Hour",
+      "doc": "MaxFlowTTL is the longest a sign-in may be configured to take.\n",
+      "file": "service/security/oidc/flow_config.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.MaxKeyRefreshWindow",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "MaxKeyRefreshWindow",
+      "spelled": "time.Duration",
+      "canonical": "time.Duration",
+      "value": "3600000000000",
+      "init": "go:time.Hour",
+      "doc": "MaxKeyRefreshWindow is the largest: past it, a rotated key stays unknown\nfor longer than a user waits.\n",
+      "file": "service/security/oidc/config.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.MinKeyRefreshWindow",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "MinKeyRefreshWindow",
+      "spelled": "time.Duration",
+      "canonical": "time.Duration",
+      "value": "1000000000",
+      "init": "go:time.Second",
+      "doc": "MinKeyRefreshWindow is the smallest window accepted: below it, a stream of\ntokens naming unknown keys becomes a stream of requests to the provider.\n",
+      "file": "service/security/oidc/config.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.NewCodeVerifier",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "NewCodeVerifier",
+      "spelled": "func() secret.Value",
+      "canonical": "func() github.com/kitsunium/sdk/internal/core/security/secret.Value",
+      "doc": "NewCodeVerifier returns a fresh PKCE code verifier (RFC 7636 §4.1): 256\nrandom bits, 43 characters.\n",
+      "file": "service/security/oidc/random.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.NewFlow",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "NewFlow",
+      "spelled": "func(provider *Provider, store coresession.Store, cfg FlowConfig) (flow *Flow, err error)",
+      "canonical": "func(provider *github.com/kitsunium/sdk/internal/service/security/oidc.Provider, store github.com/kitsunium/sdk/internal/core/security/session.Store, cfg github.com/kitsunium/sdk/internal/service/security/oidc.FlowConfig) (flow *github.com/kitsunium/sdk/internal/service/security/oidc.Flow, err error)",
+      "doc": "NewFlow returns a flow over provider and store. The provider must have a\nredirect URL.\n",
+      "file": "service/security/oidc/flow.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.NewNonce",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "NewNonce",
+      "spelled": "func() string",
+      "canonical": "func() string",
+      "doc": "NewNonce returns a fresh nonce: 256 random bits, base64url.\n",
+      "file": "service/security/oidc/random.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.NewProvider",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "NewProvider",
+      "spelled": "func(cfg Config, endpoints coreoidc.EndpointsValue) (provider *Provider, err error)",
+      "canonical": "func(cfg github.com/kitsunium/sdk/internal/service/security/oidc.Config, endpoints github.com/kitsunium/sdk/internal/core/security/oidc.EndpointsValue) (provider *github.com/kitsunium/sdk/internal/service/security/oidc.Provider, err error)",
+      "doc": "NewProvider returns a provider whose endpoints the caller wrote, for one that\npublishes no metadata. Nothing is fetched.\n\nThe endpoints may be on any origin, since the caller chose them, and must be\nhttps all the same.\n",
+      "file": "service/security/oidc/provider.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.NewState",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "NewState",
+      "spelled": "func() string",
+      "canonical": "func() string",
+      "doc": "NewState returns a fresh state: 256 random bits, base64url.\n",
+      "file": "service/security/oidc/random.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.Provider",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "Provider",
+      "spelled": "struct{}",
+      "canonical": "struct{}",
+      "doc": "Provider is one identity provider seen by one client. It is safe for\nconcurrent use.\n",
+      "file": "service/security/oidc/provider.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.(*Provider).AuthCodeURL",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "AuthCodeURL",
+      "recv": "Provider",
+      "spelled": "func(state string, nonce string, verifier secret.Value) (address string, err error)",
+      "canonical": "func(state string, nonce string, verifier github.com/kitsunium/sdk/internal/core/security/secret.Value) (address string, err error)",
+      "doc": "AuthCodeURL returns the address to send the browser to (RFC 6749 §4.1.1),\nwith the S256 challenge of verifier (RFC 7636 §4.3).\n\nstate and nonce must be fresh and unguessable: NewState and NewNonce make\nthem. The nonce is required when \"openid\" is requested and must be empty\notherwise. Keeping the three values, and refusing a callback that does not\nmatch them, is the caller's job; a Flow does it.\n",
+      "file": "service/security/oidc/authorize.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.(*Provider).ClientCredentials",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "ClientCredentials",
+      "recv": "Provider",
+      "spelled": "func(ctx context.Context, scopes ...string) (tokens coreoidc.TokensValue, err error)",
+      "canonical": "func(ctx context.Context, scopes ...string) (tokens github.com/kitsunium/sdk/internal/core/security/oidc.TokensValue, err error)",
+      "doc": "ClientCredentials asks for a token for the client itself (RFC 6749 §4.4),\nwith no user and no browser. The client must have a secret. With no scope the\nprovider applies its default.\n",
+      "file": "service/security/oidc/exchange.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.(*Provider).Endpoints",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "Endpoints",
+      "recv": "Provider",
+      "spelled": "func() coreoidc.EndpointsValue",
+      "canonical": "func() github.com/kitsunium/sdk/internal/core/security/oidc.EndpointsValue",
+      "doc": "Endpoints returns where the provider answers.\n",
+      "file": "service/security/oidc/provider.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.(*Provider).Exchange",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "Exchange",
+      "recv": "Provider",
+      "spelled": "func(ctx context.Context, code string, verifier secret.Value) (tokens coreoidc.TokensValue, err error)",
+      "canonical": "func(ctx context.Context, code string, verifier github.com/kitsunium/sdk/internal/core/security/secret.Value) (tokens github.com/kitsunium/sdk/internal/core/security/oidc.TokensValue, err error)",
+      "doc": "Exchange trades an authorization code for tokens (RFC 6749 §4.1.3), proving\nwith verifier that this client started the flow (RFC 7636 §4.5).\n\nIt proves nothing about who came back: a caller that skips a Flow must have\nchecked the state first, and must verify the ID token after. A provider that\nissues no ID token, such as GitHub's OAuth applications, leaves\nTokens.IDToken zero.\n",
+      "file": "service/security/oidc/exchange.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.(*Provider).UserInfo",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "UserInfo",
+      "recv": "Provider",
+      "spelled": "func(ctx context.Context, access secret.Value, subject string) (claims coretoken.ClaimsValue, err error)",
+      "canonical": "func(ctx context.Context, access github.com/kitsunium/sdk/internal/core/security/secret.Value, subject string) (claims github.com/kitsunium/sdk/internal/core/security/token.ClaimsValue, err error)",
+      "doc": "UserInfo reads the claims the provider serves about the user access was\nissued for (OpenID Connect Core §5.3). subject is the ID token's \"sub\", and\nan answer about anybody else is refused (§5.3.2).\n\nThe response is trusted because it came over TLS from the configured address;\nit is not signed, and a provider that signs it answers with something this\nclient refuses.\n",
+      "file": "service/security/oidc/userinfo.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.(*Provider).VerifyIDToken",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "VerifyIDToken",
+      "recv": "Provider",
+      "spelled": "func(ctx context.Context, raw secret.Value, nonce string) (claims coretoken.ClaimsValue, err error)",
+      "canonical": "func(ctx context.Context, raw github.com/kitsunium/sdk/internal/core/security/secret.Value, nonce string) (claims github.com/kitsunium/sdk/internal/core/security/token.ClaimsValue, err error)",
+      "doc": "VerifyIDToken authenticates an ID token and holds it to OpenID Connect Core\n§3.1.3.7. nonce is the one sent in the authorization request.\n\nThe signature is checked first, under the configured algorithm and a key the\nprovider publishes; then iss, aud, exp, iat, nbf, azp, sub and the nonce. A\nrefusal carries this package's code or the token package's, and no claim.\n\nat_hash is not checked: OpenID Connect Core §3.1.3.8 makes it optional when\nthe token comes from the token endpoint, over TLS.\n",
+      "file": "service/security/oidc/idtoken.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.StartValue",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "StartValue",
+      "spelled": "struct{URL string; Session coresession.SessionValue}",
+      "canonical": "struct{URL string; Session github.com/kitsunium/sdk/internal/core/security/session.SessionValue}",
+      "fields": [
+        {
+          "name": "URL",
+          "type": "string",
+          "doc": "URL is where to send the browser. It holds the state and the nonce, which\nonly the matching session can use.\n"
+        },
+        {
+          "name": "Session",
+          "type": "coresession.SessionValue",
+          "doc": "Session is the anonymous session the callback must come back with. Seal its\nidentifier into a cookie; SameSite=Lax lets the provider's redirect carry it.\n"
+        }
+      ],
+      "doc": "StartValue is a sign-in about to happen: the address to redirect to, and the\nsession that has to come back.\n",
+      "file": "service/security/oidc/flow.go",
       "layer": "service",
       "family": "security"
     },

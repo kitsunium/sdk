@@ -1,0 +1,1420 @@
+apiVersion: kit.kitsunium/design/v2
+domain: security/oidc
+packages:
+  - codes:
+      - const:
+          - doc: |-
+              CodeConfigInvalid identifies a configuration that could never work: a missing
+              issuer, client id or redirect URL, an algorithm the client does not verify, a
+              reserved authorization parameter.
+            name: CodeConfigInvalid
+            note: "range: 0.2.39.0 - 0.2.39.255"
+            value: "0x00_02_27_01"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeInsecureEndpoint identifies an address that is not https outside a
+              loopback host (OpenID Connect Core §3.1.2.1, RFC 8252 §8.3).
+            name: CodeInsecureEndpoint
+            value: "0x00_02_27_02"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeFlowUnsupported identifies a request for the implicit or hybrid flow,
+              which put tokens in a URL (RFC 9700 §2.1.2).
+            name: CodeFlowUnsupported
+            value: "0x00_02_27_03"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodePlainPKCERefused identifies the "plain" PKCE method, configured or the
+              only one a provider advertises (RFC 7636 §4.2).
+            name: CodePlainPKCERefused
+            value: "0x00_02_27_04"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeParameterInvalid identifies an argument no request can be built from:
+              a short state, a code verifier outside RFC 7636 §4.1, an empty code.
+            name: CodeParameterInvalid
+            value: "0x00_02_27_05"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeIssuerMismatch identifies a discovery document or an authorization
+              response naming another issuer than the configured one.
+            name: CodeIssuerMismatch
+            value: "0x00_02_27_06"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeMetadataInvalid identifies a discovery document or a key set this client
+              cannot use.
+            name: CodeMetadataInvalid
+            value: "0x00_02_27_07"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeEndpointMissing identifies a call to an endpoint the provider does not
+              publish.
+            name: CodeEndpointMissing
+            value: "0x00_02_27_08"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeStateMismatch identifies a callback whose "state" is absent or is not
+              the one its browser session started with.
+            name: CodeStateMismatch
+            value: "0x00_02_27_09"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeFlowExpired identifies a callback that arrived after the sign-in's
+              lifetime.
+            name: CodeFlowExpired
+            value: "0x00_02_27_0A"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeCallbackInvalid identifies a callback that repeats a parameter or
+              carries neither a code nor an error.
+            name: CodeCallbackInvalid
+            value: "0x00_02_27_0B"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeProviderRefused identifies an error the provider reported, in the
+              callback or from the token endpoint.
+            name: CodeProviderRefused
+            value: "0x00_02_27_0C"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeResponseInvalid identifies a token or userinfo response this client
+              cannot use.
+            name: CodeResponseInvalid
+            value: "0x00_02_27_0D"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeIDTokenMissing identifies a sign-in that asked for "openid" and got no
+              ID token.
+            name: CodeIDTokenMissing
+            value: "0x00_02_27_0E"
+        type: errs.Code
+      - const:
+          - doc: CodeNonceMissing identifies an ID token with no "nonce" where one was sent.
+            name: CodeNonceMissing
+            value: "0x00_02_27_0F"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeNonceMismatch identifies an ID token whose "nonce" is not the one
+              sent.
+            name: CodeNonceMismatch
+            value: "0x00_02_27_10"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeClaimsInvalid identifies an authenticated ID token that breaks an OpenID
+              Connect rule: "sub", "iat", "azp", or an audience nobody listed.
+            name: CodeClaimsInvalid
+            value: "0x00_02_27_11"
+        type: errs.Code
+      - const:
+          - doc: CodeSubjectMismatch identifies a userinfo response about another subject.
+            name: CodeSubjectMismatch
+            value: "0x00_02_27_12"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeKeyUnknown identifies an ID token naming a key the provider does not
+              publish, after at most one refresh.
+            name: CodeKeyUnknown
+            value: "0x00_02_27_13"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeKeysUnavailable identifies a key set that is absent or expired while the
+              refresh window is closed.
+            name: CodeKeysUnavailable
+            value: "0x00_02_27_14"
+        type: errs.Code
+    constants:
+      - doc: |-
+          ClientAuthAuto takes the method from discovery: client_secret_basic when
+          the provider offers it or says nothing, since RFC 6749 §2.3.1 makes it the
+          one every server supports, and client_secret_post otherwise. A client with
+          no secret sends its identifier alone.
+        name: ClientAuthAuto
+        type: ClientAuth
+        value: "0"
+      - doc: ClientAuthBasic sends the credentials in the Authorization header.
+        name: ClientAuthBasic
+        type: ClientAuth
+        value: "1"
+      - doc: ClientAuthPost sends the credentials in the request body.
+        name: ClientAuthPost
+        type: ClientAuth
+        value: "2"
+    doc: |-
+      Package oidc declares the vocabulary of the OpenID Connect client: the
+      refusals a caller matches on (range 0.2.39.*), how a client authenticates at
+      the token endpoint, which endpoints a provider offers, and the tokens an
+      exchange returns.
+
+      The client itself is internal/service/security/oidc. There is no port here:
+      a relying party does not swap implementations of OpenID Connect, it changes
+      provider, and a provider is a value (ADR 0270).
+    imports:
+      errs: github.com/kitsunium/sdk/internal/kernel/errs
+      secret: github.com/kitsunium/sdk/internal/core/security/secret
+    path: github.com/kitsunium/sdk/internal/core/security/oidc
+    sentinels:
+      - var:
+          - code: CodeConfigInvalid
+            doc: |-
+              ConfigInvalid is returned for a configuration this client refuses to start
+              with. The "field" names the setting; its value is never quoted.
+            exit: CONFIG
+            http: 500
+            name: ConfigInvalid
+            private: "security/oidc: a Config, Endpoints or FlowConfig field is missing, malformed or out of range; the field names which"
+            public: The OpenID Connect client configuration is invalid
+            reason: CONFIG_INVALID
+          - code: CodeInsecureEndpoint
+            doc: InsecureEndpoint is returned for an http address outside a loopback host.
+            exit: CONFIG
+            http: 500
+            name: InsecureEndpoint
+            private: "security/oidc: an issuer, endpoint or redirect URL is not https, and http is accepted on a loopback host only"
+            public: An OpenID Connect address must use HTTPS
+            reason: INSECURE_ENDPOINT
+          - code: CodeFlowUnsupported
+            doc: |-
+              FlowUnsupported is returned for a configuration asking for the implicit or
+              hybrid flow.
+            exit: CONFIG
+            http: 500
+            name: FlowUnsupported
+            private: "security/oidc: a configuration asked for the implicit or hybrid flow (response_type or response_mode); tokens never travel in a URL here"
+            public: Only the authorization code flow is supported
+            reason: FLOW_UNSUPPORTED
+          - code: CodePlainPKCERefused
+            doc: |-
+              PlainPKCERefused is returned for the "plain" PKCE method: it shows the
+              verifier to whoever sees the authorization request.
+            exit: CONFIG
+            http: 500
+            name: PlainPKCERefused
+            private: "security/oidc: code_challenge_method \"plain\" was configured, or the provider advertises methods without S256 (RFC 7636 §4.2)"
+            public: PKCE must use the S256 method
+            reason: PLAIN_PKCE_REFUSED
+          - code: CodeParameterInvalid
+            doc: |-
+              ParameterInvalid is returned for a call argument that is empty, too short to
+              be unguessable, or malformed. The "parameter" names it.
+            exit: SOFTWARE
+            http: 500
+            name: ParameterInvalid
+            private: "security/oidc: a state, nonce, code verifier, code, subject or scope handed to a call is empty, too short or malformed; the parameter names which"
+            public: An OpenID Connect request parameter is invalid
+            reason: PARAMETER_INVALID
+          - code: CodeIssuerMismatch
+            doc: |-
+              IssuerMismatch is returned for a discovery document or an authorization
+              response that names another issuer.
+            exit: DATAERR
+            http: 502
+            name: IssuerMismatch
+            private: "security/oidc: the discovery document or the authorization response names an issuer other than the configured one (OpenID Connect Discovery §4.3, RFC 9207 §2.4)"
+            public: The response comes from another issuer
+            reason: ISSUER_MISMATCH
+          - code: CodeMetadataInvalid
+            doc: |-
+              MetadataInvalid is returned for a discovery document or a key set that is
+              malformed, incomplete, or points at an origin nobody listed.
+            exit: DATAERR
+            http: 502
+            name: MetadataInvalid
+            private: "security/oidc: the discovery document or the key set is not a JSON object, lacks a member this client needs, or names an origin the configuration does not list"
+            public: The identity provider published unusable metadata
+            reason: METADATA_INVALID
+          - code: CodeEndpointMissing
+            doc: |-
+              EndpointMissing is returned for a call to an endpoint the provider does not
+              publish, such as userinfo on GitHub.
+            exit: UNAVAILABLE
+            http: 501
+            name: EndpointMissing
+            private: "security/oidc: the provider publishes no such endpoint (GitHub has no userinfo_endpoint); the endpoint names which"
+            public: The identity provider does not offer this operation
+            reason: ENDPOINT_MISSING
+          - code: CodeStateMismatch
+            doc: |-
+              StateMismatch is returned for a callback this browser did not start:
+              its "state" is absent or different. No request was made.
+            exit: DATAERR
+            http: 400
+            name: StateMismatch
+            private: "security/oidc: the callback state is absent or is not the one this session started with (RFC 6749 §10.12); refused before any request"
+            public: The sign-in response does not match a sign-in started here
+            reason: STATE_MISMATCH
+          - code: CodeFlowExpired
+            doc: |-
+              FlowExpired is returned for a callback that arrived too late. The sign-in
+              is consumed; start another.
+            exit: DATAERR
+            http: 400
+            name: FlowExpired
+            private: "security/oidc: the callback arrived after FlowConfig.TTL"
+            public: The sign-in took too long, start again
+            reason: FLOW_EXPIRED
+          - code: CodeCallbackInvalid
+            doc: |-
+              CallbackInvalid is returned for a callback that repeats a parameter, or
+              carries neither a code nor an error.
+            exit: DATAERR
+            http: 400
+            name: CallbackInvalid
+            private: "security/oidc: the callback repeats a parameter (RFC 6749 §3.1) or carries neither a code nor an error"
+            public: The sign-in response is malformed
+            reason: CALLBACK_INVALID
+          - code: CodeProviderRefused
+            doc: |-
+              ProviderRefused is returned for an error the provider reported. The
+              "provider_error" field holds its code when it is a known one and "other" when it
+              is not; the provider's description is never copied.
+            exit: UNAVAILABLE
+            http: 400
+            name: ProviderRefused
+            private: "security/oidc: the provider answered with an error code (RFC 6749 §4.1.2.1, §5.2); provider_error holds it when it is a registered one, \"other\" otherwise, and the description is never copied"
+            public: The identity provider refused the request
+            reason: PROVIDER_REFUSED
+          - code: CodeResponseInvalid
+            doc: |-
+              ResponseInvalid is returned for a token or userinfo response that is not the
+              JSON object its specification describes.
+            exit: DATAERR
+            http: 502
+            name: ResponseInvalid
+            private: "security/oidc: a token or userinfo response is not a JSON object, lacks access_token, or has a token_type other than Bearer (RFC 6749 §5.1, RFC 6750)"
+            public: The identity provider sent an unusable response
+            reason: RESPONSE_INVALID
+          - code: CodeIDTokenMissing
+            doc: |-
+              IDTokenMissing is returned for a sign-in that asked for "openid" and
+              received no ID token.
+            exit: DATAERR
+            http: 502
+            name: IDTokenMissing
+            private: "security/oidc: the openid scope was requested and the token response carried no id_token (OpenID Connect Core §3.1.3.3)"
+            public: The identity provider sent no ID token
+            reason: ID_TOKEN_MISSING
+          - code: CodeNonceMissing
+            doc: |-
+              NonceMissing is returned for an ID token with no "nonce", unless
+              Config.AllowMissingNonce accepts it.
+            exit: DATAERR
+            http: 401
+            name: NonceMissing
+            private: "security/oidc: the ID token has no nonce claim and Config.AllowMissingNonce is false (OpenID Connect Core §3.1.3.7 rule 11)"
+            public: The identity token carries no nonce
+            reason: NONCE_MISSING
+          - code: CodeNonceMismatch
+            doc: |-
+              NonceMismatch is returned for an ID token minted for another sign-in. No
+              setting accepts it.
+            exit: DATAERR
+            http: 401
+            name: NonceMismatch
+            private: "security/oidc: the ID token nonce is not the one this sign-in sent (OpenID Connect Core §3.1.3.7 rule 11)"
+            public: The identity token belongs to another sign-in
+            reason: NONCE_MISMATCH
+          - code: CodeClaimsInvalid
+            doc: |-
+              ClaimsInvalid is returned for an authenticated ID token breaking a rule
+              OpenID Connect adds to a JWT. The "claim" names it; its value is never quoted.
+            exit: DATAERR
+            http: 401
+            name: ClaimsInvalid
+            private: "security/oidc: an authenticated ID token fails OpenID Connect Core §3.1.3.7: sub, iat, azp or an audience nobody listed; the claim names which"
+            public: The identity token cannot be accepted
+            reason: CLAIMS_INVALID
+          - code: CodeSubjectMismatch
+            doc: |-
+              SubjectMismatch is returned for a userinfo response whose "sub" is absent or
+              is not the ID token's.
+            exit: DATAERR
+            http: 401
+            name: SubjectMismatch
+            private: "security/oidc: the userinfo sub is absent or is not the ID token sub (OpenID Connect Core §5.3.2)"
+            public: The user information describes someone else
+            reason: SUBJECT_MISMATCH
+          - code: CodeKeyUnknown
+            doc: |-
+              KeyUnknown is returned for an ID token naming a key the provider does
+              not publish. The key set was refreshed at most once for it.
+            exit: DATAERR
+            http: 401
+            name: KeyUnknown
+            private: "security/oidc: no published key carries the token kid, after at most one refresh per KeyRefreshWindow"
+            public: The identity token is signed by an unknown key
+            reason: KEY_UNKNOWN
+          - code: CodeKeysUnavailable
+            doc: |-
+              KeysUnavailable is returned for a key set that is absent or expired while
+              the refresh window is closed: nothing can be verified until it opens.
+            exit: UNAVAILABLE
+            http: 503
+            name: KeysUnavailable
+            private: "security/oidc: the cached key set is absent or expired, and a fetch was already attempted in this KeyRefreshWindow"
+            public: The identity provider keys are not available
+            reason: KEYS_UNAVAILABLE
+    types:
+      - doc: |-
+          ClientAuth is how a client proves itself at the token endpoint (OpenID
+          Connect Core §9).
+        methods:
+          - doc: String reports the registered name of the method, or "auto".
+            name: String
+            out:
+              - type: string
+            recv: value
+          - doc: Known reports whether a is one of the declared methods.
+            name: Known
+            out:
+              - type: bool
+            recv: value
+        name: ClientAuth
+        underlying: uint8
+      - doc: |-
+          EndpointsValue is where a provider answers. An empty field is an endpoint the
+          provider does not offer.
+        name: EndpointsValue
+        struct:
+          fields:
+            - doc: Authorization is where the browser is sent (RFC 6749 §3.1).
+              name: Authorization
+              type: string
+            - doc: Token is where a code is exchanged (RFC 6749 §3.2).
+              name: Token
+              type: string
+            - doc: |-
+                UserInfo serves claims about the signed-in user (OpenID Connect Core
+                §5.3). GitHub publishes none.
+              name: UserInfo
+              type: string
+            - doc: Keys is the JWK Set the ID tokens are verified against (jwks_uri).
+              name: Keys
+              type: string
+      - doc: |-
+          TokensValue is a successful answer of the token endpoint (RFC 6749 §5.1).
+
+          Every token is a secret.Value: printing, logging or encoding the struct shows
+          that a token is there and never which.
+        name: TokensValue
+        struct:
+          fields:
+            - doc: Access is the access token, always present.
+              name: Access
+              type: secret.Value
+            - doc: |-
+                Refresh is the refresh token, zero when the provider issued none. This
+                client stores it for nobody and never uses it.
+              name: Refresh
+              type: secret.Value
+            - doc: |-
+                IDToken is the raw ID token, zero when the provider sent none. It proves
+                nothing until VerifyIDToken accepts it.
+              name: IDToken
+              type: secret.Value
+            - doc: |-
+                Scopes are the scopes granted, which may be fewer than those requested.
+                When the provider does not say, they are the requested ones (RFC 6749
+                §5.1).
+              name: Scopes
+              type: "[]string"
+            - doc: |-
+                Expiry is when the access token stops working, zero when the provider does
+                not say.
+              name: Expiry
+              type: time.Time
+  - constants:
+      - doc: |-
+          DefaultKeyRefreshWindow is the least time between two fetches of the key
+          set when a config leaves KeyRefreshWindow at zero.
+        name: DefaultKeyRefreshWindow
+        type: time.Duration
+        value: "30000000000"
+      - doc: |-
+          MinKeyRefreshWindow is the smallest window accepted: below it, a stream of
+          tokens naming unknown keys becomes a stream of requests to the provider.
+        name: MinKeyRefreshWindow
+        type: time.Duration
+        value: "1000000000"
+      - doc: |-
+          MaxKeyRefreshWindow is the largest: past it, a rotated key stays unknown
+          for longer than a user waits.
+        name: MaxKeyRefreshWindow
+        type: time.Duration
+        value: "3600000000000"
+      - doc: |-
+          DefaultFlowTTL is how long a sign-in may take when a config leaves TTL at
+          zero: long enough for a second factor, short enough for a code left in a
+          browser's history.
+        name: DefaultFlowTTL
+        type: time.Duration
+        value: "600000000000"
+      - doc: MaxFlowTTL is the longest a sign-in may be configured to take.
+        name: MaxFlowTTL
+        type: time.Duration
+        value: "3600000000000"
+    doc: |-
+      Package oidc is an OpenID Connect client: the relying party's half of the
+      authorization code flow, with PKCE S256 and nothing else.
+
+      A Provider is one identity provider seen by one client. Discover reads its
+      published metadata, NewProvider takes endpoints written by hand. It builds
+      the authorization URL, exchanges the code, verifies the ID token against a
+      cached key set, reads userinfo, and asks for a client-credentials token.
+
+      A Flow is a Provider with a session store: it keeps the state, the nonce and
+      the code verifier on the server, bound to the browser's session, and consumes
+      them once. A web application wants a Flow; a Provider alone leaves state,
+      nonce and replay to its caller.
+    functions:
+      - doc: |-
+          NewFlow returns a flow over provider and store. The provider must have a
+          redirect URL.
+        in:
+          - name: provider
+            type: "*Provider"
+          - name: store
+            type: coresession.Store
+          - name: cfg
+            type: FlowConfig
+        name: NewFlow
+        out:
+          - name: flow
+            type: "*Flow"
+          - name: err
+            type: error
+      - doc: |-
+          Discover reads the issuer's metadata (OpenID Connect Discovery §4) and
+          returns the provider it describes.
+
+          The document must name exactly cfg.Issuer, and every endpoint must be https
+          on the issuer's origin or on one cfg.EndpointOrigins lists. It is read once:
+          an endpoint that moves is seen by the next call to Discover.
+        in:
+          - name: ctx
+            type: context.Context
+          - name: cfg
+            type: Config
+        name: Discover
+        out:
+          - name: provider
+            type: "*Provider"
+          - name: err
+            type: error
+      - doc: |-
+          NewProvider returns a provider whose endpoints the caller wrote, for one that
+          publishes no metadata. Nothing is fetched.
+
+          The endpoints may be on any origin, since the caller chose them, and must be
+          https all the same.
+        in:
+          - name: cfg
+            type: Config
+          - name: endpoints
+            type: coreoidc.EndpointsValue
+        name: NewProvider
+        out:
+          - name: provider
+            type: "*Provider"
+          - name: err
+            type: error
+      - doc: "NewState returns a fresh state: 256 random bits, base64url."
+        name: NewState
+        out:
+          - type: string
+      - doc: "NewNonce returns a fresh nonce: 256 random bits, base64url."
+        name: NewNonce
+        out:
+          - type: string
+      - doc: |-
+          NewCodeVerifier returns a fresh PKCE code verifier (RFC 7636 §4.1): 256
+          random bits, 43 characters.
+        name: NewCodeVerifier
+        out:
+          - type: secret.Value
+    imports:
+      clock: github.com/kitsunium/sdk/internal/kernel/clock
+      corenet: github.com/kitsunium/sdk/internal/core/net
+      coreoidc: github.com/kitsunium/sdk/internal/core/security/oidc
+      coresession: github.com/kitsunium/sdk/internal/core/security/session
+      coretoken: github.com/kitsunium/sdk/internal/core/security/token
+      secret: github.com/kitsunium/sdk/internal/core/security/secret
+      url: net/url
+    path: github.com/kitsunium/sdk/internal/service/security/oidc
+    types:
+      - doc: |-
+          Config is one client registered with one identity provider. Discover and
+          NewProvider take it by value and copy what it points at, so that nothing the
+          caller does afterwards changes a provider. The zero value of every optional
+          field is its safest setting.
+        name: Config
+        struct:
+          fields:
+            - doc: |-
+                Issuer is the provider's identifier, compared byte for byte with the
+                discovery document, the ID token and the authorization response. It must
+                be https, or http on a loopback host.
+              name: Issuer
+              type: string
+            - doc: ClientID is the identifier the provider registered.
+              name: ClientID
+              type: string
+            - doc: |-
+                ClientSecret authenticates the client. Zero means a public client, which
+                PKCE alone protects.
+              name: ClientSecret
+              type: secret.Value
+            - doc: |-
+                RedirectURL is where the provider sends the browser back, exactly as
+                registered: https, or http on a loopback host (RFC 8252 §7.3). Empty means
+                a client that signs nobody in and only uses ClientCredentials.
+              name: RedirectURL
+              type: string
+            - doc: |-
+                Scopes are the scopes requested. "openid" asks for an ID token; without
+                it this is a plain OAuth 2.0 client. At least one is required when
+                RedirectURL is set.
+              name: Scopes
+              type: "[]string"
+            - doc: |-
+                ClientAuth is how the client authenticates at the token endpoint. The
+                zero value takes it from discovery.
+              name: ClientAuth
+              type: coreoidc.ClientAuth
+            - doc: |-
+                SigningAlgorithm is the one algorithm an ID token may be signed with. The
+                zero value means RS256, the OpenID Connect default. It is never read from
+                the token, and only a public-key algorithm is accepted.
+              name: SigningAlgorithm
+              type: coretoken.Algorithm
+            - doc: |-
+                EndpointOrigins lists the origins, besides the issuer's own, that the
+                discovery document may point at, such as "https://oauth2.example.com".
+              name: EndpointOrigins
+              type: "[]string"
+            - doc: |-
+                TrustedAudiences lists the audiences, besides ClientID, an ID token may
+                carry. A token naming another one is refused.
+              name: TrustedAudiences
+              type: "[]string"
+            - doc: |-
+                AuthParams are extra authorization parameters, such as "prompt" or
+                "login_hint". A parameter this client sets or relies on is refused.
+              name: AuthParams
+              type: url.Values
+            - doc: |-
+                AllowMissingNonce accepts an ID token with no nonce, for a provider that
+                does not return it. One carrying the wrong nonce is refused all the same.
+              name: AllowMissingNonce
+              type: bool
+            - doc: |-
+                Leeway is the clock skew tolerated on exp, nbf and iat, at most five
+                minutes.
+              name: Leeway
+              type: time.Duration
+            - doc: |-
+                KeyRefreshWindow is the least time between two fetches of the key set,
+                from one second to one hour. Zero means 30 seconds.
+              name: KeyRefreshWindow
+              type: time.Duration
+            - doc: |-
+                Identity is the TLS identity of the calls to the provider: its roots for a
+                private authority. The zero value trusts the host's roots.
+              name: Identity
+              type: corenet.IdentityValue
+            - doc: Clock is the time source; nil means the system's.
+              name: Clock
+              type: clock.Clock
+      - doc: |-
+          Flow signs a browser in: a Provider, and a session store that remembers what
+          was sent and forgets it the first time it comes back. It is safe for
+          concurrent use.
+
+          The browser is recognised by the session identifier, which travels in a
+          cookie the application seals with a session.Sealer. Nothing here writes a
+          cookie.
+        methods:
+          - doc: |-
+              Start begins a sign-in: a new anonymous session holding a fresh state, nonce
+              and code verifier, and the address to send the browser to.
+            in:
+              - name: ctx
+                type: context.Context
+            name: Start
+            out:
+              - name: start
+                type: StartValue
+              - name: err
+                type: error
+            recv: pointer
+          - doc: |-
+              Finish completes the sign-in the callback answers. id names the browser's
+              session, query is the callback's.
+
+              In order: the callback is well formed; its state is this session's, compared
+              in constant time; the session is consumed, so that a second callback finds
+              nothing; the sign-in is recent; the issuer is the right one (RFC 9207); the
+              provider reported no error. Only then is the code exchanged and, when
+              "openid" was requested, the ID token verified. A refusal before that costs no
+              request.
+
+              A wrong state consumes nothing: otherwise anybody able to send a browser to
+              the callback could cancel its sign-in.
+            in:
+              - name: ctx
+                type: context.Context
+              - name: id
+                type: coresession.ID
+              - name: query
+                type: url.Values
+            name: Finish
+            out:
+              - name: login
+                type: LoginValue
+              - name: err
+                type: error
+            recv: pointer
+        name: Flow
+        struct:
+          unexported: true
+      - doc: |-
+          StartValue is a sign-in about to happen: the address to redirect to, and the
+          session that has to come back.
+        name: StartValue
+        struct:
+          fields:
+            - doc: |-
+                URL is where to send the browser. It holds the state and the nonce, which
+                only the matching session can use.
+              name: URL
+              type: string
+            - doc: |-
+                Session is the anonymous session the callback must come back with. Seal its
+                identifier into a cookie; SameSite=Lax lets the provider's redirect carry it.
+              name: Session
+              type: coresession.SessionValue
+      - doc: |-
+          LoginValue is a sign-in that succeeded: what the provider issued, whom it
+          identified, and the session to bind that user to.
+        name: LoginValue
+        struct:
+          fields:
+            - doc: Tokens are what the provider issued.
+              name: Tokens
+              type: coreoidc.TokensValue
+            - doc: Claims are the verified ID token's, zero when "openid" was not requested.
+              name: Claims
+              type: coretoken.ClaimsValue
+            - doc: |-
+                Session is still anonymous, under a new identifier, with whatever the
+                application had stored in it. Store.Regenerate binds the user to it.
+              name: Session
+              type: coresession.SessionValue
+      - doc: FlowConfig configures a Flow. The zero value is usable.
+        name: FlowConfig
+        struct:
+          fields:
+            - doc: |-
+                TTL is how long after Start a callback is accepted, at most one hour. Zero
+                means DefaultFlowTTL. The session store's own timeouts apply as well.
+              name: TTL
+              type: time.Duration
+      - doc: |-
+          Provider is one identity provider seen by one client. It is safe for
+          concurrent use.
+        methods:
+          - doc: |-
+              AuthCodeURL returns the address to send the browser to (RFC 6749 §4.1.1),
+              with the S256 challenge of verifier (RFC 7636 §4.3).
+
+              state and nonce must be fresh and unguessable: NewState and NewNonce make
+              them. The nonce is required when "openid" is requested and must be empty
+              otherwise. Keeping the three values, and refusing a callback that does not
+              match them, is the caller's job; a Flow does it.
+            in:
+              - name: state
+              - name: nonce
+                type: string
+              - name: verifier
+                type: secret.Value
+            name: AuthCodeURL
+            out:
+              - name: address
+                type: string
+              - name: err
+                type: error
+            recv: pointer
+          - doc: |-
+              Exchange trades an authorization code for tokens (RFC 6749 §4.1.3), proving
+              with verifier that this client started the flow (RFC 7636 §4.5).
+
+              It proves nothing about who came back: a caller that skips a Flow must have
+              checked the state first, and must verify the ID token after. A provider that
+              issues no ID token, such as GitHub's OAuth applications, leaves
+              Tokens.IDToken zero.
+            in:
+              - name: ctx
+                type: context.Context
+              - name: code
+                type: string
+              - name: verifier
+                type: secret.Value
+            name: Exchange
+            out:
+              - name: tokens
+                type: coreoidc.TokensValue
+              - name: err
+                type: error
+            recv: pointer
+          - doc: |-
+              ClientCredentials asks for a token for the client itself (RFC 6749 §4.4),
+              with no user and no browser. The client must have a secret. With no scope the
+              provider applies its default.
+            in:
+              - name: ctx
+                type: context.Context
+              - name: scopes
+                type: string
+            name: ClientCredentials
+            out:
+              - name: tokens
+                type: coreoidc.TokensValue
+              - name: err
+                type: error
+            recv: pointer
+            variadic: true
+          - doc: |-
+              VerifyIDToken authenticates an ID token and holds it to OpenID Connect Core
+              §3.1.3.7. nonce is the one sent in the authorization request.
+
+              The signature is checked first, under the configured algorithm and a key the
+              provider publishes; then iss, aud, exp, iat, nbf, azp, sub and the nonce. A
+              refusal carries this package's code or the token package's, and no claim.
+
+              at_hash is not checked: OpenID Connect Core §3.1.3.8 makes it optional when
+              the token comes from the token endpoint, over TLS.
+            in:
+              - name: ctx
+                type: context.Context
+              - name: raw
+                type: secret.Value
+              - name: nonce
+                type: string
+            name: VerifyIDToken
+            out:
+              - name: claims
+                type: coretoken.ClaimsValue
+              - name: err
+                type: error
+            recv: pointer
+          - doc: Endpoints returns where the provider answers.
+            name: Endpoints
+            out:
+              - type: coreoidc.EndpointsValue
+            recv: pointer
+          - doc: |-
+              UserInfo reads the claims the provider serves about the user access was
+              issued for (OpenID Connect Core §5.3). subject is the ID token's "sub", and
+              an answer about anybody else is refused (§5.3.2).
+
+              The response is trusted because it came over TLS from the configured address;
+              it is not signed, and a provider that signs it answers with something this
+              client refuses.
+            in:
+              - name: ctx
+                type: context.Context
+              - name: access
+                type: secret.Value
+              - name: subject
+                type: string
+            name: UserInfo
+            out:
+              - name: claims
+                type: coretoken.ClaimsValue
+              - name: err
+                type: error
+            recv: pointer
+        name: Provider
+        struct:
+          unexported: true
+  - doc: |-
+      Package oidc is an OpenID Connect client: it signs a browser in with GitLab,
+      GitHub, or any provider that speaks the authorization code flow, and it
+      verifies what comes back. It is stdlib-only and builds on the SDK's own token,
+      session and HTTP client packages.
+
+      	provider, err := oidc.Discover(ctx, oidc.Config{
+      	    Issuer:       "https://gitlab.com",
+      	    ClientID:     id,
+      	    ClientSecret: secret.FromString(password),
+      	    RedirectURL:  "https://app.example.com/callback",
+      	    Scopes:       []string{"openid", "email"},
+      	})
+      	flow, err := oidc.NewFlow(provider, store, oidc.FlowConfig{})
+
+      	// GET /login: seal start.Session.ID() into a cookie, redirect to start.URL
+      	start, err := flow.Start(ctx)
+
+      	// GET /callback: id is the identifier the cookie held
+      	login, err := flow.Finish(ctx, id, r.URL.Query())
+      	session, err := store.Regenerate(ctx, login.Session.ID(), login.Claims.Subject())
+
+      The store and the sealer that turns an identifier into a cookie value are
+      pkg/v1/security/session's; this package writes no cookie. The package example
+      shows both handlers whole.
+
+      # What a sign-in is checked for
+
+      [Flow].Finish refuses, before any request: a callback whose state is not this
+      browser's, compared in constant time; one played twice; one that repeats a
+      parameter, came too late, or names another issuer (RFC 9207). Then the code
+      is exchanged with its PKCE verifier, always S256, and the ID token is held to
+      OpenID Connect Core §3.1.3.7: signature, issuer, audience and authorized
+      party, expiry, issue time, subject, nonce.
+
+      The signing algorithm is Config.SigningAlgorithm, RS256 by default, and
+      never the token's own claim: an HS256 token keyed by the provider's public
+      key is refused, and so is an unsecured one. HS256 cannot be configured.
+
+      The provider's keys are cached for as long as its Cache-Control allows, at
+      most a day. A token naming a key the cache lacks refreshes it, at most once
+      per Config.KeyRefreshWindow.
+
+      # What is refused by name
+
+      An http address outside a loopback host is [InsecureEndpoint]; the "plain"
+      PKCE method, configured or the only one a provider advertises, is
+      [PlainPKCERefused]; the implicit and hybrid flows are [FlowUnsupported].
+
+      # GitHub
+
+      A GitHub OAuth application gives no ID token: request its scopes without
+      "openid", set [ClientAuthPost], and Login.Claims stays zero. The access token
+      then reads GitHub's own API, which is where the user's identity comes from.
+      Its comma-separated scopes and its errors sent with a 200 are handled.
+
+      # What it does not promise
+
+        - No revocation. A verified ID token says who signed in, once; what keeps
+          them signed in, and ends it, is the session (ADR 0042, ADR 0045).
+        - No refresh. A refresh token is returned and never used.
+        - No replay protection outside a [Flow]. Provider.Exchange and
+          VerifyIDToken check what they are given; remembering the state and the
+          nonce, and forgetting them once used, is then the caller's.
+        - No at_hash check, and no signed or encrypted userinfo.
+        - No second look at the discovery document: an endpoint that moves is seen
+          by the next [Discover].
+
+      Every token and the client secret are values of pkg/v1/security/secret, and
+      no error carries a code, a token, a claim or a provider's free text.
+    facade:
+      - const:
+          - doc: |-
+              CodeConfigInvalid identifies a configuration that could never work: a
+              missing issuer, client id or redirect URL, an algorithm the client does not
+              verify, a reserved authorization parameter (0.2.39.1).
+            name: CodeConfigInvalid
+            reexport: coreoidc.CodeConfigInvalid
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_01"
+      - const:
+          - doc: |-
+              CodeInsecureEndpoint identifies an address that is not https outside a
+              loopback host (OpenID Connect Core §3.1.2.1, RFC 8252 §8.3) (0.2.39.2).
+            name: CodeInsecureEndpoint
+            reexport: coreoidc.CodeInsecureEndpoint
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_02"
+      - const:
+          - doc: |-
+              CodeFlowUnsupported identifies a request for the implicit or hybrid flow,
+              which put tokens in a URL (RFC 9700 §2.1.2) (0.2.39.3).
+            name: CodeFlowUnsupported
+            reexport: coreoidc.CodeFlowUnsupported
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_03"
+      - const:
+          - doc: |-
+              CodePlainPKCERefused identifies the "plain" PKCE method, configured or the
+              only one a provider advertises (RFC 7636 §4.2) (0.2.39.4).
+            name: CodePlainPKCERefused
+            reexport: coreoidc.CodePlainPKCERefused
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_04"
+      - const:
+          - doc: |-
+              CodeParameterInvalid identifies an argument no request can be built from: a
+              short state, a code verifier outside RFC 7636 §4.1, an empty code
+              (0.2.39.5).
+            name: CodeParameterInvalid
+            reexport: coreoidc.CodeParameterInvalid
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_05"
+      - const:
+          - doc: |-
+              CodeIssuerMismatch identifies a discovery document or an authorization
+              response naming another issuer than the configured one (0.2.39.6).
+            name: CodeIssuerMismatch
+            reexport: coreoidc.CodeIssuerMismatch
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_06"
+      - const:
+          - doc: |-
+              CodeMetadataInvalid identifies a discovery document or a key set this client
+              cannot use (0.2.39.7).
+            name: CodeMetadataInvalid
+            reexport: coreoidc.CodeMetadataInvalid
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_07"
+      - const:
+          - doc: |-
+              CodeEndpointMissing identifies a call to an endpoint the provider does not
+              publish (0.2.39.8).
+            name: CodeEndpointMissing
+            reexport: coreoidc.CodeEndpointMissing
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_08"
+      - const:
+          - doc: |-
+              CodeStateMismatch identifies a callback whose "state" is absent or is not
+              the one its browser session started with (0.2.39.9).
+            name: CodeStateMismatch
+            reexport: coreoidc.CodeStateMismatch
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_09"
+      - const:
+          - doc: |-
+              CodeFlowExpired identifies a callback that arrived after the sign-in's
+              lifetime (0.2.39.10).
+            name: CodeFlowExpired
+            reexport: coreoidc.CodeFlowExpired
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_0A"
+      - const:
+          - doc: |-
+              CodeCallbackInvalid identifies a callback that repeats a parameter or
+              carries neither a code nor an error (0.2.39.11).
+            name: CodeCallbackInvalid
+            reexport: coreoidc.CodeCallbackInvalid
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_0B"
+      - const:
+          - doc: |-
+              CodeProviderRefused identifies an error the provider reported, in the
+              callback or from the token endpoint (0.2.39.12).
+            name: CodeProviderRefused
+            reexport: coreoidc.CodeProviderRefused
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_0C"
+      - const:
+          - doc: |-
+              CodeResponseInvalid identifies a token or userinfo response this client
+              cannot use (0.2.39.13).
+            name: CodeResponseInvalid
+            reexport: coreoidc.CodeResponseInvalid
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_0D"
+      - const:
+          - doc: |-
+              CodeIDTokenMissing identifies a sign-in that asked for "openid" and got no
+              ID token (0.2.39.14).
+            name: CodeIDTokenMissing
+            reexport: coreoidc.CodeIDTokenMissing
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_0E"
+      - const:
+          - doc: |-
+              CodeNonceMissing identifies an ID token with no "nonce" where one was sent
+              (0.2.39.15).
+            name: CodeNonceMissing
+            reexport: coreoidc.CodeNonceMissing
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_0F"
+      - const:
+          - doc: |-
+              CodeNonceMismatch identifies an ID token whose "nonce" is not the one sent
+              (0.2.39.16).
+            name: CodeNonceMismatch
+            reexport: coreoidc.CodeNonceMismatch
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_10"
+      - const:
+          - doc: |-
+              CodeClaimsInvalid identifies an authenticated ID token that breaks an OpenID
+              Connect rule: "sub", "iat", "azp", or an audience nobody listed (0.2.39.17).
+            name: CodeClaimsInvalid
+            reexport: coreoidc.CodeClaimsInvalid
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_11"
+      - const:
+          - doc: |-
+              CodeSubjectMismatch identifies a userinfo response about another subject
+              (0.2.39.18).
+            name: CodeSubjectMismatch
+            reexport: coreoidc.CodeSubjectMismatch
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_12"
+      - const:
+          - doc: |-
+              CodeKeyUnknown identifies an ID token naming a key the provider does not
+              publish, after at most one refresh (0.2.39.19).
+            name: CodeKeyUnknown
+            reexport: coreoidc.CodeKeyUnknown
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_13"
+      - const:
+          - doc: |-
+              CodeKeysUnavailable identifies a key set that is absent or expired while the
+              refresh window is closed (0.2.39.20).
+            name: CodeKeysUnavailable
+            reexport: coreoidc.CodeKeysUnavailable
+            type: errs.Code
+            typed: true
+            value: "0x00_02_27_14"
+      - const:
+          - doc: ClientAuthAuto takes the method from discovery. It is the default.
+            name: ClientAuthAuto
+            reexport: coreoidc.ClientAuthAuto
+            type: ClientAuth
+            typed: true
+            value: "0"
+      - const:
+          - doc: ClientAuthBasic sends the client's credentials in the Authorization header.
+            name: ClientAuthBasic
+            reexport: coreoidc.ClientAuthBasic
+            type: ClientAuth
+            typed: true
+            value: "1"
+      - const:
+          - doc: |-
+              ClientAuthPost sends the client's credentials in the request body, which is
+              what GitHub documents.
+            name: ClientAuthPost
+            reexport: coreoidc.ClientAuthPost
+            type: ClientAuth
+            typed: true
+            value: "2"
+      - const:
+          - doc: |-
+              DefaultKeyRefreshWindow is the least time between two fetches of the key set
+              when Config.KeyRefreshWindow is zero.
+            name: DefaultKeyRefreshWindow
+            reexport: svcoidc.DefaultKeyRefreshWindow
+            type: time.Duration
+            typed: true
+            value: "30000000000"
+      - const:
+          - doc: DefaultFlowTTL is how long a sign-in may take when FlowConfig.TTL is zero.
+            name: DefaultFlowTTL
+            reexport: svcoidc.DefaultFlowTTL
+            type: time.Duration
+            typed: true
+            value: "600000000000"
+      - alias:
+          - doc: |-
+              Config is one client registered with one identity provider: see its fields.
+              ClientSecret is a value of pkg/v1/security/secret, SigningAlgorithm one of
+              pkg/v1/security/token, Clock one of pkg/v1/clock, and Identity one of
+              pkg/v1/net/tlsid.
+            name: Config
+            target: svcoidc.Config
+      - alias:
+          - doc: FlowConfig configures a [Flow]. The zero value is usable.
+            name: FlowConfig
+            target: svcoidc.FlowConfig
+      - alias:
+          - doc: |-
+              Provider is one identity provider seen by one client, built by [Discover] or
+              [NewProvider]. It is safe for concurrent use.
+            name: Provider
+            target: svcoidc.Provider
+      - alias:
+          - doc: |-
+              Flow signs a browser in: a [Provider] and a session store. It is safe for
+              concurrent use.
+            name: Flow
+            target: svcoidc.Flow
+      - alias:
+          - doc: |-
+              Start is a sign-in about to happen: the address to redirect to, and the
+              session that has to come back.
+            name: Start
+            target: svcoidc.StartValue
+      - alias:
+          - doc: |-
+              Login is a sign-in that succeeded: the tokens, the verified claims, and the
+              session to bind the user to.
+            name: Login
+            target: svcoidc.LoginValue
+      - alias:
+          - doc: |-
+              Endpoints is where a provider answers. An empty field is an endpoint it does
+              not offer.
+            name: Endpoints
+            target: coreoidc.EndpointsValue
+      - alias:
+          - doc: |-
+              Tokens is a successful answer of the token endpoint. Every token in it is a
+              redacting secret.
+            name: Tokens
+            target: coreoidc.TokensValue
+      - alias:
+          - doc: ClientAuth is how a client proves itself at the token endpoint.
+            name: ClientAuth
+            target: coreoidc.ClientAuth
+      - var:
+          - doc: |-
+              ConfigInvalid is returned for a configuration this client refuses to start
+              with. The "field" names the setting; its value is never quoted.
+            name: ConfigInvalid
+            reexport: coreoidc.ConfigInvalid
+            type: error
+            typed: true
+          - doc: InsecureEndpoint is returned for an http address outside a loopback host.
+            name: InsecureEndpoint
+            reexport: coreoidc.InsecureEndpoint
+            type: error
+            typed: true
+          - doc: |-
+              FlowUnsupported is returned for a configuration asking for the implicit or
+              hybrid flow.
+            name: FlowUnsupported
+            reexport: coreoidc.FlowUnsupported
+            type: error
+            typed: true
+          - doc: |-
+              PlainPKCERefused is returned for the "plain" PKCE method: it shows the
+              verifier to whoever sees the authorization request.
+            name: PlainPKCERefused
+            reexport: coreoidc.PlainPKCERefused
+            type: error
+            typed: true
+          - doc: |-
+              ParameterInvalid is returned for a call argument that is empty, too short
+              to be unguessable, or malformed. The "parameter" names it.
+            name: ParameterInvalid
+            reexport: coreoidc.ParameterInvalid
+            type: error
+            typed: true
+          - doc: |-
+              IssuerMismatch is returned for a discovery document or an authorization
+              response that names another issuer.
+            name: IssuerMismatch
+            reexport: coreoidc.IssuerMismatch
+            type: error
+            typed: true
+          - doc: |-
+              MetadataInvalid is returned for a discovery document or a key set that is
+              malformed, incomplete, or points at an origin nobody listed.
+            name: MetadataInvalid
+            reexport: coreoidc.MetadataInvalid
+            type: error
+            typed: true
+          - doc: |-
+              EndpointMissing is returned for a call to an endpoint the provider does not
+              publish, such as userinfo on GitHub.
+            name: EndpointMissing
+            reexport: coreoidc.EndpointMissing
+            type: error
+            typed: true
+          - doc: |-
+              StateMismatch is returned for a callback this browser did not start: its
+              "state" is absent or different. No request was made.
+            name: StateMismatch
+            reexport: coreoidc.StateMismatch
+            type: error
+            typed: true
+          - doc: |-
+              FlowExpired is returned for a callback that arrived too late. The sign-in
+              is consumed; start another.
+            name: FlowExpired
+            reexport: coreoidc.FlowExpired
+            type: error
+            typed: true
+          - doc: |-
+              CallbackInvalid is returned for a callback that repeats a parameter, or
+              carries neither a code nor an error.
+            name: CallbackInvalid
+            reexport: coreoidc.CallbackInvalid
+            type: error
+            typed: true
+          - doc: |-
+              ProviderRefused is returned for an error the provider reported. The
+              "provider_error" field holds its code when it is a known one and "other"
+              when it is not; the provider's description is never copied.
+            name: ProviderRefused
+            reexport: coreoidc.ProviderRefused
+            type: error
+            typed: true
+          - doc: |-
+              ResponseInvalid is returned for a token or userinfo response that is not
+              the JSON object its specification describes.
+            name: ResponseInvalid
+            reexport: coreoidc.ResponseInvalid
+            type: error
+            typed: true
+          - doc: |-
+              IDTokenMissing is returned for a sign-in that asked for "openid" and
+              received no ID token.
+            name: IDTokenMissing
+            reexport: coreoidc.IDTokenMissing
+            type: error
+            typed: true
+          - doc: |-
+              NonceMissing is returned for an ID token with no "nonce", unless
+              Config.AllowMissingNonce accepts it.
+            name: NonceMissing
+            reexport: coreoidc.NonceMissing
+            type: error
+            typed: true
+          - doc: |-
+              NonceMismatch is returned for an ID token minted for another sign-in. No
+              setting accepts it.
+            name: NonceMismatch
+            reexport: coreoidc.NonceMismatch
+            type: error
+            typed: true
+          - doc: |-
+              ClaimsInvalid is returned for an authenticated ID token breaking a rule
+              OpenID Connect adds to a JWT. The "claim" names it; its value is never
+              quoted.
+            name: ClaimsInvalid
+            reexport: coreoidc.ClaimsInvalid
+            type: error
+            typed: true
+          - doc: |-
+              SubjectMismatch is returned for a userinfo response whose "sub" is absent
+              or is not the ID token's.
+            name: SubjectMismatch
+            reexport: coreoidc.SubjectMismatch
+            type: error
+            typed: true
+          - doc: |-
+              KeyUnknown is returned for an ID token naming a key the provider does not
+              publish. The key set was refreshed at most once for it.
+            name: KeyUnknown
+            reexport: coreoidc.KeyUnknown
+            type: error
+            typed: true
+          - doc: |-
+              KeysUnavailable is returned for a key set that is absent or expired while
+              the refresh window is closed: nothing can be verified until it opens.
+            name: KeysUnavailable
+            reexport: coreoidc.KeysUnavailable
+            type: error
+            typed: true
+      - func:
+          doc: |-
+            Discover reads the metadata cfg.Issuer publishes (OpenID Connect Discovery
+            §4) and returns the provider it describes. The document must name exactly
+            that issuer, and point at https endpoints on its origin or on one
+            cfg.EndpointOrigins lists. It is read once.
+          forward: svcoidc.Discover
+          in:
+            - name: ctx
+              type: context.Context
+            - name: cfg
+              type: Config
+          name: Discover
+          out:
+            - name: provider
+              type: "*Provider"
+            - name: err
+              type: error
+      - func:
+          doc: |-
+            NewProvider returns a provider whose endpoints the caller wrote, for one that
+            publishes no metadata. Nothing is fetched, and the endpoints must be https.
+          forward: svcoidc.NewProvider
+          in:
+            - name: cfg
+              type: Config
+            - name: endpoints
+              type: Endpoints
+          name: NewProvider
+          out:
+            - name: provider
+              type: "*Provider"
+            - name: err
+              type: error
+      - func:
+          doc: |-
+            NewFlow returns a flow over provider and store, a value of
+            pkg/v1/security/session. The provider must have a redirect URL.
+          forward: svcoidc.NewFlow
+          in:
+            - name: provider
+              type: "*Provider"
+            - name: store
+              type: coresession.Store
+            - name: cfg
+              type: FlowConfig
+          name: NewFlow
+          out:
+            - name: flow
+              type: "*Flow"
+            - name: err
+              type: error
+      - func:
+          doc: "NewState returns a fresh state: 256 random bits. A [Flow] makes its own."
+          forward: svcoidc.NewState
+          name: NewState
+          out:
+            - type: string
+      - func:
+          doc: "NewNonce returns a fresh nonce: 256 random bits. A [Flow] makes its own."
+          forward: svcoidc.NewNonce
+          name: NewNonce
+          out:
+            - type: string
+      - func:
+          doc: |-
+            NewCodeVerifier returns a fresh PKCE code verifier (RFC 7636 §4.1). A [Flow]
+            makes its own.
+          forward: svcoidc.NewCodeVerifier
+          name: NewCodeVerifier
+          out:
+            - type: secret.Value
+    imports:
+      coreoidc: github.com/kitsunium/sdk/internal/core/security/oidc
+      coresession: github.com/kitsunium/sdk/internal/core/security/session
+      errs: github.com/kitsunium/sdk/pkg/v1/errs
+      secret: github.com/kitsunium/sdk/internal/core/security/secret
+      svcoidc: github.com/kitsunium/sdk/internal/service/security/oidc
+    path: github.com/kitsunium/sdk/pkg/v1/security/oidc

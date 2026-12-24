@@ -869,6 +869,15 @@ rules:
       - "internal/service/security/session/**"
       - "**/pkg/v1/security/session/**"
       - "pkg/v1/security/session/**"
+      # The OpenID Connect client's tokens and code verifier are secret.Value,
+      # the redacting type, and the rule suggests
+      # `interface{ IsZero() bool; RevealString() string }` — satisfied by any
+      # wrapper that prints its content. The parameter's type is what keeps a
+      # token out of a log (ADR 0270).
+      - "**/internal/service/security/oidc/**"
+      - "internal/service/security/oidc/**"
+      - "**/pkg/v1/security/oidc/**"
+      - "pkg/v1/security/oidc/**"
       # The trace domain is the same class as the token one above. The OTLP
       # encoder's helpers take core/observe/trace.StatusValue, SpanValue, LinkValue and
       # SpanContextValue — the domain's own immutable value types, each fixed by
@@ -1732,6 +1741,13 @@ rules:
       # one file.
       - "**/internal/service/net/loop/group.go"
       - "internal/service/net/loop/group.go"
+      # service/security/oidc.Discover(ctx, cfg) and NewProvider(cfg, endpoints)
+      # take their published Config BY VALUE (ADR 0270), the
+      # NewCircuitBreaker(cfg) class below: a composite literal whose zero fields
+      # are the documented defaults, copied once per provider built. Everything
+      # behind them takes it by pointer. Scoped to the one file.
+      - "**/internal/service/security/oidc/provider.go"
+      - "internal/service/security/oidc/provider.go"
       # service/data/stream.NewMemory(cfg MemoryConfig), NewFile(cfg
       # FileConfig), NewSQL(cfg SQLConfig) and Subscribe(ctx, s, cfg
       # SubscriberConfig) take their published config BY VALUE (ADR 0231), the

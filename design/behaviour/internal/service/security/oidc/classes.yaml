@@ -1,0 +1,1104 @@
+# Derived from the code by kit design derive. DO NOT EDIT.
+apiVersion: design/behaviour/v1
+constants:
+  - grouped: true
+    items:
+      - doc: schemeHTTPS is the only scheme accepted outside a loopback host.
+        name: schemeHTTPS
+        type: string
+        value: "\"https\""
+      - doc: schemeHTTP is accepted on a loopback host, for development and tests.
+        name: schemeHTTP
+        type: string
+        value: "\"http\""
+    name: schemeHTTPS
+  - grouped: true
+    items:
+      - doc: |-
+          DefaultKeyRefreshWindow is the least time between two fetches of the key
+          set when a config leaves KeyRefreshWindow at zero.
+        name: DefaultKeyRefreshWindow
+        type: time.Duration
+        value: 30 * time.Second
+      - doc: |-
+          MinKeyRefreshWindow is the smallest window accepted: below it, a stream of
+          tokens naming unknown keys becomes a stream of requests to the provider.
+        name: MinKeyRefreshWindow
+        type: time.Duration
+        value: time.Second
+      - doc: |-
+          MaxKeyRefreshWindow is the largest: past it, a rotated key stays unknown
+          for longer than a user waits.
+        name: MaxKeyRefreshWindow
+        type: time.Duration
+        value: time.Hour
+      - doc: scopeOpenID is what makes an OAuth 2.0 request an OpenID Connect one.
+        name: scopeOpenID
+        type: string
+        value: "\"openid\""
+    name: DefaultKeyRefreshWindow
+  - doc: |-
+      maxDocumentBytes bounds every response read from the provider. A discovery
+      document or a key set is a few kilobytes; a token response holds an ID token
+      a provider may fill with group names.
+    items:
+      - name: maxDocumentBytes
+        type: int64
+        value: 1 << 20
+    name: maxDocumentBytes
+  - grouped: true
+    items:
+      - doc: tokenTypeBearer is the one token type this client can use (RFC 6750).
+        name: tokenTypeBearer
+        type: string
+        value: "\"bearer\""
+      - doc: |-
+          maxExpirySeconds bounds expires_in at ten years: past it, the number is a
+          mistake that would overflow an instant.
+        name: maxExpirySeconds
+        type: int64
+        value: 10 * 365 * 24 * 60 * 60
+    name: tokenTypeBearer
+  - doc: |-
+      The session keys a sign-in in progress is kept under. Finish removes them
+      before it makes a request.
+    grouped: true
+    items:
+      - name: keyState
+        type: string
+        value: "\"oidc.state\""
+      - name: keyNonce
+        type: string
+        value: "\"oidc.nonce\""
+      - name: keyVerifier
+        type: string
+        value: "\"oidc.verifier\""
+      - name: keyIssuer
+        type: string
+        value: "\"oidc.issuer\""
+      - name: keyStarted
+        type: string
+        value: "\"oidc.started\""
+    name: keyState
+  - grouped: true
+    items:
+      - doc: |-
+          DefaultFlowTTL is how long a sign-in may take when a config leaves TTL at
+          zero: long enough for a second factor, short enough for a code left in a
+          browser's history.
+        name: DefaultFlowTTL
+        type: time.Duration
+        value: 10 * time.Minute
+      - doc: MaxFlowTTL is the longest a sign-in may be configured to take.
+        name: MaxFlowTTL
+        type: time.Duration
+        value: time.Hour
+    name: DefaultFlowTTL
+  - doc: maxSubjectLen is OpenID Connect Core §2's bound on "sub".
+    items:
+      - name: maxSubjectLen
+        type: int
+        value: "255"
+    name: maxSubjectLen
+  - grouped: true
+    items:
+      - doc: |-
+          defaultKeyLifetime is how long a key set is used when its response sets no
+          lifetime.
+        name: defaultKeyLifetime
+        type: time.Duration
+        value: time.Hour
+      - doc: |-
+          maxKeyLifetime caps the lifetime a response may ask for: a withdrawn key
+          stops verifying within a day whatever the provider's cache headers say.
+        name: maxKeyLifetime
+        type: time.Duration
+        value: 24 * time.Hour
+      - doc: |-
+          maxPublishedKeys bounds how many members of a set are read. Providers
+          publish a handful, and each one is parsed and bound.
+        name: maxPublishedKeys
+        type: int
+        value: "64"
+      - doc: |-
+          maxIDTokenLen bounds an ID token: a provider that lists a user's groups
+          outgrows the token package's 8 KiB default.
+        name: maxIDTokenLen
+        type: int
+        value: 64 << 10
+    name: defaultKeyLifetime
+  - doc: pkceS256 is the only code challenge method this client sends (RFC 7636 §4.2).
+    items:
+      - name: pkceS256
+        type: string
+        value: "\"S256\""
+    name: pkceS256
+  - doc: wellKnownPath is appended to the issuer (OpenID Connect Discovery §4).
+    items:
+      - name: wellKnownPath
+        type: string
+        value: "\"/.well-known/openid-configuration\""
+    name: wellKnownPath
+  - grouped: true
+    items:
+      - doc: |-
+          randomLen is how many random octets a state, a nonce or a verifier is made
+          of: 256 bits, the entropy RFC 7636 §7.1 asks of a verifier.
+        name: randomLen
+        type: int
+        value: "32"
+      - doc: |-
+          minUnguessableLen is the shortest state or nonce accepted from a caller:
+          128 bits in base64url, the floor of RFC 6749 §10.10.
+        name: minUnguessableLen
+        type: int
+        value: "22"
+      - doc: maxUnguessableLen bounds what is put in a URL.
+        name: maxUnguessableLen
+        type: int
+        value: "512"
+      - doc: minVerifierLen and maxVerifierLen are RFC 7636 §4.1's bounds.
+        name: minVerifierLen
+        type: int
+        value: "43"
+      - doc: maxVerifierLen is the other end of RFC 7636 §4.1's range.
+        name: maxVerifierLen
+        type: int
+        value: "128"
+      - doc: unreserved is RFC 3986 §2.3's set, the alphabet of a code verifier.
+        name: unreserved
+        type: string
+        value: "\"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~\""
+    name: randomLen
+  - grouped: true
+    items:
+      - doc: "callTimeout bounds one call to the provider: a browser is waiting for it."
+        name: callTimeout
+        type: time.Duration
+        value: 10 * time.Second
+      - doc: |-
+          documentRedirects is how many redirects a published document may take, all
+          on its own origin.
+        name: documentRedirects
+        type: int
+        value: "3"
+      - doc: |-
+          noRedirects refuses every redirect: a hop would carry a code, a secret or
+          an access token somewhere nobody configured.
+        name: noRedirects
+        type: int
+        value: "-1"
+      - doc: |-
+          mediaJSON is asked for on every call. GitHub's token endpoint answers in a
+          form encoding without it.
+        name: mediaJSON
+        type: string
+        value: "\"application/json\""
+      - doc: mediaForm is the encoding of a token request (RFC 6749 §4.1.3).
+        name: mediaForm
+        type: string
+        value: "\"application/x-www-form-urlencoded\""
+    name: callTimeout
+files:
+  - decls:
+      - schemeHTTPS
+      - parseAddress
+      - isLoopback
+      - checkIssuer
+      - checkRedirectURL
+      - originOf
+      - allowedOrigins
+    name: address.go
+  - decls:
+      - (*Provider).AuthCodeURL
+      - withQuery
+    name: authorize.go
+  - decls:
+      - DefaultKeyRefreshWindow
+      - Config
+      - (*Config).normalise
+      - (*Config).checkCodeFlow
+      - (*Config).withPolicy
+      - (*Config).wantsIDToken
+      - verifiable
+      - checkScopes
+      - validScope
+      - authParamsOwned
+      - checkAuthParams
+      - cloneValues
+    name: config.go
+  - decls: []
+    name: doc.go
+  - decls:
+      - maxDocumentBytes
+      - document
+      - readDocument
+      - document.has
+      - document.text
+      - document.texts
+      - document.flag
+    name: document.go
+  - decls:
+      - tokenTypeBearer
+      - (*Provider).Exchange
+      - (*Provider).ClientCredentials
+      - (*Provider).requestTokens
+      - readTokens
+      - secretOrZero
+      - readExpiry
+      - splitScopes
+    name: exchange.go
+  - decls:
+      - keyState
+      - callbackParameters
+      - Flow
+      - StartValue
+      - LoginValue
+      - NewFlow
+      - (*Flow).Start
+      - (*Flow).Finish
+      - (*Flow).consume
+      - sessionGone
+      - (*Flow).complete
+      - (*Flow).checkPending
+    name: flow.go
+  - decls:
+      - DefaultFlowTTL
+      - FlowConfig
+    name: flow_config.go
+  - decls:
+      - maxSubjectLen
+      - (*Provider).VerifyIDToken
+      - (*Provider).checkClaims
+      - (*Provider).checkAudience
+      - (*Provider).checkNonce
+      - privateText
+    name: idtoken.go
+  - decls:
+      - defaultKeyLifetime
+      - keySet
+      - keyCache
+      - newKeyCache
+      - (*keyCache).verify
+      - (*keyCache).usable
+      - (*keyCache).refresh
+      - (*keyCache).admit
+      - (*keyCache).fetch
+      - (*keyCache).lifetime
+      - deltaSeconds
+      - readKeys
+      - signsWith
+      - waitError
+    name: keys.go
+  - decls:
+      - pkceS256
+      - metadata
+      - readMetadata
+      - checkCapabilities
+      - readEndpoints
+      - readAddress
+      - sameText
+    name: metadata.go
+  - decls:
+      - wellKnownPath
+      - Provider
+      - Discover
+      - NewProvider
+      - (*Provider).Endpoints
+      - prepare
+      - assemble
+      - checkAuthorizationQuery
+      - resolveAuth
+      - endpointMissing
+    name: provider.go
+  - decls:
+      - randomLen
+      - NewState
+      - NewNonce
+      - NewCodeVerifier
+      - randomText
+      - challengeOf
+      - checkUnguessable
+      - checkVerifier
+      - reservedRune
+    name: random.go
+  - decls:
+      - configInvalid
+      - parameterInvalid
+      - metadataInvalid
+      - responseInvalid
+      - claimsInvalid
+      - providerErrors
+      - providerRefused
+    name: refusal.go
+  - decls:
+      - callTimeout
+      - transport
+      - newTransport
+      - newClient
+      - hostOf
+      - transport.fetchDocument
+      - transport.send
+      - newTokenRequest
+    name: transport.go
+  - decls:
+      - (*Provider).UserInfo
+      - claimsOf
+    name: userinfo.go
+functions:
+  - doc: |-
+      parseAddress reads an absolute https URL, or an http one on a loopback host.
+      field names the setting or the member it came from.
+    name: parseAddress
+    params: field, raw string
+    results: address *url.URL, err error
+  - doc: |-
+      isLoopback reports whether host is this machine: a loopback address (RFC
+      8252 §7.3) or "localhost", which RFC 6761 §6.3 reserves for one. A name that
+      merely begins with it, "localhost.example.com", is somebody else's.
+    name: isLoopback
+    params: host string
+    results: bool
+  - doc: |-
+      checkIssuer refuses an issuer that is not an identifier: OpenID Connect Core
+      §2 gives it no query and no fragment.
+    name: checkIssuer
+    params: issuer string
+    results: error
+  - doc: checkRedirectURL refuses a redirect URL a code should not travel to.
+    name: checkRedirectURL
+    params: redirect string
+    results: error
+  - doc: |-
+      originOf renders the scheme, host and port that make u's origin (RFC 6454
+      §4), the default port written out so two spellings compare equal.
+    name: originOf
+    params: u *url.URL
+    results: string
+  - doc: |-
+      allowedOrigins is the set of origins a discovery document may point at: the
+      issuer's and those the configuration lists.
+    name: allowedOrigins
+    params: issuer string, listed []string
+    results: origins map[string]struct{}, err error
+  - doc: withQuery adds query to the address's own.
+    name: withQuery
+    params: address string, query url.Values
+    results: full string, err error
+  - doc: verifiable reports whether alg is one a published key can verify.
+    name: verifiable
+    params: alg coretoken.Algorithm
+    results: bool
+  - doc: checkScopes refuses a scope list that would not survive being joined.
+    name: checkScopes
+    params: scopes []string
+    results: error
+  - doc: validScope reports whether scope is an RFC 6749 §3.3 scope-token.
+    name: validScope
+    params: scope string
+    results: bool
+  - doc: checkAuthParams refuses an extra parameter that would change the flow.
+    name: checkAuthParams
+    params: params url.Values
+    results: error
+  - doc: cloneValues copies params, value slices included.
+    name: cloneValues
+    params: params url.Values
+    results: url.Values
+  - doc: |-
+      readDocument decodes body as one JSON object. It reports ok and no error: the
+      decoder's names what it choked on, and that can be a token.
+    name: readDocument
+    params: body []byte
+    results: members document, ok bool
+  - doc: readTokens reads a successful token response (RFC 6749 §5.1).
+    name: readTokens
+    params: members document, requested []string, asked time.Time
+    results: tokens coreoidc.TokensValue, err error
+  - doc: secretOrZero wraps text, or returns the zero secret for an absent member.
+    name: secretOrZero
+    params: text string
+    results: secret.Value
+  - doc: readExpiry turns expires_in into an instant, zero when it is absent.
+    name: readExpiry
+    params: members document, asked time.Time
+    results: expiry time.Time, err error
+  - doc: |-
+      splitScopes splits the granted scopes. RFC 6749 §3.3 separates them with
+      spaces; GitHub uses commas, which RFC 6749 allows INSIDE a scope. So a comma
+      separates only when no requested scope holds one.
+    name: splitScopes
+    params: granted string, requested []string
+    results: "[]string"
+  - name: NewFlow
+    params: provider *Provider, store coresession.Store, cfg FlowConfig
+    results: flow *Flow, err error
+  - doc: |-
+      sessionGone turns "this session does not exist" into StateMismatch: to the
+      application they are one event, a callback this browser did not start. Any
+      other verdict of the store is returned as it is.
+    name: sessionGone
+    params: err error
+    results: error
+  - doc: privateText reads a claim that must be a string when it is there.
+    name: privateText
+    params: claims coretoken.ClaimsValue, name string
+    results: value string, present, ok bool
+  - doc: "newKeyCache returns an empty cache: the first verification fills it."
+    name: newKeyCache
+    params: cfg *Config, calls transport, address string
+    results: "*keyCache"
+  - doc: |-
+      deltaSeconds reads an RFC 9111 §1.2.2 delta-seconds, capped at the longest
+      lifetime used so that no number overflows a duration.
+    name: deltaSeconds
+    params: text string
+    results: seconds time.Duration, ok bool
+  - doc: |-
+      readKeys reads the members of a JWK Set this client can verify with.
+
+      jwk.ParseSet refuses a whole set for one member it does not model, so that a
+      caller never holds fewer keys than were published. Here the set is a
+      stranger's and it changes without notice: a provider that adds a post-quantum
+      key must not lock everybody out. A member that is not a public key of the
+      configured algorithm is skipped, and a token naming it is refused by its kid.
+    name: readKeys
+    params: members document, algorithm coretoken.Algorithm
+    results: set jwk.Set, err error
+  - doc: |-
+      signsWith reports whether key's family is the one algorithm uses. A key's own
+      "use" and "alg" are enforced by the token package when it binds the key.
+    name: signsWith
+    params: key jwk.KeyValue, algorithm coretoken.Algorithm
+    results: bool
+  - doc: |-
+      waitError types a bare context error met while waiting for another caller's
+      fetch, and hands anything already typed back unchanged.
+    name: waitError
+    params: err error
+    results: error
+  - doc: readMetadata holds a discovery document to the configuration.
+    name: readMetadata
+    params: cfg *Config, members document
+    results: found metadata, err error
+  - doc: |-
+      checkCapabilities refuses a provider that announces it does not do S256, or
+      does not sign with the configured algorithm. One that announces nothing is
+      given the benefit of the doubt: GitHub does S256 and does not say so.
+    name: checkCapabilities
+    params: cfg *Config, members document
+    results: error
+  - doc: readEndpoints reads the four addresses this client uses.
+    name: readEndpoints
+    params: cfg *Config, members document
+    results: endpoints coreoidc.EndpointsValue, err error
+  - doc: readAddress reads one endpoint member, empty when the document has none.
+    name: readAddress
+    params: members document, member string, origins map[string]struct{}
+    results: address string, err error
+  - doc: sameText compares two strings in time that depends on their length alone.
+    name: sameText
+    params: left, right string
+    results: bool
+  - name: Discover
+    params: ctx context.Context, cfg Config
+    results: provider *Provider, err error
+  - name: NewProvider
+    params: cfg Config, endpoints coreoidc.EndpointsValue
+    results: provider *Provider, err error
+  - doc: |-
+      prepare validates cfg, in place, and builds the clients its provider is
+      called through.
+    name: prepare
+    params: cfg *Config
+    results: calls transport, err error
+  - doc: |-
+      assemble checks that the endpoints cover what the configuration asks for, and
+      builds the provider.
+    name: assemble
+    params: cfg *Config, calls transport, endpoints coreoidc.EndpointsValue, auth coreoidc.ClientAuth, returnsIssuer bool
+    results: provider *Provider, err error
+  - doc: |-
+      checkAuthorizationQuery refuses an authorization endpoint whose own query
+      names a parameter this client sets.
+    name: checkAuthorizationQuery
+    params: endpoint string
+    results: error
+  - doc: |-
+      resolveAuth settles how the client authenticates, from the configuration and
+      the methods the provider announces, if any.
+    name: resolveAuth
+    params: cfg *Config, announced []string
+    results: auth coreoidc.ClientAuth, err error
+  - doc: endpointMissing is EndpointMissing naming the endpoint.
+    name: endpointMissing
+    params: endpoint string
+    results: error
+  - name: NewState
+    results: string
+  - name: NewNonce
+    results: string
+  - name: NewCodeVerifier
+    results: secret.Value
+  - doc: randomText renders randomLen octets from the operating system.
+    name: randomText
+    results: string
+  - doc: challengeOf derives the S256 code challenge (RFC 7636 §4.2).
+    name: challengeOf
+    params: verifier string
+    results: string
+  - doc: checkUnguessable refuses a state or a nonce too short to be unguessable.
+    name: checkUnguessable
+    params: parameter, value string
+    results: error
+  - doc: checkVerifier holds a code verifier to RFC 7636 §4.1.
+    name: checkVerifier
+    params: verifier string
+    results: error
+  - doc: reservedRune reports whether r is outside the unreserved set.
+    name: reservedRune
+    params: r rune
+    results: bool
+  - doc: configInvalid is ConfigInvalid naming a field and what is wrong with it.
+    name: configInvalid
+    params: field, why string
+    results: error
+  - doc: parameterInvalid is ParameterInvalid naming a call argument.
+    name: parameterInvalid
+    params: parameter, why string
+    results: error
+  - doc: metadataInvalid is MetadataInvalid naming a member of a published document.
+    name: metadataInvalid
+    params: member, why string
+    results: error
+  - doc: |-
+      responseInvalid is ResponseInvalid naming a member of a token or userinfo
+      response. The decoder's own error is dropped: it can quote the response.
+    name: responseInvalid
+    params: member, why string
+    results: error
+  - doc: claimsInvalid is ClaimsInvalid naming a claim of an authenticated ID token.
+    name: claimsInvalid
+    params: claim, why string
+    results: error
+  - doc: |-
+      providerRefused is ProviderRefused carrying the provider's code when it is a
+      known one.
+    name: providerRefused
+    params: code string
+    results: error
+  - doc: newTransport builds both clients under one TLS identity.
+    name: newTransport
+    params: identity corenet.IdentityValue
+    results: calls transport, err error
+  - doc: |-
+      newClient builds one client that sends the given methods to a secure address
+      and nothing else.
+    name: newClient
+    params: identity corenet.IdentityValue, redirects int, methods ...string
+    results: guarded *client.Client, err error
+  - doc: hostOf strips the port from an authority.
+    name: hostOf
+    params: authority string
+    results: string
+  - doc: |-
+      newTokenRequest builds a token request (RFC 6749 §4.1.3) with its form in the
+      body.
+    name: newTokenRequest
+    params: ctx context.Context, address string, form url.Values
+    results: req *http.Request, err error
+  - doc: |-
+      claimsOf renders a userinfo object as a claim set: the subject, and every
+      member that is not a registered JWT claim.
+    name: claimsOf
+    params: members document, subject string
+    results: claims coretoken.ClaimsValue, err error
+imports:
+  base64: encoding/base64
+  bytes: bytes
+  client: github.com/kitsunium/sdk/internal/service/net/client
+  clock: github.com/kitsunium/sdk/internal/kernel/clock
+  context: context
+  corenet: github.com/kitsunium/sdk/internal/core/net
+  coreoidc: github.com/kitsunium/sdk/internal/core/security/oidc
+  coresession: github.com/kitsunium/sdk/internal/core/security/session
+  coretoken: github.com/kitsunium/sdk/internal/core/security/token
+  errs: github.com/kitsunium/sdk/internal/kernel/errs
+  http: net/http
+  jsontext: encoding/json/jsontext
+  jsonv2: encoding/json/v2
+  jwk: github.com/kitsunium/sdk/internal/service/crypto/key/jwk
+  maps: maps
+  netip: net/netip
+  rand: crypto/rand
+  secret: github.com/kitsunium/sdk/internal/core/security/secret
+  sha256: crypto/sha256
+  singleflight: github.com/kitsunium/sdk/internal/kernel/concur/singleflight
+  slices: slices
+  strconv: strconv
+  strictjson: github.com/kitsunium/sdk/internal/service/data/codec/strictjson
+  strings: strings
+  subtle: crypto/subtle
+  svctoken: github.com/kitsunium/sdk/internal/service/security/token
+  sync: sync
+  time: time
+  url: net/url
+package:
+  docFile: doc.go
+  importPath: github.com/kitsunium/sdk/internal/service/security/oidc
+  name: oidc
+  purpose: "Package oidc is an OpenID Connect client: the relying party's half of the authorization code flow, with PKCE S256 and nothing else."
+types:
+  - fields:
+      - doc: |-
+          Issuer is the provider's identifier, compared byte for byte with the
+          discovery document, the ID token and the authorization response. It must
+          be https, or http on a loopback host.
+        name: Issuer
+        type: string
+      - doc: ClientID is the identifier the provider registered.
+        name: ClientID
+        type: string
+      - doc: |-
+          ClientSecret authenticates the client. Zero means a public client, which
+          PKCE alone protects.
+        name: ClientSecret
+        type: secret.Value
+      - doc: |-
+          RedirectURL is where the provider sends the browser back, exactly as
+          registered: https, or http on a loopback host (RFC 8252 §7.3). Empty means
+          a client that signs nobody in and only uses ClientCredentials.
+        name: RedirectURL
+        type: string
+      - doc: |-
+          Scopes are the scopes requested. "openid" asks for an ID token; without
+          it this is a plain OAuth 2.0 client. At least one is required when
+          RedirectURL is set.
+        name: Scopes
+        type: "[]string"
+      - doc: |-
+          ClientAuth is how the client authenticates at the token endpoint. The
+          zero value takes it from discovery.
+        name: ClientAuth
+        type: coreoidc.ClientAuth
+      - doc: |-
+          SigningAlgorithm is the one algorithm an ID token may be signed with. The
+          zero value means RS256, the OpenID Connect default. It is never read from
+          the token, and only a public-key algorithm is accepted.
+        name: SigningAlgorithm
+        type: coretoken.Algorithm
+      - doc: |-
+          EndpointOrigins lists the origins, besides the issuer's own, that the
+          discovery document may point at, such as "https://oauth2.example.com".
+        name: EndpointOrigins
+        type: "[]string"
+      - doc: |-
+          TrustedAudiences lists the audiences, besides ClientID, an ID token may
+          carry. A token naming another one is refused.
+        name: TrustedAudiences
+        type: "[]string"
+      - doc: |-
+          AuthParams are extra authorization parameters, such as "prompt" or
+          "login_hint". A parameter this client sets or relies on is refused.
+        name: AuthParams
+        type: url.Values
+      - doc: |-
+          AllowMissingNonce accepts an ID token with no nonce, for a provider that
+          does not return it. One carrying the wrong nonce is refused all the same.
+        name: AllowMissingNonce
+        type: bool
+      - doc: |-
+          Leeway is the clock skew tolerated on exp, nbf and iat, at most five
+          minutes.
+        name: Leeway
+        type: time.Duration
+      - doc: |-
+          KeyRefreshWindow is the least time between two fetches of the key set,
+          from one second to one hour. Zero means 30 seconds.
+        name: KeyRefreshWindow
+        type: time.Duration
+      - doc: |-
+          Identity is the TLS identity of the calls to the provider: its roots for a
+          private authority. The zero value trusts the host's roots.
+        name: Identity
+        type: corenet.IdentityValue
+      - doc: Clock is the time source; nil means the system's.
+        name: Clock
+        type: clock.Clock
+    kind: struct
+    methods:
+      - doc: |-
+          normalise validates the config, fills its defaults in and copies its slices
+          and its map, so nothing the caller keeps can change it.
+        name: normalise
+        recv: c *Config
+        results: error
+      - doc: |-
+          checkCodeFlow validates what the authorization code flow needs, which a
+          client with no redirect URL does without.
+        name: checkCodeFlow
+        recv: c *Config
+        results: error
+      - doc: withPolicy validates the verification policy and fills its defaults.
+        name: withPolicy
+        recv: c *Config
+        results: error
+      - doc: wantsIDToken reports whether the configured scopes ask for an ID token.
+        name: wantsIDToken
+        recv: c *Config
+        results: bool
+    name: Config
+  - doc: |-
+      document is a JSON object somebody else wrote: its members are read one by
+      one, by exact name, and the ones nobody asked for are ignored. A repeated
+      member is refused when it is decoded (ADR 0102).
+    kind: named
+    methods:
+      - doc: has reports whether the member is present and not null.
+        name: has
+        params: name string
+        recv: d document
+        results: bool
+      - doc: |-
+          text reads a string member. An absent one is ("", true); one of another type
+          is ("", false).
+        name: text
+        params: name string
+        recv: d document
+        results: value string, ok bool
+      - doc: texts reads an array of strings. An absent one is (nil, true).
+        name: texts
+        params: name string
+        recv: d document
+        results: values []string, ok bool
+      - doc: flag reads a boolean member; anything but true is false.
+        name: flag
+        params: name string
+        recv: d document
+        results: bool
+    name: document
+    underlying: map[string]jsontext.Value
+  - fields:
+      - doc: provider makes the requests.
+        name: provider
+        type: "*Provider"
+      - doc: store holds the sign-ins in progress, one anonymous session each.
+        name: store
+        type: coresession.Store
+      - doc: ttl is how long a sign-in may take.
+        name: ttl
+        type: time.Duration
+    kind: struct
+    methods:
+      - name: Start
+        params: ctx context.Context
+        recv: f *Flow
+        results: start StartValue, err error
+      - name: Finish
+        params: ctx context.Context, id coresession.ID, query url.Values
+        recv: f *Flow
+        results: login LoginValue, err error
+      - doc: |-
+          consume checks the state against the session id names and takes the sign-in
+          out of it. It returns the session as it was and the one that replaces it.
+
+          Regenerate is what makes it happen once: it destroys the old identifier in
+          one step, so that of two callbacks racing with the same cookie, one gets the
+          verifier and the other a session that no longer exists.
+        name: consume
+        params: ctx context.Context, id coresession.ID, state string
+        recv: f *Flow
+        results: pending, consumed coresession.SessionValue, err error
+      - doc: complete judges a callback whose state matched, and makes the requests.
+        name: complete
+        params: ctx context.Context, pending coresession.SessionValue, query url.Values
+        recv: f *Flow
+        results: tokens coreoidc.TokensValue, claims coretoken.ClaimsValue, err error
+      - doc: |-
+          checkPending refuses a callback that came too late or from another issuer
+          than the one the browser was sent to.
+        name: checkPending
+        params: pending coresession.SessionValue, query url.Values
+        recv: f *Flow
+        results: error
+    name: Flow
+  - fields:
+      - doc: |-
+          URL is where to send the browser. It holds the state and the nonce, which
+          only the matching session can use.
+        name: URL
+        type: string
+      - doc: |-
+          Session is the anonymous session the callback must come back with. Seal its
+          identifier into a cookie; SameSite=Lax lets the provider's redirect carry it.
+        name: Session
+        type: coresession.SessionValue
+    kind: struct
+    name: StartValue
+  - fields:
+      - doc: Tokens are what the provider issued.
+        name: Tokens
+        type: coreoidc.TokensValue
+      - doc: Claims are the verified ID token's, zero when "openid" was not requested.
+        name: Claims
+        type: coretoken.ClaimsValue
+      - doc: |-
+          Session is still anonymous, under a new identifier, with whatever the
+          application had stored in it. Store.Regenerate binds the user to it.
+        name: Session
+        type: coresession.SessionValue
+    kind: struct
+    name: LoginValue
+  - fields:
+      - doc: |-
+          TTL is how long after Start a callback is accepted, at most one hour. Zero
+          means DefaultFlowTTL. The session store's own timeouts apply as well.
+        name: TTL
+        type: time.Duration
+    kind: struct
+    name: FlowConfig
+  - doc: keySet is one fetched key set, bound to the verification policy.
+    fields:
+      - doc: verifier picks a key by the token's kid.
+        name: verifier
+        type: coretoken.Verifier
+      - doc: expires is when the set must be fetched again.
+        name: expires
+        type: time.Time
+    kind: struct
+    name: keySet
+  - doc: |-
+      keyCache verifies ID tokens against the provider's published keys, fetching
+      them at most once per window whatever the tokens ask for.
+    fields:
+      - doc: cfg is the provider's validated configuration.
+        name: cfg
+        type: "*Config"
+      - doc: calls fetches the set.
+        name: calls
+        type: transport
+      - doc: address is jwks_uri.
+        name: address
+        type: string
+      - doc: flight makes concurrent refreshes one fetch.
+        name: flight
+        type: singleflight.Group[struct{}, *keySet]
+      - doc: mu guards current and attempted.
+        name: mu
+        type: sync.Mutex
+      - doc: current is the last set fetched, nil before the first.
+        name: current
+        type: "*keySet"
+      - doc: |-
+          attempted is when the last fetch started, successful or not; zero before
+          the first.
+        name: attempted
+        type: time.Time
+    kind: struct
+    methods:
+      - doc: |-
+          verify authenticates raw against the published keys and returns its claims.
+
+          A token naming a key the cached set lacks causes one refresh, which is how a
+          rotation is noticed; tokens naming keys that exist nowhere cause no more than
+          that until the window passes.
+        name: verify
+        params: ctx context.Context, raw string
+        recv: k *keyCache
+        results: claims coretoken.ClaimsValue, err error
+      - doc: |-
+          usable returns the cached set while it is fresh and fetches one otherwise. An
+          expired set is not used, even when the provider cannot be reached: a key it
+          withdrew must stop verifying.
+        name: usable
+        params: ctx context.Context
+        recv: k *keyCache
+        results: keys *keySet, err error
+      - doc: |-
+          refresh returns a set newer than seen, fetching it if no other caller just
+          did and the window allows it.
+        name: refresh
+        params: ctx context.Context, seen *keySet
+        recv: k *keyCache
+        results: keys *keySet, err error
+      - doc: |-
+          admit reports the set that replaced seen, if one did, and otherwise whether a
+          fetch may start now — in which case the window closes behind it.
+        name: admit
+        params: seen *keySet
+        recv: k *keyCache
+        results: newer *keySet, allowed bool
+      - doc: fetch reads the key set and makes it current.
+        name: fetch
+        params: ctx context.Context
+        recv: k *keyCache
+        results: keys *keySet, err error
+      - doc: |-
+          lifetime is how long a response may be used: its max-age less its age (RFC
+          9111 §4.2.1), never under the refresh window, which would leave a gap with no
+          usable set, and never over a day.
+        name: lifetime
+        params: header http.Header
+        recv: k *keyCache
+        results: time.Duration
+    name: keyCache
+  - doc: metadata is what this client reads from a discovery document.
+    fields:
+      - doc: endpoints is where the provider answers.
+        name: endpoints
+        type: coreoidc.EndpointsValue
+      - doc: |-
+          authMethods are the token endpoint's client authentication methods, nil
+          when the document does not say.
+        name: authMethods
+        type: "[]string"
+      - doc: returnsIssuer is RFC 9207's announcement.
+        name: returnsIssuer
+        type: bool
+    kind: struct
+    name: metadata
+  - fields:
+      - doc: cfg is the validated configuration, copied from the caller's.
+        name: cfg
+        type: Config
+      - doc: endpoints is where the provider answers.
+        name: endpoints
+        type: coreoidc.EndpointsValue
+      - doc: auth is the resolved client authentication, never ClientAuthAuto.
+        name: auth
+        type: coreoidc.ClientAuth
+      - doc: calls is how the provider is reached.
+        name: calls
+        type: transport
+      - doc: keys verifies ID tokens; nil when the provider publishes no key set.
+        name: keys
+        type: "*keyCache"
+      - doc: |-
+          returnsIssuer says the provider announced RFC 9207's "iss", which makes
+          its absence from a callback a refusal.
+        name: returnsIssuer
+        type: bool
+    kind: struct
+    methods:
+      - name: AuthCodeURL
+        params: state, nonce string, verifier secret.Value
+        recv: p *Provider
+        results: address string, err error
+      - name: Exchange
+        params: ctx context.Context, code string, verifier secret.Value
+        recv: p *Provider
+        results: tokens coreoidc.TokensValue, err error
+      - name: ClientCredentials
+        params: ctx context.Context, scopes ...string
+        recv: p *Provider
+        results: tokens coreoidc.TokensValue, err error
+      - doc: requestTokens posts a grant to the token endpoint and reads the answer.
+        name: requestTokens
+        params: ctx context.Context, form url.Values, requested []string
+        recv: p *Provider
+        results: tokens coreoidc.TokensValue, err error
+      - name: VerifyIDToken
+        params: ctx context.Context, raw secret.Value, nonce string
+        recv: p *Provider
+        results: claims coretoken.ClaimsValue, err error
+      - doc: |-
+          checkClaims applies OpenID Connect Core §3.1.3.7 to an authenticated token.
+          The token package already checked iss, that aud holds this client, exp and
+          nbf.
+        name: checkClaims
+        params: claims coretoken.ClaimsValue, nonce string
+        recv: p *Provider
+        results: error
+      - doc: |-
+          checkAudience applies rules 3 to 5: an audience nobody trusts refuses the
+          token, several audiences need an authorized party, and an authorized party is
+          this client.
+        name: checkAudience
+        params: claims coretoken.ClaimsValue
+        recv: p *Provider
+        results: error
+      - doc: "checkNonce applies rule 11: the token answers the request that sent nonce."
+        name: checkNonce
+        params: claims coretoken.ClaimsValue, nonce string
+        recv: p *Provider
+        results: error
+      - name: Endpoints
+        recv: p *Provider
+        results: coreoidc.EndpointsValue
+      - name: UserInfo
+        params: ctx context.Context, access secret.Value, subject string
+        recv: p *Provider
+        results: claims coretoken.ClaimsValue, err error
+    name: Provider
+  - doc: transport holds the two guarded clients a provider is called through.
+    fields:
+      - doc: |-
+          documents reads what the provider publishes; it follows a redirect on the
+          same origin and refuses one to another.
+        name: documents
+        type: "*client.Client"
+      - doc: direct carries credentials; it follows no redirect.
+        name: direct
+        type: "*client.Client"
+    kind: struct
+    methods:
+      - doc: |-
+          fetchDocument reads a published JSON object and the headers it came with.
+          member names the document in a refusal.
+        name: fetchDocument
+        params: ctx context.Context, address, member string
+        recv: t transport
+        results: members document, header http.Header, err error
+      - doc: |-
+          send makes one call that carries a credential, and returns the JSON object
+          it is answered with.
+
+          An "error" member is read whatever the status says: RFC 6749 §5.2 answers 400,
+          and GitHub answers 200.
+        name: send
+        params: req *http.Request
+        recv: t transport
+        results: members document, err error
+    name: transport
+vars:
+  - doc: |-
+      authParamsOwned are the authorization parameters this client sets itself, or
+      would have to act on: max_age demands an auth_time check, and a request
+      object replaces every other parameter.
+    items:
+      - name: authParamsOwned
+        value: |-
+          map[string]struct{}{
+          	"client_id": {}, "redirect_uri": {}, "scope": {}, "state": {}, "nonce": {},
+          	"code_challenge": {}, "code_challenge_method": {}, "response_type": {},
+          	"max_age": {}, "request": {}, "request_uri": {}, "claims": {},
+          }
+    name: authParamsOwned
+  - doc: |-
+      callbackParameters are the parameters an authorization response may carry
+      that this client reads. One of them sent twice has two meanings.
+    items:
+      - name: callbackParameters
+        value: "[...]string{\"state\", \"code\", \"error\", \"iss\"}"
+    name: callbackParameters
+  - doc: |-
+      providerErrors are the error codes a refusal may repeat: those RFC 6749
+      §4.1.2.1 and §5.2 and OpenID Connect Core §3.1.2.6 register, and those GitHub
+      documents. An unlisted code is the provider's free text, and free text can
+      hold anything it was sent.
+    items:
+      - name: providerErrors
+        value: |-
+          map[string]struct{}{
+          	"invalid_request": {}, "unauthorized_client": {}, "access_denied": {},
+          	"unsupported_response_type": {}, "invalid_scope": {}, "server_error": {},
+          	"temporarily_unavailable": {}, "invalid_client": {}, "invalid_grant": {},
+          	"unsupported_grant_type": {}, "interaction_required": {}, "login_required": {},
+          	"account_selection_required": {}, "consent_required": {},
+          	"invalid_request_uri": {}, "invalid_request_object": {},
+          	"request_not_supported": {}, "request_uri_not_supported": {},
+          	"registration_not_supported": {}, "application_suspended": {},
+          	"redirect_uri_mismatch": {}, "incorrect_client_credentials": {},
+          	"bad_verification_code": {}, "unverified_user_email": {},
+          }
+    name: providerErrors
