@@ -14,6 +14,7 @@ go_library(
     deps = [
         "//internal/core/crypto",
         "//internal/core/crypto/key/jwk",
+        "//internal/core/security/secret",
         "//internal/core/security/token",
         "//internal/service/crypto/key/jwk",
         "//internal/service/security/token",
@@ -32,6 +33,7 @@ go_test(
     srcs = [
         "gen_api_test.go",
         "rs256_external_test.go",
+        "rs256_issuer_external_test.go",
         "token_bench_test.go",
         "token_external_test.go",
         "verify_into_external_test.go",
@@ -40,11 +42,13 @@ go_test(
     deps = [
         ":token",
         "//internal/core/crypto",
+        "//internal/core/security/secret",
         "//internal/core/security/token",
         "//internal/service/crypto/key/jwk",
         "//internal/service/security/token",
         "//pkg/v1/crypto",
         "//pkg/v1/errs",
+        "//pkg/v1/security/secret",
     ],
 )
 

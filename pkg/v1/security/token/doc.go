@@ -103,7 +103,17 @@
 //
 // An RSA key is accepted in its public form, from 2048 to 8192 bits, and binds
 // RS256: that is what the identity providers a relying party cannot choose for
-// publish. The SDK verifies RS256 and never signs with it.
+// publish.
+//
+// [NewRS256Issuer] signs for a recipient that accepts nothing else. A GitHub App
+// is the case: its token lives ten minutes at most, and an "iat" a minute in the
+// past absorbs a clock that is ahead.
+//
+//	app, err := token.NewRS256Issuer(privateKeyPEM, token.IssuerConfig{ // a secret.Value
+//	    Issuer:   clientID,
+//	    Lifetime: 9 * time.Minute,
+//	})
+//	jwt, err := app.Issue(token.NewClaims().WithIssuedAt(time.Now().Add(-time.Minute)))
 //
 // # What is always refused
 //

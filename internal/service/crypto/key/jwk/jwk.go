@@ -29,8 +29,8 @@ const (
 	// no public half, which is why MarshalPublic refuses it.
 	TypeOct Type = "oct"
 	// TypeRSA is an RSA public key (RFC 7518 §6.3.1): members "n" and "e". Only
-	// the public half is represented: the SDK verifies with RSA and never signs
-	// with it, so a document carrying a private member is refused.
+	// the public half is represented: a document carrying a private member is
+	// refused.
 	TypeRSA Type = "RSA"
 )
 

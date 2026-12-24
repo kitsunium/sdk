@@ -34,6 +34,7 @@ go_library(
         "paseto_verifier_config.go",
         "policy.go",
         "rs256.go",
+        "rsa_private.go",
         "token.go",
         "token_compliance.go",
         "validate.go",
@@ -46,6 +47,7 @@ go_library(
     ],
     deps = [
         "//internal/core/crypto",
+        "//internal/core/security/secret",
         "//internal/core/security/token",
         "//internal/kernel/clock",
         "//internal/kernel/errs",
@@ -86,6 +88,7 @@ go_test(
         "paseto_external_test.go",
         "refusal_bench_test.go",
         "rs256_external_test.go",
+        "rs256_issuer_external_test.go",
         "scratch_shared_external_test.go",
         "security_external_test.go",
         "split_alloc_internal_test.go",
@@ -100,6 +103,7 @@ go_test(
     deps = [
         "//internal/core/crypto",
         "//internal/core/crypto/key/jwk",
+        "//internal/core/security/secret",
         "//internal/core/security/token",
         "//internal/kernel/clock",
         "//internal/kernel/errs",

@@ -21,8 +21,8 @@ packages:
       - const:
           - doc: |-
               CodeJWKUnsupportedKeyType identifies a "kty" this package does not model.
-              A private RSA key lands here too: the SDK verifies with RSA and never signs
-              with it, so only an RSA key's public form is represented (ADR 0269).
+              A private RSA key lands here too: only an RSA key's public form is
+              represented (ADR 0269).
             name: CodeJWKUnsupportedKeyType
             value: "0x00_03_2A_03"
         type: errs.Code
@@ -258,8 +258,8 @@ packages:
         value: "\"oct\""
       - doc: |-
           TypeRSA is an RSA public key (RFC 7518 §6.3.1): members "n" and "e". Only
-          the public half is represented: the SDK verifies with RSA and never signs
-          with it, so a document carrying a private member is refused.
+          the public half is represented: a document carrying a private member is
+          refused.
         name: TypeRSA
         type: Type
         value: "\"RSA\""

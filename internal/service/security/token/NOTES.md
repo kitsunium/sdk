@@ -15,7 +15,7 @@ and each takes only the ONE Go type that algorithm can use:
 | `NewHS256Verifier` | `core/crypto.Key` | `HS256` |
 | `NewES256Verifier` | `*ecdsa.PublicKey` | `ES256` |
 | `NewEdDSAVerifier` | `ed25519.PublicKey` | `EdDSA` |
-| `NewRS256Verifier` | `*rsa.PublicKey` | `RS256` — verified, never signed (ADR 0269) |
+| `NewRS256Verifier` | `*rsa.PublicKey` | `RS256` (ADR 0269) |
 | `NewPasetoV4Verifier` | `ed25519.PublicKey` | `v4.public` |
 
 The textbook attack — take the EC/RSA public key a server publishes, use it as
@@ -51,8 +51,9 @@ exactly as trustworthy as the key itself.
 | `verify_into_*_test.go` / `scratch_shared_external_test.go` | `VerifyInto` against `Verify`, the check order, the buffer reused across six requests with its whole memory scanned, the foreign and busy scratch (no MAC computed), the redaction under every verb; the race-off zero-allocation gate; and one scratch shared across goroutines with forged tokens carrying copied signatures — none accepted |
 | `legacy_reader_test.go` / `legacy_differential_test.go` | the encoding/json reader the scanner replaced, kept as the ORACLE, and the four-case differential test and `FuzzClaimsReader` that judge the scanner against it |
 | `jws_issuer.go` / `jws_verifier.go` | the JWS issuer and single-key verifier |
-| `jwt.go` | the seven JWT constructors: three issuer/verifier pairs and `NewRS256Verifier`, which has no issuer (ADR 0269) |
+| `jwt.go` | the eight JWT constructors: four issuer/verifier pairs |
 | `keys.go` + `hs256_binding.go` / `es256.go` / `ed25519.go` / `rs256.go` | the algorithm-bound key contracts and their implementations (each curve's signing and verifying halves share one file) |
+| `rsa_private.go` | `bindRSAPrivate` — the RS256 signing key from one unencrypted PEM block, PKCS #1 or PKCS #8; stdlib errors dropped, never wrapped (ADR 0269) |
 | `paseto.go` / `paseto_issuer.go` / `paseto_verifier.go` | PASETO v4.public |
 | `jwkbridge.go` | `NewVerifierFromJWK`, `NewSetVerifier`, `setVerifier`, `indexByKid` (the set is bound ONCE, at construction — see §Cost) + `selectable` (a set no token could verify against is refused `POLICY_MISCONFIGURED`) |
 | `bound_key_value.go` | `boundKeyValue` — one JWK Set member with its verifying binding already derived, and whether that derivation succeeded |
@@ -63,7 +64,7 @@ exactly as trustworthy as the key itself.
 | Section | Status | How |
 |---|---|---|
 | §3.1 Perform Algorithm Verification | **covered** | The algorithm is bound at construction and the header is only ever compared to it. There is no way to express "accept whatever the token says". |
-| §3.2 Use Appropriate Algorithms | **covered** | Closed set: HS256, ES256, EdDSA, RS256 (verification only), PASETO v4.public. `none` has no representation in the `Algorithm` enum. Agility is a new constructor, not a config string. |
+| §3.2 Use Appropriate Algorithms | **covered** | Closed set: HS256, ES256, EdDSA, RS256 (for parties that offer nothing else, ADR 0269), PASETO v4.public. `none` has no representation in the `Algorithm` enum. Agility is a new constructor, not a config string. |
 | §3.3 Validate All Cryptographic Operations | **covered** | One verdict, whole-token: a failed signature returns `SignatureInvalid` and the ZERO claim set. There is no partial-acceptance path. |
 | §3.4 Validate Cryptographic Inputs | **covered** | EC public keys are validated as curve points via `(*ecdsa.PublicKey).ECDH()`, not merely measured; an ES256 private key's scalar must be present, in range, and derive exactly its declared public point (go1.27's `ecdsa` dereferences a nil `D` on the first `Sign`, and signs with a mismatched one without comparing); Ed25519 key lengths are checked before the stdlib would panic; ES256 signatures must be exactly 64 octets. |
 | §3.5 Sufficient Key Entropy | **partial** | The LENGTH half is structural: HS256 takes a `core/crypto.Key`, fixed at 256 bits, so a short passphrase cannot become one. The ENTROPY half is **not measurable here** — a 32-byte key of ASCII is still 32 bytes. Derive one (`pkg/v1/crypto/kdf`); do not type one. |

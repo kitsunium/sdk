@@ -327,6 +327,19 @@ constants:
   - grouped: true
     items:
       - doc: |-
+          pemPKCS1 is the PEM label of a PKCS #1 private key (RFC 8017 §A.1.2),
+          which is the form GitHub hands an application its key in.
+        name: pemPKCS1
+        type: string
+        value: "\"RSA PRIVATE KEY\""
+      - doc: "pemPKCS8 is the PEM label of an unencrypted PKCS #8 key (RFC 7468 §10)."
+        name: pemPKCS8
+        type: string
+        value: "\"PRIVATE KEY\""
+    name: pemPKCS1
+  - grouped: true
+    items:
+      - doc: |-
           DefaultMaxTokenLen is the token-string bound applied when a config
           leaves MaxTokenLen at zero. 8 KiB comfortably holds an OIDC ID token
           with a certificate thumbprint; it does not hold an attack.
@@ -619,6 +632,7 @@ files:
       - NewHS256Issuer
       - NewES256Issuer
       - NewEdDSAIssuer
+      - NewRS256Issuer
       - NewHS256Verifier
       - NewES256Verifier
       - NewRS256Verifier
@@ -678,10 +692,18 @@ files:
       - resolveClock
     name: policy.go
   - decls:
+      - rs256Signing
+      - rs256Signing.algorithm
+      - rs256Signing.sign
       - rs256Verifying
       - rs256Verifying.algorithm
       - rs256Verifying.verify
     name: rs256.go
+  - decls:
+      - pemPKCS1
+      - bindRSAPrivate
+      - parseRSAPrivate
+    name: rsa_private.go
   - decls:
       - DefaultMaxTokenLen
       - MaxLeeway
@@ -1273,6 +1295,9 @@ functions:
   - name: NewEdDSAIssuer
     params: priv ed25519.PrivateKey, cfg IssuerConfig
     results: issuer coretoken.Issuer, err error
+  - name: NewRS256Issuer
+    params: key secret.Value, cfg IssuerConfig
+    results: issuer coretoken.Issuer, err error
   - name: NewHS256Verifier
     params: secret corecrypto.Key, cfg VerifierConfig
     results: verifier coretoken.Verifier, err error
@@ -1393,6 +1418,22 @@ functions:
     params: configured clock.Clock
     results: clock.Clock
   - doc: |-
+      bindRSAPrivate reads a PEM private key and returns the RS256 signing binding.
+
+      The key arrives in a secret.Value and leaves in the binding: at no point does
+      the caller hold an *rsa.PrivateKey, which prints its own exponent. The errors
+      of encoding/pem and crypto/x509 are dropped, not wrapped, so no byte of the
+      input reaches one of this package's.
+    name: bindRSAPrivate
+    params: key secret.Value
+    results: binding rs256Signing, err error
+  - doc: |-
+      parseRSAPrivate reads the DER of a labelled block. crypto/x509 checks that the
+      primes, the exponents and the modulus are one key.
+    name: parseRSAPrivate
+    params: block *pem.Block
+    results: key *rsa.PrivateKey, ok bool
+  - doc: |-
       validateIssuerConfig refuses an IssuerConfig that cannot be honoured, before
       it becomes an issuer whose every call fails (ADR 0031).
     name: validateIssuerConfig
@@ -1434,8 +1475,10 @@ imports:
   jsonenc: github.com/kitsunium/sdk/internal/kernel/jsonenc
   jwk: github.com/kitsunium/sdk/internal/service/crypto/key/jwk
   math: math
+  pem: encoding/pem
   rand: crypto/rand
   rsa: crypto/rsa
+  secret: github.com/kitsunium/sdk/internal/core/security/secret
   sha256: crypto/sha256
   slices: slices
   strconv: strconv
@@ -2528,10 +2571,27 @@ types:
         results: error
     name: policyValue
   - doc: |-
-      rs256Verifying is RSASSA-PKCS1-v1_5 verification with SHA-256.
-
-      There is no signing half: the SDK verifies the tokens of issuers that offer
-      nothing but RS256 and mints none of its own (ADR 0269).
+      rs256Signing is RSASSA-PKCS1-v1_5 signing with SHA-256, for a recipient that
+      accepts nothing else (ADR 0269).
+    fields:
+      - doc: |-
+          key is the private key, parsed and bounded at construction. It has no
+          other reference: nobody can change or print it.
+        name: key
+        type: "*rsa.PrivateKey"
+    kind: struct
+    methods:
+      - doc: algorithm reports RS256.
+        name: algorithm
+        recv: rs256Signing
+        results: coretoken.Algorithm
+      - doc: sign hashes input with SHA-256 and emits a signature as long as the modulus.
+        name: sign
+        params: input []byte
+        recv: b rs256Signing
+        results: sig []byte, err error
+    name: rs256Signing
+  - doc: rs256Verifying is RSASSA-PKCS1-v1_5 verification with SHA-256.
     fields:
       - doc: |-
           key is the public key; its modulus and exponent are bounded at
