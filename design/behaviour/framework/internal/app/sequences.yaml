@@ -42753,8 +42753,25 @@ sequences:
       - opt:
           do:
             - return: "false"
-          when: err != nil || u.Opaque != "" || u.Hostname() == "" || u.User != nil
+          when: err != nil || u.Opaque != "" || u.Hostname() == "" || u.User != nil || !isPort(u.Port())
       - return: u.Scheme == "https" || u.Scheme == "http" && isThisMachine(u.Hostname())
+  - of: isPort
+    participants:
+      - id: caller
+        kind: actor
+      - id: isPort
+        kind: self
+      - id: strconv
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - return: "true"
+          when: port == ""
+      - bind: _, err
+        eval: strconv.ParseUint(port, 10, 16)
+        to: strconv
+      - return: err == nil
   - of: isPlain
     participants:
       - id: caller

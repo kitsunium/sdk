@@ -4658,6 +4658,7 @@ files:
       - redirected
       - isSitePath
       - isSecureAddress
+      - isPort
       - isPlain
       - isThisMachine
       - harden
@@ -9081,9 +9082,16 @@ functions:
     results: bool
   - doc: |-
       isSecureAddress reports whether raw is a whole https address, or an http
-      one on this machine (RFC 8252 §7.3), with a host and no credentials.
+      one on this machine (RFC 8252 §7.3), with a host, a port that exists when it
+      names one, and no credentials.
     name: isSecureAddress
     params: raw string
+    results: bool
+  - doc: |-
+      isPort reports whether port, as an address writes it, is one: 16 bits, which
+      url.Parse does not check and a browser does. None written is the scheme's.
+    name: isPort
+    params: port string
     results: bool
   - doc: |-
       isPlain reports whether raw holds only what a browser reads as written:

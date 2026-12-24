@@ -36,7 +36,8 @@ a state, a nonce or a code.
    tabs and line feeds and reads a backslash as a slash (WHATWG URL, §4.4).
    A path begins with one `/` and not two, and has no scheme and no host. An
    address elsewhere is `https`, or `http` on a loopback host (RFC 8252 §7.3), with
-   a host and without credentials (RFC 3986 §3.2.1).
+   a host, without credentials (RFC 3986 §3.2.1), and with a port of 16 bits when it
+   names one.
 
 4. **A refusal is an error the handler returns**, under `CodeRedirectRefused`
    (`0.4.2.93`). A refused path is a 400: it often comes from the request, as the

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -388,16 +389,27 @@ func isSitePath(raw string) bool {
 }
 
 // isSecureAddress reports whether raw is a whole https address, or an http
-// one on this machine (RFC 8252 §7.3), with a host and no credentials.
+// one on this machine (RFC 8252 §7.3), with a host, a port that exists when it
+// names one, and no credentials.
 func isSecureAddress(raw string) bool {
 	if !isPlain(raw) {
 		return false
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Opaque != "" || u.Hostname() == "" || u.User != nil {
+	if err != nil || u.Opaque != "" || u.Hostname() == "" || u.User != nil || !isPort(u.Port()) {
 		return false
 	}
 	return u.Scheme == "https" || u.Scheme == "http" && isThisMachine(u.Hostname())
+}
+
+// isPort reports whether port, as an address writes it, is one: 16 bits, which
+// url.Parse does not check and a browser does. None written is the scheme's.
+func isPort(port string) bool {
+	if port == "" {
+		return true
+	}
+	_, err := strconv.ParseUint(port, 10, 16)
+	return err == nil
 }
 
 // isPlain reports whether raw holds only what a browser reads as written:

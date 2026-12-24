@@ -73,6 +73,9 @@ var (
 		if err := app.Redirect(ctx, "//third.example"); err == nil {
 			return app.EmptyValue{}, app.Conflict("the third was accepted")
 		}
+		if err := app.RedirectExternal(ctx, "https://fourth.example:99999/"); err == nil {
+			return app.EmptyValue{}, app.Conflict("the fourth was accepted")
+		}
 		return app.EmptyValue{}, nil
 	}, app.Name("twice"))
 	_ = Gate.Endpoint("GET /json", func(ctx context.Context, _ app.EmptyValue) (GateInput, error) {
@@ -239,6 +242,7 @@ func TestARedirectElsewhereIsSecure(t *testing.T) {
 	for _, to := range []string{
 		"https://login.example/authorize?a=1&b=%20", "https://login.example", "https://[2001:db8::1]:8443/x",
 		"http://127.0.0.1:8080/cb", "http://[::1]:8080/cb", "http://localhost/cb",
+		"https://login.example:8443/cb", "https://login.example:65535/cb", "https://login.example:/cb",
 	} {
 		t.Run("accepted "+to, func(t *testing.T) {
 			r := sendTo(t, a, "POST /external", to)
@@ -256,6 +260,9 @@ func TestARedirectElsewhereIsSecure(t *testing.T) {
 		{"no slashes", "https:planted.example"},
 		{"no host", "https:///planted.example"},
 		{"a port alone", "https://:443/planted"},
+		{"the first port past the last", "https://planted.example:65536/cb"},
+		{"a port no browser opens", "https://planted.example:99999/cb"},
+		{"such a port on this machine", "http://localhost:99999/planted"},
 		{"a user", "https://user@planted.example/"},
 		{"a user and its password", "https://user:planted@login.example/"},
 		{"an empty user", "https://@planted.example/"},
