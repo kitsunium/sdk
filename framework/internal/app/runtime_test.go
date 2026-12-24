@@ -732,6 +732,9 @@ func TestSchemasListTheWorkflowStates(t *testing.T) {
 	if st := find(g.Node("shop/endpoint/CreateItem").Endpoint.Response, "state"); st == nil || !slices.Equal(st.Enum, want) {
 		t.Errorf("response state schema %+v", st)
 	}
+	if e := g.Node("shop/endpoint/DeleteItem").Endpoint; e.Response != nil {
+		t.Errorf("an endpoint that answers no body has the response schema %+v", e.Response)
+	}
 	if st := find(g.Node("shop/topic/events").Topic.Message, "to"); st == nil || !slices.Equal(st.Enum, want) {
 		t.Errorf("message state schema %+v", st)
 	}

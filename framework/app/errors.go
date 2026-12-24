@@ -327,6 +327,11 @@ const (
 	// CodeTransactionReadOnly refuses a store's write inside a transaction
 	// opened with [ReadOnly], on every backend.
 	CodeTransactionReadOnly errs.Code = iapp.CodeTransactionReadOnly
+	// CodeRedirectRefused refuses a redirect ([Redirect],
+	// [RedirectExternal]): an address a browser would not read as the call
+	// says, an endpoint that declares a response, or a queued command. The
+	// address is never named.
+	CodeRedirectRefused errs.Code = iapp.CodeRedirectRefused
 
 	// The signals the framework ends one of its own steps with and catches itself — a
 	// caller never receives one —, typed when the SDK made rule 2 a gate.

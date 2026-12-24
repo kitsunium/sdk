@@ -224,7 +224,8 @@ func (c *Command[C, R]) Key(fn func(C) string) *Command[C, R] {
 // strictly as any, authenticated when the command asks for a user; the rest
 // — validation, key, authorization — is the command's, so an exposed
 // dispatch and an in-process one are checked alike. It answers 200 with the
-// result, 204 for [EmptyValue], 202 for a queued command.
+// result; for [EmptyValue], 204 or the redirect the handler asked for
+// ([Redirect]); 202 for a queued command.
 //
 // An exposed command says who may run it: a permission ([Command.Allow]), a
 // rule ([Command.Authorize]), or, when it declares neither, a marker that

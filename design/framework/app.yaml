@@ -439,6 +439,15 @@ packages:
               database.
             name: CodeTransactionReadOnly
             value: "0x00_04_02_5C"
+          - comment: 0.4.2.93 — a handler asked for a redirect that is refused, its address never named
+            doc: |-
+              CodeRedirectRefused refuses a redirect ([Redirect],
+              [RedirectExternal]): an address a browser would not read as the call
+              says — a path that leaves this site, an address that is neither https
+              nor on this machine —, an endpoint whose response is not Empty, or a
+              queued command, answered before it runs. The address is never named.
+            name: CodeRedirectRefused
+            value: "0x00_04_02_5D"
         type: errs.Code
     constants:
       - blockDoc: The environments.
@@ -2469,6 +2478,53 @@ packages:
             type: string
         name: ClearCookie
       - doc: |-
+          Redirect answers the request ctx serves with a redirect to path, a path of
+          this site with its query: 303 See Other without a body, whatever the
+          endpoint's method, so that the browser follows it with a GET. The cookies
+          the handler set go with it.
+
+          	return app.EmptyValue{}, app.Redirect(ctx, "/home")
+
+          A path a browser could read as another site is refused with an [Invalid]
+          carrying [CodeRedirectRefused], never repaired: one that does not begin
+          with a single "/", or that holds a backslash, a space, a control character
+          or anything else that is not printable ASCII — escape it first. The handler
+          returns that error. The refusal does not name the path, which may come from
+          the request.
+
+          Only an endpoint whose response is [EmptyValue] redirects — or a command
+          or a query exposed on a route, with that result —: any other describes a
+          JSON response, and is refused. So is a queued command, answered 202 before
+          it runs. The last redirect accepted wins, an error the handler returns wins
+          over it, and an operation called in process has no response: its redirect
+          is dropped.
+        in:
+          - name: ctx
+            type: context.Context
+          - name: path
+            type: string
+        name: Redirect
+        out:
+          - type: error
+      - doc: |-
+          RedirectExternal is [Redirect] to another site: the sign-in page of an
+          identity provider, say. address is a whole https address, or an http one on
+          this machine — localhost, 127.0.0.0/8, ::1 — for development; it names a
+          host and no user, in printable ASCII. Any other is refused, with
+          [CodeRedirectRefused], as the product's own failure.
+
+          Never give it an address taken from the request: whoever wrote the link
+          would choose where the browser goes. A page to return to is a path, given
+          to [Redirect].
+        in:
+          - name: ctx
+            type: context.Context
+          - name: address
+            type: string
+        name: RedirectExternal
+        out:
+          - type: error
+      - doc: |-
           ClientIP returns the address of the client of the request ctx serves: the
           connection's peer, or — only when <PRODUCT>_TRUST_PROXY=on, and the peer is one
           of the proxies <PRODUCT>_TRUSTED_PROXIES lists — the first address of
@@ -3796,7 +3852,8 @@ packages:
               strictly as any, authenticated when the command asks for a user; the rest
               — validation, key, authorization — is the command's, so an exposed
               dispatch and an in-process one are checked alike. It answers 200 with the
-              result, 204 for [EmptyValue], 202 for a queued command.
+              result; for [EmptyValue], 204 or the redirect the handler asked for
+              ([Redirect]); 202 for a queued command.
 
               An exposed command says who may run it: a permission ([Command.Allow]), a
               rule ([Command.Authorize]), or, when it declares neither, a marker that
@@ -4058,7 +4115,8 @@ packages:
         name: MigrationExecutor
       - doc: |-
           EmptyValue is the request or the response of an endpoint that has none. An
-          endpoint answering EmptyValue replies 204 No Content.
+          endpoint answering EmptyValue replies 204 No Content, or the redirect its
+          handler asked for ([Redirect]).
         name: EmptyValue
         struct: {}
       - doc: |-
@@ -4672,8 +4730,8 @@ packages:
               Expose declares an endpoint that asks the query, on route, with the
               options an endpoint takes ([RateLimitPerClient], [MaxBody], [Name]): named
               after the query, authenticated when the query asks for a user, the rest
-              of the pipeline the query's. It answers 200 with the result, 204 for
-              [EmptyValue].
+              of the pipeline the query's. It answers 200 with the result; for
+              [EmptyValue], 204 or the redirect the handler asked for ([Redirect]).
 
               An exposed query says who may ask it: a permission ([Query.Allow]), a rule
               ([Query.Authorize]), or, when it declares neither, a marker that it is
@@ -5124,7 +5182,8 @@ packages:
               (fields tagged `path:"…"`, `query:"…"`, `header:"…"`) and the JSON body
               (every other field), then checked against its `validate` tags, then handed
               to the policies ([RateLimit], [Timeout], [Bulkhead]) and the handler. The
-              response is JSON, or 204 No Content when it is [EmptyValue].
+              response is JSON; when it is [EmptyValue], it is 204 No Content, or the
+              redirect the handler asked for ([Redirect]).
 
               An endpoint is for what HTTP itself is about — a webhook a third party
               calls. A business operation is a command or a query, exposed on its route
@@ -10646,7 +10705,8 @@ packages:
         target: iapp.Keeper
       - doc: |-
           Empty is the request or the response of an endpoint that has none. An
-          endpoint answering EmptyValue replies 204 No Content.
+          endpoint answering EmptyValue replies 204 No Content, or the redirect its
+          handler asked for ([Redirect]).
         name: Empty
         target: iapp.EmptyValue
       - doc: |-
@@ -11714,6 +11774,14 @@ packages:
         name: CodeTransactionReadOnly
         type: errs.Code
         value: "0x00_04_02_5C"
+      - doc: |-
+          CodeRedirectRefused refuses a redirect ([Redirect],
+          [RedirectExternal]): an address a browser would not read as the call
+          says, an endpoint that declares a response, or a queued command. The
+          address is never named.
+        name: CodeRedirectRefused
+        type: errs.Code
+        value: "0x00_04_02_5D"
       - blockDoc: The two signals an export forwards, as an [OTLPBatch] names them.
         doc: |-
           OTLPTraces names the trace signal: an OTLP/JSON
@@ -13396,6 +13464,53 @@ packages:
           - name: name
             type: string
         name: ClearCookie
+      - doc: |-
+          Redirect answers the request ctx serves with a redirect to path, a path of
+          this site with its query: 303 See Other without a body, whatever the
+          endpoint's method, so that the browser follows it with a GET. The cookies
+          the handler set go with it.
+
+          	return app.Empty{}, app.Redirect(ctx, "/home")
+
+          A path a browser could read as another site is refused with an [Invalid]
+          carrying [CodeRedirectRefused], never repaired: one that does not begin
+          with a single "/", or that holds a backslash, a space, a control character
+          or anything else that is not printable ASCII — escape it first. The handler
+          returns that error. The refusal does not name the path, which may come from
+          the request.
+
+          Only an endpoint whose response is [Empty] redirects — or a command
+          or a query exposed on a route, with that result —: any other describes a
+          JSON response, and is refused. So is a queued command, answered 202 before
+          it runs. The last redirect accepted wins, an error the handler returns wins
+          over it, and an operation called in process has no response: its redirect
+          is dropped.
+        in:
+          - name: ctx
+            type: context.Context
+          - name: path
+            type: string
+        name: Redirect
+        out:
+          - type: error
+      - doc: |-
+          RedirectExternal is [Redirect] to another site: the sign-in page of an
+          identity provider, say. address is a whole https address, or an http one on
+          this machine — localhost, 127.0.0.0/8, ::1 — for development; it names a
+          host and no user, in printable ASCII. Any other is refused, with
+          [CodeRedirectRefused], as the product's own failure.
+
+          Never give it an address taken from the request: whoever wrote the link
+          would choose where the browser goes. A page to return to is a path, given
+          to [Redirect].
+        in:
+          - name: ctx
+            type: context.Context
+          - name: address
+            type: string
+        name: RedirectExternal
+        out:
+          - type: error
       - doc: |-
           ClientIP returns the address of the client of the request ctx serves: the
           connection's peer, or — only when <PRODUCT>_TRUST_PROXY=on, and the peer is one

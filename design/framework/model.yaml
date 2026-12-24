@@ -5560,7 +5560,9 @@ packages:
               name: Request
               tag: json:"request,omitempty"
               type: "*SchemaMessage"
-            - doc: Response is the output type.
+            - doc: |-
+                Response is the output type, nil when the endpoint answers no body — the
+                framework's Empty —: a 202, a 204 or a redirect (303).
               name: Response
               tag: json:"response,omitempty"
               type: "*SchemaMessage"

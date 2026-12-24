@@ -1639,6 +1639,25 @@ constants:
     name: maxUserAgent
   - grouped: true
     items:
+      - doc: redirectAllowed is an endpoint whose response is Empty.
+        name: redirectAllowed
+        type: redirectRule
+        value: iota
+      - doc: redirectHasBody is an endpoint that declares a response.
+        name: redirectHasBody
+      - doc: |-
+          redirectQueued is a queued command: its answer, 202, does not wait for
+          the handler.
+        name: redirectQueued
+    name: redirectAllowed
+  - doc: notOfThisSite is what a refused path answers its caller.
+    items:
+      - name: notOfThisSite
+        type: string
+        value: "\"the redirect is not to a path of this site\""
+    name: notOfThisSite
+  - grouped: true
+    items:
       - doc: requestIDHeader carries a request's identifier, in and out.
         name: requestIDHeader
         type: string
@@ -3037,6 +3056,8 @@ files:
       - outcome
       - (*EndpointService).requestSpan
       - (*EndpointService).handle
+      - (*EndpointService).operation
+      - (*EndpointService).redirects
       - (*EndpointService).answer
       - (*App).reply
       - callerLeft
@@ -4604,11 +4625,17 @@ files:
     name: replace.go
   - decls:
       - maxUserAgent
+      - redirectAllowed
+      - notOfThisSite
       - discardLogger
       - responseState
+      - responseRun
       - responseKey
+      - redirectRule
       - SetCookie
       - ClearCookie
+      - Redirect
+      - RedirectExternal
       - ClientIP
       - UserAgent
       - Now
@@ -4617,9 +4644,23 @@ files:
       - appClock
       - Log
       - responseStateOf
+      - responseRunOf
       - withResponseState
       - (*responseState).add
       - (*responseState).write
+      - redirectTo
+      - (*responseState).answeredBy
+      - (*responseRun).redirect
+      - answering
+      - (*responseRun).leadsTo
+      - (*responseState).belongTo
+      - withoutResponse
+      - redirected
+      - isSitePath
+      - isSecureAddress
+      - isPort
+      - isPlain
+      - isThisMachine
       - harden
       - clipRunes
     name: request.go
@@ -7348,7 +7389,8 @@ functions:
     results: map[string][]string
   - doc: |-
       schemasOf are the schemas a node carries: an endpoint's request and
-      response, a store's entity, a topic's message.
+      response — nil when it answers no body —, a store's entity, a topic's
+      message.
     name: schemasOf
     params: n *model.Node
     results: "[]*model.Schema"
@@ -8965,6 +9007,12 @@ functions:
     params: ctx context.Context, c *http.Cookie
   - name: ClearCookie
     params: ctx context.Context, name string
+  - name: Redirect
+    params: ctx context.Context, path string
+    results: error
+  - name: RedirectExternal
+    params: ctx context.Context, address string
+    results: error
   - name: ClientIP
     params: ctx context.Context
     results: string
@@ -8995,10 +9043,67 @@ functions:
     name: responseStateOf
     params: ctx context.Context
     results: "*responseState"
-  - doc: withResponseState returns ctx carrying the response state of r.
+  - doc: responseRunOf is the run an endpoint's context carries, nil outside one.
+    name: responseRunOf
+    params: ctx context.Context
+    results: "*responseRun"
+  - doc: withResponseState returns ctx carrying rs, for the request r.
     name: withResponseState
-    params: ctx context.Context, a *App, r *http.Request
-    results: context.Context, *responseState
+    params: ctx context.Context, a *App, r *http.Request, rs *responseState
+    results: context.Context
+  - doc: |-
+      redirectTo keeps location for the response of the request ctx serves, when
+      ctx runs the operation the request is for.
+    name: redirectTo
+    params: ctx context.Context, location string
+    results: error
+  - doc: |-
+      answering returns ctx for a run of node's handler. The run the request is
+      for — the endpoint's, then the one of the command or the query it exposes —
+      takes the response: what an earlier run asked for is dropped, and what it
+      may still ask for with it. A run of the same nodes called in process, from
+      inside one of those, takes nothing.
+    name: answering
+    params: ctx context.Context, node string
+    results: context.Context
+  - doc: |-
+      withoutResponse returns ctx for the handling of the queued command node:
+      its caller was answered, and a redirect it asks for is refused.
+    name: withoutResponse
+    params: ctx context.Context, node string
+    results: context.Context
+  - doc: redirected answers 303 to location, without a body (RFC 9110 §15.4.4).
+    name: redirected
+    params: w http.ResponseWriter, location string
+    results: int
+  - doc: isSitePath reports whether a browser reads raw as a path of this site.
+    name: isSitePath
+    params: raw string
+    results: bool
+  - doc: |-
+      isSecureAddress reports whether raw is a whole https address, or an http
+      one on this machine (RFC 8252 §7.3), with a host, a port that exists when it
+      names one, and no credentials.
+    name: isSecureAddress
+    params: raw string
+    results: bool
+  - doc: |-
+      isPort reports whether port, as an address writes it, is one: 16 bits, which
+      url.Parse does not check and a browser does. None written is the scheme's.
+    name: isPort
+    params: port string
+    results: bool
+  - doc: |-
+      isPlain reports whether raw holds only what a browser reads as written:
+      printable ASCII, without a space — it drops tabs and line feeds, and trims
+      the ends — and without a backslash, which it reads as a slash.
+    name: isPlain
+    params: raw string
+    results: bool
+  - doc: isThisMachine reports whether host is a loopback address or localhost.
+    name: isThisMachine
+    params: host string
+    results: bool
   - doc: |-
       harden returns a copy of c with kit's defaults: Path "/", HttpOnly,
       SameSite Lax, and Secure outside dev.
@@ -17335,10 +17440,21 @@ types:
         recv: e *EndpointService[Req, Resp]
         results: context.Context, outcome[Resp]
       - doc: |-
-          answer writes what a request gets — 202 for a queued command's
-          exposure, the result or the error — and returns the status sent.
+          operation is the node of the command or the query the endpoint exposes,
+          "" for none.
+        name: operation
+        recv: e *EndpointService[Req, Resp]
+        results: string
+      - doc: redirects says whether the handler may redirect the browser (ADR 0274).
+        name: redirects
+        recv: e *EndpointService[Req, Resp]
+        results: redirectRule
+      - doc: |-
+          answer writes what a request gets — 202 for a queued command's exposure,
+          the redirect to location the handler asked for, the result, or the error,
+          which wins over them all — and returns the status sent.
         name: answer
-        params: ctx context.Context, a *App, w http.ResponseWriter, out outcome[Resp]
+        params: ctx context.Context, a *App, w http.ResponseWriter, out outcome[Resp], location string
         recv: e *EndpointService[Req, Resp]
         results: int
       - doc: mount registers the endpoint's route on r, or says why it cannot.
@@ -22326,15 +22442,41 @@ types:
       puts one in the handler's context; an in-process call has none.
     fields:
       - doc: |-
-          mu guards cookies and sealed: a policy such as Timeout may return
-          while the handler still runs, so a late SetCookie races the response.
+          mu guards cookies, location, owner and sealed: a goroutine the handler
+          left running may ask for a cookie or a redirect while the response is
+          written.
         name: mu
         type: sync.Mutex
       - name: cookies
         type: "[]*http.Cookie"
-      - doc: "sealed is set once the response is written: later cookies are dropped."
+      - doc: |-
+          location is where the handler sends the browser ([Redirect]), "" for
+          an answer of the endpoint's own.
+        name: location
+        type: string
+      - doc: |-
+          sealed is set once the response is written: later cookies, and a later
+          redirect, are dropped.
         name: sealed
         type: bool
+      - doc: |-
+          node is the endpoint the request is for, and operation the command or
+          the query it exposes, "" for none: they alone may redirect.
+        name: node
+        type: string
+      - doc: |-
+          node is the endpoint the request is for, and operation the command or
+          the query it exposes, "" for none: they alone may redirect.
+        name: operation
+        type: string
+      - doc: |-
+          owner is the run of one of them the response belongs to, the last one
+          that began, nil before any: only its redirect is kept.
+        name: owner
+        type: "*responseRun"
+      - doc: redirects says whether they may, or why not.
+        name: redirects
+        type: redirectRule
       - name: clientIP
         type: string
       - name: userAgent
@@ -22346,16 +22488,70 @@ types:
         params: c *http.Cookie
         recv: rs *responseState
       - doc: |-
-          write adds the cookies to the response headers — before the status line —
-          hardened, the last one set winning for a name, path and domain. A cookie
-          net/http would refuse is dropped and logged, by name only: its value is
-          often a secret.
+          write seals the response, adds the cookies to its headers — before the
+          status line — and returns where the handler sends the browser, "" for
+          nowhere. The cookies are hardened, the last one set winning for a name,
+          path and domain. A cookie net/http would refuse is dropped and logged, by
+          name only: its value is often a secret.
         name: write
         params: ctx context.Context, w http.ResponseWriter, a *App
         recv: rs *responseState
+        results: string
+      - doc: |-
+          answeredBy reports whether node is the operation the request is for: an
+          operation it calls in process has no response of its own.
+        name: answeredBy
+        params: node string
+        recv: rs *responseState
+        results: bool
+      - doc: |-
+          belongTo gives the response to run, without the redirect asked for before
+          it, unless the response is already written.
+        name: belongTo
+        params: run *responseRun
+        recv: rs *responseState
     name: responseState
+  - doc: |-
+      responseRun is one run of a handler for a request: a context carries the
+      innermost, and it is what tells two runs of one node apart — an operation
+      that calls itself, a run its transaction rolled back and the next one.
+    fields:
+      - name: state
+        type: "*responseState"
+      - doc: node is the operation that runs, "" until the endpoint's handler does.
+        name: node
+        type: string
+      - doc: |-
+          inProcess is set on a run the request is not for: an operation called
+          by the one that answers, whatever its node.
+        name: inProcess
+        type: bool
+    kind: struct
+    methods:
+      - doc: |-
+          redirect keeps location, unless the response is already written or belongs
+          to a later run: a goroutine left by a run its transaction rolled back asks
+          for nothing the next one answers.
+        name: redirect
+        params: location string
+        recv: r *responseRun
+        results: error
+      - doc: |-
+          leadsTo reports whether a run of node begun inside r is one the request is
+          for: the endpoint's first, then, inside it, the operation it exposes.
+        name: leadsTo
+        params: node string
+        recv: r *responseRun
+        results: bool
+    name: responseRun
   - kind: struct
     name: responseKey
+  - doc: |-
+      redirectRule says whether what a request is for may redirect it, decided by
+      its declaration.
+    kind: named
+    name: redirectRule
+    underlying: uint8
   - doc: |-
       requestKey carries what the HTTP middleware knows of the request a context
       serves.

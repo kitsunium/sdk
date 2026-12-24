@@ -20,7 +20,8 @@ import (
 )
 
 // EmptyValue is the request or the response of an endpoint that has none. An
-// endpoint answering EmptyValue replies 204 No Content.
+// endpoint answering EmptyValue replies 204 No Content, or the redirect its
+// handler asked for ([Redirect]).
 type EmptyValue struct{}
 
 // EndpointService is an HTTP endpoint with a typed request and a typed response:
@@ -207,7 +208,8 @@ func parseRoute(route string) (method, path string, wildcards []string, problem 
 // (fields tagged `path:"…"`, `query:"…"`, `header:"…"`) and the JSON body
 // (every other field), then checked against its `validate` tags, then handed
 // to the policies ([RateLimit], [Timeout], [Bulkhead]) and the handler. The
-// response is JSON, or 204 No Content when it is [EmptyValue].
+// response is JSON; when it is [EmptyValue], it is 204 No Content, or the
+// redirect the handler asked for ([Redirect]).
 //
 // An endpoint is for what HTTP itself is about — a webhook a third party
 // calls. A business operation is a command or a query, exposed on its route
@@ -408,12 +410,13 @@ func (e *EndpointService[Req, Resp]) serve(a *App) http.Handler {
 	name := e.route(a)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, sp := e.requestSpan(a, w, r, name)
-		ctx, rs := withResponseState(ctx, a, r)
+		rs := &responseState{node: e.id, operation: e.operation(), redirects: e.redirects()}
+		ctx = withResponseState(ctx, a, r, rs)
 		ctx, out := e.handle(ctx, a, w, r, sp)
 		out.err = callerLeft(ctx, out.err)
 		// Cookies go out before the status line, errors included.
-		rs.write(ctx, w, a)
-		sp.attr("http.status", strconv.Itoa(e.answer(ctx, a, w, out)))
+		location := rs.write(ctx, w, a)
+		sp.attr("http.status", strconv.Itoa(e.answer(ctx, a, w, out, location)))
 		if sp.detailed() {
 			sp.replied(out.resp, out.err, e.pipe.noBody)
 		}
@@ -462,11 +465,36 @@ func (e *EndpointService[Req, Resp]) handle(ctx context.Context, a *App, w http.
 	return ctx, outcome[Resp]{resp: resp, err: err}
 }
 
-// answer writes what a request gets — 202 for a queued command's
-// exposure, the result or the error — and returns the status sent.
-func (e *EndpointService[Req, Resp]) answer(ctx context.Context, a *App, w http.ResponseWriter, out outcome[Resp]) int {
-	if e.accepted && out.err == nil {
+// operation is the node of the command or the query the endpoint exposes,
+// "" for none.
+func (e *EndpointService[Req, Resp]) operation() string {
+	if e.exposes == nil {
+		return ""
+	}
+	return e.exposes.base().id
+}
+
+// redirects says whether the handler may redirect the browser (ADR 0274).
+func (e *EndpointService[Req, Resp]) redirects() redirectRule {
+	switch {
+	case e.accepted:
+		return redirectQueued
+	case !e.pipe.noBody:
+		return redirectHasBody
+	}
+	return redirectAllowed
+}
+
+// answer writes what a request gets — 202 for a queued command's exposure,
+// the redirect to location the handler asked for, the result, or the error,
+// which wins over them all — and returns the status sent.
+func (e *EndpointService[Req, Resp]) answer(ctx context.Context, a *App, w http.ResponseWriter, out outcome[Resp], location string) int {
+	switch {
+	case out.err != nil:
+	case e.accepted:
 		return accepted(w)
+	case location != "":
+		return redirected(w, location)
 	}
 	return a.reply(ctx, w, out.resp, out.err, e.pipe.noBody)
 }
@@ -578,13 +606,16 @@ func (e *EndpointService[Req, Resp]) describe(a *App, out *model.Node) []model.E
 	}
 	path, _ := e.servedPath(a)
 	info := &model.EndpointInfo{
-		Method:   e.method,
-		Path:     path,
-		Expose:   expose,
-		Auth:     e.authMode(),
-		Access:   e.opts.access,
-		Request:  requestSchemaOf(reflect.TypeFor[Req]()),
-		Response: schemaOf(reflect.TypeFor[Resp]()),
+		Method:  e.method,
+		Path:    path,
+		Expose:  expose,
+		Auth:    e.authMode(),
+		Access:  e.opts.access,
+		Request: requestSchemaOf(reflect.TypeFor[Req]()),
+	}
+	// No body, no schema: a 202, a 204 or a redirect is not an empty object.
+	if !answersNothing[Resp]() {
+		info.Response = schemaOf(reflect.TypeFor[Resp]())
 	}
 	if e.impl != nil {
 		info.Implements = e.impl.base().id

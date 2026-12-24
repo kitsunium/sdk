@@ -2946,7 +2946,9 @@ types:
       - doc: Request is the input type.
         name: Request
         type: "*SchemaMessage"
-      - doc: Response is the output type.
+      - doc: |-
+          Response is the output type, nil when the endpoint answers no body — the
+          framework's Empty —: a 202, a 204 or a redirect (303).
         name: Response
         type: "*SchemaMessage"
       - doc: |-

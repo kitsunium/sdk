@@ -2798,7 +2798,8 @@ type EndpointSpec struct {
 	Auth       string            `json:"auth,omitempty"`
 	// Request is the input type.
 	Request    *SchemaMessage    `json:"request,omitempty"`
-	// Response is the output type.
+	// Response is the output type, nil when the endpoint answers no body — the
+	// framework's Empty —: a 202, a 204 or a redirect (303).
 	Response   *SchemaMessage    `json:"response,omitempty"`
 	// Pipeline lists the mechanics a request goes through before the
 	// handler, in order.

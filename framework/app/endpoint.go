@@ -7,7 +7,8 @@ import (
 )
 
 // Empty is the request or the response of an endpoint that has none. An
-// endpoint answering EmptyValue replies 204 No Content.
+// endpoint answering EmptyValue replies 204 No Content, or the redirect its
+// handler asked for ([Redirect]).
 type Empty = iapp.EmptyValue
 
 // Endpoint is an HTTP endpoint with a typed request and a typed response.

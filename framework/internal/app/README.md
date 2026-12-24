@@ -409,6 +409,8 @@ Package app — the ports the workflow engine reaches a store through.
 - [func ReadModel\(\) StoreConfigurer](<#ReadModel>)
 - [func ReadOnly\(\) TransactOption](<#ReadOnly>)
 - [func RecordsOf\(ctx context.Context, store string\) \(RecordsService, error\)](<#RecordsOf>)
+- [func Redirect\(ctx context.Context, path string\) error](<#Redirect>)
+- [func RedirectExternal\(ctx context.Context, address string\) error](<#RedirectExternal>)
 - [func RegisterConfigFormat\(ext string, format string\)](<#RegisterConfigFormat>)
 - [func RepeatableRead\(\) TransactOption](<#RepeatableRead>)
 - [func Replace\[Req, Resp any\]\(op Operation\[Req, Resp\], fn func\(context.Context, Req\) \(Resp, error\)\) AppConfigurer](<#Replace>)
@@ -1096,6 +1098,15 @@ const CodeRecordsKeys errs.Code = 262733
 The framework's own failures carry SDK error codes in 0.4.2.\* — layer 4 is the framework's, PP 2 this package (ADR 0147 §3) — so a product keeps the whole application range 0x40–0x7F for its own codes. Match them with errs.HasCode. Their Public text is the only part that may reach a caller; none of them is a 4xx, so a caller only ever reads "internal error".
 
 Code `0.4.2.77`
+
+<a name="CodeRedirectRefused"></a>
+```go
+const CodeRedirectRefused errs.Code = 262749
+```
+
+CodeRedirectRefused refuses a redirect ([Redirect](#Redirect), [RedirectExternal](#RedirectExternal)): an address a browser would not read as the call says — a path that leaves this site, an address that is neither https nor on this machine —, an endpoint whose response is not Empty, or a queued command, answered before it runs. The address is never named.
+
+Code `0.4.2.93`
 
 <a name="CodeRenameFailed"></a>
 ```go
@@ -3104,6 +3115,34 @@ func Screen(ctx context.Context, w app.Written) error {
 	record, err := recs.Get(ctx, w.Key)
 ```
 
+<a name="Redirect"></a>
+## func [Redirect](<https://github.com/kitsunium/sdk/blob/main/framework/internal/app/request.go>)
+
+```go
+func Redirect(ctx context.Context, path string) error
+```
+
+Redirect answers the request ctx serves with a redirect to path, a path of this site with its query: 303 See Other without a body, whatever the endpoint's method, so that the browser follows it with a GET. The cookies the handler set go with it.
+
+```
+return app.EmptyValue{}, app.Redirect(ctx, "/home")
+```
+
+A path a browser could read as another site is refused with an [Invalid](#Invalid) carrying [CodeRedirectRefused](#CodeRedirectRefused), never repaired: one that does not begin with a single "/", or that holds a backslash, a space, a control character or anything else that is not printable ASCII — escape it first. The handler returns that error. The refusal does not name the path, which may come from the request.
+
+Only an endpoint whose response is [EmptyValue](#EmptyValue) redirects — or a command or a query exposed on a route, with that result —: any other describes a JSON response, and is refused. So is a queued command, answered 202 before it runs. The last redirect accepted wins, an error the handler returns wins over it, and an operation called in process has no response: its redirect is dropped.
+
+<a name="RedirectExternal"></a>
+## func [RedirectExternal](<https://github.com/kitsunium/sdk/blob/main/framework/internal/app/request.go>)
+
+```go
+func RedirectExternal(ctx context.Context, address string) error
+```
+
+RedirectExternal is [Redirect](#Redirect) to another site: the sign-in page of an identity provider, say. address is a whole https address, or an http one on this machine — localhost, 127.0.0.0/8, ::1 — for development; it names a host and no user, in printable ASCII. Any other is refused, with [CodeRedirectRefused](#CodeRedirectRefused), as the product's own failure.
+
+Never give it an address taken from the request: whoever wrote the link would choose where the browser goes. A page to return to is a path, given to [Redirect](#Redirect).
+
 <a name="RegisterConfigFormat"></a>
 ## func [RegisterConfigFormat](<https://github.com/kitsunium/sdk/blob/main/framework/internal/app/setting.go>)
 
@@ -3997,7 +4036,7 @@ DispatchAt queues a dispatch of the queued command that its consumer handles no 
 func (*Command) Expose(route string, opts ...ExposeConfigurer) *Command[C, R]
 ```
 
-Expose declares an endpoint that dispatches the command, on route — "METHOD /path/{param}" — with the options an endpoint takes ([RateLimitPerClient](#RateLimitPerClient), [MaxBody](#MaxBody), [Name](#Name)). It is an endpoint, named after the command — [Name](#Name) for a second exposure —, its request decoded as strictly as any, authenticated when the command asks for a user; the rest — validation, key, authorization — is the command's, so an exposed dispatch and an in-process one are checked alike. It answers 200 with the result, 204 for [EmptyValue](#EmptyValue), 202 for a queued command.
+Expose declares an endpoint that dispatches the command, on route — "METHOD /path/{param}" — with the options an endpoint takes ([RateLimitPerClient](#RateLimitPerClient), [MaxBody](#MaxBody), [Name](#Name)). It is an endpoint, named after the command — [Name](#Name) for a second exposure —, its request decoded as strictly as any, authenticated when the command asks for a user; the rest — validation, key, authorization — is the command's, so an exposed dispatch and an in-process one are checked alike. It answers 200 with the result; for [EmptyValue](#EmptyValue), 204 or the redirect the handler asked for ([Redirect](#Redirect)); 202 for a queued command.
 
 An exposed command says who may run it: a permission ([Command.Allow](#Command.Allow)), a rule ([Command.Authorize](#Command.Authorize)), or, when it declares neither, a marker that it is open on purpose — [Anyone](#Anyone), or [AnyUser](#AnyUser) for any signed-in user. The start refuses an exposure that says none of them. A command nobody exposes is internal: the code that needs it dispatches it.
 
@@ -4163,7 +4202,7 @@ type Edit struct {
 <a name="EmptyValue"></a>
 ## type [EmptyValue](<https://github.com/kitsunium/sdk/blob/main/framework/internal/app/endpoint.go>)
 
-EmptyValue is the request or the response of an endpoint that has none. An endpoint answering EmptyValue replies 204 No Content.
+EmptyValue is the request or the response of an endpoint that has none. An endpoint answering EmptyValue replies 204 No Content, or the redirect its handler asked for ([Redirect](#Redirect)).
 
 ```go
 type EmptyValue struct{}
@@ -4944,7 +4983,7 @@ Authorize gives the query a rule that needs the data: fn sees the input and, thr
 func (*Query) Expose(route string, opts ...ExposeConfigurer) *Query[Q, R]
 ```
 
-Expose declares an endpoint that asks the query, on route, with the options an endpoint takes ([RateLimitPerClient](#RateLimitPerClient), [MaxBody](#MaxBody), [Name](#Name)): named after the query, authenticated when the query asks for a user, the rest of the pipeline the query's. It answers 200 with the result, 204 for [EmptyValue](#EmptyValue).
+Expose declares an endpoint that asks the query, on route, with the options an endpoint takes ([RateLimitPerClient](#RateLimitPerClient), [MaxBody](#MaxBody), [Name](#Name)): named after the query, authenticated when the query asks for a user, the rest of the pipeline the query's. It answers 200 with the result; for [EmptyValue](#EmptyValue), 204 or the redirect the handler asked for ([Redirect](#Redirect)).
 
 An exposed query says who may ask it: a permission ([Query.Allow](#Query.Allow)), a rule ([Query.Authorize](#Query.Authorize)), or, when it declares neither, a marker that it is open on purpose — [Anyone](#Anyone), or [AnyUser](#AnyUser) for any signed-in user. The start refuses an exposure that says none of them. A query nobody exposes is internal: the code that needs it asks it.
 
@@ -5231,7 +5270,7 @@ Cron declares a job that runs on a five-field POSIX cron expression, in the proc
 func (*Service) Endpoint[Req, Resp any](route string, handler func(context.Context, Req) (Resp, error), opts ...EndpointConfigurer) *EndpointService[Req, Resp]
 ```
 
-Endpoint declares an HTTP endpoint on route — "METHOD /path/{param}" — run by handler. The request is decoded from the path, the query, the headers (fields tagged \`path:"…"\`, \`query:"…"\`, \`header:"…"\`) and the JSON body (every other field), then checked against its \`validate\` tags, then handed to the policies ([RateLimit](#RateLimit), [Timeout](#Timeout), [Bulkhead](#Bulkhead)) and the handler. The response is JSON, or 204 No Content when it is [EmptyValue](#EmptyValue).
+Endpoint declares an HTTP endpoint on route — "METHOD /path/{param}" — run by handler. The request is decoded from the path, the query, the headers (fields tagged \`path:"…"\`, \`query:"…"\`, \`header:"…"\`) and the JSON body (every other field), then checked against its \`validate\` tags, then handed to the policies ([RateLimit](#RateLimit), [Timeout](#Timeout), [Bulkhead](#Bulkhead)) and the handler. The response is JSON; when it is [EmptyValue](#EmptyValue), it is 204 No Content, or the redirect the handler asked for ([Redirect](#Redirect)).
 
 An endpoint is for what HTTP itself is about — a webhook a third party calls. A business operation is a command or a query, exposed on its route ([Command.Expose](#Command.Expose), [Query.Expose](#Query.Expose)), and run in process by the code that needs it ([Command.Dispatch](#Command.Dispatch), [Query.Ask](#Query.Ask)).
 

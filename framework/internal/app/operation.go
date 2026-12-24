@@ -145,7 +145,7 @@ func (p *pipeline[Req, Resp]) call(ctx context.Context, a *App, n node, req Req)
 	if fn := replaced[Req, Resp](ctx, a, n); fn != nil {
 		handler = fn
 	}
-	return handler(ctx, req)
+	return handler(answering(ctx, n.base().id), req)
 }
 
 // panicked is the error a recovered panic answers: an internal error that

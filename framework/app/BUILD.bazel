@@ -87,6 +87,7 @@ alias(
 go_test(
     name = "app_test",
     srcs = [
+        "example_signin_test.go",
         "facade_external_test.go",
         "facade_generics_external_test.go",
         "facade_sync_external_test.go",
@@ -94,17 +95,25 @@ go_test(
         "gen_api_test.go",
         "initgraph_external_test.go",
         "notrace_external_test.go",
+        "signin_external_test.go",
     ],
     # facade_sync_external_test.go reads the facade's and the implementation's sources.
     data = glob(["*.go"]) + ["//framework/internal/app:audit_srcs"],  # keep
     deps = [
         ":app",
+        "//framework/app/jobs",
+        "//framework/app/server",
+        "//framework/app/studio",
         "//framework/internal/app",
         "//framework/model",
         "//pkg/v1/clock",
+        "//pkg/v1/crypto",
         "//pkg/v1/errs",
         "//pkg/v1/observe/logger",
         "//pkg/v1/observe/metrics",
+        "//pkg/v1/security/oidc",
         "//pkg/v1/security/secret",
+        "//pkg/v1/security/session",
+        "//pkg/v1/security/token",
     ],
 )

@@ -97,8 +97,8 @@ func (q *Query[Q, R]) Authorize(fn func(context.Context, Q) error) *Query[Q, R] 
 // Expose declares an endpoint that asks the query, on route, with the
 // options an endpoint takes ([RateLimitPerClient], [MaxBody], [Name]): named
 // after the query, authenticated when the query asks for a user, the rest
-// of the pipeline the query's. It answers 200 with the result, 204 for
-// [EmptyValue].
+// of the pipeline the query's. It answers 200 with the result; for
+// [EmptyValue], 204 or the redirect the handler asked for ([Redirect]).
 //
 // An exposed query says who may ask it: a permission ([Query.Allow]), a rule
 // ([Query.Authorize]), or, when it declares neither, a marker that it is

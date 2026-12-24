@@ -32,6 +32,45 @@ func ClearCookie(ctx context.Context, name string) {
 	iapp.ClearCookie(ctx, name)
 }
 
+// Redirect answers the request ctx serves with a redirect to path, a path of
+// this site with its query: 303 See Other without a body, whatever the
+// endpoint's method, so that the browser follows it with a GET. The cookies
+// the handler set go with it.
+//
+//	return app.Empty{}, app.Redirect(ctx, "/home")
+//
+// A path a browser could read as another site is refused with an [Invalid]
+// carrying [CodeRedirectRefused], never repaired: one that does not begin
+// with a single "/", or that holds a backslash, a space, a control character
+// or anything else that is not printable ASCII — escape it first. The handler
+// returns that error. The refusal does not name the path, which may come from
+// the request.
+//
+// Only an endpoint whose response is [Empty] redirects — or a command
+// or a query exposed on a route, with that result —: any other describes a
+// JSON response, and is refused. So is a queued command, answered 202 before
+// it runs. The last redirect accepted wins, an error the handler returns wins
+// over it, and an operation called in process has no response: its redirect
+// is dropped.
+func Redirect(ctx context.Context, path string) error {
+	//: the implementation is framework/internal/app's; this facade only forwards.
+	return iapp.Redirect(ctx, path)
+}
+
+// RedirectExternal is [Redirect] to another site: the sign-in page of an
+// identity provider, say. address is a whole https address, or an http one on
+// this machine — localhost, 127.0.0.0/8, ::1 — for development; it names a
+// host and no user, in printable ASCII. Any other is refused, with
+// [CodeRedirectRefused], as the product's own failure.
+//
+// Never give it an address taken from the request: whoever wrote the link
+// would choose where the browser goes. A page to return to is a path, given
+// to [Redirect].
+func RedirectExternal(ctx context.Context, address string) error {
+	//: the implementation is framework/internal/app's; this facade only forwards.
+	return iapp.RedirectExternal(ctx, address)
+}
+
 // ClientIP returns the address of the client of the request ctx serves: the
 // connection's peer, or — only when <PRODUCT>_TRUST_PROXY=on, and the peer is one
 // of the proxies <PRODUCT>_TRUSTED_PROXIES lists — the first address of

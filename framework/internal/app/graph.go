@@ -145,7 +145,8 @@ func stateEnums(services []*Service) map[string][]string {
 }
 
 // schemasOf are the schemas a node carries: an endpoint's request and
-// response, a store's entity, a topic's message.
+// response — nil when it answers no body —, a store's entity, a topic's
+// message.
 func schemasOf(n *model.Node) []*model.Schema {
 	var out []*model.Schema
 	if n.Endpoint != nil {
