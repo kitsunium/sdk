@@ -15276,7 +15276,7 @@ sequences:
       - return: |-
           http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
           		ctx, sp := e.requestSpan(a, w, r, name)
-          		rs := &responseState{node: e.id, operation: e.operation(), noBody: e.pipe.noBody, queued: e.accepted}
+          		rs := &responseState{node: e.id, operation: e.operation(), redirects: e.redirects()}
           		ctx = withResponseState(ctx, a, r, rs)
           		ctx, out := e.handle(ctx, a, w, r, sp)
           		out.err = callerLeft(ctx, out.err)
@@ -15377,6 +15377,17 @@ sequences:
             - return: "\"\""
           when: e.exposes == nil
       - return: e.exposes.base().id
+  - of: (*EndpointService).redirects
+    steps:
+      - switch:
+          cases:
+            - case: e.accepted
+              do:
+                - return: redirectQueued
+            - case: "!e.pipe.noBody"
+              do:
+                - return: redirectHasBody
+      - return: redirectAllowed
   - of: (*EndpointService).answer
     participants:
       - id: caller
@@ -42303,17 +42314,15 @@ sequences:
         kind: actor
       - id: Redirect
         kind: self
-      - id: Invalid(public).Wrap
+      - id: Invalid(notOfThisSite).Wrap
         kind: internal
       - id: redirectTo
         kind: internal
     steps:
       - opt:
           do:
-            - leaf: a const or type declaration in a body
-              stmt: const public = "the redirect is not to a path of this site"
-            - return: Invalid(public).Wrap(failure(CodeRedirectRefused, "REDIRECT_PATH", public, nil))
-              to: Invalid(public).Wrap
+            - return: Invalid(notOfThisSite).Wrap(failure(CodeRedirectRefused, "REDIRECT_PATH", notOfThisSite, nil))
+              to: Invalid(notOfThisSite).Wrap
           when: "!isSitePath(path)"
       - return: redirectTo(ctx, path)
         to: redirectTo
@@ -42585,16 +42594,18 @@ sequences:
       - id: failure
         kind: internal
     steps:
-      - opt:
-          do:
-            - return: "failure(CodeRedirectRefused, \"REDIRECT_QUEUED\", \"a queued command is answered before it runs: it cannot redirect\", nil)"
-              to: failure
-          when: rs.queued
-      - opt:
-          do:
-            - return: failure(CodeRedirectRefused, "REDIRECT_RESPONSE", "an endpoint that declares a response cannot redirect", nil)
-              to: failure
-          when: "!rs.noBody"
+      - switch:
+          cases:
+            - case: redirectQueued
+              do:
+                - return: "failure(CodeRedirectRefused, \"REDIRECT_QUEUED\", \"a queued command is answered before it runs: it cannot redirect\", nil)"
+                  to: failure
+            - case: redirectHasBody
+              do:
+                - return: failure(CodeRedirectRefused, "REDIRECT_RESPONSE", "an endpoint that declares a response cannot redirect", nil)
+                  to: failure
+            - case: redirectAllowed
+          "on": rs.redirects
       - lock:
           mutex: rs.mu
       - opt:
@@ -42635,7 +42646,7 @@ sequences:
       - id: context
         kind: stdlib
     steps:
-      - return: "context.WithValue(ctx, responseKey{}, &responseState{node: node, queued: true, sealed: true})"
+      - return: "context.WithValue(ctx, responseKey{}, &responseState{node: node, redirects: redirectQueued, sealed: true})"
         to: context
   - of: redirected
     participants:

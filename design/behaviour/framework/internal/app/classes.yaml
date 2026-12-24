@@ -1639,6 +1639,25 @@ constants:
     name: maxUserAgent
   - grouped: true
     items:
+      - doc: redirectAllowed is an endpoint whose response is Empty.
+        name: redirectAllowed
+        type: redirectRule
+        value: iota
+      - doc: redirectHasBody is an endpoint that declares a response.
+        name: redirectHasBody
+      - doc: |-
+          redirectQueued is a queued command: its answer, 202, does not wait for
+          the handler.
+        name: redirectQueued
+    name: redirectAllowed
+  - doc: notOfThisSite is what a refused path answers its caller.
+    items:
+      - name: notOfThisSite
+        type: string
+        value: "\"the redirect is not to a path of this site\""
+    name: notOfThisSite
+  - grouped: true
+    items:
       - doc: requestIDHeader carries a request's identifier, in and out.
         name: requestIDHeader
         type: string
@@ -3038,6 +3057,7 @@ files:
       - (*EndpointService).requestSpan
       - (*EndpointService).handle
       - (*EndpointService).operation
+      - (*EndpointService).redirects
       - (*EndpointService).answer
       - (*App).reply
       - callerLeft
@@ -4608,6 +4628,9 @@ files:
       - discardLogger
       - responseState
       - responseKey
+      - redirectRule
+      - redirectAllowed
+      - notOfThisSite
       - SetCookie
       - ClearCookie
       - Redirect
@@ -17401,6 +17424,10 @@ types:
         name: operation
         recv: e *EndpointService[Req, Resp]
         results: string
+      - doc: redirects says whether the handler may redirect the browser (ADR 0274).
+        name: redirects
+        recv: e *EndpointService[Req, Resp]
+        results: redirectRule
       - doc: |-
           answer writes what a request gets — 202 for a queued command's exposure,
           the redirect to location the handler asked for, the result, or the error,
@@ -22421,12 +22448,9 @@ types:
           the query it exposes, "" for none: they alone may redirect.
         name: operation
         type: string
-      - doc: noBody is set when the endpoint's response is Empty.
-        name: noBody
-        type: bool
-      - doc: queued is set when the answer, 202, does not wait for the handler.
-        name: queued
-        type: bool
+      - doc: redirects says whether they may, or why not.
+        name: redirects
+        type: redirectRule
       - name: clientIP
         type: string
       - name: userAgent
@@ -22446,7 +22470,7 @@ types:
         name: write
         params: ctx context.Context, w http.ResponseWriter, a *App
         recv: rs *responseState
-        results: location string
+        results: string
       - doc: |-
           answeredBy reports whether node is the operation the request is for: an
           operation it calls in process has no response of its own.
@@ -22462,6 +22486,12 @@ types:
     name: responseState
   - kind: struct
     name: responseKey
+  - doc: |-
+      redirectRule says whether what a request is for may redirect it, decided by
+      its declaration.
+    kind: named
+    name: redirectRule
+    underlying: uint8
   - doc: |-
       requestKey carries what the HTTP middleware knows of the request a context
       serves.
