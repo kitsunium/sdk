@@ -20,7 +20,7 @@ is the maintainer's half.
 |---|---|
 | `doc.go` | the package comment — kit writes it from the design (ADR 0167): the fragments `codes.go`, `constants.go`, `constructors.go` and `sentinels.go` held, joined in file-name order when their declarations moved to `gen_facade.go` (ADR 0166), then the package doc proper |
 | `token.go` | `PrivateClaim` / `SetPrivateClaim` |
-| `gen_facade.go` | kit's, from `design/security/token.yaml`'s `facade:` (ADR 0166): the type aliases (`Algorithm`, `Claims`, `Issuer`, `Verifier`, `VerifierInto`, `VerifyScratch`, `ClaimsBuf`, `ClaimState`, `TextClaim`, `TimeClaim`, the four `*Config`, `Key` / `JWK` / `JWKSet` / `KeyType` / `Curve`), `NewClaims`, `NewClaimsBuf`, the four `Algorithm*` values, the seven `Claim*` names, the three `ClaimsBuf*Cap` bounds, the four `ClaimState` values (`ClaimAbsent`, `ClaimWrongType`, `ClaimInvalid`, `ClaimOK`), the three `Text*` and three `Time*` claim names and the JWK vocabulary (three `KeyType*`, four `Curve*`), the ten issuer/verifier `New*` forwarders and the three JWK loaders `ParseJWK` / `ParseJWKSet` / `NewJWKSet`, the 32 verdict vars re-exported from `core/security/token` (all 26 token verdicts, ADR 0160) and `core/crypto/key/jwk` (the six `JWK*` parse refusals), and the 32 `Code*` constants re-exported for `errs.HasCode` |
+| `gen_facade.go` | kit's, from `design/security/token.yaml`'s `facade:` (ADR 0166): the type aliases (`Algorithm`, `Claims`, `Issuer`, `Verifier`, `VerifierInto`, `VerifyScratch`, `ClaimsBuf`, `ClaimState`, `TextClaim`, `TimeClaim`, the four `*Config`, `Key` / `JWK` / `JWKSet` / `KeyType` / `Curve`), `NewClaims`, `NewClaimsBuf`, the five `Algorithm*` values, the seven `Claim*` names, the three `ClaimsBuf*Cap` bounds, the four `ClaimState` values (`ClaimAbsent`, `ClaimWrongType`, `ClaimInvalid`, `ClaimOK`), the three `Text*` and three `Time*` claim names and the JWK vocabulary (four `KeyType*`, four `Curve*`), the eleven issuer/verifier `New*` forwarders and the three JWK loaders `ParseJWK` / `ParseJWKSet` / `NewJWKSet`, the 33 verdict vars re-exported from `core/security/token` (all 26 token verdicts, ADR 0160) and `core/crypto/key/jwk` (the seven `JWK*` parse refusals), and the 33 `Code*` constants re-exported for `errs.HasCode` |
 | `verify_into_external_test.go` | the allocation-free path through public names only — the `VerifierInto` assertion, a scratch, a buffer, the states and `CodeScratchForeign` — and `ExampleVerifierInto`, which the README carries |
 
 ## Why the codes are re-exported
@@ -56,7 +56,7 @@ D2 has the relying party fetch the document and hand it over.
 
 `ParseJWK` / `ParseJWKSet` / `NewJWKSet` are one-line delegates onto
 `jwk.Parse` / `jwk.ParseSet` / `jwk.NewSet`, so the one validating entry point
-stays the only one. The six parse refusals (`0.3.42.1`–`.6`) are re-exported as
+stays the only one. The seven parse refusals (`0.3.42.1`–`.6` and `.12`) are re-exported as
 `JWK*` / `CodeJWK*` — prefixed, because `Malformed` and `KeyNotFound` already
 name TOKEN verdicts in this package. The other five `0.3.42.*` sentinels
 (`NoPublicForm` .7, `NoPrivateMaterial` .8, `TypeMismatch` .9, `KeyNotFound`
@@ -64,7 +64,7 @@ name TOKEN verdicts in this package. The other five `0.3.42.*` sentinels
 aliased types — and are not re-exported.
 
 `KeyType` and `Curve` alias `jwk.Type` and `jwk.Curve`, the types `JWK.Kty` and
-`JWK.Crv` return, and the seven `KeyType*` / `Curve*` constants are their values.
+`JWK.Crv` return, and the eight `KeyType*` / `Curve*` constants are their values.
 They are here for the same reason as the loaders (#259): the methods were public
 through the `JWK` alias while their result types were not, so a consumer could
 compare `Kty()` with a string literal and could not declare a variable, a field

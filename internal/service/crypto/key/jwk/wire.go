@@ -25,6 +25,8 @@ type keyJSON struct {
 	Y      string   `json:"y,omitempty"`
 	D      string   `json:"d,omitempty"`
 	K      string   `json:"k,omitempty"`
+	N      string   `json:"n,omitempty"`
+	E      string   `json:"e,omitempty"`
 }
 
 // setJSON is the RFC 7517 §5 JWK Set envelope, used in both directions: members

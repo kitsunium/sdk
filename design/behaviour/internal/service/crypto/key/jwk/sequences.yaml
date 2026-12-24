@@ -697,6 +697,8 @@ sequences:
         kind: actor
       - id: KeyValue.publicWire
         kind: self
+      - id: k.rsaWire
+        kind: internal
       - id: b64Encode
         kind: internal
     steps:
@@ -719,6 +721,11 @@ sequences:
           		Use: k.use, Alg: k.alg, KeyOps: k.keyOps,
           		X: b64Encode(k.x),
           	}
+      - opt:
+          do:
+            - return: k.rsaWire(raw)
+              to: k.rsaWire
+          when: k.kty == TypeRSA
       - opt:
           do:
             - set: raw.Y
@@ -842,6 +849,8 @@ sequences:
         kind: internal
       - id: k.thumbprintOKP
         kind: internal
+      - id: k.thumbprintRSA
+        kind: internal
       - id: k.thumbprintOct
         kind: internal
     steps:
@@ -859,6 +868,10 @@ sequences:
               do:
                 - return: k.thumbprintOKP()
                   to: k.thumbprintOKP
+            - case: TypeRSA
+              do:
+                - return: k.thumbprintRSA()
+                  to: k.thumbprintRSA
             - case: TypeOct
               do:
                 - return: k.thumbprintOct()
@@ -971,6 +984,8 @@ sequences:
         kind: internal
       - id: parseOct
         kind: internal
+      - id: parseRSA
+        kind: internal
     steps:
       - opt:
           do:
@@ -1000,6 +1015,10 @@ sequences:
               do:
                 - return: parseOct(base, raw)
                   to: parseOct
+            - case: TypeRSA
+              do:
+                - return: parseRSA(base, raw)
+                  to: parseRSA
             - default: true
               do:
                 - return: KeyValue{}, corejwk.UnsupportedKeyType
@@ -1182,6 +1201,183 @@ sequences:
         to: holdPrivate
         value: holdPrivate(secret)
       - return: base, nil
+  - of: parseRSA
+    participants:
+      - id: caller
+        kind: actor
+      - id: parseRSA
+        kind: self
+      - id: b64DecodeUint
+        kind: internal
+      - id: checkRSABounds
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: KeyValue{}, corejwk.UnsupportedCurve
+          when: base.crv != ""
+      - opt:
+          do:
+            - return: |-
+                KeyValue{}, errs.Wrap(corejwk.UnsupportedKeyType, errs.WrapParams{},
+                			errs.String("why", "an RSA key is accepted in its public form only"))
+          when: raw.D != ""
+      - opt:
+          do:
+            - return: KeyValue{}, corejwk.MissingMember
+          when: raw.N == "" || raw.E == ""
+      - bind: modulus, nerr
+        eval: b64DecodeUint(raw.N)
+        to: b64DecodeUint
+      - opt:
+          do:
+            - return: KeyValue{}, nerr
+          when: nerr != nil
+      - bind: exponent, eerr
+        eval: b64DecodeUint(raw.E)
+        to: b64DecodeUint
+      - opt:
+          do:
+            - return: KeyValue{}, eerr
+          when: eerr != nil
+      - opt:
+          do:
+            - return: KeyValue{}, berr
+          init:
+            bind: berr
+            eval: checkRSABounds(modulus, exponent)
+            to: checkRSABounds
+          when: berr != nil
+      - set: base.x, base.y
+        value: modulus, exponent
+      - return: base, nil
+  - of: b64DecodeUint
+    participants:
+      - id: caller
+        kind: actor
+      - id: b64DecodeUint
+        kind: self
+      - id: b64Decode
+        kind: internal
+    steps:
+      - bind: decoded, derr
+        eval: b64Decode(member)
+        to: b64Decode
+      - opt:
+          do:
+            - return: nil, derr
+          when: derr != nil
+      - opt:
+          do:
+            - return: |-
+                nil, errs.Wrap(corejwk.InvalidEncoding, errs.WrapParams{},
+                			errs.String("why", "the integer has a leading zero octet"))
+          when: len(decoded) == 0 || decoded[0] == 0
+      - return: decoded, nil
+  - of: checkRSABounds
+    participants:
+      - id: caller
+        kind: actor
+      - id: checkRSABounds
+        kind: self
+      - id: new(big.Int).SetBytes(modulus).BitLen
+        kind: value
+      - id: errs
+        kind: package
+      - id: new(big.Int).SetBytes
+        kind: value
+    steps:
+      - bind: bits
+        eval: new(big.Int).SetBytes(modulus).BitLen()
+        to: new(big.Int).SetBytes(modulus).BitLen
+      - opt:
+          do:
+            - return: |-
+                errs.Wrap(corejwk.OutOfBounds, errs.WrapParams{},
+                			errs.String("member", "n"), errs.Int("bits", bits))
+              to: errs
+          when: bits < MinRSAModulusBits || bits > MaxRSAModulusBits
+      - opt:
+          do:
+            - return: |-
+                errs.Wrap(corejwk.OutOfBounds, errs.WrapParams{},
+                			errs.String("member", "n"), errs.String("why", "the modulus is even"))
+              to: errs
+          when: modulus[len(modulus)-1]&1 == 0
+      - bind: value
+        eval: new(big.Int).SetBytes(exponent)
+        to: new(big.Int).SetBytes
+      - opt:
+          do:
+            - return: |-
+                errs.Wrap(corejwk.OutOfBounds, errs.WrapParams{},
+                			errs.String("member", "e"))
+              to: errs
+          when: |-
+            !value.IsInt64() || value.Int64() < minRSAExponent ||
+            		value.Int64() > maxRSAExponent || value.Bit(0) == 0
+      - return: nil
+  - of: FromRSAPublic
+    participants:
+      - id: caller
+        kind: actor
+      - id: FromRSAPublic
+        kind: self
+      - id: checkRSABounds
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: KeyValue{}, corejwk.MissingMember
+          when: pub == nil || pub.N == nil || pub.N.Sign() <= 0 || pub.E <= 0
+      - bind: modulus, exponent
+        eval: pub.N.Bytes(), big.NewInt(int64(pub.E)).Bytes()
+      - opt:
+          do:
+            - return: KeyValue{}, berr
+          init:
+            bind: berr
+            eval: checkRSABounds(modulus, exponent)
+            to: checkRSABounds
+          when: berr != nil
+      - return: "KeyValue{kty: TypeRSA, x: modulus, y: exponent}, nil"
+  - of: KeyValue.RSAPublic
+    steps:
+      - opt:
+          do:
+            - return: nil, corejwk.TypeMismatch
+          when: k.kty != TypeRSA
+      - return: |-
+          &rsa.PublicKey{
+          		N: new(big.Int).SetBytes(k.x),
+          		E: int(new(big.Int).SetBytes(k.y).Int64()),
+          	}, nil
+  - of: KeyValue.rsaWire
+    steps:
+      - opt:
+          do:
+            - return: keyJSON{}, corejwk.MissingMember
+          when: len(k.y) == 0
+      - set: raw.X
+        value: "\"\""
+      - set: raw.N, raw.E
+        value: b64Encode(k.x), b64Encode(k.y)
+      - return: raw, nil
+  - of: KeyValue.thumbprintRSA
+    participants:
+      - id: caller
+        kind: actor
+      - id: KeyValue.thumbprintRSA
+        kind: self
+      - id: jcs
+        kind: package
+    steps:
+      - opt:
+          do:
+            - return: nil, corejwk.MissingMember
+          when: len(k.x) == 0 || len(k.y) == 0
+      - return: "jcs.Marshal(map[string]string{\"e\": b64Encode(k.y), \"kty\": \"RSA\", \"n\": b64Encode(k.x)})"
+        to: jcs
   - of: NewSet
     steps:
       - return: "Set{keys: slices.Clone(keys)}"

@@ -112,7 +112,7 @@ func TestParseRejects(t *testing.T) {
 		{"null with whitespace around it", " null\n", corejwk.CodeJWKMalformed},
 		{"kty absent", `{"crv":"P-256","x":"` + ecXCoord + `","y":"` + ecXCoord + `"}`, corejwk.CodeJWKMissingMember},
 		{"kty empty", `{"kty":"","crv":"P-256"}`, corejwk.CodeJWKMissingMember},
-		{"RSA is not modelled", `{"kty":"RSA","n":"AQAB","e":"AQAB"}`, corejwk.CodeJWKUnsupportedKeyType},
+		{"a toy RSA key", `{"kty":"RSA","n":"AQAB","e":"AQAB"}`, corejwk.CodeJWKOutOfBounds},
 		{"unknown kty", `{"kty":"nonsense"}`, corejwk.CodeJWKUnsupportedKeyType},
 		{"unknown EC curve", `{"kty":"EC","crv":"P-192","x":"` + ecXCoord + `","y":"` + ecXCoord + `"}`, corejwk.CodeJWKUnsupportedCurve},
 		{"EC crv absent", `{"kty":"EC","x":"` + ecXCoord + `","y":"` + ecXCoord + `"}`, corejwk.CodeJWKUnsupportedCurve},

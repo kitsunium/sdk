@@ -2297,6 +2297,10 @@ codes:
     const: CodeJWKAmbiguousKid
     hex: "0x00_03_2A_0B"
     package: internal/core/crypto/key/jwk
+  - code: "0.3.42.12"
+    const: CodeJWKOutOfBounds
+    hex: "0x00_03_2A_0C"
+    package: internal/core/crypto/key/jwk
   - code: "0.3.43.1"
     const: CodeInvalidExpression
     hex: "0x00_03_2B_01"

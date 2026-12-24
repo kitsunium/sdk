@@ -1919,7 +1919,7 @@
       "dir": "service/security/token",
       "layer": "service",
       "family": "security",
-      "doc": "Package token — one JWK Set member, with its binding already derived.\n\nPackage token — the three numeric limits a verification policy resolves.\n\nPackage token — the claims <-> JSON conversion shared by both formats.\n\nJWT and PASETO agree on the seven registered claim NAMES and disagree on\ntheir value encodings: JWT writes NumericDate (RFC 7519 §2) and allows \"aud\"\nto be a string or an array of strings; PASETO writes RFC 3339 timestamps and\nallows exactly one audience. So the traversal is written once and the two\nencodings are a [claimShape] each — rather than two claim decoders that\nwould drift apart on everything except the part that actually differs.\n\nPackage token — the one-pass, string-aware JSON nesting counter.\n\nPackage token — the Ed25519 signing binding.\n\nPackage token — the bounded wire primitives every format here goes through:\nsegment splitting, strict base64url, JSON depth and duplicate-member checks,\nand PASETO's pre-authentication encoding.\n\nEvery function in this file runs on ATTACKER-CONTROLLED bytes before any key\nis touched, so each one is O(len(input)) with a bound checked first and no\nallocation proportional to a count the attacker chooses.\n\nPackage token — the ECDSA P-256 signing binding.\n\nPackage token — the HMAC-SHA-256 binding.\n\nPackage token — the JWT issuing policy.\n\nPackage token — the JWT/JOSE claim-value encoding.\n\nPackage token — JSON string rendering that cannot fail.\n\nencoding/json's Marshal returns an error no string or []string can ever\nproduce, and discarding it at a dozen call sites is how a real failure\nsomewhere else eventually gets discarded too. Rendering the two shapes this\npackage actually emits by hand removes the error channel instead of ignoring\nit — and removes a reflective encode from every mint.\n\nPackage token — verification against a JWK or a JWK Set.\n\nThis file holds the ONLY run-time algorithm selection in the package, and the\nselector is the KEY, never the token. A relying party fetched the key set\nfrom a publisher it trusts; the \"kty\"/\"crv\" members are that publisher's\nstatement about their own key, and deriving the algorithm from them is\nexactly as trustworthy as the key itself. Deriving it from the token's \"alg\"\nheader would be trusting the attacker's statement about the relying party's\nkey — which is algorithm confusion, spelled out.\n\nPackage token — JWS Compact Serialization (RFC 7515): the header, and the\nalgorithm gate every verifier runs before a key reaches a primitive.\n\nPackage token — the JWS compact issuer.\n\nPackage token — the parsed, not-yet-authenticated shape of a compact token.\n\nPackage token — the single-key JWS compact verifier.\n\nPackage token — the JWT constructor set: one per algorithm, each accepting\nonly the Go key type its algorithm can use.\n\nThat is not documentation. NewHS256Verifier's parameter is a\ncore/crypto.Key — a struct with an unexported field — so the classic\nconfusion bug, handing it an EC or RSA public key so the attacker can sign\nwith the public half, is a call that does not compile.\n\nPackage token — the algorithm-bound key contracts and their constructors.\n\nThis file is where algorithm confusion is made unwritable. Each binding\nholds ONE Go key type and reports ONE algorithm, and the bind* helpers below\nare the only way to build one. There is no `bind(alg, []byte)`, because a\nfunction that takes an algorithm name and a bag of bytes is a function whose\ncaller can be talked into passing a public key where a shared secret goes.\n\nPackage token — PASETO v4.public: the constructors and the scheme gate.\n\nPASETO is the format that answers the question \"what if the algorithm were\nnot negotiable\". Its header is a version and a purpose — \"v4.public.\" —\nbaked into the signed bytes through the pre-authentication encoding, so\nthere is no \"alg\" field to substitute and algorithm confusion has nothing to\ngrip. This implementation still binds the key type at construction, because\nthe property should hold for the same reason on both formats rather than by\naccident on one of them.\n\nOnly v4.public ships. See the package CLAUDE.md §PASETO for v4.local.\n\nPackage token — the PASETO v4.public issuer.\n\nPackage token — the PASETO v4.public issuing policy.\n\nPackage token — the PASETO claim-value encoding.\n\nPackage token — the PASETO v4.public verifier.\n\nPackage token — the PASETO v4.public verification policy.\n\nPackage token — the validated, defaults-applied form of a verification\nconfig, so the checks run once at construction rather than once per token.\n\nPackage token implements the two concrete security-token formats behind the\ncore/security/token ports: JWT over JWS Compact Serialization (RFC 7519 + RFC 7515)\nand PASETO v4.public. It is stdlib-only and composes the SDK's own crypto\nschemes — HMAC-SHA-256 from service/crypto/mac/hmacsha2, Ed25519 from\nservice/crypto/sign/ed25519sig — so it adds no dependency to internal/service.\n\n# Algorithm confusion is prevented by the constructor set, not by a check\n\nThere is no NewVerifier(alg, key) here, and there is no verifier that reads\nthe token's \"alg\" header to decide what to do. There is one constructor per\nalgorithm, each accepting only the ONE Go type that algorithm can use:\n\n\tNewHS256Verifier(secret crypto.Key,     cfg VerifierConfig)\n\tNewES256Verifier(pub *ecdsa.PublicKey,  cfg VerifierConfig)\n\tNewEdDSAVerifier(pub ed25519.PublicKey, cfg VerifierConfig)\n\nThe textbook algorithm-confusion bug — an RSA/EC public key handed to\nHMAC-SHA-256 as a shared secret, so that anybody holding the public key can\nmint tokens — is a call that does not compile here: *ecdsa.PublicKey is not\na crypto.Key and never converts to one. Verification then compares the\nheader against the binding and refuses a mismatch with\ncoretoken.AlgorithmMismatch, before any key reaches any primitive.\n\n[NewVerifierFromJWK] and [NewSetVerifier] are the only places an algorithm is\nchosen at run time, and they choose it from the KEY's \"kty\"/\"crv\" — material\nthe relying party fetched from a trusted publisher — never from the token.\n\n# What is refused, always\n\n  - \"alg\":\"none\" in any capitalisation (RFC 7519 §6), with no option to\n    enable it: the core Algorithm enum has no value that spells it.\n  - a non-empty \"crit\" header (RFC 7515 §4.1.11).\n  - a token past the configured size, or claims past the configured nesting\n    depth, both checked before any decode.\n  - a repeated JSON member in the header or the claims (RFC 8725 §2.6).\n  - a token with no \"exp\", unless the profile opts out explicitly.\n\nSee the package CLAUDE.md for the RFC 8725 coverage table, including the\nsections this package does NOT address.\n\nPackage token — hosts compile-time interface assertions\n— keeping them out of the production\nsource so the runtime binary carries no diagnostic-only declarations.\n\nPackage token — the claim validation both formats share.\n\nEverything here runs AFTER the signature has verified, and that ordering is a\nsecurity property, not an implementation detail: reporting \"expired\" for a\ntoken whose signature was never checked tells an attacker what is inside a\nforgery, and hands the application a claim set it may log.\n\nPackage token — the JWT verification policy.\n"
+      "doc": "Package token — one JWK Set member, with its binding already derived.\n\nPackage token — the three numeric limits a verification policy resolves.\n\nPackage token — the claims <-> JSON conversion shared by both formats.\n\nJWT and PASETO agree on the seven registered claim NAMES and disagree on\ntheir value encodings: JWT writes NumericDate (RFC 7519 §2) and allows \"aud\"\nto be a string or an array of strings; PASETO writes RFC 3339 timestamps and\nallows exactly one audience. So the traversal is written once and the two\nencodings are a [claimShape] each — rather than two claim decoders that\nwould drift apart on everything except the part that actually differs.\n\nPackage token — the one-pass, string-aware JSON nesting counter.\n\nPackage token — the Ed25519 signing binding.\n\nPackage token — the bounded wire primitives every format here goes through:\nsegment splitting, strict base64url, JSON depth and duplicate-member checks,\nand PASETO's pre-authentication encoding.\n\nEvery function in this file runs on ATTACKER-CONTROLLED bytes before any key\nis touched, so each one is O(len(input)) with a bound checked first and no\nallocation proportional to a count the attacker chooses.\n\nPackage token — the ECDSA P-256 signing binding.\n\nPackage token — the HMAC-SHA-256 binding.\n\nPackage token — the JWT issuing policy.\n\nPackage token — the JWT/JOSE claim-value encoding.\n\nPackage token — JSON string rendering that cannot fail.\n\nencoding/json's Marshal returns an error no string or []string can ever\nproduce, and discarding it at a dozen call sites is how a real failure\nsomewhere else eventually gets discarded too. Rendering the two shapes this\npackage actually emits by hand removes the error channel instead of ignoring\nit — and removes a reflective encode from every mint.\n\nPackage token — verification against a JWK or a JWK Set.\n\nThis file holds the ONLY run-time algorithm selection in the package, and the\nselector is the KEY, never the token. A relying party fetched the key set\nfrom a publisher it trusts; the \"kty\"/\"crv\" members are that publisher's\nstatement about their own key, and deriving the algorithm from them is\nexactly as trustworthy as the key itself. Deriving it from the token's \"alg\"\nheader would be trusting the attacker's statement about the relying party's\nkey — which is algorithm confusion, spelled out.\n\nPackage token — JWS Compact Serialization (RFC 7515): the header, and the\nalgorithm gate every verifier runs before a key reaches a primitive.\n\nPackage token — the JWS compact issuer.\n\nPackage token — the parsed, not-yet-authenticated shape of a compact token.\n\nPackage token — the single-key JWS compact verifier.\n\nPackage token — the JWT constructor set: one per algorithm, each accepting\nonly the Go key type its algorithm can use.\n\nThat is not documentation. NewHS256Verifier's parameter is a\ncore/crypto.Key — a struct with an unexported field — so the classic\nconfusion bug, handing it an EC or RSA public key so the attacker can sign\nwith the public half, is a call that does not compile.\n\nPackage token — the algorithm-bound key contracts and their constructors.\n\nThis file is where algorithm confusion is made unwritable. Each binding\nholds ONE Go key type and reports ONE algorithm, and the bind* helpers below\nare the only way to build one. There is no `bind(alg, []byte)`, because a\nfunction that takes an algorithm name and a bag of bytes is a function whose\ncaller can be talked into passing a public key where a shared secret goes.\n\nPackage token — PASETO v4.public: the constructors and the scheme gate.\n\nPASETO is the format that answers the question \"what if the algorithm were\nnot negotiable\". Its header is a version and a purpose — \"v4.public.\" —\nbaked into the signed bytes through the pre-authentication encoding, so\nthere is no \"alg\" field to substitute and algorithm confusion has nothing to\ngrip. This implementation still binds the key type at construction, because\nthe property should hold for the same reason on both formats rather than by\naccident on one of them.\n\nOnly v4.public ships. See the package CLAUDE.md §PASETO for v4.local.\n\nPackage token — the PASETO v4.public issuer.\n\nPackage token — the PASETO v4.public issuing policy.\n\nPackage token — the PASETO claim-value encoding.\n\nPackage token — the PASETO v4.public verifier.\n\nPackage token — the PASETO v4.public verification policy.\n\nPackage token — the validated, defaults-applied form of a verification\nconfig, so the checks run once at construction rather than once per token.\n\nPackage token implements the two concrete security-token formats behind the\ncore/security/token ports: JWT over JWS Compact Serialization (RFC 7519 + RFC 7515)\nand PASETO v4.public. It is stdlib-only and composes the SDK's own crypto\nschemes — HMAC-SHA-256 from service/crypto/mac/hmacsha2, Ed25519 from\nservice/crypto/sign/ed25519sig — so it adds no dependency to internal/service.\n\n# Algorithm confusion is prevented by the constructor set, not by a check\n\nThere is no NewVerifier(alg, key) here, and there is no verifier that reads\nthe token's \"alg\" header to decide what to do. There is one constructor per\nalgorithm, each accepting only the ONE Go type that algorithm can use:\n\n\tNewHS256Verifier(secret crypto.Key,     cfg VerifierConfig)\n\tNewES256Verifier(pub *ecdsa.PublicKey,  cfg VerifierConfig)\n\tNewEdDSAVerifier(pub ed25519.PublicKey, cfg VerifierConfig)\n\tNewRS256Verifier(pub *rsa.PublicKey,    cfg VerifierConfig)\n\nThe textbook algorithm-confusion bug — an RSA/EC public key handed to\nHMAC-SHA-256 as a shared secret, so that anybody holding the public key can\nmint tokens — is a call that does not compile here: neither *ecdsa.PublicKey\nnor *rsa.PublicKey is a crypto.Key, and neither converts to one. Verification then compares the\nheader against the binding and refuses a mismatch with\ncoretoken.AlgorithmMismatch, before any key reaches any primitive.\n\n[NewVerifierFromJWK] and [NewSetVerifier] are the only places an algorithm is\nchosen at run time, and they choose it from the KEY's \"kty\"/\"crv\" — material\nthe relying party fetched from a trusted publisher — never from the token.\n\n# What is refused, always\n\n  - \"alg\":\"none\" in any capitalisation (RFC 7519 §6), with no option to\n    enable it: the core Algorithm enum has no value that spells it.\n  - a non-empty \"crit\" header (RFC 7515 §4.1.11).\n  - a token past the configured size, or claims past the configured nesting\n    depth, both checked before any decode.\n  - a repeated JSON member in the header or the claims (RFC 8725 §2.6).\n  - a token with no \"exp\", unless the profile opts out explicitly.\n\nSee the package CLAUDE.md for the RFC 8725 coverage table, including the\nsections this package does NOT address.\n\nPackage token — hosts compile-time interface assertions\n— keeping them out of the production\nsource so the runtime binary carries no diagnostic-only declarations.\n\nPackage token — the claim validation both formats share.\n\nEverything here runs AFTER the signature has verified, and that ordering is a\nsecurity property, not an implementation detail: reporting \"expired\" for a\ntoken whose signature was never checked tells an attacker what is inside a\nforgery, and hands the application a claim set it may log.\n\nPackage token — the JWT verification policy.\n"
     },
     {
       "path": "github.com/kitsunium/sdk/internal/service/transition",
@@ -15277,6 +15277,22 @@
       "family": "crypto"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/internal/core/crypto/key/jwk.CodeJWKOutOfBounds",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/crypto/key/jwk",
+      "name": "CodeJWKOutOfBounds",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "207372",
+      "code": {
+        "value": "0.3.42.12"
+      },
+      "doc": "CodeJWKOutOfBounds identifies an RSA key whose modulus is not an odd integer\nof 2048 to 8192 bits, or whose public exponent is not an odd integer from 3\nto 2^31-1 (ADR 0269).\n",
+      "file": "core/crypto/key/jwk/gen_codes.go",
+      "layer": "core",
+      "family": "crypto"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/internal/core/crypto/key/jwk.CodeJWKTypeMismatch",
       "kind": "const",
       "package": "github.com/kitsunium/sdk/internal/core/crypto/key/jwk",
@@ -15319,7 +15335,7 @@
       "code": {
         "value": "0.3.42.3"
       },
-      "doc": "CodeJWKUnsupportedKeyType identifies a \"kty\" this package does not model.\nRSA lands here on purpose: the SDK ships no RSA signer, so representing an\nRSA key would promise an interop the crypto domain cannot honour.\n",
+      "doc": "CodeJWKUnsupportedKeyType identifies a \"kty\" this package does not model.\nA private RSA key lands here too: the SDK verifies with RSA and never signs\nwith it, so only an RSA key's public form is represented (ADR 0269).\n",
       "file": "core/crypto/key/jwk/gen_codes.go",
       "layer": "core",
       "family": "crypto"
@@ -15444,6 +15460,23 @@
       "family": "crypto"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/internal/core/crypto/key/jwk.OutOfBounds",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/internal/core/crypto/key/jwk",
+      "name": "OutOfBounds",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.3.42.12",
+        "reason": "OUT_OF_BOUNDS",
+        "public": "JWK RSA key is outside the accepted sizes"
+      },
+      "doc": "OutOfBounds is returned for an RSA key outside the sizes a signing key\nhas: a short modulus is not a key worth trusting, and a huge one prices\nevery verification.\n",
+      "file": "core/crypto/key/jwk/gen_codes.go",
+      "layer": "core",
+      "family": "crypto"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/internal/core/crypto/key/jwk.TypeMismatch",
       "kind": "var",
       "package": "github.com/kitsunium/sdk/internal/core/crypto/key/jwk",
@@ -15489,7 +15522,7 @@
         "reason": "UNSUPPORTED_KEY_TYPE",
         "public": "JWK key type is not supported"
       },
-      "doc": "UnsupportedKeyType is returned for a \"kty\" this package does not model.\nRSA is deliberately here: the SDK ships no RSA signer.\n",
+      "doc": "UnsupportedKeyType is returned for a \"kty\" this package does not model.\nA private RSA key is here too: the SDK represents only its public form.\n",
       "file": "core/crypto/key/jwk/gen_codes.go",
       "layer": "core",
       "family": "crypto"
@@ -61660,6 +61693,19 @@
       "family": "security"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/internal/core/security/token.AlgorithmRS256",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/core/security/token",
+      "name": "AlgorithmRS256",
+      "spelled": "Algorithm",
+      "canonical": "github.com/kitsunium/sdk/internal/core/security/token.Algorithm",
+      "value": "5",
+      "doc": "AlgorithmRS256 is JOSE \"RS256\": RSASSA-PKCS1-v1_5 with SHA-256\n(RFC 7518 §3.3). It verifies and never signs: no issuer constructor\ntakes an RSA key (ADR 0269).\n",
+      "file": "core/security/token/token.go",
+      "layer": "core",
+      "family": "security"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/internal/core/security/token.AlgorithmUnknown",
       "kind": "const",
       "package": "github.com/kitsunium/sdk/internal/core/security/token",
@@ -78801,6 +78847,18 @@
       "family": "crypto"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/internal/service/crypto/key/jwk.FromRSAPublic",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/internal/service/crypto/key/jwk",
+      "name": "FromRSAPublic",
+      "spelled": "func(pub *rsa.PublicKey) (key KeyValue, err error)",
+      "canonical": "func(pub *crypto/rsa.PublicKey) (key github.com/kitsunium/sdk/internal/service/crypto/key/jwk.KeyValue, err error)",
+      "doc": "FromRSAPublic builds an RSA JWK from a public key, under the same bounds\nParse applies to a published one. The key is copied.\n",
+      "file": "service/crypto/key/jwk/rsa.go",
+      "layer": "service",
+      "family": "crypto"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/internal/service/crypto/key/jwk.FromSecret",
       "kind": "func",
       "package": "github.com/kitsunium/sdk/internal/service/crypto/key/jwk",
@@ -79059,6 +79117,19 @@
       "family": "crypto"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/internal/service/crypto/key/jwk.KeyValue.RSAPublic",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/internal/service/crypto/key/jwk",
+      "name": "RSAPublic",
+      "recv": "KeyValue",
+      "spelled": "func() (pub *rsa.PublicKey, err error)",
+      "canonical": "func() (pub *crypto/rsa.PublicKey, err error)",
+      "doc": "RSAPublic returns the key as a *rsa.PublicKey, a fresh one on every call.\n",
+      "file": "service/crypto/key/jwk/rsa.go",
+      "layer": "service",
+      "family": "crypto"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/internal/service/crypto/key/jwk.KeyValue.Secret",
       "kind": "method",
       "package": "github.com/kitsunium/sdk/internal/service/crypto/key/jwk",
@@ -79172,6 +79243,32 @@
       "canonical": "func(use string) github.com/kitsunium/sdk/internal/service/crypto/key/jwk.KeyValue",
       "doc": "WithUse returns a copy of k carrying use (\"sig\" / \"enc\"). The value is not\nvalidated — RFC 7517 §4.2 leaves the vocabulary open.\n",
       "file": "service/crypto/key/jwk/jwk.go",
+      "layer": "service",
+      "family": "crypto"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/crypto/key/jwk.MaxRSAModulusBits",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/service/crypto/key/jwk",
+      "name": "MaxRSAModulusBits",
+      "spelled": "int",
+      "canonical": "int",
+      "value": "8192",
+      "doc": "MaxRSAModulusBits is the largest. A verification costs arithmetic over\nthe whole modulus, and its size is chosen by whoever published the\ndocument, so it is bounded before any key is built from it.\n",
+      "file": "service/crypto/key/jwk/rsa.go",
+      "layer": "service",
+      "family": "crypto"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/crypto/key/jwk.MinRSAModulusBits",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/service/crypto/key/jwk",
+      "name": "MinRSAModulusBits",
+      "spelled": "int",
+      "canonical": "int",
+      "value": "2048",
+      "doc": "MinRSAModulusBits is the smallest RSA modulus Parse accepts. RFC 7518\n§3.3 requires 2048 bits or more for RS256.\n",
+      "file": "service/crypto/key/jwk/rsa.go",
       "layer": "service",
       "family": "crypto"
     },
@@ -79387,6 +79484,19 @@
       "canonical": "github.com/kitsunium/sdk/internal/service/crypto/key/jwk.Type",
       "value": "\"oct\"",
       "doc": "TypeOct is a symmetric key carried whole in \"k\" (RFC 7518 §6.4). It has\nno public half, which is why MarshalPublic refuses it.\n",
+      "file": "service/crypto/key/jwk/jwk.go",
+      "layer": "service",
+      "family": "crypto"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/crypto/key/jwk.TypeRSA",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/internal/service/crypto/key/jwk",
+      "name": "TypeRSA",
+      "spelled": "Type",
+      "canonical": "github.com/kitsunium/sdk/internal/service/crypto/key/jwk.Type",
+      "value": "\"RSA\"",
+      "doc": "TypeRSA is an RSA public key (RFC 7518 §6.3.1): members \"n\" and \"e\". Only\nthe public half is represented: the SDK verifies with RSA and never signs\nwith it, so a document carrying a private member is refused.\n",
       "file": "service/crypto/key/jwk/jwk.go",
       "layer": "service",
       "family": "crypto"
@@ -100447,6 +100557,18 @@
       "family": "security"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/token.NewRS256Verifier",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/internal/service/security/token",
+      "name": "NewRS256Verifier",
+      "spelled": "func(pub *rsa.PublicKey, cfg VerifierConfig) (verifier coretoken.Verifier, err error)",
+      "canonical": "func(pub *crypto/rsa.PublicKey, cfg github.com/kitsunium/sdk/internal/service/security/token.VerifierConfig) (verifier github.com/kitsunium/sdk/internal/core/security/token.Verifier, err error)",
+      "doc": "NewRS256Verifier returns a JWT verifier bound to RSASSA-PKCS1-v1_5 with\nSHA-256 under pub.\n\nIt exists for issuers a relying party cannot choose the algorithm of; there\nis no RS256 issuer (ADR 0269). pub must have an odd modulus of 2048 to 8192\nbits (RFC 7518 §3.3 sets the floor) and an odd exponent from 3 to 2^31-1; it\nis copied, so changing it afterwards changes nothing here.\n",
+      "file": "service/security/token/jwt.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/internal/service/security/token.NewSetVerifier",
       "kind": "func",
       "package": "github.com/kitsunium/sdk/internal/service/security/token",
@@ -100465,7 +100587,7 @@
       "name": "NewVerifierFromJWK",
       "spelled": "func(key jwk.KeyValue, cfg VerifierConfig) (verifier coretoken.Verifier, err error)",
       "canonical": "func(key github.com/kitsunium/sdk/internal/service/crypto/key/jwk.KeyValue, cfg github.com/kitsunium/sdk/internal/service/security/token.VerifierConfig) (verifier github.com/kitsunium/sdk/internal/core/security/token.Verifier, err error)",
-      "doc": "NewVerifierFromJWK returns a JWT verifier bound to the algorithm key's own\ntype and curve imply:\n\n\tkty=oct                -> HS256\n\tkty=EC,  crv=P-256     -> ES256\n\tkty=OKP, crv=Ed25519   -> EdDSA\n\nP-384 and P-521 are represented by the jwk package and refused HERE with\nKeyUnsuitable. RSA never gets this far: jwk.Parse refuses it first, as\nUNSUPPORTED_KEY_TYPE, because the SDK models no RSA scheme at all. The SDK\nsigns with none of them, and a verifier that pretends otherwise would promise\nan interop the crypto domain cannot honour.\n\nThe key's own advisory members are enforced, not ignored: a \"use\" other than\n\"sig\", a \"key_ops\" that excludes \"verify\", or an \"alg\" that disagrees with\nwhat the key type implies, all refuse the key. A publisher who says \"this key\nis for encryption\" has said something, and honouring it costs nothing.\n",
+      "doc": "NewVerifierFromJWK returns a JWT verifier bound to the algorithm key's own\ntype and curve imply:\n\n\tkty=oct                -> HS256\n\tkty=EC,  crv=P-256     -> ES256\n\tkty=OKP, crv=Ed25519   -> EdDSA\n\tkty=RSA                -> RS256\n\nP-384 and P-521 are represented by the jwk package and refused HERE with\nKeyUnsuitable: the SDK signs and verifies with neither, and a verifier that\npretended otherwise would promise an interop the crypto domain cannot\nhonour. An RSA key binds RS256 and nothing else, so one published for PS256\nor RS512 — its \"alg\" says so — is refused the same way.\n\nThe key's own advisory members are enforced, not ignored: a \"use\" other than\n\"sig\", a \"key_ops\" that excludes \"verify\", or an \"alg\" that disagrees with\nwhat the key type implies, all refuse the key. A publisher who says \"this key\nis for encryption\" has said something, and honouring it costs nothing.\n",
       "file": "service/security/token/jwkbridge.go",
       "layer": "service",
       "family": "security"

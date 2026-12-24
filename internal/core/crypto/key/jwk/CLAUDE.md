@@ -17,8 +17,8 @@ nothing else.
 
 | Symbol | Kind | Notes |
 |---|---|---|
-| `CodeJWKMalformed` … `CodeJWKAmbiguousKid` | `errs.Code` | `0.3.42.1` – `0.3.42.11` |
-| `Malformed`, `MissingMember`, `UnsupportedKeyType`, `UnsupportedCurve`, `InvalidEncoding`, `KeyMismatch`, `NoPublicForm`, `NoPrivateMaterial`, `TypeMismatch`, `KeyNotFound`, `AmbiguousKid` | `*errs.Error` | each var's name is its Reason in SCREAMING_SNAKE form (ADR 0020) |
+| `CodeJWKMalformed` … `CodeJWKOutOfBounds` | `errs.Code` | `0.3.42.1` – `0.3.42.12` |
+| `Malformed`, `MissingMember`, `UnsupportedKeyType`, `UnsupportedCurve`, `InvalidEncoding`, `KeyMismatch`, `NoPublicForm`, `NoPrivateMaterial`, `TypeMismatch`, `KeyNotFound`, `AmbiguousKid`, `OutOfBounds` | `*errs.Error` | each var's name is its Reason in SCREAMING_SNAKE form (ADR 0020) |
 
 Consumers: `internal/service/crypto/key/jwk` (imported as `corejwk`), and
 `pkg/v1/security/token`, whose `CodeJWK*` constants and `JWK*` sentinels alias
@@ -39,8 +39,9 @@ these (ADR 0074 — an alias points at the layer that owns the symbol).
 | 0.3.42.9 | `TypeMismatch` | 500 (default) | 70 (default) |
 | 0.3.42.10 | `KeyNotFound` | 404 | 65 |
 | 0.3.42.11 | `AmbiguousKid` | 400 | 65 |
+| 0.3.42.12 | `OutOfBounds` | 400 | 65 |
 
-`0.3.42.12` – `0.3.42.255` reserved. No Public string names a member VALUE: a
+`0.3.42.13` – `0.3.42.255` reserved. No Public string names a member VALUE: a
 JWK carries key material, and an error message is the one place it must never
 surface. The Private strings name `service/crypto/key/jwk`, where each
 condition is detected, and the rule — never a member's contents.

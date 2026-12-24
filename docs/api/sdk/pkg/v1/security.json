@@ -55,7 +55,7 @@
       "dir": "token",
       "layer": "public",
       "family": "security",
-      "doc": "Package token — the dotted-quad codes a consumer routes on.\n\nThese are RE-EXPORTS, not declarations: the ranges 0.2.13.* and 0.3.44.* are\nowned by internal/core/security/token, where every code of the token domain\nis declared (ADR 0160), and 0.3.42.* by internal/core/crypto/key/jwk; the\nerrs ownership audit skips a cross-package selector for exactly this reason\n(ADR 0035). Matching on a code\nrather than on a reason string is the stronger contract — a code is a number\nin docs/error-codes.yaml, a reason is a spelling.\n\n\tswitch {\n\tcase errs.HasCode(err, token.CodeExpired):          // 401, refresh\n\tcase errs.HasCode(err, token.CodeAudienceMismatch): // 401, wrong service\n\tcase errs.HasCode(err, token.CodeSignatureInvalid): // 401, and alert\n\t}\n\nAll three answer 401, and a token addressed to another service is no\nexception: RFC 6750 §3.1 spends invalid_token — and 401 — on a token that is\n\"invalid for other reasons\", while 403 (insufficient_scope) says the token\nis valid HERE and merely too weak, which an audience mismatch is not. What\ndiffers between the rows is what the caller does next, not the status.\n\nPackage token — the algorithm, registered-claim and JWK key vocabulary.\n\nPackage token — the constructor set, one per algorithm, plus the JWK\nloaders and bridges. Each constructor accepts only the Go key type its\nalgorithm can use, which is what makes algorithm confusion a call that does\nnot compile.\n\nPackage token — the typed verdicts an issuer, a verifier or a key loader\nreturns.\n\nMatch them with errs.HasCode (the codes are re-exported in gen_facade.go) or\nerrs.HasReason. Their Public halves name WHICH check refused a token and\nnever echo a value out of it — not an audience, not an issuer, not a key id,\nnot a claim. The JWK* verdicts are the key loaders' — ParseJWK and\nParseJWKSet — and hold a key document to the same rule: they name the rule a\nmember broke, never the member's value.\n\nPackage token is the public facade for the SDK's security-token domain:\nJSON Web Tokens over JWS Compact Serialization (RFC 7519) and PASETO\nv4.public. It is stdlib-only and composes the SDK's own crypto schemes, so\nit adds no dependency to a consumer's build.\n\n\tiss, err := token.NewES256Issuer(privateKey, token.IssuerConfig{\n\t    Issuer:   \"https://auth.example.com\",\n\t    Lifetime: 15 * time.Minute,\n\t})\n\tjwt, err := iss.Issue(token.NewClaims().WithSubject(\"user-42\").WithAudience(\"api\"))\n\n\tver, err := token.NewES256Verifier(&privateKey.PublicKey, token.VerifierConfig{\n\t    Issuer:   \"https://auth.example.com\",\n\t    Audience: \"api\",\n\t    Leeway:   30 * time.Second,\n\t})\n\tclaims, err := ver.Verify(jwt)\n\n# Algorithm confusion is a call you cannot write\n\nThere is no NewVerifier(algorithm, key), and no verifier reads the token's\n\"alg\" header to decide what to do with it. There is one constructor per\nalgorithm, and each accepts only the Go type that algorithm can use:\n\n\tNewHS256Verifier(secret crypto.Key,      cfg VerifierConfig)\n\tNewES256Verifier(pub *ecdsa.PublicKey,   cfg VerifierConfig)\n\tNewEdDSAVerifier(pub ed25519.PublicKey,  cfg VerifierConfig)\n\nThe textbook attack — take the RSA or EC public key the server publishes,\nuse it as an HMAC shared secret, mint tokens with it, and let a verifier\nthat trusts the header do the rest — needs a call that hands a public key to\nthe HMAC path. Here that call does not compile: crypto.Key is a struct with\nan unexported field, and no *ecdsa.PublicKey converts to it. Verification\nthen COMPARES the header against the binding and refuses a mismatch with\nAlgorithmMismatch, before any key reaches any primitive.\n\n[NewVerifierFromJWK] and [NewSetVerifier] are the only places an algorithm\nis selected at run time, and they select it from the KEY's kty/crv — the\nmaterial a relying party fetched from a publisher it trusts — never from the\ntoken.\n\n# Loading a published key\n\nA relying party that verifies against an issuer's published keys fetches the\nkey document itself — this package performs no I/O, follows no jwks_uri and\ncaches nothing (ADR 0042) — and hands the bytes to [ParseJWKSet], or to\n[ParseJWK] for a single key:\n\n\tset, err := token.ParseJWKSet(body) // the issuer's JWK Set, as fetched\n\tver, err := token.NewSetVerifier(set, token.VerifierConfig{\n\t    Issuer:   \"https://auth.example.com\",\n\t    Audience: \"api\",\n\t})\n\nParsing is the only way to obtain a [JWK]: the type has no exported field\nand no UnmarshalJSON, so its validation — strict base64url, coordinates at\nthe curve's fixed length, the point on its curve, a private \"d\" deriving\nexactly the declared public key — is not a step a caller can skip by\ndecoding some other way. [NewJWKSet] assembles a set from keys already\nparsed. A refusal carries one of the CodeJWK* codes, matchable with\nerrs.HasCode; a set is accepted whole or not at all, so one RSA member —\nthe SDK verifies nothing with RSA — refuses the document.\n\n# What is always refused\n\n  - \"alg\":\"none\" in any capitalisation (RFC 7519 §6). [Algorithm] is an enum\n    with no value that spells it, so no configuration can enable it.\n  - a non-empty \"crit\" header (RFC 7515 §4.1.11).\n  - a token with no \"exp\", unless VerifierConfig.AllowMissingExpiry says\n    otherwise. RFC 7519 §4.1.4 makes exp OPTIONAL; a bearer token that never\n    expires is a password with a worse rotation story, so the default here\n    inverts that and the opt-out has a name.\n  - a token past MaxTokenLen, or claims past MaxClaimDepth — both checked\n    before any decode allocates.\n  - a repeated JSON member in the header or the claims (RFC 8725 §2.6).\n\n# Verifying on an event loop without allocating\n\nThe HS256 verifier also implements [VerifierInto], reached by a type\nassertion. Each thread makes one [VerifyScratch] (VerifierInto.NewScratch)\nand one [ClaimsBuf] ([NewClaimsBuf], declaring the private claims it reads),\nonce, and reuses both for every request: the token is read straight out of\nthe receive buffer as a []byte, and nothing is allocated per call. The\nrefusals are Verify's, in Verify's order, plus [ClaimsBufOverflow] for a\nclaim larger than the buffer's fixed slots — never truncated. A scratch is\nnot shareable: a second concurrent use is refused with [ScratchBusy] before\nany MAC is computed, and another verifier's with [ScratchForeign].\n\n# Testing time without sleeping\n\nEvery config has a Clock field, and it takes any value with the two methods\nNow and Since — so the fake is one a test writes itself, and an expiry test\nmoves time by assignment instead of by sleeping:\n\n\ttype fakeClock struct{ now time.Time }\n\n\tfunc (c *fakeClock) Now() time.Time                  { return c.now }\n\tfunc (c *fakeClock) Since(t time.Time) time.Duration { return c.now.Sub(t) }\n\n\tfake := &fakeClock{now: time.Unix(1000, 0)}\n\tver, _ := token.NewHS256Verifier(secret, token.VerifierConfig{Clock: fake})\n\tfake.now = fake.now.Add(2 * time.Hour) // now the token is expired, deterministically\n\nMove it between calls, or guard it with a mutex if a verifier reads it from\nanother goroutine at the same time.\n\n# Claims are not printable\n\n[Claims] renders its SHAPE under %v / %s / %#v — \"token.Claims{registered:3\naud:1 private:2}\" — and never a value. A claim set is the output of an\nauthentication decision and routinely holds a subject id, an email or a\ntenant; the counts are enough to tell \"no audience was sent\" from \"the\naudience did not match\", which is what a %v is usually reaching for.\n"
+      "doc": "Package token — the dotted-quad codes a consumer routes on.\n\nThese are RE-EXPORTS, not declarations: the ranges 0.2.13.* and 0.3.44.* are\nowned by internal/core/security/token, where every code of the token domain\nis declared (ADR 0160), and 0.3.42.* by internal/core/crypto/key/jwk; the\nerrs ownership audit skips a cross-package selector for exactly this reason\n(ADR 0035). Matching on a code\nrather than on a reason string is the stronger contract — a code is a number\nin docs/error-codes.yaml, a reason is a spelling.\n\n\tswitch {\n\tcase errs.HasCode(err, token.CodeExpired):          // 401, refresh\n\tcase errs.HasCode(err, token.CodeAudienceMismatch): // 401, wrong service\n\tcase errs.HasCode(err, token.CodeSignatureInvalid): // 401, and alert\n\t}\n\nAll three answer 401, and a token addressed to another service is no\nexception: RFC 6750 §3.1 spends invalid_token — and 401 — on a token that is\n\"invalid for other reasons\", while 403 (insufficient_scope) says the token\nis valid HERE and merely too weak, which an audience mismatch is not. What\ndiffers between the rows is what the caller does next, not the status.\n\nPackage token — the algorithm, registered-claim and JWK key vocabulary.\n\nPackage token — the constructor set, one per algorithm, plus the JWK\nloaders and bridges. Each constructor accepts only the Go key type its\nalgorithm can use, which is what makes algorithm confusion a call that does\nnot compile.\n\nPackage token — the typed verdicts an issuer, a verifier or a key loader\nreturns.\n\nMatch them with errs.HasCode (the codes are re-exported in gen_facade.go) or\nerrs.HasReason. Their Public halves name WHICH check refused a token and\nnever echo a value out of it — not an audience, not an issuer, not a key id,\nnot a claim. The JWK* verdicts are the key loaders' — ParseJWK and\nParseJWKSet — and hold a key document to the same rule: they name the rule a\nmember broke, never the member's value.\n\nPackage token is the public facade for the SDK's security-token domain:\nJSON Web Tokens over JWS Compact Serialization (RFC 7519) and PASETO\nv4.public. It is stdlib-only and composes the SDK's own crypto schemes, so\nit adds no dependency to a consumer's build.\n\n\tiss, err := token.NewES256Issuer(privateKey, token.IssuerConfig{\n\t    Issuer:   \"https://auth.example.com\",\n\t    Lifetime: 15 * time.Minute,\n\t})\n\tjwt, err := iss.Issue(token.NewClaims().WithSubject(\"user-42\").WithAudience(\"api\"))\n\n\tver, err := token.NewES256Verifier(&privateKey.PublicKey, token.VerifierConfig{\n\t    Issuer:   \"https://auth.example.com\",\n\t    Audience: \"api\",\n\t    Leeway:   30 * time.Second,\n\t})\n\tclaims, err := ver.Verify(jwt)\n\n# Algorithm confusion is a call you cannot write\n\nThere is no NewVerifier(algorithm, key), and no verifier reads the token's\n\"alg\" header to decide what to do with it. There is one constructor per\nalgorithm, and each accepts only the Go type that algorithm can use:\n\n\tNewHS256Verifier(secret crypto.Key,      cfg VerifierConfig)\n\tNewES256Verifier(pub *ecdsa.PublicKey,   cfg VerifierConfig)\n\tNewEdDSAVerifier(pub ed25519.PublicKey,  cfg VerifierConfig)\n\tNewRS256Verifier(pub *rsa.PublicKey,     cfg VerifierConfig)\n\nThe textbook attack — take the RSA or EC public key the server publishes,\nuse it as an HMAC shared secret, mint tokens with it, and let a verifier\nthat trusts the header do the rest — needs a call that hands a public key to\nthe HMAC path. Here that call does not compile: crypto.Key is a struct with\nan unexported field, and no *ecdsa.PublicKey or *rsa.PublicKey converts to it. Verification\nthen COMPARES the header against the binding and refuses a mismatch with\nAlgorithmMismatch, before any key reaches any primitive.\n\n[NewVerifierFromJWK] and [NewSetVerifier] are the only places an algorithm\nis selected at run time, and they select it from the KEY's kty/crv — the\nmaterial a relying party fetched from a publisher it trusts — never from the\ntoken.\n\n# Loading a published key\n\nA relying party that verifies against an issuer's published keys fetches the\nkey document itself — this package performs no I/O, follows no jwks_uri and\ncaches nothing (ADR 0042) — and hands the bytes to [ParseJWKSet], or to\n[ParseJWK] for a single key:\n\n\tset, err := token.ParseJWKSet(body) // the issuer's JWK Set, as fetched\n\tver, err := token.NewSetVerifier(set, token.VerifierConfig{\n\t    Issuer:   \"https://auth.example.com\",\n\t    Audience: \"api\",\n\t})\n\nParsing is the only way to obtain a [JWK]: the type has no exported field\nand no UnmarshalJSON, so its validation — strict base64url, coordinates at\nthe curve's fixed length, the point on its curve, a private \"d\" deriving\nexactly the declared public key — is not a step a caller can skip by\ndecoding some other way. [NewJWKSet] assembles a set from keys already\nparsed. A refusal carries one of the CodeJWK* codes, matchable with\nerrs.HasCode; a set is accepted whole or not at all, so one member of a\nfamily the SDK does not model refuses the document.\n\nAn RSA key is accepted in its public form, from 2048 to 8192 bits, and binds\nRS256: that is what the identity providers a relying party cannot choose for\npublish. The SDK verifies RS256 and never signs with it.\n\n# What is always refused\n\n  - \"alg\":\"none\" in any capitalisation (RFC 7519 §6). [Algorithm] is an enum\n    with no value that spells it, so no configuration can enable it.\n  - a non-empty \"crit\" header (RFC 7515 §4.1.11).\n  - a token with no \"exp\", unless VerifierConfig.AllowMissingExpiry says\n    otherwise. RFC 7519 §4.1.4 makes exp OPTIONAL; a bearer token that never\n    expires is a password with a worse rotation story, so the default here\n    inverts that and the opt-out has a name.\n  - a token past MaxTokenLen, or claims past MaxClaimDepth — both checked\n    before any decode allocates.\n  - a repeated JSON member in the header or the claims (RFC 8725 §2.6).\n\n# Verifying on an event loop without allocating\n\nThe HS256 verifier also implements [VerifierInto], reached by a type\nassertion. Each thread makes one [VerifyScratch] (VerifierInto.NewScratch)\nand one [ClaimsBuf] ([NewClaimsBuf], declaring the private claims it reads),\nonce, and reuses both for every request: the token is read straight out of\nthe receive buffer as a []byte, and nothing is allocated per call. The\nrefusals are Verify's, in Verify's order, plus [ClaimsBufOverflow] for a\nclaim larger than the buffer's fixed slots — never truncated. A scratch is\nnot shareable: a second concurrent use is refused with [ScratchBusy] before\nany MAC is computed, and another verifier's with [ScratchForeign].\n\n# Testing time without sleeping\n\nEvery config has a Clock field, and it takes any value with the two methods\nNow and Since — so the fake is one a test writes itself, and an expiry test\nmoves time by assignment instead of by sleeping:\n\n\ttype fakeClock struct{ now time.Time }\n\n\tfunc (c *fakeClock) Now() time.Time                  { return c.now }\n\tfunc (c *fakeClock) Since(t time.Time) time.Duration { return c.now.Sub(t) }\n\n\tfake := &fakeClock{now: time.Unix(1000, 0)}\n\tver, _ := token.NewHS256Verifier(secret, token.VerifierConfig{Clock: fake})\n\tfake.now = fake.now.Add(2 * time.Hour) // now the token is expired, deterministically\n\nMove it between calls, or guard it with a mutex if a verifier reads it from\nanother goroutine at the same time.\n\n# Claims are not printable\n\n[Claims] renders its SHAPE under %v / %s / %#v — \"token.Claims{registered:3\naud:1 private:2}\" — and never a value. A claim set is the output of an\nauthentication decision and routinely holds a subject id, an email or a\ntenant; the counts are enough to tell \"no audience was sent\" from \"the\naudience did not match\", which is what a %v is usually reaching for.\n"
     }
   ],
   "symbols": [
@@ -2289,6 +2289,20 @@
       "family": "security"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/token.AlgorithmRS256",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/token",
+      "name": "AlgorithmRS256",
+      "spelled": "Algorithm",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/security/token.Algorithm",
+      "value": "5",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/token.AlgorithmRS256",
+      "doc": "AlgorithmRS256 is JOSE \"RS256\" — RSASSA-PKCS1-v1_5 with SHA-256 (RFC 7518\n§3.3). It verifies only: there is no RS256 issuer.\n",
+      "file": "token/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/pkg/v1/security/token.AudienceMismatch",
       "kind": "var",
       "package": "github.com/kitsunium/sdk/pkg/v1/security/token",
@@ -2850,6 +2864,23 @@
       "family": "security"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/token.CodeJWKOutOfBounds",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/token",
+      "name": "CodeJWKOutOfBounds",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "207372",
+      "init": "go:github.com/kitsunium/sdk/internal/core/crypto/key/jwk.CodeJWKOutOfBounds",
+      "code": {
+        "value": "0.3.42.12"
+      },
+      "doc": "CodeJWKOutOfBounds identifies an RSA key whose modulus is not an odd integer\nof 2048 to 8192 bits, or whose exponent is not an odd integer from 3 to\n2^31-1 (0.3.42.12).\n",
+      "file": "token/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/pkg/v1/security/token.CodeJWKUnsupportedCurve",
       "kind": "const",
       "package": "github.com/kitsunium/sdk/pkg/v1/security/token",
@@ -2878,7 +2909,7 @@
       "code": {
         "value": "0.3.42.3"
       },
-      "doc": "CodeJWKUnsupportedKeyType identifies a \"kty\" other than EC, OKP or oct — RSA\nincluded, since the SDK verifies nothing with RSA (0.3.42.3).\n",
+      "doc": "CodeJWKUnsupportedKeyType identifies a \"kty\" other than EC, OKP, RSA or oct,\nand an RSA key carrying a private member (0.3.42.3).\n",
       "file": "token/gen_facade.go",
       "layer": "public",
       "family": "security"
@@ -3422,7 +3453,25 @@
         "reason": "MISSING_MEMBER",
         "public": "JWK is missing a required member"
       },
-      "doc": "JWKMissingMember is returned for a key missing a member its declared type\nrequires (\"kty\", \"crv\", \"x\", \"y\" or \"k\"), or a set missing \"keys\".\n",
+      "doc": "JWKMissingMember is returned for a key missing a member its declared type\nrequires (\"kty\", \"crv\", \"x\", \"y\", \"n\", \"e\" or \"k\"), or a set missing \"keys\".\n",
+      "file": "token/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/token.JWKOutOfBounds",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/token",
+      "name": "JWKOutOfBounds",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/crypto/key/jwk.OutOfBounds",
+      "code": {
+        "value": "0.3.42.12",
+        "reason": "OUT_OF_BOUNDS",
+        "public": "JWK RSA key is outside the accepted sizes"
+      },
+      "doc": "JWKOutOfBounds is returned for an RSA key whose modulus or exponent is\noutside the sizes a signing key has.\n",
       "file": "token/gen_facade.go",
       "layer": "public",
       "family": "security"
@@ -3471,7 +3520,7 @@
         "reason": "UNSUPPORTED_KEY_TYPE",
         "public": "JWK key type is not supported"
       },
-      "doc": "JWKUnsupportedKeyType is returned for a \"kty\" other than EC, OKP or oct.\nRSA is refused here on purpose: the SDK verifies nothing with RSA.\n",
+      "doc": "JWKUnsupportedKeyType is returned for a \"kty\" other than EC, OKP, RSA or\noct, and for an RSA key carrying a private member.\n",
       "file": "token/gen_facade.go",
       "layer": "public",
       "family": "security"
@@ -3551,7 +3600,7 @@
       "spelled": "jwk.Type",
       "canonical": "github.com/kitsunium/sdk/internal/service/crypto/key/jwk.Type",
       "owner": "go:github.com/kitsunium/sdk/internal/service/crypto/key/jwk.Type",
-      "doc": "KeyType is the public alias for a JWK's \"kty\" member, the key-type family\n[JWK].Kty reports: [KeyTypeEC], [KeyTypeOKP] or [KeyTypeOct]. The zero JWK\nreports the empty KeyType.\n",
+      "doc": "KeyType is the public alias for a JWK's \"kty\" member, the key-type family\n[JWK].Kty reports: [KeyTypeEC], [KeyTypeOKP], [KeyTypeRSA] or [KeyTypeOct]. The\nzero JWK reports the empty KeyType.\n",
       "file": "token/gen_facade.go",
       "layer": "public",
       "family": "security"
@@ -3594,6 +3643,20 @@
       "value": "\"oct\"",
       "init": "go:github.com/kitsunium/sdk/internal/service/crypto/key/jwk.TypeOct",
       "doc": "KeyTypeOct is the JWK \"kty\" of a symmetric key carried whole in \"k\"\n(RFC 7518 §6.4). It has no public half and no curve.\n",
+      "file": "token/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/token.KeyTypeRSA",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/token",
+      "name": "KeyTypeRSA",
+      "spelled": "KeyType",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/security/token.KeyType",
+      "value": "\"RSA\"",
+      "init": "go:github.com/kitsunium/sdk/internal/service/crypto/key/jwk.TypeRSA",
+      "doc": "KeyTypeRSA is the JWK \"kty\" of an RSA public key (RFC 7518 §6.3.1): members\n\"n\" and \"e\". A key carrying a private member is refused.\n",
       "file": "token/gen_facade.go",
       "layer": "public",
       "family": "security"
@@ -3785,6 +3848,18 @@
       "family": "security"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/token.NewRS256Verifier",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/token",
+      "name": "NewRS256Verifier",
+      "spelled": "func(pub *rsa.PublicKey, cfg VerifierConfig) (verifier Verifier, err error)",
+      "canonical": "func(pub *crypto/rsa.PublicKey, cfg github.com/kitsunium/sdk/pkg/v1/security/token.VerifierConfig) (verifier github.com/kitsunium/sdk/pkg/v1/security/token.Verifier, err error)",
+      "doc": "NewRS256Verifier returns a JWT verifier bound to RSASSA-PKCS1-v1_5 with\nSHA-256 under pub, for issuers a relying party cannot choose the algorithm\nof. There is no RS256 issuer.\n\npub must have an odd modulus of 2048 to 8192 bits and an odd exponent from 3\nto 2^31-1, or it is refused with [KeyUnsuitable]; it is copied.\n",
+      "file": "token/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/pkg/v1/security/token.NewSetVerifier",
       "kind": "func",
       "package": "github.com/kitsunium/sdk/pkg/v1/security/token",
@@ -3803,7 +3878,7 @@
       "name": "NewVerifierFromJWK",
       "spelled": "func(key JWK, cfg VerifierConfig) (verifier Verifier, err error)",
       "canonical": "func(key github.com/kitsunium/sdk/pkg/v1/security/token.JWK, cfg github.com/kitsunium/sdk/pkg/v1/security/token.VerifierConfig) (verifier github.com/kitsunium/sdk/pkg/v1/security/token.Verifier, err error)",
-      "doc": "NewVerifierFromJWK returns a JWT verifier bound to the algorithm key's own\nkty/crv imply: oct to HS256, EC P-256 to ES256, OKP Ed25519 to EdDSA. Every\nother key the SDK can represent — P-384, P-521 — is refused with\n[KeyUnsuitable]; an RSA key never gets this far, because [ParseJWK] refuses\nit with [CodeJWKUnsupportedKeyType].\n\nThe key's advisory members are enforced: a \"use\" other than \"sig\", a\n\"key_ops\" without \"verify\", or an \"alg\" contradicting the key type all refuse\nthe key.\n",
+      "doc": "NewVerifierFromJWK returns a JWT verifier bound to the algorithm key's own\nkty/crv imply: oct to HS256, EC P-256 to ES256, OKP Ed25519 to EdDSA, RSA to\nRS256. Every other key the SDK can represent — P-384, P-521 — is refused with\n[KeyUnsuitable].\n\nThe key's advisory members are enforced: a \"use\" other than \"sig\", a\n\"key_ops\" without \"verify\", or an \"alg\" contradicting the key type all refuse\nthe key.\n",
       "file": "token/gen_facade.go",
       "layer": "public",
       "family": "security"
@@ -3833,7 +3908,7 @@
       "name": "ParseJWK",
       "spelled": "func(document []byte) (key JWK, err error)",
       "canonical": "func(document []byte) (key github.com/kitsunium/sdk/pkg/v1/security/token.JWK, err error)",
-      "doc": "ParseJWK decodes one JSON Web Key document (RFC 7517 §4) into the [JWK] that\n[NewVerifierFromJWK] and [NewJWKSet] take. Fetching the document is the\napplication's job: this package performs no I/O, so the bytes come from\nwherever the application already trusts — a configuration file, or a key\nendpoint it queried itself.\n\nIt is the only way to turn bytes into a JWK, and it validates before it\nreturns one: every member the key type requires present, every member\nunpadded base64url (RFC 7515 §2), coordinates at the curve's fixed length,\nthe point on the declared curve, and — when a private \"d\" is present — the\nscalar deriving exactly the declared public key. Members it does not model\nare ignored (RFC 7517 §4).\n\nA refusal returns the zero JWK and an error carrying one of\n[CodeJWKMalformed], [CodeJWKMissingMember], [CodeJWKUnsupportedKeyType],\n[CodeJWKUnsupportedCurve], [CodeJWKInvalidEncoding] or [CodeJWKKeyMismatch];\nits message names the rule that failed and never a member's value. An RSA\nkey is refused here, with [CodeJWKUnsupportedKeyType], because the SDK\nverifies nothing with RSA.\n",
+      "doc": "ParseJWK decodes one JSON Web Key document (RFC 7517 §4) into the [JWK] that\n[NewVerifierFromJWK] and [NewJWKSet] take. Fetching the document is the\napplication's job: this package performs no I/O, so the bytes come from\nwherever the application already trusts — a configuration file, or a key\nendpoint it queried itself.\n\nIt is the only way to turn bytes into a JWK, and it validates before it\nreturns one: every member the key type requires present, every member\nunpadded base64url (RFC 7515 §2), coordinates at the curve's fixed length,\nthe point on the declared curve, and — when a private \"d\" is present — the\nscalar deriving exactly the declared public key. Members it does not model\nare ignored (RFC 7517 §4).\n\nA refusal returns the zero JWK and an error carrying one of\n[CodeJWKMalformed], [CodeJWKMissingMember], [CodeJWKUnsupportedKeyType],\n[CodeJWKUnsupportedCurve], [CodeJWKInvalidEncoding] or [CodeJWKKeyMismatch];\nits message names the rule that failed and never a member's value. An RSA\nkey is accepted in its public form only, and one outside the sizes a signing\nkey has is refused with [CodeJWKOutOfBounds].\n",
       "file": "token/gen_facade.go",
       "layer": "public",
       "family": "security"
@@ -3845,7 +3920,7 @@
       "name": "ParseJWKSet",
       "spelled": "func(document []byte) (set JWKSet, err error)",
       "canonical": "func(document []byte) (set github.com/kitsunium/sdk/pkg/v1/security/token.JWKSet, err error)",
-      "doc": "ParseJWKSet decodes a JSON Web Key Set document (RFC 7517 §5) — typically the\nbody an issuer serves at its jwks_uri, fetched by the application — into the\n[JWKSet] that [NewSetVerifier] takes.\n\nEvery member is validated exactly as [ParseJWK] validates one, and the set is\naccepted whole or not at all: one refused member refuses the document, with\nthat member's own CodeJWK* code and its index attached, rather than yielding\na set that silently holds fewer keys than were published. A set carrying an\nRSA member is therefore refused, with [CodeJWKUnsupportedKeyType].\n\nThe \"keys\" member is required — absent or null is refused with\n[CodeJWKMissingMember] — while an empty array is a valid empty set, which\n[NewSetVerifier] then refuses because it could never verify anything. A\ndocument, or a member, that is JSON null is not an object at all and is\nrefused with [CodeJWKMalformed].\n",
+      "doc": "ParseJWKSet decodes a JSON Web Key Set document (RFC 7517 §5) — typically the\nbody an issuer serves at its jwks_uri, fetched by the application — into the\n[JWKSet] that [NewSetVerifier] takes.\n\nEvery member is validated exactly as [ParseJWK] validates one, and the set is\naccepted whole or not at all: one refused member refuses the document, with\nthat member's own CodeJWK* code and its index attached, rather than yielding\na set that silently holds fewer keys than were published.\n\nThe \"keys\" member is required — absent or null is refused with\n[CodeJWKMissingMember] — while an empty array is a valid empty set, which\n[NewSetVerifier] then refuses because it could never verify anything. A\ndocument, or a member, that is JSON null is not an object at all and is\nrefused with [CodeJWKMalformed].\n",
       "file": "token/gen_facade.go",
       "layer": "public",
       "family": "security"

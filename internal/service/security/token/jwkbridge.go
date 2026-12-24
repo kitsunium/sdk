@@ -16,12 +16,13 @@ import (
 //	kty=oct                -> HS256
 //	kty=EC,  crv=P-256     -> ES256
 //	kty=OKP, crv=Ed25519   -> EdDSA
+//	kty=RSA                -> RS256
 //
 // P-384 and P-521 are represented by the jwk package and refused HERE with
-// KeyUnsuitable. RSA never gets this far: jwk.Parse refuses it first, as
-// UNSUPPORTED_KEY_TYPE, because the SDK models no RSA scheme at all. The SDK
-// signs with none of them, and a verifier that pretends otherwise would promise
-// an interop the crypto domain cannot honour.
+// KeyUnsuitable: the SDK signs and verifies with neither, and a verifier that
+// pretended otherwise would promise an interop the crypto domain cannot
+// honour. An RSA key binds RS256 and nothing else, so one published for PS256
+// or RS512 — its "alg" says so — is refused the same way.
 //
 // The key's own advisory members are enforced, not ignored: a "use" other than
 // "sig", a "key_ops" that excludes "verify", or an "alg" that disagrees with
@@ -189,9 +190,8 @@ type setVerifier struct {
 // entry. Dropping it would silently widen MaxKeyCandidates: the bound counts
 // the keys published under one kid, so a set whose kid names six keys — three
 // of them P-384 — must still be refused as ambiguous rather than quietly
-// resolved down to three. (Not RSA: a set carrying an RSA member never exists,
-// because jwk.ParseSet refuses the whole document.) The per-token loop skips an unusable entry exactly
-// as it used to skip a bind failure.
+// resolved down to three. The per-token loop skips an unusable entry exactly as
+// it used to skip a bind failure.
 func indexByKid(set jwk.Set) map[string][]boundKeyValue {
 	//: one bucket per member at most — a kid repeats only when two keys share
 	//: it, which is the ambiguity this index exists to detect, so len is the
@@ -322,71 +322,100 @@ func bindJWK(key jwk.KeyValue) (binding verifyingKey, err error) {
 	//: a symmetric JWK is an HS256 secret; core/crypto.Key enforces 256 bits.
 	case key.Kty() == jwk.TypeOct:
 		//: bound to HMAC-SHA-256.
-		return bindOctJWK(key)
+		return asVerifyingKey(bindOctJWK(key))
 	//: the only EC curve the SDK signs on.
 	case key.Kty() == jwk.TypeEC && key.Crv() == jwk.CurveP256:
 		//: bound to ES256.
-		return bindECJWK(key)
+		return asVerifyingKey(bindECJWK(key))
 	//: the Edwards curve behind JOSE EdDSA.
 	case key.Kty() == jwk.TypeOKP && key.Crv() == jwk.CurveEd25519:
 		//: bound to EdDSA.
-		return bindOKPJWK(key)
+		return asVerifyingKey(bindOKPJWK(key))
+	//: RSA carries no curve; its "alg", when present, was held to RS256 above.
+	case key.Kty() == jwk.TypeRSA:
+		//: bound to RS256.
+		return asVerifyingKey(bindRSAJWK(key))
 	//: P-384, P-521 and any other curve jwk represents: representable, not
-	//: verifiable. RSA never reaches this switch — jwk.Parse refuses it.
+	//: verifiable.
 	default:
 		//: refuse rather than promise an interop the SDK cannot honour.
 		return nil, keyUnsuitable("no token algorithm for this kty/crv")
 	}
 }
 
+// asVerifyingKey hands a binding to bindJWK's callers under the interface the
+// four families share. A refusal becomes a nil interface: the zero binding it
+// comes with would otherwise be a non-nil verifyingKey over a nil key.
+func asVerifyingKey(bound verifyingKey, refusal error) (binding verifyingKey, err error) {
+	//: the zero binding says nothing the error does not.
+	if refusal != nil {
+		//: propagate KeyUnsuitable.
+		return nil, refusal
+	}
+	//: the family's own binding.
+	return bound, nil
+}
+
 // bindOctJWK binds a symmetric JWK to HS256.
-func bindOctJWK(key jwk.KeyValue) (binding verifyingKey, err error) {
+func bindOctJWK(key jwk.KeyValue) (binding hs256Binding, err error) {
 	secret, serr := key.Secret()
 	//: jwk.Secret enforces the 256-bit core/crypto.Key length.
 	if serr != nil {
 		//: a symmetric JWK that is not a usable secret.
-		return nil, keyUnsuitable("oct JWK is not a 256-bit symmetric key")
+		return hs256Binding{}, keyUnsuitable("oct JWK is not a 256-bit symmetric key")
 	}
 	//: bound to HS256 and nothing else.
 	return bindSecret(secret)
 }
 
 // bindECJWK binds a P-256 JWK to ES256.
-func bindECJWK(key jwk.KeyValue) (binding verifyingKey, err error) {
+func bindECJWK(key jwk.KeyValue) (binding es256Verifying, err error) {
 	der, derr := key.ECDSAPublic()
 	//: jwk validates the point on the curve before it renders it.
 	if derr != nil {
 		//: propagate as a key verdict.
-		return nil, keyUnsuitable("EC JWK does not render a PKIX public key")
+		return es256Verifying{}, keyUnsuitable("EC JWK does not render a PKIX public key")
 	}
 	parsed, perr := x509.ParsePKIXPublicKey(der)
 	//: the DER came from jwk one line ago, so a failure here is a bug, not input.
 	if perr != nil {
 		//: still typed, never a panic.
-		return nil, keyUnsuitable("PKIX round-trip of an EC JWK failed")
+		return es256Verifying{}, keyUnsuitable("PKIX round-trip of an EC JWK failed")
 	}
 	public, isECDSA := parsed.(*ecdsa.PublicKey)
 	//: the type assertion cannot fail for a kty=EC key, but an assertion that
 	//: cannot fail is still an assertion someone will make fail later.
 	if !isECDSA {
 		//: refuse.
-		return nil, keyUnsuitable("EC JWK did not decode to an ECDSA public key")
+		return es256Verifying{}, keyUnsuitable("EC JWK did not decode to an ECDSA public key")
 	}
 	//: bound to ES256, with the curve and point re-checked.
 	return bindP256Public(public)
 }
 
 // bindOKPJWK binds an Ed25519 JWK to EdDSA.
-func bindOKPJWK(key jwk.KeyValue) (binding verifyingKey, err error) {
+func bindOKPJWK(key jwk.KeyValue) (binding ed25519Verifying, err error) {
 	public, perr := key.Ed25519Public()
 	//: jwk validates the length and the seed/public consistency.
 	if perr != nil {
 		//: propagate as a key verdict.
-		return nil, keyUnsuitable("OKP JWK does not render an Ed25519 public key")
+		return ed25519Verifying{}, keyUnsuitable("OKP JWK does not render an Ed25519 public key")
 	}
 	//: bound to JOSE EdDSA — not to PASETO v4.public, which uses the same
 	//: primitive over different bytes and carries its own Algorithm.
 	return bindEd25519Public(public, coretoken.AlgorithmEdDSA)
+}
+
+// bindRSAJWK binds an RSA JWK to RS256.
+func bindRSAJWK(key jwk.KeyValue) (binding rs256Verifying, err error) {
+	public, perr := key.RSAPublic()
+	//: jwk bounded the modulus and the exponent when it parsed them.
+	if perr != nil {
+		//: propagate as a key verdict.
+		return rs256Verifying{}, keyUnsuitable("RSA JWK does not render an RSA public key")
+	}
+	//: bound to RS256 and nothing else.
+	return bindRSAPublic(public)
 }
 
 // checkJWKUsage honours the key's own advisory members: "use", "key_ops" and
@@ -433,6 +462,10 @@ func impliedAlg(key jwk.KeyValue) (alg string, known bool) {
 	case key.Kty() == jwk.TypeOKP && key.Crv() == jwk.CurveEd25519:
 		//: JOSE EdDSA.
 		return coretoken.AlgorithmEdDSA.String(), true
+	//: RSASSA-PKCS1-v1_5 with SHA-256 is the only RSA algorithm here.
+	case key.Kty() == jwk.TypeRSA:
+		//: JOSE RS256.
+		return coretoken.AlgorithmRS256.String(), true
 	//: no algorithm implied; bindJWK refuses this key anyway.
 	default:
 		//: nothing to compare a publisher's alg against.

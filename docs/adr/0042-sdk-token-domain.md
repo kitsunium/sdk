@@ -3,6 +3,7 @@
 - **Status**: Accepted
 - **Date**: 2026-09-09
 - **Deciders**: SDK maintainers
+- **Amended by**: [ADR 0269](0269-the-sdk-verifies-rs256-and-does-not-sign-with-it.md) — RS256 is verified, and a public RSA JWK is accepted
 - **Related**: ADR 0013 (crypto domain), ADR 0016 / ADR 0026 / ADR 0029 (no-registry core siblings), ADR 0030 (the zero value must not be the dangerous one), ADR 0031 (clamp or refuse, never inert), ADR 0035 (PP-range ownership), ADR 0039 (a published port is extended by a sibling), ADR 0022 / ADR 0034 (the `third-party` quarantine rule)
 - **Amends**: `internal/core/CLAUDE.md` §Purpose — a 13th core sibling
 - **Area**: security
@@ -257,7 +258,8 @@ covers is not a perimeter:
   JWK Set is parsed whole or refused whole, so a published set carrying ONE RSA
   member — the common shape for large identity providers — is refused entirely,
   and loading its usable members means splitting the document and calling
-  `ParseJWK` per member.
+  `ParseJWK` per member. *(Amended by [ADR 0269](0269-the-sdk-verifies-rs256-and-does-not-sign-with-it.md): RS256 is verified, never signed,
+  and a public RSA key within bounds parses. PS256 stays rejected.)*
 - **P-384 / P-521 (`ES384`/`ES512`).** Rejected: `service/crypto/jwk` can
   represent them because a published JWK Set routinely carries them, but the SDK
   signs with neither, and a verifier that pretended otherwise would promise
@@ -275,7 +277,8 @@ surface to break.
 
 ## Deferred
 
-- **RSA (`RS256`/`PS256`) and `ES384`/`ES512`** — see Alternatives. Each needs a
+- **RSA (`RS256`/`PS256`) and `ES384`/`ES512`** — see Alternatives. Verifying
+  RS256 is decided by [ADR 0269](0269-the-sdk-verifies-rs256-and-does-not-sign-with-it.md). Each needs a
   crypto-domain decision first, not a token-domain one.
 - **JWE.** Encryption changes what the domain guarantees, and RFC 8725 §2.3
   (incorrect composition of encryption and signature) is a whole design of its

@@ -65,6 +65,7 @@ secret octets would be (#433, `TestFormattingNeverPrintsMaterialThroughAnyVerb`)
 |---|---|
 | `jwk.go` | `Type` (EC/OKP/oct), `Curve` (P-256/384/521, Ed25519), the immutable `KeyValue` + accessors (`Kty`/`Crv`/`Kid`/`Use`/`Alg`/`KeyOps`/`IsZero`/`IsPrivate`), `With*` copy-on-write setters, `Public`, `Equal`, redacting `String`/`GoString`/`Format`; the private member behind a pointer (`privateMember`, `holdPrivate`, `secret`) |
 | `parse.go` | `Parse` — the single decode entry point, plus the per-family validators |
+| `rsa.go` | the RSA validator and its bounds, `FromRSAPublic`, `RSAPublic` (ADR 0269) |
 | `marshal.go` | `MarshalPublic` / `MarshalPrivate` / `MarshalJSON`, RFC 7638 `Thumbprint` and `WithThumbprintKid` — the thumbprint input is the RFC 8785 canonical form of the required members, `codec/jcs.Marshal` (#895), the same bytes as RFC 7638 §3.2's concatenation (`TestThumbprintInputIsJCS`); about eight times the cost of that concatenation (`BENCH.md`) |
 | `bridge.go` | `FromECDSAPublic`/`FromECDSAPrivate`/`FromEd25519Public`/`FromEd25519Private`/`FromSecret` and the reverse `ECDSAPublic`/`ECDSAPrivate`/`Ed25519Public`/`Ed25519Private`/`Secret` |
 | `curve.go` | curve tables (`coordLen`, `ecdhCurve`, `ellipticCurve`, `curveFromElliptic`) and the two real checks: `checkECPoint`, `checkECScalar` |
@@ -86,11 +87,13 @@ The codes and sentinels — `Malformed` (.1), `MissingMember` (.2),
 | `EC` | `P-384`, `P-521` | `x`, `y` | `d` | **none** — representable, not signable here |
 | `OKP` | `Ed25519` | `x` | `d` (32-octet **seed**) | `service/crypto/sign/ed25519sig` (JOSE `EdDSA`) |
 | `oct` | — | *none* | `k` | `service/crypto/mac/hmacsha2` (JOSE `HS256`) |
+| `RSA` | — | `n`, `e` | **refused** | `crypto/rsa`, verification only (JOSE `RS256`) |
 
-**RSA is deliberately absent.** The SDK registers no RSA signer (ADR 0014 §Out
-of scope), so an `RSA` JWK would promise an interop the crypto domain cannot
-honour; it is rejected with `UnsupportedKeyType` rather than parsed into a key
-nothing can use.
+**RSA is public only** (ADR 0269). The SDK verifies RS256 and never signs it, so
+a key carrying `d` is `UnsupportedKeyType` rather than stripped. `n` is an odd
+integer of 2048 to 8192 bits and `e` an odd integer from 3 to 2^31−1, or the key
+is `OutOfBounds`; both are minimal octets, so a leading zero is
+`InvalidEncoding`. `KeyValue` holds the modulus in `x` and the exponent in `y`.
 
 **P-384 / P-521 are the opposite call.** The SDK cannot sign with them, but a
 JWK Set published by an identity provider routinely carries them, and refusing
@@ -100,7 +103,7 @@ has nothing registered for them.
 
 ## Validation — what Parse actually checks
 
-1. `kty` present, and one of `EC` / `OKP` / `oct`.
+1. `kty` present, and one of `EC` / `OKP` / `RSA` / `oct`.
 2. `crv` valid **for that `kty`** — `Ed25519` under `EC`, `P-256` under `OKP`,
    or any `crv` at all on an `oct` key, are each `UnsupportedCurve`.
 3. Every member is **unpadded** base64url (RFC 7515 §2). Padding and the

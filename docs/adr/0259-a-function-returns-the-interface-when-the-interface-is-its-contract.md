@@ -17,9 +17,8 @@ Each function returns an interface because the interface is its contract: an exp
 
 - `framework/internal/app/expose.go` `func:accessMarker`: accessMarker builds the exported option interface ExposeConfigurer that AnyUser and its siblings return; the interface is the API, its implementations are private on purpose.
 - `internal/kernel/clock/manual.go` `func:(*ManualClock).newTimer`: newTimer is the body of ManualClock.NewTimer, whose return type Timer is the clock port's interface; a manual and a real clock must be interchangeable behind it.
-- `internal/service/security/token/jwkbridge.go` `func:bindOctJWK`: bindOctJWK binds one key type, HS256, through bindSecret, whose result is the value type hs256Binding. It is one case of bindJWK's switch and returns that switch's result type, verifyingKey, so that its own refusal (`return nil, keyUnsuitable(...)`) reaches bindJWK as a nil interface. Returning hs256Binding would turn every refusal into a non-nil verifyingKey wrapping a zero binding, the hazard boundKeyValue.usable already guards against for the inner refusals.
-- `internal/service/security/token/jwkbridge.go` `func:bindECJWK`: bindECJWK binds one key type, ES256, through bindP256Public (value type es256Verifying). Same reason as bindOctJWK: as a case of bindJWK's switch it returns verifyingKey, so its three own refusals stay nil interfaces; the concrete type would make each of them a non-nil verifyingKey over a nil *ecdsa.PublicKey.
-- `internal/service/security/token/jwkbridge.go` `func:bindOKPJWK`: bindOKPJWK binds one key type, EdDSA, through bindEd25519Public (value type ed25519Verifying). Same reason as bindOctJWK: its own refusal stays a nil verifyingKey.
+
+The record first held three more, for `bindOctJWK`, `bindECJWK` and `bindOKPJWK` of `internal/service/security/token/jwkbridge.go`. A better form was found on 2026-12-24, when RS256 added a fourth: each returns its concrete type, and `asVerifyingKey` turns a refusal into a nil interface in one place. Their verdicts are removed with the findings.
 
 The block below is what ktn-linter reads (`docs/adr`, its default verdict directory). Each entry is pinned to the declaration it judged: a change to that declaration brings its finding back. An entry dismisses nothing until `decided_by` and `decided_on` are filled in by the maintainer.
 
@@ -40,33 +39,6 @@ verdicts:
     decl: "func:(*ManualClock).newTimer"
     occurrence: "result:clock.Timer"
     pin: v1:fb1305f9f4a7830b8a25cb6b9d2498922abddda226a4d316e227c2df7dbf818e
-    reviewed_by: "ai:claude-opus-5-5"
-    decided_by: "human:kodflow"
-    decided_on: "2026-12-18"
-  - rule: KTN-INTERFACE-RETURN-CONCRETE
-    reason: heuristic
-    path: internal/service/security/token/jwkbridge.go
-    decl: "func:bindOctJWK"
-    occurrence: "result:token.verifyingKey"
-    pin: v1:d2f9c7373cae6fcb62f675d988fe3c048f7e5c97536b6811da49cafe4d5fa0f3
-    reviewed_by: "ai:claude-opus-5-5"
-    decided_by: "human:kodflow"
-    decided_on: "2026-12-18"
-  - rule: KTN-INTERFACE-RETURN-CONCRETE
-    reason: heuristic
-    path: internal/service/security/token/jwkbridge.go
-    decl: "func:bindECJWK"
-    occurrence: "result:token.verifyingKey"
-    pin: v1:d2f9c7373cae6fcb62f675d988fe3c048f7e5c97536b6811da49cafe4d5fa0f3
-    reviewed_by: "ai:claude-opus-5-5"
-    decided_by: "human:kodflow"
-    decided_on: "2026-12-18"
-  - rule: KTN-INTERFACE-RETURN-CONCRETE
-    reason: heuristic
-    path: internal/service/security/token/jwkbridge.go
-    decl: "func:bindOKPJWK"
-    occurrence: "result:token.verifyingKey"
-    pin: v1:d2f9c7373cae6fcb62f675d988fe3c048f7e5c97536b6811da49cafe4d5fa0f3
     reviewed_by: "ai:claude-opus-5-5"
     decided_by: "human:kodflow"
     decided_on: "2026-12-18"

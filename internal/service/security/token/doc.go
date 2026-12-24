@@ -114,11 +114,12 @@
 //	NewHS256Verifier(secret crypto.Key,     cfg VerifierConfig)
 //	NewES256Verifier(pub *ecdsa.PublicKey,  cfg VerifierConfig)
 //	NewEdDSAVerifier(pub ed25519.PublicKey, cfg VerifierConfig)
+//	NewRS256Verifier(pub *rsa.PublicKey,    cfg VerifierConfig)
 //
 // The textbook algorithm-confusion bug — an RSA/EC public key handed to
 // HMAC-SHA-256 as a shared secret, so that anybody holding the public key can
-// mint tokens — is a call that does not compile here: *ecdsa.PublicKey is not
-// a crypto.Key and never converts to one. Verification then compares the
+// mint tokens — is a call that does not compile here: neither *ecdsa.PublicKey
+// nor *rsa.PublicKey is a crypto.Key, and neither converts to one. Verification then compares the
 // header against the binding and refuses a mismatch with
 // coretoken.AlgorithmMismatch, before any key reaches any primitive.
 //

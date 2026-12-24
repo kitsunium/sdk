@@ -80,9 +80,13 @@ func fromWire(raw keyJSON) (key KeyValue, err error) {
 	case TypeOct:
 		//: hand off to the oct validator.
 		return parseOct(base, raw)
-	//: RSA lands here on purpose — the SDK ships no RSA scheme.
+	//: RSA, members n/e and nothing private.
+	case TypeRSA:
+		//: hand off to the RSA validator.
+		return parseRSA(base, raw)
+	//: every other name.
 	default:
-		//: an unmodelled family, RSA included.
+		//: an unmodelled family.
 		return KeyValue{}, corejwk.UnsupportedKeyType
 	}
 }
