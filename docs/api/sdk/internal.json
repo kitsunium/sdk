@@ -59248,7 +59248,7 @@
         "reason": "CALLBACK_INVALID",
         "public": "The sign-in response is malformed"
       },
-      "doc": "CallbackInvalid is returned for a callback that repeats a parameter, or\ncarries neither a code nor an error.\n",
+      "doc": "CallbackInvalid is returned for a callback that arrived at another path than\nRedirectURL's, repeats a parameter, or carries neither a code nor an error.\n",
       "file": "core/security/oidc/gen_codes.go",
       "layer": "core",
       "family": "security"
@@ -59358,7 +59358,7 @@
       "code": {
         "value": "0.2.39.11"
       },
-      "doc": "CodeCallbackInvalid identifies a callback that repeats a parameter or\ncarries neither a code nor an error.\n",
+      "doc": "CodeCallbackInvalid identifies a callback that arrived at another path than\nthe redirect URL's, repeats a parameter, or carries neither a code nor an\nerror.\n",
       "file": "core/security/oidc/gen_codes.go",
       "layer": "core",
       "family": "security"
@@ -100302,13 +100302,13 @@
       "kind": "type",
       "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
       "name": "Config",
-      "spelled": "struct{Issuer string; ClientID string; ClientSecret secret.Value; RedirectURL string; Scopes []string; ClientAuth coreoidc.ClientAuth; SigningAlgorithm coretoken.Algorithm; EndpointOrigins []string; TrustedAudiences []string; AuthParams url.Values; AllowMissingNonce bool; Leeway time.Duration; KeyRefreshWindow time.Duration; Identity corenet.IdentityValue; Clock clock.Clock}",
-      "canonical": "struct{Issuer string; ClientID string; ClientSecret github.com/kitsunium/sdk/internal/core/security/secret.Value; RedirectURL string; Scopes []string; ClientAuth github.com/kitsunium/sdk/internal/core/security/oidc.ClientAuth; SigningAlgorithm github.com/kitsunium/sdk/internal/core/security/token.Algorithm; EndpointOrigins []string; TrustedAudiences []string; AuthParams net/url.Values; AllowMissingNonce bool; Leeway time.Duration; KeyRefreshWindow time.Duration; Identity github.com/kitsunium/sdk/internal/core/net.IdentityValue; Clock github.com/kitsunium/sdk/internal/kernel/clock.Clock}",
+      "spelled": "struct{Issuer string; ClientID string; ClientSecret secret.Value; RedirectURL string; Scopes []string; ClientAuth coreoidc.ClientAuth; SigningAlgorithm coretoken.Algorithm; EndpointOrigins []string; TrustedAudiences []string; AuthParams url.Values; RequireResponseIssuer bool; AllowMissingNonce bool; Leeway time.Duration; KeyRefreshWindow time.Duration; Identity corenet.IdentityValue; Clock clock.Clock}",
+      "canonical": "struct{Issuer string; ClientID string; ClientSecret github.com/kitsunium/sdk/internal/core/security/secret.Value; RedirectURL string; Scopes []string; ClientAuth github.com/kitsunium/sdk/internal/core/security/oidc.ClientAuth; SigningAlgorithm github.com/kitsunium/sdk/internal/core/security/token.Algorithm; EndpointOrigins []string; TrustedAudiences []string; AuthParams net/url.Values; RequireResponseIssuer bool; AllowMissingNonce bool; Leeway time.Duration; KeyRefreshWindow time.Duration; Identity github.com/kitsunium/sdk/internal/core/net.IdentityValue; Clock github.com/kitsunium/sdk/internal/kernel/clock.Clock}",
       "fields": [
         {
           "name": "Issuer",
           "type": "string",
-          "doc": "Issuer is the provider's identifier, compared byte for byte with the\ndiscovery document, the ID token and the authorization response. It must\nbe https, or http on a loopback host.\n"
+          "doc": "Issuer is the provider's identifier, compared byte for byte with the\ndiscovery document, the ID token and the authorization response. It must\nbe https, or http on a loopback host; prefer 127.0.0.1 to localhost, which\nrelies on name resolution. It comes from the operator, never from a client:\nwhoever chooses it chooses who may sign in.\n"
         },
         {
           "name": "ClientID",
@@ -100323,7 +100323,7 @@
         {
           "name": "RedirectURL",
           "type": "string",
-          "doc": "RedirectURL is where the provider sends the browser back, exactly as\nregistered: https, or http on a loopback host (RFC 8252 §7.3). Empty means\na client that signs nobody in and only uses ClientCredentials.\n"
+          "doc": "RedirectURL is where the provider sends the browser back, exactly as\nregistered: https, or http on a loopback host (RFC 8252 §7.3). Its path\nbelongs to this provider alone: Flow.Finish refuses a callback that arrived\nanywhere else. Empty means a client that signs nobody in and only uses\nClientCredentials.\n"
         },
         {
           "name": "Scopes",
@@ -100353,7 +100353,12 @@
         {
           "name": "AuthParams",
           "type": "url.Values",
-          "doc": "AuthParams are extra authorization parameters, such as \"prompt\" or\n\"login_hint\". A parameter this client sets or relies on is refused.\n"
+          "doc": "AuthParams are extra authorization parameters, such as \"prompt\" or\n\"login_hint\". A parameter this client sets or relies on is refused. They are\nrequests, which the browser can remove: an application that depends on\n\"prompt\", \"acr_values\" or Google's \"hd\" must check the claim that answers it\n(auth_time, acr, hd) in the verified ID token.\n"
+        },
+        {
+          "name": "RequireResponseIssuer",
+          "type": "bool",
+          "doc": "RequireResponseIssuer refuses a callback without the \"iss\" parameter of RFC\n9207. It is always required from a provider whose metadata announces it;\nset this for one that sends it and does not say so, or whose endpoints are\nwritten by hand.\n"
         },
         {
           "name": "AllowMissingNonce",
@@ -100368,7 +100373,7 @@
         {
           "name": "KeyRefreshWindow",
           "type": "time.Duration",
-          "doc": "KeyRefreshWindow is the least time between two fetches of the key set,\nfrom one second to one hour. Zero means 30 seconds.\n"
+          "doc": "KeyRefreshWindow is the least time between two fetches of the key set,\nfrom one second to one hour. Zero means 30 seconds. While no usable set is\nheld the wait is at most 30 seconds, whatever this says.\n"
         },
         {
           "name": "Identity",
@@ -100442,9 +100447,9 @@
       "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
       "name": "Finish",
       "recv": "Flow",
-      "spelled": "func(ctx context.Context, id coresession.ID, query url.Values) (login LoginValue, err error)",
-      "canonical": "func(ctx context.Context, id github.com/kitsunium/sdk/internal/core/security/session.ID, query net/url.Values) (login github.com/kitsunium/sdk/internal/service/security/oidc.LoginValue, err error)",
-      "doc": "Finish completes the sign-in the callback answers. id names the browser's\nsession, query is the callback's.\n\nIn order: the callback is well formed; its state is this session's, compared\nin constant time; the session is consumed, so that a second callback finds\nnothing; the sign-in is recent; the issuer is the right one (RFC 9207); the\nprovider reported no error. Only then is the code exchanged and, when\n\"openid\" was requested, the ID token verified. A refusal before that costs no\nrequest.\n\nA wrong state consumes nothing: otherwise anybody able to send a browser to\nthe callback could cancel its sign-in.\n",
+      "spelled": "func(ctx context.Context, id coresession.ID, callback *url.URL) (login LoginValue, err error)",
+      "canonical": "func(ctx context.Context, id github.com/kitsunium/sdk/internal/core/security/session.ID, callback *net/url.URL) (login github.com/kitsunium/sdk/internal/service/security/oidc.LoginValue, err error)",
+      "doc": "Finish completes the sign-in the callback answers. id names the browser's\nsession. callback is the address the browser came back to: a handler passes\nits request's URL, and an application behind something that removes a path\nprefix, a proxy or http.StripPrefix, passes the public address instead.\n\nIn order: the callback arrived at RedirectURL's path and is well formed; its state is this session's, compared\nin constant time; the session is consumed, so that a second callback finds\nnothing; the sign-in is recent; the issuer is the right one (RFC 9207); the\nprovider reported no error. Only then is the code exchanged and, when\n\"openid\" was requested, the ID token verified. A refusal before that costs no\nrequest.\n\nA wrong state consumes nothing: otherwise anybody able to send a browser to\nthe callback could cancel its sign-in.\n",
       "file": "service/security/oidc/flow.go",
       "layer": "service",
       "family": "security"
@@ -100457,7 +100462,7 @@
       "recv": "Flow",
       "spelled": "func(ctx context.Context) (start StartValue, err error)",
       "canonical": "func(ctx context.Context) (start github.com/kitsunium/sdk/internal/service/security/oidc.StartValue, err error)",
-      "doc": "Start begins a sign-in: a new anonymous session holding a fresh state, nonce\nand code verifier, and the address to send the browser to.\n",
+      "doc": "Start begins a sign-in: a new anonymous session holding a fresh state, nonce\nand code verifier, and the address to send the browser to.\n\nEvery call creates a session, and a sign-in nobody finishes leaves one behind\nuntil it expires: run the store's session.Sweeper on a schedule, and limit\nhow often one client may call the route.\n",
       "file": "service/security/oidc/flow.go",
       "layer": "service",
       "family": "security"
@@ -100506,6 +100511,19 @@
         }
       ],
       "doc": "LoginValue is a sign-in that succeeded: what the provider issued, whom it\nidentified, and the session to bind that user to.\n",
+      "file": "service/security/oidc/flow.go",
+      "layer": "service",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/security/oidc.(*LoginValue).Identity",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/internal/service/security/oidc",
+      "name": "Identity",
+      "recv": "LoginValue",
+      "spelled": "func() (key string, ok bool)",
+      "canonical": "func() (key string, ok bool)",
+      "doc": "Identity is the key to store the user under and to bind the session to: the\nissuer, \"#\", and the subject. A subject is unique within its issuer only\n(OpenID Connect Core §5.7), and an issuer has no fragment, so two providers\nnever give the same key.\n\nok is false when no ID token identified anybody, as with GitHub: the key is\nthen empty, and the application reads the user from the provider's own API.\n",
       "file": "service/security/oidc/flow.go",
       "layer": "service",
       "family": "security"
@@ -100697,7 +100715,7 @@
       "recv": "Provider",
       "spelled": "func(ctx context.Context, raw secret.Value, nonce string) (claims coretoken.ClaimsValue, err error)",
       "canonical": "func(ctx context.Context, raw github.com/kitsunium/sdk/internal/core/security/secret.Value, nonce string) (claims github.com/kitsunium/sdk/internal/core/security/token.ClaimsValue, err error)",
-      "doc": "VerifyIDToken authenticates an ID token and holds it to OpenID Connect Core\n§3.1.3.7. nonce is the one sent in the authorization request.\n\nThe signature is checked first, under the configured algorithm and a key the\nprovider publishes; then iss, aud, exp, iat, nbf, azp, sub and the nonce. A\nrefusal carries this package's code or the token package's, and no claim.\n\nat_hash is not checked: OpenID Connect Core §3.1.3.8 makes it optional when\nthe token comes from the token endpoint, over TLS.\n",
+      "doc": "VerifyIDToken authenticates an ID token and holds it to OpenID Connect Core\n§3.1.3.7. nonce is the one sent in the authorization request.\n\nThe signature is checked first, under the configured algorithm and a key the\nprovider publishes; then iss, aud, exp, iat, nbf, azp, sub and the nonce. A\nrefusal carries this package's code or the token package's, and no claim.\n\nA token without a \"kid\" header is refused, and so is a key set in which no key\nhas one: the key is selected by its identifier, never by trying them all.\n\nat_hash is not checked: OpenID Connect Core §3.1.3.8 makes it optional when\nthe token comes from the token endpoint, over TLS.\n",
       "file": "service/security/oidc/idtoken.go",
       "layer": "service",
       "family": "security"

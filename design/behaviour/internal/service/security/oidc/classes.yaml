@@ -115,6 +115,13 @@ constants:
         type: time.Duration
         value: 24 * time.Hour
       - doc: |-
+          emptyRetryWindow is the longest wait between two fetches while no usable
+          set is held: until one succeeds nobody can sign in, and a long
+          KeyRefreshWindow is meant for unknown keys, not for an outage.
+        name: emptyRetryWindow
+        type: time.Duration
+        value: 30 * time.Second
+      - doc: |-
           maxPublishedKeys bounds how many members of a set are read. Providers
           publish a handful, and each one is parsed and bound.
         name: maxPublishedKeys
@@ -254,9 +261,11 @@ files:
       - Flow
       - StartValue
       - LoginValue
+      - (*LoginValue).Identity
       - NewFlow
       - (*Flow).Start
       - (*Flow).Finish
+      - pathOf
       - (*Flow).consume
       - sessionGone
       - (*Flow).complete
@@ -339,6 +348,7 @@ files:
       - hostOf
       - transport.fetchDocument
       - transport.send
+      - callRefusal
       - newTokenRequest
     name: transport.go
   - decls:
@@ -433,6 +443,12 @@ functions:
   - name: NewFlow
     params: provider *Provider, store coresession.Store, cfg FlowConfig
     results: flow *Flow, err error
+  - doc: |-
+      pathOf is u's path as it travels, "/" when it is empty: that is what a browser
+      asks for then.
+    name: pathOf
+    params: u *url.URL
+    results: string
   - doc: |-
       sessionGone turns "this session does not exist" into StateMismatch: to the
       application they are one event, a callback this browser did not start. Any
@@ -602,6 +618,14 @@ functions:
     params: authority string
     results: string
   - doc: |-
+      callRefusal is the refusal of a call the client could not complete. A typed
+      one is returned as it is. Any other comes from the standard library, whose
+      text may quote what the provider sent, an address holding the code included:
+      it becomes CallFailed, and the text is dropped.
+    name: callRefusal
+    params: err error
+    results: error
+  - doc: |-
       newTokenRequest builds a token request (RFC 6749 §4.1.3) with its form in the
       body.
     name: newTokenRequest
@@ -618,11 +642,13 @@ imports:
   bytes: bytes
   client: github.com/kitsunium/sdk/internal/service/net/client
   clock: github.com/kitsunium/sdk/internal/kernel/clock
+  cmp: cmp
   context: context
   corenet: github.com/kitsunium/sdk/internal/core/net
   coreoidc: github.com/kitsunium/sdk/internal/core/security/oidc
   coresession: github.com/kitsunium/sdk/internal/core/security/session
   coretoken: github.com/kitsunium/sdk/internal/core/security/token
+  errors: errors
   errs: github.com/kitsunium/sdk/internal/kernel/errs
   http: net/http
   jsontext: encoding/json/jsontext
@@ -653,7 +679,9 @@ types:
       - doc: |-
           Issuer is the provider's identifier, compared byte for byte with the
           discovery document, the ID token and the authorization response. It must
-          be https, or http on a loopback host.
+          be https, or http on a loopback host; prefer 127.0.0.1 to localhost, which
+          relies on name resolution. It comes from the operator, never from a client:
+          whoever chooses it chooses who may sign in.
         name: Issuer
         type: string
       - doc: ClientID is the identifier the provider registered.
@@ -666,8 +694,10 @@ types:
         type: secret.Value
       - doc: |-
           RedirectURL is where the provider sends the browser back, exactly as
-          registered: https, or http on a loopback host (RFC 8252 §7.3). Empty means
-          a client that signs nobody in and only uses ClientCredentials.
+          registered: https, or http on a loopback host (RFC 8252 §7.3). Its path
+          belongs to this provider alone: Flow.Finish refuses a callback that arrived
+          anywhere else. Empty means a client that signs nobody in and only uses
+          ClientCredentials.
         name: RedirectURL
         type: string
       - doc: |-
@@ -699,9 +729,19 @@ types:
         type: "[]string"
       - doc: |-
           AuthParams are extra authorization parameters, such as "prompt" or
-          "login_hint". A parameter this client sets or relies on is refused.
+          "login_hint". A parameter this client sets or relies on is refused. They are
+          requests, which the browser can remove: an application that depends on
+          "prompt", "acr_values" or Google's "hd" must check the claim that answers it
+          (auth_time, acr, hd) in the verified ID token.
         name: AuthParams
         type: url.Values
+      - doc: |-
+          RequireResponseIssuer refuses a callback without the "iss" parameter of RFC
+          9207. It is always required from a provider whose metadata announces it;
+          set this for one that sends it and does not say so, or whose endpoints are
+          written by hand.
+        name: RequireResponseIssuer
+        type: bool
       - doc: |-
           AllowMissingNonce accepts an ID token with no nonce, for a provider that
           does not return it. One carrying the wrong nonce is refused all the same.
@@ -714,7 +754,8 @@ types:
         type: time.Duration
       - doc: |-
           KeyRefreshWindow is the least time between two fetches of the key set,
-          from one second to one hour. Zero means 30 seconds.
+          from one second to one hour. Zero means 30 seconds. While no usable set is
+          held the wait is at most 30 seconds, whatever this says.
         name: KeyRefreshWindow
         type: time.Duration
       - doc: |-
@@ -788,6 +829,11 @@ types:
       - doc: ttl is how long a sign-in may take.
         name: ttl
         type: time.Duration
+      - doc: |-
+          path is the redirect URL's: a callback that arrived elsewhere is another
+          provider's.
+        name: path
+        type: string
     kind: struct
     methods:
       - name: Start
@@ -795,7 +841,7 @@ types:
         recv: f *Flow
         results: start StartValue, err error
       - name: Finish
-        params: ctx context.Context, id coresession.ID, query url.Values
+        params: ctx context.Context, id coresession.ID, callback *url.URL
         recv: f *Flow
         results: login LoginValue, err error
       - doc: |-
@@ -848,6 +894,10 @@ types:
         name: Session
         type: coresession.SessionValue
     kind: struct
+    methods:
+      - name: Identity
+        recv: l *LoginValue
+        results: key string, ok bool
     name: LoginValue
   - fields:
       - doc: |-
@@ -923,7 +973,9 @@ types:
         results: keys *keySet, err error
       - doc: |-
           admit reports the set that replaced seen, if one did, and otherwise whether a
-          fetch may start now — in which case the window closes behind it.
+          fetch may start now, in which case the window closes behind it. The window is
+          KeyRefreshWindow while a usable set is held, and at most emptyRetryWindow
+          while none is.
         name: admit
         params: seen *keySet
         recv: k *keyCache

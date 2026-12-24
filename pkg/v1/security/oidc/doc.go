@@ -16,18 +16,52 @@
 //	start, err := flow.Start(ctx)
 //
 //	// GET /callback: id is the identifier the cookie held
-//	login, err := flow.Finish(ctx, id, r.URL.Query())
-//	session, err := store.Regenerate(ctx, login.Session.ID(), login.Claims.Subject())
+//	login, err := flow.Finish(ctx, id, r.URL)
+//	user, ok := login.Identity() // the issuer and the subject; false: nobody
+//	session, err := store.Regenerate(ctx, login.Session.ID(), user)
 //
 // The store and the sealer that turns an identifier into a cookie value are
 // pkg/v1/security/session's; this package writes no cookie. The package example
-// shows both handlers whole.
+// shows the handlers whole.
+//
+// # Who is signed in
+//
+// A browser is signed in when its session's Subject is not empty. A session that
+// merely loads proves nothing: every [Flow].Start creates an anonymous one. Give
+// the sign-in under way a short-lived cookie of its own, so that starting one
+// leaves the open session alone, and destroy that session once the new one is
+// bound.
+//
+// Store a user under Login.Identity, never under the subject alone: a subject is
+// unique at one provider, and two providers may use the same one. An "email"
+// claim identifies nobody unless "email_verified" is true, and then only as far
+// as the provider is trusted to have checked it.
+//
+// Every Start creates a session. Run the store's session.Sweeper on a schedule,
+// or sign-ins nobody finishes accumulate.
+//
+// # Several providers
+//
+// Build one [Provider] and one [Flow] for each, with a Config.RedirectURL whose
+// path is its own, such as /callback/gitlab and /callback/github. The route that
+// was called chooses the Flow; the session never does. [Flow].Finish refuses a
+// callback that arrived at another path than its RedirectURL's.
+//
+// Behind a proxy that removes a path prefix, or http.StripPrefix, the request's
+// URL is not the address the browser used: pass Finish the public one.
+//
+// Set Config.RequireResponseIssuer for a provider that sends the "iss" parameter
+// of RFC 9207 without announcing it. One that announces it is always held to it.
+//
+// Config.Issuer comes from the operator, never from a client: whoever chooses the
+// issuer chooses who may sign in.
 //
 // # What a sign-in is checked for
 //
 // [Flow].Finish refuses, before any request: a callback whose state is not this
-// browser's, compared in constant time; one played twice; one that repeats a
-// parameter, came too late, or names another issuer (RFC 9207). Then the code
+// browser's, compared in constant time; one played twice; one that arrived at
+// another path, repeats a parameter, came too late, or names another issuer (RFC
+// 9207). Then the code
 // is exchanged with its PKCE verifier, always S256, and the ID token is held to
 // OpenID Connect Core §3.1.3.7: signature, issuer, audience and authorized
 // party, expiry, issue time, subject, nonce.
@@ -38,19 +72,27 @@
 //
 // The provider's keys are cached for as long as its Cache-Control allows, at
 // most a day. A token naming a key the cache lacks refreshes it, at most once
-// per Config.KeyRefreshWindow.
+// per Config.KeyRefreshWindow; while no usable set is held, a failed fetch is
+// tried again after 30 seconds at the latest. A key is selected by its "kid": a
+// provider that publishes keys or signs tokens without one is refused.
+//
+// Config.AuthParams are requests, and the browser can remove them. An application
+// that depends on "prompt", "acr_values" or Google's "hd" checks the claim that
+// answers it (auth_time, acr, hd) itself.
 //
 // # What is refused by name
 //
-// An http address outside a loopback host is [InsecureEndpoint]; the "plain"
+// An http address outside a loopback host is [InsecureEndpoint], and 127.0.0.1 is
+// better than localhost, which relies on name resolution; the "plain"
 // PKCE method, configured or the only one a provider advertises, is
 // [PlainPKCERefused]; the implicit and hybrid flows are [FlowUnsupported].
 //
 // # GitHub
 //
 // A GitHub OAuth application gives no ID token: request its scopes without
-// "openid", set [ClientAuthPost], and Login.Claims stays zero. The access token
-// then reads GitHub's own API, which is where the user's identity comes from.
+// "openid", set [ClientAuthPost], and Login.Claims stays zero: Login.Identity
+// reports false. The access token then reads GitHub's own API, and the numeric
+// "id" of its /user answer is the user's identity. The GitHub example does it.
 // Its comma-separated scopes and its errors sent with a 200 are handled.
 //
 // # What it does not promise

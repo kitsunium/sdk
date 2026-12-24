@@ -21,6 +21,9 @@ const maxSubjectLen int = 255
 // provider publishes; then iss, aud, exp, iat, nbf, azp, sub and the nonce. A
 // refusal carries this package's code or the token package's, and no claim.
 //
+// A token without a "kid" header is refused, and so is a key set in which no key
+// has one: the key is selected by its identifier, never by trying them all.
+//
 // at_hash is not checked: OpenID Connect Core §3.1.3.8 makes it optional when
 // the token comes from the token endpoint, over TLS.
 func (p *Provider) VerifyIDToken(ctx context.Context, raw secret.Value, nonce string) (claims coretoken.ClaimsValue, err error) {

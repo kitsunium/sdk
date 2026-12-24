@@ -2,6 +2,7 @@ package oidc
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -101,8 +102,8 @@ func (t transport) fetchDocument(ctx context.Context, address, member string) (m
 	resp, derr := t.documents.Do(req)
 	//: a refusal, a failed call or a status that is not 2xx, typed by the client.
 	if derr != nil {
-		//: propagate: the client's code says which.
-		return nil, nil, derr
+		//: the client's code says which.
+		return nil, nil, callRefusal(derr)
 	}
 	members, ok := readDocument(resp.Body)
 	//: a login page, an empty body, a repeated member.
@@ -131,8 +132,8 @@ func (t transport) send(req *http.Request) (members document, err error) {
 	}
 	//: a refusal, a failed call or a status that is not 2xx, typed by the client.
 	if derr != nil {
-		//: propagate: the client's code says which.
-		return nil, derr
+		//: the client's code says which.
+		return nil, callRefusal(derr)
 	}
 	//: a form-encoded answer, a page, a signed JWT: not what was asked for.
 	if !ok {
@@ -141,6 +142,29 @@ func (t transport) send(req *http.Request) (members document, err error) {
 	}
 	//: the answer.
 	return members, nil
+}
+
+// callRefusal is the refusal of a call the client could not complete. A typed
+// one is returned as it is. Any other comes from the standard library, whose
+// text may quote what the provider sent, an address holding the code included:
+// it becomes CallFailed, and the text is dropped.
+func callRefusal(err error) error {
+	//: written by this SDK, which quotes no value.
+	if _, typed := errs.CodeOf(err); typed {
+		//: unchanged.
+		return err
+	}
+	//: the two a caller may branch on have a text of their own, and a fixed one.
+	for _, cause := range [...]error{context.Canceled, context.DeadlineExceeded} {
+		//: the sentinel, never the error that wraps it.
+		if errors.Is(err, cause) {
+			//: still reachable by errors.Is.
+			return errs.Wrap(cause, corenet.CallFailed.Params())
+		}
+	}
+	//: a dial, a handshake, an answer that is not HTTP, a malformed Location.
+	return errs.Wrap(corenet.CallFailed, errs.WrapParams{},
+		errs.String("why", "the provider was not reached or its answer is not usable"))
 }
 
 // newTokenRequest builds a token request (RFC 6749 §4.1.3) with its form in the

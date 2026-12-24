@@ -1,6 +1,7 @@
 package oidc_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -28,10 +29,12 @@ func newStore(tb testing.TB) session.Store {
 	return store
 }
 
-// newApplication is a small web application over flow: /login, /callback and a
-// page that says who is signed in. It writes its own cookie, sealed by
-// security/session.
-func newApplication(tb testing.TB, flowOf func(redirectURL string) *oidc.Flow, store session.Store) *httptest.Server {
+// newApplication serves the package example's handlers over TLS, which its
+// cookies require. flowOf builds the flow once the address is known.
+func newApplication(
+	tb testing.TB, store session.Store, who func(context.Context, oidc.Login) (string, bool),
+	flowOf func(redirectURL string) *oidc.Flow,
+) *httptest.Server {
 	tb.Helper()
 	key, err := crypto.NewKey([]byte(strings.Repeat("k", crypto.KeyLen)))
 	if err != nil {
@@ -41,68 +44,21 @@ func newApplication(tb testing.TB, flowOf func(redirectURL string) *oidc.Flow, s
 	if err != nil {
 		tb.Fatalf("NewSealer: %v", err)
 	}
-	remember := func(w http.ResponseWriter, id session.ID) {
-		sealed, serr := sealer.Seal(id)
-		if serr != nil {
-			http.Error(w, "cookie", http.StatusInternalServerError)
-			return
-		}
-		http.SetCookie(w, &http.Cookie{Name: "sid", Value: sealed, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
-	}
-	identifier := func(r *http.Request) session.ID {
-		cookie, cerr := r.Cookie("sid")
-		if cerr != nil {
-			return session.ID{}
-		}
-		id, _ := sealer.Open(cookie.Value)
-		return id
-	}
 	mux := http.NewServeMux()
-	server := httptest.NewServer(mux)
+	server := httptest.NewTLSServer(mux)
 	tb.Cleanup(server.Close)
-	flow := flowOf(server.URL + "/callback")
-	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) {
-		start, serr := flow.Start(r.Context())
-		if serr != nil {
-			http.Error(w, "the sign-in failed", http.StatusBadGateway)
-			return
-		}
-		remember(w, start.Session.ID())
-		http.Redirect(w, r, start.URL, http.StatusFound)
-	})
-	mux.HandleFunc("GET /callback", func(w http.ResponseWriter, r *http.Request) {
-		login, ferr := flow.Finish(r.Context(), identifier(r), r.URL.Query())
-		if ferr != nil {
-			http.Error(w, "the sign-in failed", http.StatusUnauthorized)
-			return
-		}
-		signedIn, rerr := store.Regenerate(r.Context(), login.Session.ID(), login.Claims.Subject())
-		if rerr != nil {
-			http.Error(w, "the sign-in failed", http.StatusBadGateway)
-			return
-		}
-		remember(w, signedIn.ID())
-		http.Redirect(w, r, "/", http.StatusFound)
-	})
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		current, lerr := store.Load(r.Context(), identifier(r))
-		if lerr != nil {
-			http.Error(w, "nobody", http.StatusUnauthorized)
-			return
-		}
-		_, _ = w.Write([]byte(current.Subject()))
-	})
+	signIn{flow: flowOf(server.URL + "/callback"), store: store, sealer: sealer, who: who}.routes(mux)
 	return server
 }
 
-// browser is a client with a cookie jar of its own.
-func browser(tb testing.TB) *http.Client {
+// browser is a client of app with a cookie jar of its own.
+func browser(tb testing.TB, app *httptest.Server) *http.Client {
 	tb.Helper()
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		tb.Fatalf("cookiejar.New: %v", err)
 	}
-	return &http.Client{Jar: jar}
+	return &http.Client{Jar: jar, Transport: app.Client().Transport}
 }
 
 // visit reads one page.
@@ -152,13 +108,40 @@ func gitLabFlow(t *testing.T, provider *gitLab, store session.Store) func(string
 func TestConformanceGitLabSignsABrowserIn(t *testing.T) {
 	t.Parallel()
 	provider, store := newGitLab(t), newStore(t)
-	app := newApplication(t, gitLabFlow(t, provider, store), store)
-	alice := browser(t)
-	if status, body, final := visit(t, alice, app.URL+"/login"); status != http.StatusOK || body != "4242" || final.Path != "/" {
-		t.Fatalf("/login ended on %s with %d %q, want / with 200 4242", final, status, body)
+	app := newApplication(t, store, byIDToken, gitLabFlow(t, provider, store))
+	alice := browser(t, app)
+	if status, body, final := visit(t, alice, app.URL+"/login"); status != http.StatusOK || body != provider.server.URL+"#4242" || final.Path != "/" {
+		t.Fatalf("/login ended on %s with %d %q, want / with 200 and the issuer#4242", final, status, body)
 	}
-	if status, _, _ := visit(t, browser(t), app.URL+"/"); status != http.StatusUnauthorized {
+	if status, _, _ := visit(t, browser(t, app), app.URL+"/"); status != http.StatusUnauthorized {
 		t.Errorf("another browser is signed in: %d", status)
+	}
+}
+
+// stopAtProvider makes client start a sign-in and go no further.
+func stopAtProvider(client *http.Client) {
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+}
+
+// TestConformanceASignInUnderWayIsNobody pins what "signed in" means: a session
+// with a subject. The one a sign-in starts with has none, and starting another
+// sign-in leaves the open session alone.
+func TestConformanceASignInUnderWayIsNobody(t *testing.T) {
+	t.Parallel()
+	provider, store := newGitLab(t), newStore(t)
+	app := newApplication(t, store, byIDToken, gitLabFlow(t, provider, store))
+	undecided := browser(t, app)
+	stopAtProvider(undecided)
+	visit(t, undecided, app.URL+"/login")
+	if status, body, _ := visit(t, undecided, app.URL+"/"); status != http.StatusUnauthorized {
+		t.Errorf("a browser that only started a sign-in is let in: %d %q", status, body)
+	}
+	alice := browser(t, app)
+	_, before, _ := visit(t, alice, app.URL+"/login")
+	stopAtProvider(alice)
+	visit(t, alice, app.URL+"/login")
+	if status, body, _ := visit(t, alice, app.URL+"/"); status != http.StatusOK || body != before {
+		t.Errorf("starting another sign-in ended the open session: %d %q, want 200 %q", status, body, before)
 	}
 }
 
@@ -168,10 +151,10 @@ func TestConformanceGitLabSignsABrowserIn(t *testing.T) {
 func TestConformanceGitLabRefusesAForgedCallback(t *testing.T) {
 	t.Parallel()
 	provider, store := newGitLab(t), newStore(t)
-	app := newApplication(t, gitLabFlow(t, provider, store), store)
+	app := newApplication(t, store, byIDToken, gitLabFlow(t, provider, store))
 
 	//: the attacker signs in up to the callback, and keeps its address.
-	attacker := browser(t)
+	attacker := browser(t, app)
 	var stolen string
 	attacker.CheckRedirect = func(request *http.Request, _ []*http.Request) error {
 		if request.URL.Path == "/callback" {
@@ -186,7 +169,7 @@ func TestConformanceGitLabRefusesAForgedCallback(t *testing.T) {
 	}
 
 	//: the victim follows it, with no sign-in of its own and then with one.
-	victim := browser(t)
+	victim := browser(t, app)
 	victim.CheckRedirect = func(request *http.Request, _ []*http.Request) error {
 		//: its own sign-in stays pending, so the forged state is what is refused.
 		if request.URL.Path == "/callback" {
@@ -205,7 +188,7 @@ func TestConformanceGitLabRefusesAForgedCallback(t *testing.T) {
 	}
 
 	//: a browser that finished its own sign-in cannot play the callback again.
-	last := browser(t)
+	last := browser(t, app)
 	var own string
 	last.CheckRedirect = func(request *http.Request, _ []*http.Request) error {
 		if request.URL.Path == "/callback" {
@@ -243,7 +226,7 @@ func TestConformanceGitLabClaims(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Location: %v", err)
 	}
-	login, err := flow.Finish(t.Context(), start.Session.ID(), back.Query())
+	login, err := flow.Finish(t.Context(), start.Session.ID(), back)
 	if err != nil {
 		t.Fatalf("Finish: %v", err)
 	}
@@ -276,6 +259,30 @@ func gitHubClient(t *testing.T) *oidc.Provider {
 	return provider
 }
 
+// TestConformanceGitHubSignsABrowserIn drives the GitHub example whole: with no
+// ID token, the user is the one GitHub's API names.
+func TestConformanceGitHubSignsABrowserIn(t *testing.T) {
+	t.Parallel()
+	server, store := newGitHub(t), newStore(t)
+	site := gitHubSite{web: server.URL, api: server.URL}
+	flowOf := func(redirectURL string) *oidc.Flow {
+		flow, err := site.flow("app", secret.FromString("s3cret"), redirectURL, store)
+		if err != nil {
+			t.Fatalf("flow: %v", err)
+		}
+		return flow
+	}
+	app := newApplication(t, store, site.who, flowOf)
+	if status, body, _ := visit(t, browser(t, app), app.URL+"/login"); status != http.StatusOK || body != server.URL+"#583231" {
+		t.Errorf("/login ended with %d %q, want 200 and the issuer#583231", status, body)
+	}
+	//: the same sign-in, read as if it had identified somebody by itself.
+	careless := newApplication(t, store, byIDToken, flowOf)
+	if status, body, _ := visit(t, browser(t, careless), careless.URL+"/login"); status != http.StatusUnauthorized {
+		t.Errorf("a sign-in that identified nobody ended with %d %q", status, body)
+	}
+}
+
 // TestConformanceGitHubReturnsAnAccessToken is the four gaps at once: no
 // userinfo endpoint, no ID token, a form unless JSON is asked for, and scopes
 // separated by commas.
@@ -297,9 +304,9 @@ func TestConformanceGitHubReturnsAnAccessToken(t *testing.T) {
 	if sent.Query().Has("nonce") {
 		t.Error("a nonce was sent to a provider with no ID token to return it in")
 	}
-	login, err := flow.Finish(t.Context(), start.Session.ID(), url.Values{
+	login, err := flow.Finish(t.Context(), start.Session.ID(), &url.URL{Path: "/callback", RawQuery: url.Values{
 		"code": {"good"}, "state": {sent.Query().Get("state")},
-	})
+	}.Encode()})
 	if err != nil {
 		t.Fatalf("Finish: %v", err)
 	}

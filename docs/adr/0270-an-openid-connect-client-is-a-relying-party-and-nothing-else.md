@@ -43,8 +43,10 @@ is each consumer forgetting a different one (kitsunium/sdk#865).
    response's `max-age`, an hour when it says nothing, at most a day. A `kid` the
    cache lacks refreshes it at most once per `Config.KeyRefreshWindow`, 30 seconds
    by default, whether the fetch succeeds or not: a stream of invented `kid`s must
-   not become a stream of requests to the provider. An expired set verifies
-   nothing.
+   not become a stream of requests to the provider. While no usable set is held
+   the wait is at most 30 seconds, however long the window: nobody can sign in
+   until a fetch succeeds. An expired set verifies nothing. A key is selected by
+   its `kid`, so a provider without one is refused, by that name.
 
 6. **`Flow` owns the replay.** A state compared by the application is a state
    compared once in ten. `Flow.Start` stores the state, the nonce and the verifier
@@ -53,27 +55,49 @@ is each consumer forgetting a different one (kitsunium/sdk#865).
    makes atomic, and only then makes a request. A second callback finds no
    session. A wrong state consumes nothing, so that a link to the callback cannot
    cancel somebody's sign-in. The issuer parameter of RFC 9207 is compared when it
-   is there, and required when the provider announces it.
+   is there, and required when the provider announces it or
+   `Config.RequireResponseIssuer` says so.
+
+   `Finish` takes the address the browser came back to, not its query alone, and
+   refuses one whose path is not `Config.RedirectURL`'s. An application with
+   several providers gives each a redirect URL and a `Flow` of its own, chosen by
+   the route (RFC 9700 §4.4.2.2). There is no type that groups flows: the router
+   already does it.
 
 7. **The nonce is required** (Core §3.1.3.7 step 11). `Config.AllowMissingNonce`
    accepts a token without one, for a provider that drops it; a wrong nonce is
    refused under either setting. GitHub's metadata lists no `nonce` claim.
 
-8. **An OAuth 2.0 provider without OpenID Connect works**: without `openid` in the
+8. **A user is an issuer and a subject.** A subject is unique at one provider only
+   (Core §5.7). `Login.Identity` returns `issuer#subject`, which is unambiguous
+   because an issuer has no fragment, and false when no ID token identified
+   anybody. It is what the session is bound to, and a browser is signed in when
+   its session has a subject, not when it has a session.
+
+9. **An OAuth 2.0 provider without OpenID Connect works**: without `openid` in the
    scopes there is no nonce, no ID token is required, and `Login.Claims` is zero.
    GitHub's OAuth applications are this case. Two of its habits are read by
    everyone's rules: an `error` member is a refusal whatever the status, and
    scopes granted with commas are split when no requested scope holds one.
 
-9. **Nothing secret is printable.** Tokens, the client secret and the verifier are
-   `secret.Value`. An error names a field or a rule. A provider's error code is
-   repeated when it is one of the registered ones and is `other` otherwise; its
-   `error_description` is never read into an error.
+10. **Nothing secret is printable.** Tokens, the client secret and the verifier are
+    `secret.Value`. An error names a field or a rule. A provider's error code is
+    repeated when it is one of the registered ones and is `other` otherwise; its
+    `error_description` is never read into an error. A failure of the standard
+    library's HTTP client becomes `CallFailed` without its text, which can quote an
+    address the provider sent.
 
 ## Consequences
 
-- An application writes two handlers and one cookie. The package example is both
-  handlers whole.
+- An application writes two handlers and two cookies: one for the sign-in under
+  way, one for the session of a signed-in user. The package examples are those
+  handlers whole, for a provider with ID tokens and for GitHub, and the
+  conformance tests run them.
+- An application behind something that strips a path prefix passes `Finish` the
+  public address.
+- Every `Flow.Start` creates a session: the store's `Sweeper` has to be run.
+- A refused connection and an untrusted certificate read alike, as `CallFailed`.
+  The operator finds the cause at the network, not in the error.
 - `security/oidc` depends on `security/session`, `security/token`,
   `security/secret` and the HTTP client; none of them depends on it.
 - An ID token still cannot be revoked (ADR 0042). What ends a user's access is

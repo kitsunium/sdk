@@ -1,6 +1,7 @@
 package oidc
 
 import (
+	"cmp"
 	"context"
 	"net/url"
 	"strconv"
@@ -41,6 +42,9 @@ type Flow struct {
 	store coresession.Store
 	// ttl is how long a sign-in may take.
 	ttl time.Duration
+	// path is the redirect URL's: a callback that arrived elsewhere is another
+	// provider's.
+	path string
 }
 
 // StartValue is a sign-in about to happen: the address to redirect to, and the
@@ -66,6 +70,24 @@ type LoginValue struct {
 	Session coresession.SessionValue
 }
 
+// Identity is the key to store the user under and to bind the session to: the
+// issuer, "#", and the subject. A subject is unique within its issuer only
+// (OpenID Connect Core §5.7), and an issuer has no fragment, so two providers
+// never give the same key.
+//
+// ok is false when no ID token identified anybody, as with GitHub: the key is
+// then empty, and the application reads the user from the provider's own API.
+func (l *LoginValue) Identity() (key string, ok bool) {
+	issuer, subject := l.Claims.Issuer(), l.Claims.Subject()
+	//: the zero claims, or a value no Flow returned.
+	if issuer == "" || subject == "" {
+		//: nobody.
+		return "", false
+	}
+	//: the first "#" ends the issuer, whatever the subject holds.
+	return issuer + "#" + subject, true
+}
+
 // NewFlow returns a flow over provider and store. The provider must have a
 // redirect URL.
 func NewFlow(provider *Provider, store coresession.Store, cfg FlowConfig) (flow *Flow, err error) {
@@ -89,12 +111,22 @@ func NewFlow(provider *Provider, store coresession.Store, cfg FlowConfig) (flow 
 		//: name the field.
 		return nil, configInvalid("TTL", "it is outside 0 to 1 hour")
 	}
+	redirect, rerr := parseAddress("RedirectURL", provider.cfg.RedirectURL)
+	//: unreachable once the configuration was normalised; still typed.
+	if rerr != nil {
+		//: propagate.
+		return nil, rerr
+	}
 	//: ready.
-	return &Flow{provider: provider, store: store, ttl: ttl}, nil
+	return &Flow{provider: provider, store: store, ttl: ttl, path: pathOf(redirect)}, nil
 }
 
 // Start begins a sign-in: a new anonymous session holding a fresh state, nonce
 // and code verifier, and the address to send the browser to.
+//
+// Every call creates a session, and a sign-in nobody finishes leaves one behind
+// until it expires: run the store's session.Sweeper on a schedule, and limit
+// how often one client may call the route.
 func (f *Flow) Start(ctx context.Context) (start StartValue, err error) {
 	state, nonce, verifier := NewState(), "", NewCodeVerifier()
 	//: a nonce with no ID token to carry it back is refused by AuthCodeURL.
@@ -129,9 +161,11 @@ func (f *Flow) Start(ctx context.Context) (start StartValue, err error) {
 }
 
 // Finish completes the sign-in the callback answers. id names the browser's
-// session, query is the callback's.
+// session. callback is the address the browser came back to: a handler passes
+// its request's URL, and an application behind something that removes a path
+// prefix, a proxy or http.StripPrefix, passes the public address instead.
 //
-// In order: the callback is well formed; its state is this session's, compared
+// In order: the callback arrived at RedirectURL's path and is well formed; its state is this session's, compared
 // in constant time; the session is consumed, so that a second callback finds
 // nothing; the sign-in is recent; the issuer is the right one (RFC 9207); the
 // provider reported no error. Only then is the code exchanged and, when
@@ -140,7 +174,13 @@ func (f *Flow) Start(ctx context.Context) (start StartValue, err error) {
 //
 // A wrong state consumes nothing: otherwise anybody able to send a browser to
 // the callback could cancel its sign-in.
-func (f *Flow) Finish(ctx context.Context, id coresession.ID, query url.Values) (login LoginValue, err error) {
+func (f *Flow) Finish(ctx context.Context, id coresession.ID, callback *url.URL) (login LoginValue, err error) {
+	//: RFC 9700 §4.4.2.2: another path is another provider's callback, or none.
+	if callback == nil || pathOf(callback) != f.path {
+		//: refused before the store is asked anything.
+		return LoginValue{}, coreoidc.CallbackInvalid
+	}
+	query := callback.Query()
 	//: RFC 6749 §3.1: no parameter more than once.
 	for _, name := range callbackParameters {
 		//: which of the two was meant is not guessed.
@@ -168,6 +208,13 @@ func (f *Flow) Finish(ctx context.Context, id coresession.ID, query url.Values) 
 	}
 	//: still anonymous: who the user is for this application is its decision.
 	return LoginValue{Tokens: tokens, Claims: claims, Session: consumed}, nil
+}
+
+// pathOf is u's path as it travels, "/" when it is empty: that is what a browser
+// asks for then.
+func pathOf(u *url.URL) string {
+	//: escaped, so that "%2F" and "/" stay two paths.
+	return cmp.Or(u.EscapedPath(), "/")
 }
 
 // consume checks the state against the session id names and takes the sign-in
@@ -282,10 +329,11 @@ func (f *Flow) checkPending(pending coresession.SessionValue, query url.Values) 
 		//: the mix-up RFC 9700 §4.4 describes.
 		return coreoidc.IssuerMismatch
 	}
-	//: RFC 9207 §2.4: compared when it is there, required when announced.
+	//: RFC 9207 §2.4: compared when it is there, required when announced or
+	//: configured.
 	if !query.Has("iss") {
 		//: silence is only acceptable from a provider that promised nothing.
-		if f.provider.returnsIssuer {
+		if f.provider.returnsIssuer || f.provider.cfg.RequireResponseIssuer {
 			//: refused.
 			return coreoidc.IssuerMismatch
 		}

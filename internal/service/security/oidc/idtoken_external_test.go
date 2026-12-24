@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	corenet "github.com/kitsunium/sdk/internal/core/net"
 	coreoidc "github.com/kitsunium/sdk/internal/core/security/oidc"
 	"github.com/kitsunium/sdk/internal/core/security/secret"
 	coretoken "github.com/kitsunium/sdk/internal/core/security/token"
@@ -195,6 +196,45 @@ func TestARotatedKeyRefreshesTheSetOnce(t *testing.T) {
 	}
 }
 
+// TestAFailedFetchIsRetriedWithoutAUsableSet pins the two waits: a client that
+// holds no key asks again after 30 seconds however long the window is, and one
+// that holds a usable set keeps to its window.
+func TestAFailedFetchIsRetriedWithoutAUsableSet(t *testing.T) {
+	t.Parallel()
+	scene := &keyScene{fake: newFakeProvider(t), clock: clock.NewManualClock(epoch), nonce: oidc.NewNonce()}
+	scene.provider = scene.fake.discover(t, func(cfg *oidc.Config) {
+		cfg.Clock, cfg.KeyRefreshWindow = scene.clock, time.Hour
+	})
+	key := signingKeys()[0]
+	scene.fake.set(func() {
+		scene.fake.handlers["/keys"] = func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Location", "https://[bad?text=planted")
+			w.WriteHeader(http.StatusFound)
+		}
+	})
+	err := scene.verify(t, key, "k1")
+	if !errs.HasCode(err, corenet.CodeCallFailed) {
+		t.Fatalf("the failing fetch: err = %v, want CallFailed", err)
+	}
+	noLeak(t, err)
+	scene.fake.set(func() { delete(scene.fake.handlers, "/keys") })
+	scene.clock.Advance(29 * time.Second)
+	if err := scene.verify(t, key, "k1"); !errs.HasCode(err, coreoidc.CodeKeysUnavailable) {
+		t.Fatalf("29 seconds later: err = %v, want KeysUnavailable", err)
+	}
+	scene.clock.Advance(time.Second)
+	if err := scene.verify(t, key, "k1"); err != nil {
+		t.Fatalf("30 seconds later, the provider answers: %v", err)
+	}
+	scene.clock.Advance(59 * time.Minute)
+	if err := scene.verify(t, key, "invented"); !errs.HasCode(err, coreoidc.CodeKeyUnknown) {
+		t.Fatalf("an invented kid: err = %v, want KeyUnknown", err)
+	}
+	if got := scene.fake.count("/keys"); got != 2 {
+		t.Errorf("%d fetches, want 2", got)
+	}
+}
+
 // TestConcurrentVerificationsShareOneFetch pins the first sign-ins of a
 // process: they arrive together and ask once.
 func TestConcurrentVerificationsShareOneFetch(t *testing.T) {
@@ -260,6 +300,23 @@ func TestTheKeySetExpires(t *testing.T) {
 				t.Errorf("%d fetches, want 2", got)
 			}
 		})
+	}
+}
+
+// TestKeysWithoutAnIdentifierAreRefusedByName covers a provider that publishes
+// no "kid": the refusal says that is what is missing.
+func TestKeysWithoutAnIdentifierAreRefusedByName(t *testing.T) {
+	t.Parallel()
+	scene := newKeyScene(t)
+	key := publicKeys(map[string]*rsa.PrivateKey{"": signingKeys()[0]})[0]
+	delete(key, "kid")
+	scene.fake.handlers["/keys"] = func(w http.ResponseWriter, _ *http.Request) {
+		scene.fake.writeJSON(w, http.StatusOK, map[string]any{"keys": []any{key}})
+	}
+	err := scene.verify(t, signingKeys()[0], "")
+	if !errs.HasCode(err, coreoidc.CodeMetadataInvalid) ||
+		!hasField(err, "why", "none has a kid and is usable with the configured algorithm") {
+		t.Errorf("err = %v %v, want MetadataInvalid naming the kid", err, errs.FieldsOf(err))
 	}
 }
 

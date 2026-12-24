@@ -26,6 +26,10 @@ const (
 	// maxKeyLifetime caps the lifetime a response may ask for: a withdrawn key
 	// stops verifying within a day whatever the provider's cache headers say.
 	maxKeyLifetime time.Duration = 24 * time.Hour
+	// emptyRetryWindow is the longest wait between two fetches while no usable
+	// set is held: until one succeeds nobody can sign in, and a long
+	// KeyRefreshWindow is meant for unknown keys, not for an outage.
+	emptyRetryWindow time.Duration = 30 * time.Second
 	// maxPublishedKeys bounds how many members of a set are read. Providers
 	// publish a handful, and each one is parsed and bound.
 	maxPublishedKeys int = 64
@@ -133,7 +137,7 @@ func (k *keyCache) refresh(ctx context.Context, seen *keySet) (keys *keySet, err
 			//: nothing to fetch.
 			return newer, nil
 		}
-		//: one attempt per window, whatever became of it.
+		//: one attempt per wait, whatever became of it.
 		if !allowed {
 			//: the caller decides what it means.
 			return nil, coreoidc.KeysUnavailable
@@ -151,7 +155,9 @@ func (k *keyCache) refresh(ctx context.Context, seen *keySet) (keys *keySet, err
 }
 
 // admit reports the set that replaced seen, if one did, and otherwise whether a
-// fetch may start now — in which case the window closes behind it.
+// fetch may start now, in which case the window closes behind it. The window is
+// KeyRefreshWindow while a usable set is held, and at most emptyRetryWindow
+// while none is.
 func (k *keyCache) admit(seen *keySet) (newer *keySet, allowed bool) {
 	now := k.cfg.Clock.Now()
 	k.mu.Lock()
@@ -161,8 +167,13 @@ func (k *keyCache) admit(seen *keySet) (newer *keySet, allowed bool) {
 		//: use it.
 		return k.current, false
 	}
+	window := k.cfg.KeyRefreshWindow
+	//: nothing verifies until a fetch succeeds.
+	if k.current == nil || !now.Before(k.current.expires) {
+		window = min(window, emptyRetryWindow)
+	}
 	//: the last attempt is too recent.
-	if !k.attempted.IsZero() && now.Before(k.attempted.Add(k.cfg.KeyRefreshWindow)) {
+	if !k.attempted.IsZero() && now.Before(k.attempted.Add(window)) {
 		//: closed.
 		return nil, false
 	}
@@ -192,7 +203,7 @@ func (k *keyCache) fetch(ctx context.Context) (keys *keySet, err error) {
 	//: a set holding no key of the configured algorithm with a kid.
 	if verr != nil {
 		//: every token would be refused; say why.
-		return nil, metadataInvalid("keys", "none is usable with the configured algorithm")
+		return nil, metadataInvalid("keys", "none has a kid and is usable with the configured algorithm")
 	}
 	now := k.cfg.Clock.Now()
 	keys = &keySet{verifier: verifier, expires: now.Add(k.lifetime(header))}

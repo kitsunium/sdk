@@ -30,6 +30,7 @@ go_test(
     size = "small",
     srcs = [
         "conformance_external_test.go",
+        "example_github_test.go",
         "example_test.go",
         "gen_api_test.go",
         "oidc_bench_test.go",

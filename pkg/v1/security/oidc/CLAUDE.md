@@ -23,7 +23,10 @@ contract a consumer reads.
 - The discovery document is read once, by `Discover`.
 - No cookie is written: the application seals `Start.Session.ID()` with a
   `session.Sealer` and sets `SameSite=Lax`. `Strict` would drop it on the
-  provider's redirect.
+  provider's redirect. The sign-in under way has a cookie of its own.
+- **A session is not a sign-in.** Signed in means `Subject() != ""`, and the subject
+  to bind is `Login.Identity`'s, or one read from the provider's API when that
+  reports false.
 
 ## Constraints
 
@@ -31,4 +34,6 @@ contract a consumer reads.
 - A provider's quirk goes into the conformance test that bears its name:
   `TestConformanceGitLab…`, `TestConformanceGitHub…`. The fakes are in
   `provider_external_test.go`; nothing here reaches the network.
+- The conformance tests serve the handlers of `example_test.go` and
+  `example_github_test.go`: what is documented is what is tested.
 - The tests import only the standard library and `pkg/v1`.

@@ -22,27 +22,48 @@ flow, err := oidc.NewFlow(provider, store, oidc.FlowConfig{})
 start, err := flow.Start(ctx)
 
 // GET /callback: id is the identifier the cookie held
-login, err := flow.Finish(ctx, id, r.URL.Query())
-session, err := store.Regenerate(ctx, login.Session.ID(), login.Claims.Subject())
+login, err := flow.Finish(ctx, id, r.URL)
+user, ok := login.Identity() // the issuer and the subject; false: nobody
+session, err := store.Regenerate(ctx, login.Session.ID(), user)
 ```
 
-The store and the sealer that turns an identifier into a cookie value are pkg/v1/security/session's; this package writes no cookie. The package example shows both handlers whole.
+The store and the sealer that turns an identifier into a cookie value are pkg/v1/security/session's; this package writes no cookie. The package example shows the handlers whole.
+
+### Who is signed in
+
+A browser is signed in when its session's Subject is not empty. A session that merely loads proves nothing: every [Flow](#Flow).Start creates an anonymous one. Give the sign-in under way a short-lived cookie of its own, so that starting one leaves the open session alone, and destroy that session once the new one is bound.
+
+Store a user under Login.Identity, never under the subject alone: a subject is unique at one provider, and two providers may use the same one. An "email" claim identifies nobody unless "email\_verified" is true, and then only as far as the provider is trusted to have checked it.
+
+Every Start creates a session. Run the store's session.Sweeper on a schedule, or sign-ins nobody finishes accumulate.
+
+### Several providers
+
+Build one [Provider](#Provider) and one [Flow](#Flow) for each, with a Config.RedirectURL whose path is its own, such as /callback/gitlab and /callback/github. The route that was called chooses the Flow; the session never does. [Flow](#Flow).Finish refuses a callback that arrived at another path than its RedirectURL's.
+
+Behind a proxy that removes a path prefix, or http.StripPrefix, the request's URL is not the address the browser used: pass Finish the public one.
+
+Set Config.RequireResponseIssuer for a provider that sends the "iss" parameter of RFC 9207 without announcing it. One that announces it is always held to it.
+
+Config.Issuer comes from the operator, never from a client: whoever chooses the issuer chooses who may sign in.
 
 ### What a sign-in is checked for
 
-[Flow](#Flow).Finish refuses, before any request: a callback whose state is not this browser's, compared in constant time; one played twice; one that repeats a parameter, came too late, or names another issuer (RFC 9207). Then the code is exchanged with its PKCE verifier, always S256, and the ID token is held to OpenID Connect Core §3.1.3.7: signature, issuer, audience and authorized party, expiry, issue time, subject, nonce.
+[Flow](#Flow).Finish refuses, before any request: a callback whose state is not this browser's, compared in constant time; one played twice; one that arrived at another path, repeats a parameter, came too late, or names another issuer (RFC 9207). Then the code is exchanged with its PKCE verifier, always S256, and the ID token is held to OpenID Connect Core §3.1.3.7: signature, issuer, audience and authorized party, expiry, issue time, subject, nonce.
 
 The signing algorithm is Config.SigningAlgorithm, RS256 by default, and never the token's own claim: an HS256 token keyed by the provider's public key is refused, and so is an unsecured one. HS256 cannot be configured.
 
-The provider's keys are cached for as long as its Cache-Control allows, at most a day. A token naming a key the cache lacks refreshes it, at most once per Config.KeyRefreshWindow.
+The provider's keys are cached for as long as its Cache-Control allows, at most a day. A token naming a key the cache lacks refreshes it, at most once per Config.KeyRefreshWindow; while no usable set is held, a failed fetch is tried again after 30 seconds at the latest. A key is selected by its "kid": a provider that publishes keys or signs tokens without one is refused.
+
+Config.AuthParams are requests, and the browser can remove them. An application that depends on "prompt", "acr\_values" or Google's "hd" checks the claim that answers it (auth\_time, acr, hd) itself.
 
 ### What is refused by name
 
-An http address outside a loopback host is [InsecureEndpoint](#InsecureEndpoint); the "plain" PKCE method, configured or the only one a provider advertises, is [PlainPKCERefused](#PlainPKCERefused); the implicit and hybrid flows are [FlowUnsupported](#FlowUnsupported).
+An http address outside a loopback host is [InsecureEndpoint](#InsecureEndpoint), and 127.0.0.1 is better than localhost, which relies on name resolution; the "plain" PKCE method, configured or the only one a provider advertises, is [PlainPKCERefused](#PlainPKCERefused); the implicit and hybrid flows are [FlowUnsupported](#FlowUnsupported).
 
 ### GitHub
 
-A GitHub OAuth application gives no ID token: request its scopes without "openid", set [ClientAuthPost](#ClientAuthPost), and Login.Claims stays zero. The access token then reads GitHub's own API, which is where the user's identity comes from. Its comma-separated scopes and its errors sent with a 200 are handled.
+A GitHub OAuth application gives no ID token: request its scopes without "openid", set [ClientAuthPost](#ClientAuthPost), and Login.Claims stays zero: Login.Identity reports false. The access token then reads GitHub's own API, and the numeric "id" of its /user answer is the user's identity. The GitHub example does it. Its comma-separated scopes and its errors sent with a 200 are handled.
 
 ### What it does not promise
 
@@ -70,10 +91,11 @@ Every token and the client secret are values of pkg/v1/security/secret, and no e
 - [type Config](<#Config>)
 - [type Endpoints](<#Endpoints>)
 - [type Flow](<#Flow>)
-  - [func \(\*Flow\) Finish\(ctx context.Context, id coresession.ID, query url.Values\) \(login LoginValue, err error\)](<#Flow.Finish>)
+  - [func \(\*Flow\) Finish\(ctx context.Context, id coresession.ID, callback \*url.URL\) \(login LoginValue, err error\)](<#Flow.Finish>)
   - [func \(\*Flow\) Start\(ctx context.Context\) \(start StartValue, err error\)](<#Flow.Start>)
 - [type FlowConfig](<#FlowConfig>)
 - [type Login](<#Login>)
+  - [func \(\*Login\) Identity\(\) \(key string, ok bool\)](<#Login.Identity>)
 - [type Provider](<#Provider>)
   - [func \(\*Provider\) AuthCodeURL\(state string, nonce string, verifier secret.Value\) \(address string, err error\)](<#Provider.AuthCodeURL>)
   - [func \(\*Provider\) ClientCredentials\(ctx context.Context, scopes ...string\) \(tokens coreoidc.TokensValue, err error\)](<#Provider.ClientCredentials>)
@@ -118,7 +140,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/security/oidc.ClientAut
 const CodeCallbackInvalid errs.Code = 141067
 ```
 
-CodeCallbackInvalid identifies a callback that repeats a parameter or carries neither a code nor an error (0.2.39.11).
+CodeCallbackInvalid identifies a callback that arrived at another path than the redirect URL's, repeats a parameter, or carries neither a code nor an error (0.2.39.11).
 
 Initialised with `github.com/kitsunium/sdk/internal/core/security/oidc.CodeCallbackInvalid`.
 
@@ -358,7 +380,7 @@ Initialised with `github.com/kitsunium/sdk/internal/service/security/oidc.Defaul
 var CallbackInvalid error
 ```
 
-CallbackInvalid is returned for a callback that repeats a parameter, or carries neither a code nor an error.
+CallbackInvalid is returned for a callback that arrived at another path than Config.RedirectURL's, repeats a parameter, or carries neither a code nor an error.
 
 Initialised with `github.com/kitsunium/sdk/internal/core/security/oidc.CallbackInvalid`.
 
@@ -675,51 +697,64 @@ Config is an alias of `github.com/kitsunium/sdk/internal/service/security/oidc.C
 type Config struct {
 	// Issuer is the provider's identifier, compared byte for byte with the
 	// discovery document, the ID token and the authorization response. It must
-	// be https, or http on a loopback host.
-	Issuer            string
+	// be https, or http on a loopback host; prefer 127.0.0.1 to localhost, which
+	// relies on name resolution. It comes from the operator, never from a client:
+	// whoever chooses it chooses who may sign in.
+	Issuer                string
 	// ClientID is the identifier the provider registered.
-	ClientID          string
+	ClientID              string
 	// ClientSecret authenticates the client. Zero means a public client, which
 	// PKCE alone protects.
-	ClientSecret      secret.Value
+	ClientSecret          secret.Value
 	// RedirectURL is where the provider sends the browser back, exactly as
-	// registered: https, or http on a loopback host (RFC 8252 §7.3). Empty means
-	// a client that signs nobody in and only uses ClientCredentials.
-	RedirectURL       string
+	// registered: https, or http on a loopback host (RFC 8252 §7.3). Its path
+	// belongs to this provider alone: Flow.Finish refuses a callback that arrived
+	// anywhere else. Empty means a client that signs nobody in and only uses
+	// ClientCredentials.
+	RedirectURL           string
 	// Scopes are the scopes requested. "openid" asks for an ID token; without
 	// it this is a plain OAuth 2.0 client. At least one is required when
 	// RedirectURL is set.
-	Scopes            []string
+	Scopes                []string
 	// ClientAuth is how the client authenticates at the token endpoint. The
 	// zero value takes it from discovery.
-	ClientAuth        coreoidc.ClientAuth
+	ClientAuth            coreoidc.ClientAuth
 	// SigningAlgorithm is the one algorithm an ID token may be signed with. The
 	// zero value means RS256, the OpenID Connect default. It is never read from
 	// the token, and only a public-key algorithm is accepted.
-	SigningAlgorithm  coretoken.Algorithm
+	SigningAlgorithm      coretoken.Algorithm
 	// EndpointOrigins lists the origins, besides the issuer's own, that the
 	// discovery document may point at, such as "https://oauth2.example.com".
-	EndpointOrigins   []string
+	EndpointOrigins       []string
 	// TrustedAudiences lists the audiences, besides ClientID, an ID token may
 	// carry. A token naming another one is refused.
-	TrustedAudiences  []string
+	TrustedAudiences      []string
 	// AuthParams are extra authorization parameters, such as "prompt" or
-	// "login_hint". A parameter this client sets or relies on is refused.
-	AuthParams        url.Values
+	// "login_hint". A parameter this client sets or relies on is refused. They are
+	// requests, which the browser can remove: an application that depends on
+	// "prompt", "acr_values" or Google's "hd" must check the claim that answers it
+	// (auth_time, acr, hd) in the verified ID token.
+	AuthParams            url.Values
+	// RequireResponseIssuer refuses a callback without the "iss" parameter of RFC
+	// 9207. It is always required from a provider whose metadata announces it;
+	// set this for one that sends it and does not say so, or whose endpoints are
+	// written by hand.
+	RequireResponseIssuer bool
 	// AllowMissingNonce accepts an ID token with no nonce, for a provider that
 	// does not return it. One carrying the wrong nonce is refused all the same.
-	AllowMissingNonce bool
+	AllowMissingNonce     bool
 	// Leeway is the clock skew tolerated on exp, nbf and iat, at most five
 	// minutes.
-	Leeway            time.Duration
+	Leeway                time.Duration
 	// KeyRefreshWindow is the least time between two fetches of the key set,
-	// from one second to one hour. Zero means 30 seconds.
-	KeyRefreshWindow  time.Duration
+	// from one second to one hour. Zero means 30 seconds. While no usable set is
+	// held the wait is at most 30 seconds, whatever this says.
+	KeyRefreshWindow      time.Duration
 	// Identity is the TLS identity of the calls to the provider: its roots for a
 	// private authority. The zero value trusts the host's roots.
-	Identity          corenet.IdentityValue
+	Identity              corenet.IdentityValue
 	// Clock is the time source; nil means the system's.
-	Clock             clock.Clock
+	Clock                 clock.Clock
 }
 ```
 
@@ -767,12 +802,12 @@ type Flow struct{}
 ### func \(Flow\) [Finish](<https://github.com/kitsunium/sdk/blob/main/internal/service/security/oidc/flow.go>)
 
 ```go
-func (*Flow) Finish(ctx context.Context, id coresession.ID, query url.Values) (login LoginValue, err error)
+func (*Flow) Finish(ctx context.Context, id coresession.ID, callback *url.URL) (login LoginValue, err error)
 ```
 
-Finish completes the sign-in the callback answers. id names the browser's session, query is the callback's.
+Finish completes the sign-in the callback answers. id names the browser's session. callback is the address the browser came back to: a handler passes its request's URL, and an application behind something that removes a path prefix, a proxy or http.StripPrefix, passes the public address instead.
 
-In order: the callback is well formed; its state is this session's, compared in constant time; the session is consumed, so that a second callback finds nothing; the sign-in is recent; the issuer is the right one (RFC 9207); the provider reported no error. Only then is the code exchanged and, when "openid" was requested, the ID token verified. A refusal before that costs no request.
+In order: the callback arrived at RedirectURL's path and is well formed; its state is this session's, compared in constant time; the session is consumed, so that a second callback finds nothing; the sign-in is recent; the issuer is the right one (RFC 9207); the provider reported no error. Only then is the code exchanged and, when "openid" was requested, the ID token verified. A refusal before that costs no request.
 
 A wrong state consumes nothing: otherwise anybody able to send a browser to the callback could cancel its sign-in.
 
@@ -784,6 +819,8 @@ func (*Flow) Start(ctx context.Context) (start StartValue, err error)
 ```
 
 Start begins a sign-in: a new anonymous session holding a fresh state, nonce and code verifier, and the address to send the browser to.
+
+Every call creates a session, and a sign-in nobody finishes leaves one behind until it expires: run the store's session.Sweeper on a schedule, and limit how often one client may call the route.
 
 <a name="FlowConfig"></a>
 ## type [FlowConfig](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/security/oidc/gen_facade.go>)
@@ -826,6 +863,17 @@ type Login struct {
 	Session coresession.SessionValue
 }
 ```
+
+<a name="Login.Identity"></a>
+### func \(Login\) [Identity](<https://github.com/kitsunium/sdk/blob/main/internal/service/security/oidc/flow.go>)
+
+```go
+func (*Login) Identity() (key string, ok bool)
+```
+
+Identity is the key to store the user under and to bind the session to: the issuer, "#", and the subject. A subject is unique within its issuer only (OpenID Connect Core §5.7), and an issuer has no fragment, so two providers never give the same key.
+
+ok is false when no ID token identified anybody, as with GitHub: the key is then empty, and the application reads the user from the provider's own API.
 
 <a name="Provider"></a>
 ## type [Provider](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/security/oidc/gen_facade.go>)
@@ -903,6 +951,8 @@ func (*Provider) VerifyIDToken(ctx context.Context, raw secret.Value, nonce stri
 VerifyIDToken authenticates an ID token and holds it to OpenID Connect Core §3.1.3.7. nonce is the one sent in the authorization request.
 
 The signature is checked first, under the configured algorithm and a key the provider publishes; then iss, aud, exp, iat, nbf, azp, sub and the nonce. A refusal carries this package's code or the token package's, and no claim.
+
+A token without a "kid" header is refused, and so is a key set in which no key has one: the key is selected by its identifier, never by trying them all.
 
 at\_hash is not checked: OpenID Connect Core §3.1.3.8 makes it optional when the token comes from the token endpoint, over TLS.
 

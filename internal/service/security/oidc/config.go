@@ -35,7 +35,9 @@ const (
 type Config struct {
 	// Issuer is the provider's identifier, compared byte for byte with the
 	// discovery document, the ID token and the authorization response. It must
-	// be https, or http on a loopback host.
+	// be https, or http on a loopback host; prefer 127.0.0.1 to localhost, which
+	// relies on name resolution. It comes from the operator, never from a client:
+	// whoever chooses it chooses who may sign in.
 	Issuer string
 	// ClientID is the identifier the provider registered.
 	ClientID string
@@ -43,8 +45,10 @@ type Config struct {
 	// PKCE alone protects.
 	ClientSecret secret.Value
 	// RedirectURL is where the provider sends the browser back, exactly as
-	// registered: https, or http on a loopback host (RFC 8252 §7.3). Empty means
-	// a client that signs nobody in and only uses ClientCredentials.
+	// registered: https, or http on a loopback host (RFC 8252 §7.3). Its path
+	// belongs to this provider alone: Flow.Finish refuses a callback that arrived
+	// anywhere else. Empty means a client that signs nobody in and only uses
+	// ClientCredentials.
 	RedirectURL string
 	// Scopes are the scopes requested. "openid" asks for an ID token; without
 	// it this is a plain OAuth 2.0 client. At least one is required when
@@ -64,8 +68,16 @@ type Config struct {
 	// carry. A token naming another one is refused.
 	TrustedAudiences []string
 	// AuthParams are extra authorization parameters, such as "prompt" or
-	// "login_hint". A parameter this client sets or relies on is refused.
+	// "login_hint". A parameter this client sets or relies on is refused. They are
+	// requests, which the browser can remove: an application that depends on
+	// "prompt", "acr_values" or Google's "hd" must check the claim that answers it
+	// (auth_time, acr, hd) in the verified ID token.
 	AuthParams url.Values
+	// RequireResponseIssuer refuses a callback without the "iss" parameter of RFC
+	// 9207. It is always required from a provider whose metadata announces it;
+	// set this for one that sends it and does not say so, or whose endpoints are
+	// written by hand.
+	RequireResponseIssuer bool
 	// AllowMissingNonce accepts an ID token with no nonce, for a provider that
 	// does not return it. One carrying the wrong nonce is refused all the same.
 	AllowMissingNonce bool
@@ -73,7 +85,8 @@ type Config struct {
 	// minutes.
 	Leeway time.Duration
 	// KeyRefreshWindow is the least time between two fetches of the key set,
-	// from one second to one hour. Zero means 30 seconds.
+	// from one second to one hour. Zero means 30 seconds. While no usable set is
+	// held the wait is at most 30 seconds, whatever this says.
 	KeyRefreshWindow time.Duration
 	// Identity is the TLS identity of the calls to the provider: its roots for a
 	// private authority. The zero value trusts the host's roots.

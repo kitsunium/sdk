@@ -76,8 +76,9 @@ packages:
         type: errs.Code
       - const:
           - doc: |-
-              CodeCallbackInvalid identifies a callback that repeats a parameter or
-              carries neither a code nor an error.
+              CodeCallbackInvalid identifies a callback that arrived at another path than
+              the redirect URL's, repeats a parameter, or carries neither a code nor an
+              error.
             name: CodeCallbackInvalid
             value: "0x00_02_27_0B"
         type: errs.Code
@@ -272,12 +273,12 @@ packages:
             reason: FLOW_EXPIRED
           - code: CodeCallbackInvalid
             doc: |-
-              CallbackInvalid is returned for a callback that repeats a parameter, or
-              carries neither a code nor an error.
+              CallbackInvalid is returned for a callback that arrived at another path than
+              RedirectURL's, repeats a parameter, or carries neither a code nor an error.
             exit: DATAERR
             http: 400
             name: CallbackInvalid
-            private: "security/oidc: the callback repeats a parameter (RFC 6749 §3.1) or carries neither a code nor an error"
+            private: "security/oidc: the callback arrived at another path than RedirectURL's, repeats a parameter (RFC 6749 §3.1), or carries neither a code nor an error"
             public: The sign-in response is malformed
             reason: CALLBACK_INVALID
           - code: CodeProviderRefused
@@ -368,7 +369,7 @@ packages:
             exit: UNAVAILABLE
             http: 503
             name: KeysUnavailable
-            private: "security/oidc: the cached key set is absent or expired, and a fetch was already attempted in this KeyRefreshWindow"
+            private: "security/oidc: the cached key set is absent or expired, and a fetch was attempted moments ago: less than 30 seconds, or than a shorter KeyRefreshWindow"
             public: The identity provider keys are not available
             reason: KEYS_UNAVAILABLE
     types:
@@ -570,7 +571,9 @@ packages:
             - doc: |-
                 Issuer is the provider's identifier, compared byte for byte with the
                 discovery document, the ID token and the authorization response. It must
-                be https, or http on a loopback host.
+                be https, or http on a loopback host; prefer 127.0.0.1 to localhost, which
+                relies on name resolution. It comes from the operator, never from a client:
+                whoever chooses it chooses who may sign in.
               name: Issuer
               type: string
             - doc: ClientID is the identifier the provider registered.
@@ -583,8 +586,10 @@ packages:
               type: secret.Value
             - doc: |-
                 RedirectURL is where the provider sends the browser back, exactly as
-                registered: https, or http on a loopback host (RFC 8252 §7.3). Empty means
-                a client that signs nobody in and only uses ClientCredentials.
+                registered: https, or http on a loopback host (RFC 8252 §7.3). Its path
+                belongs to this provider alone: Flow.Finish refuses a callback that arrived
+                anywhere else. Empty means a client that signs nobody in and only uses
+                ClientCredentials.
               name: RedirectURL
               type: string
             - doc: |-
@@ -616,9 +621,19 @@ packages:
               type: "[]string"
             - doc: |-
                 AuthParams are extra authorization parameters, such as "prompt" or
-                "login_hint". A parameter this client sets or relies on is refused.
+                "login_hint". A parameter this client sets or relies on is refused. They are
+                requests, which the browser can remove: an application that depends on
+                "prompt", "acr_values" or Google's "hd" must check the claim that answers it
+                (auth_time, acr, hd) in the verified ID token.
               name: AuthParams
               type: url.Values
+            - doc: |-
+                RequireResponseIssuer refuses a callback without the "iss" parameter of RFC
+                9207. It is always required from a provider whose metadata announces it;
+                set this for one that sends it and does not say so, or whose endpoints are
+                written by hand.
+              name: RequireResponseIssuer
+              type: bool
             - doc: |-
                 AllowMissingNonce accepts an ID token with no nonce, for a provider that
                 does not return it. One carrying the wrong nonce is refused all the same.
@@ -631,7 +646,8 @@ packages:
               type: time.Duration
             - doc: |-
                 KeyRefreshWindow is the least time between two fetches of the key set,
-                from one second to one hour. Zero means 30 seconds.
+                from one second to one hour. Zero means 30 seconds. While no usable set is
+                held the wait is at most 30 seconds, whatever this says.
               name: KeyRefreshWindow
               type: time.Duration
             - doc: |-
@@ -654,6 +670,10 @@ packages:
           - doc: |-
               Start begins a sign-in: a new anonymous session holding a fresh state, nonce
               and code verifier, and the address to send the browser to.
+
+              Every call creates a session, and a sign-in nobody finishes leaves one behind
+              until it expires: run the store's session.Sweeper on a schedule, and limit
+              how often one client may call the route.
             in:
               - name: ctx
                 type: context.Context
@@ -666,9 +686,11 @@ packages:
             recv: pointer
           - doc: |-
               Finish completes the sign-in the callback answers. id names the browser's
-              session, query is the callback's.
+              session. callback is the address the browser came back to: a handler passes
+              its request's URL, and an application behind something that removes a path
+              prefix, a proxy or http.StripPrefix, passes the public address instead.
 
-              In order: the callback is well formed; its state is this session's, compared
+              In order: the callback arrived at RedirectURL's path and is well formed; its state is this session's, compared
               in constant time; the session is consumed, so that a second callback finds
               nothing; the sign-in is recent; the issuer is the right one (RFC 9207); the
               provider reported no error. Only then is the code exchanged and, when
@@ -682,8 +704,8 @@ packages:
                 type: context.Context
               - name: id
                 type: coresession.ID
-              - name: query
-                type: url.Values
+              - name: callback
+                type: "*url.URL"
             name: Finish
             out:
               - name: login
@@ -713,6 +735,22 @@ packages:
       - doc: |-
           LoginValue is a sign-in that succeeded: what the provider issued, whom it
           identified, and the session to bind that user to.
+        methods:
+          - doc: |-
+              Identity is the key to store the user under and to bind the session to: the
+              issuer, "#", and the subject. A subject is unique within its issuer only
+              (OpenID Connect Core §5.7), and an issuer has no fragment, so two providers
+              never give the same key.
+
+              ok is false when no ID token identified anybody, as with GitHub: the key is
+              then empty, and the application reads the user from the provider's own API.
+            name: Identity
+            out:
+              - name: key
+                type: string
+              - name: ok
+                type: bool
+            recv: pointer
         name: LoginValue
         struct:
           fields:
@@ -808,6 +846,9 @@ packages:
               provider publishes; then iss, aud, exp, iat, nbf, azp, sub and the nonce. A
               refusal carries this package's code or the token package's, and no claim.
 
+              A token without a "kid" header is refused, and so is a key set in which no key
+              has one: the key is selected by its identifier, never by trying them all.
+
               at_hash is not checked: OpenID Connect Core §3.1.3.8 makes it optional when
               the token comes from the token endpoint, over TLS.
             in:
@@ -873,18 +914,52 @@ packages:
       	start, err := flow.Start(ctx)
 
       	// GET /callback: id is the identifier the cookie held
-      	login, err := flow.Finish(ctx, id, r.URL.Query())
-      	session, err := store.Regenerate(ctx, login.Session.ID(), login.Claims.Subject())
+      	login, err := flow.Finish(ctx, id, r.URL)
+      	user, ok := login.Identity() // the issuer and the subject; false: nobody
+      	session, err := store.Regenerate(ctx, login.Session.ID(), user)
 
       The store and the sealer that turns an identifier into a cookie value are
       pkg/v1/security/session's; this package writes no cookie. The package example
-      shows both handlers whole.
+      shows the handlers whole.
+
+      # Who is signed in
+
+      A browser is signed in when its session's Subject is not empty. A session that
+      merely loads proves nothing: every [Flow].Start creates an anonymous one. Give
+      the sign-in under way a short-lived cookie of its own, so that starting one
+      leaves the open session alone, and destroy that session once the new one is
+      bound.
+
+      Store a user under Login.Identity, never under the subject alone: a subject is
+      unique at one provider, and two providers may use the same one. An "email"
+      claim identifies nobody unless "email_verified" is true, and then only as far
+      as the provider is trusted to have checked it.
+
+      Every Start creates a session. Run the store's session.Sweeper on a schedule,
+      or sign-ins nobody finishes accumulate.
+
+      # Several providers
+
+      Build one [Provider] and one [Flow] for each, with a Config.RedirectURL whose
+      path is its own, such as /callback/gitlab and /callback/github. The route that
+      was called chooses the Flow; the session never does. [Flow].Finish refuses a
+      callback that arrived at another path than its RedirectURL's.
+
+      Behind a proxy that removes a path prefix, or http.StripPrefix, the request's
+      URL is not the address the browser used: pass Finish the public one.
+
+      Set Config.RequireResponseIssuer for a provider that sends the "iss" parameter
+      of RFC 9207 without announcing it. One that announces it is always held to it.
+
+      Config.Issuer comes from the operator, never from a client: whoever chooses the
+      issuer chooses who may sign in.
 
       # What a sign-in is checked for
 
       [Flow].Finish refuses, before any request: a callback whose state is not this
-      browser's, compared in constant time; one played twice; one that repeats a
-      parameter, came too late, or names another issuer (RFC 9207). Then the code
+      browser's, compared in constant time; one played twice; one that arrived at
+      another path, repeats a parameter, came too late, or names another issuer (RFC
+      9207). Then the code
       is exchanged with its PKCE verifier, always S256, and the ID token is held to
       OpenID Connect Core §3.1.3.7: signature, issuer, audience and authorized
       party, expiry, issue time, subject, nonce.
@@ -895,19 +970,27 @@ packages:
 
       The provider's keys are cached for as long as its Cache-Control allows, at
       most a day. A token naming a key the cache lacks refreshes it, at most once
-      per Config.KeyRefreshWindow.
+      per Config.KeyRefreshWindow; while no usable set is held, a failed fetch is
+      tried again after 30 seconds at the latest. A key is selected by its "kid": a
+      provider that publishes keys or signs tokens without one is refused.
+
+      Config.AuthParams are requests, and the browser can remove them. An application
+      that depends on "prompt", "acr_values" or Google's "hd" checks the claim that
+      answers it (auth_time, acr, hd) itself.
 
       # What is refused by name
 
-      An http address outside a loopback host is [InsecureEndpoint]; the "plain"
+      An http address outside a loopback host is [InsecureEndpoint], and 127.0.0.1 is
+      better than localhost, which relies on name resolution; the "plain"
       PKCE method, configured or the only one a provider advertises, is
       [PlainPKCERefused]; the implicit and hybrid flows are [FlowUnsupported].
 
       # GitHub
 
       A GitHub OAuth application gives no ID token: request its scopes without
-      "openid", set [ClientAuthPost], and Login.Claims stays zero. The access token
-      then reads GitHub's own API, which is where the user's identity comes from.
+      "openid", set [ClientAuthPost], and Login.Claims stays zero: Login.Identity
+      reports false. The access token then reads GitHub's own API, and the numeric
+      "id" of its /user answer is the user's identity. The GitHub example does it.
       Its comma-separated scopes and its errors sent with a 200 are handled.
 
       # What it does not promise
@@ -1019,8 +1102,9 @@ packages:
             value: "0x00_02_27_0A"
       - const:
           - doc: |-
-              CodeCallbackInvalid identifies a callback that repeats a parameter or
-              carries neither a code nor an error (0.2.39.11).
+              CodeCallbackInvalid identifies a callback that arrived at another path than
+              the redirect URL's, repeats a parameter, or carries neither a code nor an
+              error (0.2.39.11).
             name: CodeCallbackInvalid
             reexport: coreoidc.CodeCallbackInvalid
             type: errs.Code
@@ -1268,8 +1352,9 @@ packages:
             type: error
             typed: true
           - doc: |-
-              CallbackInvalid is returned for a callback that repeats a parameter, or
-              carries neither a code nor an error.
+              CallbackInvalid is returned for a callback that arrived at another path than
+              Config.RedirectURL's, repeats a parameter, or carries neither a code nor an
+              error.
             name: CallbackInvalid
             reexport: coreoidc.CallbackInvalid
             type: error

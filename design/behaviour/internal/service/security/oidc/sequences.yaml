@@ -804,7 +804,23 @@ sequences:
             - return: nil
           when: len(scopes) == 0
       - return: scopes
+  - of: (*LoginValue).Identity
+    steps:
+      - bind: issuer, subject
+        eval: l.Claims.Issuer(), l.Claims.Subject()
+      - opt:
+          do:
+            - return: "\"\", false"
+          when: issuer == "" || subject == ""
+      - return: issuer + "#" + subject, true
   - of: NewFlow
+    participants:
+      - id: caller
+        kind: actor
+      - id: NewFlow
+        kind: self
+      - id: parseAddress
+        kind: internal
     steps:
       - opt:
           do:
@@ -825,7 +841,14 @@ sequences:
           do:
             - return: nil, configInvalid("TTL", "it is outside 0 to 1 hour")
           when: ttl < 0 || ttl > MaxFlowTTL
-      - return: "&Flow{provider: provider, store: store, ttl: ttl}, nil"
+      - bind: redirect, rerr
+        eval: parseAddress("RedirectURL", provider.cfg.RedirectURL)
+        to: parseAddress
+      - opt:
+          do:
+            - return: nil, rerr
+          when: rerr != nil
+      - return: "&Flow{provider: provider, store: store, ttl: ttl, path: pathOf(redirect)}, nil"
   - of: (*Flow).Start
     participants:
       - id: caller
@@ -901,6 +924,8 @@ sequences:
         kind: actor
       - id: (*Flow).Finish
         kind: self
+      - id: callback.Query
+        kind: value
       - id: f.consume
         kind: internal
       - id: f.complete
@@ -910,6 +935,13 @@ sequences:
       - id: errs
         kind: package
     steps:
+      - opt:
+          do:
+            - return: LoginValue{}, coreoidc.CallbackInvalid
+          when: callback == nil || pathOf(callback) != f.path
+      - bind: query
+        eval: callback.Query()
+        to: callback.Query
       - loop:
           do:
             - opt:
@@ -944,6 +976,17 @@ sequences:
             - return: LoginValue{}, lerr
           when: lerr != nil
       - return: "LoginValue{Tokens: tokens, Claims: claims, Session: consumed}, nil"
+  - of: pathOf
+    participants:
+      - id: caller
+        kind: actor
+      - id: pathOf
+        kind: self
+      - id: cmp
+        kind: stdlib
+    steps:
+      - return: cmp.Or(u.EscapedPath(), "/")
+        to: cmp
   - of: (*Flow).consume
     participants:
       - id: caller
@@ -1104,7 +1147,7 @@ sequences:
             - opt:
                 do:
                   - return: coreoidc.IssuerMismatch
-                when: f.provider.returnsIssuer
+                when: f.provider.returnsIssuer || f.provider.cfg.RequireResponseIssuer
             - return: nil
           when: "!query.Has(\"iss\")"
       - opt:
@@ -1390,7 +1433,7 @@ sequences:
           			//: nothing to fetch.
           			return newer, nil
           		}
-          		//: one attempt per window, whatever became of it.
+          		//: one attempt per wait, whatever became of it.
           		if !allowed {
           			//: the caller decides what it means.
           			return nil, coreoidc.KeysUnavailable
@@ -1422,10 +1465,17 @@ sequences:
           do:
             - return: k.current, false
           when: k.current != nil && k.current != seen && now.Before(k.current.expires)
+      - bind: window
+        eval: k.cfg.KeyRefreshWindow
+      - opt:
+          do:
+            - set: window
+              value: min(window, emptyRetryWindow)
+          when: k.current == nil || !now.Before(k.current.expires)
       - opt:
           do:
             - return: nil, false
-          when: "!k.attempted.IsZero() && now.Before(k.attempted.Add(k.cfg.KeyRefreshWindow))"
+          when: "!k.attempted.IsZero() && now.Before(k.attempted.Add(window))"
       - set: k.attempted
         value: now
       - return: nil, true
@@ -1467,7 +1517,7 @@ sequences:
         to: svctoken
       - opt:
           do:
-            - return: nil, metadataInvalid("keys", "none is usable with the configured algorithm")
+            - return: nil, metadataInvalid("keys", "none has a kid and is usable with the configured algorithm")
           when: verr != nil
       - bind: now
         eval: k.cfg.Clock.Now()
@@ -2319,7 +2369,7 @@ sequences:
         to: t.documents.Do
       - opt:
           do:
-            - return: nil, nil, derr
+            - return: nil, nil, callRefusal(derr)
           when: derr != nil
       - bind: members, ok
         eval: readDocument(resp.Body)
@@ -2361,13 +2411,44 @@ sequences:
           when: ok && members.has("error")
       - opt:
           do:
-            - return: nil, derr
+            - return: nil, callRefusal(derr)
           when: derr != nil
       - opt:
           do:
             - return: nil, responseInvalid("body", "it is not a JSON object")
           when: "!ok"
       - return: members, nil
+  - of: callRefusal
+    participants:
+      - id: caller
+        kind: actor
+      - id: callRefusal
+        kind: self
+      - id: errs
+        kind: package
+    steps:
+      - opt:
+          do:
+            - return: err
+          init:
+            bind: _, typed
+            eval: errs.CodeOf(err)
+            to: errs
+          when: typed
+      - loop:
+          do:
+            - opt:
+                do:
+                  - return: errs.Wrap(cause, corenet.CallFailed.Params())
+                    to: errs
+                when: errors.Is(err, cause)
+          key: _
+          range: "[...]error{context.Canceled, context.DeadlineExceeded}"
+          value: cause
+      - return: |-
+          errs.Wrap(corenet.CallFailed, errs.WrapParams{},
+          		errs.String("why", "the provider was not reached or its answer is not usable"))
+        to: errs
   - of: newTokenRequest
     participants:
       - id: caller

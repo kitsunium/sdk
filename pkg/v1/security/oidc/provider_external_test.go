@@ -150,7 +150,7 @@ func (g *gitLab) token(w http.ResponseWriter, r *http.Request) {
 // newGitHub starts a provider shaped like a GitHub OAuth application: no
 // discovery an application can use for a user, no userinfo endpoint and no ID
 // token; a form unless JSON is asked for; errors with a 200; scopes separated
-// by commas.
+// by commas. Its API, on another host at GitHub, is under the same address.
 func newGitHub(tb testing.TB) *httptest.Server {
 	tb.Helper()
 	mux := http.NewServeMux()
@@ -173,6 +173,17 @@ func newGitHub(tb testing.TB) *httptest.Server {
 		}
 		w.Header().Set("Content-Type", "application/x-www-form-urlencoded")
 		_, _ = w.Write([]byte(form.Encode()))
+	})
+	mux.HandleFunc("GET /login/oauth/authorize", func(w http.ResponseWriter, r *http.Request) {
+		back := url.Values{"code": {"good"}, "state": {r.URL.Query().Get("state")}}
+		http.Redirect(w, r, r.URL.Query().Get("redirect_uri")+"?"+back.Encode(), http.StatusFound)
+	})
+	mux.HandleFunc("GET /user", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer github-access" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		answerJSON(w, map[string]any{"login": "octocat", "id": 583231})
 	})
 	server := httptest.NewServer(mux)
 	tb.Cleanup(server.Close)

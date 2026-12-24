@@ -195,6 +195,11 @@ func TestExchangeRefusals(t *testing.T) {
 		"a redirect": {func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
 		}, corenet.CodeTooManyRedirects, ""},
+		"a redirect to an address nobody can parse": {func(w http.ResponseWriter, r *http.Request) {
+			_ = r.ParseForm()
+			w.Header().Set("Location", "https://[bad?code="+r.PostForm.Get("code"))
+			w.WriteHeader(http.StatusFound)
+		}, corenet.CodeCallFailed, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
