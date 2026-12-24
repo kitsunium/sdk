@@ -1016,7 +1016,7 @@ packages:
       - doc: |-
           Singleton keeps one process of the app alive per scope on this machine: the
           start takes an exclusive file lock named after scope in the app's runtime
-          directory (pkg/v1/app/lock: flock, LockFileEx) and holds it until the process
+          directory (pkg/v1/lock: flock, LockFileEx) and holds it until the process
           ends. A second process refuses to start with CodeSingletonHeld — for a
           daemon's client, the sign to talk to the one that runs. The kernel drops
           the lock with a dead process.
@@ -7059,7 +7059,7 @@ packages:
                 Capture is a transport that delivers nothing and keeps the last
                 message it composed (MailCaptureSource).
               name: Capture
-              type: func() MailSink
+              type: func() MailSender
             - doc: |-
                 ParseSMTP reads an SMTP URL — smtp://user:password@host:port?tls=
                 starttls|implicit|none, smtps:// for implicit TLS — as the SDK's
@@ -7070,7 +7070,7 @@ packages:
                 NewSMTP is the SDK's SMTP transport to relay, which dials nothing
                 until a mail is sent.
               name: NewSMTP
-              type: func(relay *MailRelayValue) (MailSink, error)
+              type: func(relay *MailRelayValue) (MailSender, error)
             - doc: |-
                 Refused reports whether err, or an error it wraps, is the spool's or
                 the URL's refusal of kind: the SDK's sentinels stay in the subsystem,
@@ -7343,7 +7343,7 @@ packages:
                 - type: error
         name: MailSpool
       - doc: |-
-          MailSink is what a mailer hands a mail to: the SDK's SMTP transport,
+          MailSender is what a mailer hands a mail to: the SDK's SMTP transport,
           or its capture transport, which delivers nothing. It grows by the sibling
           below.
         interface:
@@ -7357,11 +7357,11 @@ packages:
               name: Send
               out:
                 - type: error
-        name: MailSink
+        name: MailSender
       - doc: |-
           MailCaptureSource is a transport that keeps what it composed: the capture
           transport, whose last message the Studio's mailbox shows. A sibling of
-          [MailSink].
+          [MailSender].
         interface:
           methods:
             - doc: Composed is the last message the transport composed, nil for none.
@@ -12048,7 +12048,7 @@ packages:
       - doc: |-
           Singleton keeps one process of the app alive per scope on this machine: the
           start takes an exclusive file lock named after scope in the app's runtime
-          directory (pkg/v1/app/lock: flock, LockFileEx) and holds it until the process
+          directory (pkg/v1/lock: flock, LockFileEx) and holds it until the process
           ends. A second process refuses to start with CodeSingletonHeld — for a
           daemon's client, the sign to talk to the one that runs. The kernel drops
           the lock with a dead process.

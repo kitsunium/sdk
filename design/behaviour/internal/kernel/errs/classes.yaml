@@ -390,7 +390,7 @@ files:
       - HTTPStatusOf
       - ExitCodeOf
       - HasReason
-      - deepestError
+      - Origin
     name: accessors.go
   - decls:
       - shiftMajor
@@ -449,6 +449,7 @@ files:
       - (*Error).matchesSentinel
       - (*Error).Error
       - (*Error).renderedLen
+      - (*Error).GoString
       - (*Error).Source
       - (*Error).Unwrap
       - (*Error).HTTPStatus
@@ -545,10 +546,10 @@ functions:
     results: reason string, ok bool
   - name: PublicOf
     params: err error
-    results: string
+    results: public string, ok bool
   - name: PrivateOf
     params: err error
-    results: string
+    results: private string, ok bool
   - name: FieldsOf
     params: err error
     results: "[]FieldValue"
@@ -561,10 +562,7 @@ functions:
   - name: HasReason
     params: err error, reason string
     results: bool
-  - doc: |-
-      deepestError walks err via errors.As and returns the innermost *Error.
-      Unexported because only the public accessors should use it.
-    name: deepestError
+  - name: Origin
     params: err error
     results: "*Error"
   - name: Pack
@@ -914,6 +912,9 @@ types:
         name: renderedLen
         recv: e *Error
         results: int
+      - name: GoString
+        recv: e *Error
+        results: string
       - name: Source
         recv: e *Error
         results: error

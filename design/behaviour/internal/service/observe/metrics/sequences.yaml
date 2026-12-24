@@ -2290,10 +2290,10 @@ sequences:
           do:
             - return: public
           init:
-            bind: public
+            bind: public, ok
             eval: errs.PublicOf(err)
             to: errs
-          when: public != ""
+          when: ok
       - return: http.StatusText(http.StatusInternalServerError)
         to: http
   - of: newHistogram

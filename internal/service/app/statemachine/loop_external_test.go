@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	coretr "github.com/kitsunium/sdk/internal/core/transition"
+
 	corestm "github.com/kitsunium/sdk/internal/core/app/statemachine"
 	"github.com/kitsunium/sdk/internal/kernel/clock"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
@@ -81,7 +83,7 @@ func TestTheLoopFiresGuardsOnAWriteAndTimersWhenDue(t *testing.T) {
 	eventually(t, nil, "the delay", func() bool { return state("timer") == Expired })
 	awaitRun(t, clk, events, "the loop asleep with nothing ahead", func(e svcstm.LoopEvent) bool { return e.Next.IsZero() })
 
-	for key, want := range map[string]corestm.Trigger{"guard": corestm.TriggerGuard, "lapse": corestm.TriggerDeadline, "timer": corestm.TriggerDelay} {
+	for key, want := range map[string]corestm.Trigger{"guard": coretr.TriggerGuard, "lapse": coretr.TriggerDeadline, "timer": coretr.TriggerDelay} {
 		rec, _ := m.Record(key)
 		if last := rec.History[len(rec.History)-1]; last.Trigger != want || last.Actor != "" {
 			t.Errorf("%s's last step = %+v; want trigger %s and no actor", key, last, want)
@@ -321,7 +323,7 @@ func TestObserveBracketsWhatTheLoopFires(t *testing.T) {
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	want := svcstm.FiringValue[State]{Key: "a", Event: "expire", From: Live, To: Expired, Trigger: corestm.TriggerDelay}
+	want := svcstm.FiringValue[State]{Key: "a", Event: "expire", From: Live, To: Expired, Trigger: coretr.TriggerDelay}
 	if len(o.firings) != 1 || o.firings[0] != want || len(o.outcomes) != 1 || o.outcomes[0] != nil {
 		t.Errorf("observed %+v with outcomes %v; want only the loop's expire", o.firings, o.outcomes)
 	}

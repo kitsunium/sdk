@@ -19,9 +19,9 @@ bazel_dep(name = "gazelle", version = "0.50.0")
 # ── Go SDK ─────────────────────────────────────────────────────────────
 go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
 
-# The patch-level floor go.work and every go.mod declare (`go 1.27.4`): the
+# The patch-level floor go.work and every go.mod declare (`go 1.27.5`): the
 # Bazel SDK is pinned to exactly that version and moves with it.
-go_sdk.download(version = "1.27.4")
+go_sdk.download(version = "1.27.5")
 
 # ── Go dependencies ────────────────────────────────────────────────────
 # `go_deps.from_file(go_work=...)` imports every direct + indirect
@@ -53,10 +53,13 @@ use_repo(
     "com_github_kitsunium_sdk_pkg_v1_crypto",
     "com_github_kitsunium_sdk_pkg_v1_data",
     "com_github_kitsunium_sdk_pkg_v1_errs",
+    "com_github_kitsunium_sdk_pkg_v1_id",
+    "com_github_kitsunium_sdk_pkg_v1_lock",
     "com_github_kitsunium_sdk_pkg_v1_net",
     "com_github_kitsunium_sdk_pkg_v1_observe",
     "com_github_kitsunium_sdk_pkg_v1_proc",
     "com_github_kitsunium_sdk_pkg_v1_security",
+    "com_github_kitsunium_sdk_pkg_v1_validation",
     "com_github_klauspost_compress",
     "com_github_nats_io_nats_go",
     "com_github_redis_go_redis_v9",

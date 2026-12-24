@@ -15,7 +15,7 @@ product (ADR 0078 §1).
 It was the SDK library's `internal/service/entitlement` until ADR 0158 made it
 the framework's. Its own range `0.3.67.*` kept its value (ADR 0160), and it now
 reaches the SDK only through `pkg/v1/*` and `internal/kernel/errs`
-(framework/CLAUDE.md rule 1): the cache lock is `pkg/v1/app/lock`'s file locker.
+(framework/CLAUDE.md rule 1): the cache lock is `pkg/v1/lock`'s file locker.
 
 ## Contents
 
@@ -29,11 +29,14 @@ reaches the SDK only through `pkg/v1/*` and `internal/kernel/errs`
 | `cache.go` | the offline copy and the anti-rollback ratchet, over storage AND acceptance; `DefaultCacheDir`, `WithCache` |
 | `cache_lock.go` | exclusion over the cache directory — what rename does not give; `holdCacheForWrite` skips a write it cannot guard |
 | `cache_lock_unix.go` / `cache_lock_windows.go` | `holdCacheForRead`: no exclusion where rename is atomic for a reader, the write's exclusion on Windows |
-| `ci.go` / `ciseat.go` | GitHub Actions OIDC: mint, verify, then look up the seat |
+| `ci.go` | the GitHub Actions OIDC token: mint, verify |
+| `gitlab.go` | the GitLab job token: match its issuer to the signed list, fetch that instance's keys with no redirect, verify (ADR 0264) |
+| `ciseat.go` | which forge can prove this run, then the seat lookup both share |
 | `jsonnames.go` | `checkNoDuplicateNames` — a document naming one member twice, at any depth, is refused by the roster, bundle, JWKS and token decoders |
 | `jwks.go` | the issuer's published RSA keys |
 | `oidc.go` | the token's claim set and its strict decoding |
 | `roughtime*.go` | signed network time — advisory, fail-open, servers ship empty |
+| `verified_bundle.go` | `LastVerifiedBundle` — a copy of the bytes last accepted, for a caller that hands them on; filled by `rosterFrom` and `cachedRoster` only, after their last refusal (ADR 0268) |
 | `version.go` | the version floor a roster can mandate |
 | `product.go` | `ProductValue`, `Label`, `PublishedOrigins`, `Validate` |
 | `gen_codes.go` | the one code this implementation owns, `0.3.67.*`, and its sentinel — written by kit gen from `design/framework/entitlement.yaml` (ADR 0164) |
@@ -62,6 +65,9 @@ The two together are what makes the exposure of a leaked token statable: one fre
 seat PER VERIFIER for up to 32 minutes — a short token bounds the duration a
 stolen proof works for, never the number of processes that can present it.
 
+A GitLab job token may claim up to 3 h (`maxGitLabTokenLifetime`, to be confirmed
+on a real job, ADR 0264 §5), so the same exposure is 3 h 02 there.
+
 ### Errors
 
 Fourteen sentinels, all `errs.Define`-typed in `framework/internal/core/entitlement`,
@@ -83,7 +89,7 @@ WHICH assertion the product failed.
 ### Identity
 
 `NewService` takes a `coreent.Identity` — three methods, none of which says
-"ssh". The ssh implementation is `framework/connectors/ssh.NewSSHIdentity(dir)`
+"ssh". The ssh implementation is `framework/connectors/ssh.NewIdentity(dir)`
 and lives in a module of its own because `golang.org/x/crypto/ssh` reaches
 `golang.org/x/sys` (ADR 0079, ADR 0158).
 
@@ -98,6 +104,16 @@ it.
 
 ## Do NOT
 
+- Make a request before `signedGitLabIssuer` matched the token's `iss`, byte for
+  byte, to the roster's `GitLabIssuers`, or take a key-set address from a token
+  or a discovery document: anyone can run a GitLab instance.
+- Declare a personal claim in `gitLabClaims` — `user_*`, but also `sub` and the
+  paths, which hold a login for a personal namespace — or quote a claim's value
+  in a refusal. `Test_Service_ciSeat_GitLab` searches every answer for them.
+- Accept a GitLab token without a `job_namespace_id` equal to its
+  `namespace_id`: the token has to name the namespace that runs the job, which
+  GitLab does since 18.4 (ADR 0264 §10).
+- Share one lifetime ceiling between the forges: GitHub's stays 30 minutes.
 - Build an error with `fmt.Errorf`. There were 112 of them and there are none;
   the three shapes in `wrap.go` are what a call site chooses between, and the
   package is in `//:audit_sources` so a code that strays out of `0.3.67.*`
@@ -129,6 +145,9 @@ it.
 - Apply the anti-replay comparison to `cachedRoster`, or describe the guarantee
   as unconditional. Two different mistakes, both of them a sentence that outruns
   the code.
+- Call `keepVerifiedBundle` before the last refusal, or from `rememberRoster`:
+  that one also returns with nothing installed, and what it was given may still
+  be refused. `Test_Service_LastVerifiedBundle_ignoresARefusedDocument` pins it.
 - Add a JWKS cache, or a refresh keyed on an unknown `kid`, without reading the
   three tests named above first. The absence is the mechanism: it is what makes a
   rotation a non-event, and the refresh is the repair for the staleness only a

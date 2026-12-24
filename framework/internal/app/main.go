@@ -299,7 +299,8 @@ func (a *App) healthcheck(ctx context.Context, stderr io.Writer) int {
 	}
 	cfg := resolveConfig(&a.opts, a.name, os.Getenv)
 	if _, err := health.Ask(ctx, health.AskConfig{Addr: cfg.addr, Path: healthPrefix + "ready"}); err != nil {
-		fmt.Fprintf(stderr, "%s is not ready: %s\n", a.name, errs.PublicOf(err))
+		public, _ := errs.PublicOf(err)
+		fmt.Fprintf(stderr, "%s is not ready: %s\n", a.name, public)
 		return 1
 	}
 	return 0

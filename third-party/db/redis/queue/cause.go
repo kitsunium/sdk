@@ -29,7 +29,8 @@ func describeCause(cause error) causeValue {
 		//: named, so the absence reads as a decision.
 		return causeValue{reason: reasonUnreported}
 	}
-	described := causeValue{public: errs.PublicOf(cause)}
+	public, _ := errs.PublicOf(cause)
+	described := causeValue{public: public}
 	//: a typed SDK error names its reason.
 	if reason, named := errs.ReasonOf(cause); named {
 		described.reason = reason

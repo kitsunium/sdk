@@ -4,10 +4,12 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/rsa"
 
 	corecrypto "github.com/kitsunium/sdk/internal/core/crypto"
 	coretoken "github.com/kitsunium/sdk/internal/core/security/token"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
+	"github.com/kitsunium/sdk/internal/service/crypto/key/jwk"
 )
 
 const (
@@ -133,6 +135,28 @@ func bindP256Private(priv *ecdsa.PrivateKey) (binding es256Signing, err error) {
 	}
 	//: bound.
 	return es256Signing{key: priv}, nil
+}
+
+// bindRSAPublic validates an RSA public key for RS256.
+//
+// The bounds are the ones a published key is parsed under (jwk.FromRSAPublic
+// states them once), and the binding keeps a copy: *rsa.PublicKey is mutable,
+// and a verifier's key is not the caller's to change afterwards.
+func bindRSAPublic(pub *rsa.PublicKey) (binding rs256Verifying, err error) {
+	key, kerr := jwk.FromRSAPublic(pub)
+	//: a nil key, or a modulus or an exponent out of bounds.
+	if kerr != nil {
+		//: refuse at construction.
+		return rs256Verifying{}, keyUnsuitable("RS256 needs an RSA public key of 2048 to 8192 bits with an odd exponent of 3 or more")
+	}
+	bounded, berr := key.RSAPublic()
+	//: unreachable for a key FromRSAPublic just built; still typed.
+	if berr != nil {
+		//: refuse rather than bind nothing.
+		return rs256Verifying{}, keyUnsuitable("RSA public key did not survive its own representation")
+	}
+	//: bound.
+	return rs256Verifying{key: bounded}, nil
 }
 
 // bindEd25519Public validates an Ed25519 public key for alg.

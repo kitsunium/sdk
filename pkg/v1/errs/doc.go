@@ -1,17 +1,9 @@
-// Package errs is the public facade for SDK errors — both introspection
-// (the Of-family accessors and the matchers, re-exported in gen_facade.go,
-// beside HasAnyCode and HasAnyReason in accessors.go) and construction
-// ([New], [Wrap] and the application Code range in construct.go, the Field
-// helpers re-exported in gen_facade.go).
-//
-// Consumers receive [error] values from the SDK and query them via the
-// Of-family accessors below, and — since ADR 0019 — mint their own typed
-// errors in the same model with [New] / [Wrap]. The concrete error type
-// stays internal (callers see [error], never *errs.Error), so it cannot be
-// forged by struct literal; construction goes through the validated
-// constructors, which return a typed validation error on malformed input
-// rather than panicking. Dashboards, retries, and structured logs branch on
-// Code / Reason / HTTPStatus / ExitCode regardless of who built the error.
+// Package errs provides public constructors, accessors and matchers for
+// SDK errors. Use [Define] for a provider sentinel, [New] to construct an
+// error at runtime and [Wrap] to preserve a cause. Each constructor returns
+// an [error] and reports invalid input as a typed validation error.
+// Use [CodeOf], [ReasonOf], [HTTPStatusOf] and [ExitCodeOf] to route errors
+// without depending on the concrete kernel type.
 //
 // # Goals
 //
@@ -37,18 +29,19 @@
 //
 // Seven accessors, four predicates, two code helpers, four mask presets, one
 // matcher constructor, and the two methods that read a [Field]. Each function
-// forwards to internal/kernel/errs — a function, never a variable a consumer
-// could reassign for the whole process — and HasAnyCode and HasAnyReason are
-// composed here from HasCode and HasReason. One exception: [ReasonOf] is still
-// a variable bound to the kernel accessor, because its forwarder measured
-// slower; never assign to it.
+// forwards to internal/kernel/errs or combines its accessors. ReasonOf,
+// PublicOf and PrivateOf are fixed functions. Callers cannot replace the
+// diagnostic policy of another application by assigning a package variable.
+// Public sentinels have type error. Match with errors.Is and inspect with
+// the accessors here. Do not send PrivateOf, FieldsOf or a cause over a public
+// channel. A foreign wrapper may include its own sensitive text.
 //
 //	| Symbol                                | Kind       | Returns / role                                            |
 //	|---------------------------------------|------------|------------------------------------------------------------|
 //	| errs.CodeOf(err)                      | accessor   | (Code, bool) — typed dotted-quad, 0/false if none          |
 //	| errs.ReasonOf(err)                    | accessor   | (string, bool) — SCREAMING_SNAKE reason                    |
-//	| errs.PublicOf(err)                    | accessor   | string — wire-safe message (≤120 runes)                    |
-//	| errs.PrivateOf(err)                   | accessor   | string — DIAGNOSTIC ONLY, never surface                    |
+//	| errs.PublicOf(err)                    | accessor   | (string, bool) — wire-safe message (≤120 runes)            |
+//	| errs.PrivateOf(err)                   | accessor   | (string, bool) — DIAGNOSTIC ONLY, never surface            |
 //	| errs.HTTPStatusOf(err)                | accessor   | int — HTTP status, default 500                             |
 //	| errs.ExitCodeOf(err)                  | accessor   | int — POSIX exit code, default 70 (EX_SOFTWARE)            |
 //	| errs.FieldsOf(err)                    | accessor   | []Field — the chain's fields, oldest first; nil if none    |
@@ -76,8 +69,8 @@
 //
 //	func CodeOf(err error)       (Code, bool)    // 0 / false if none — typed dotted-quad
 //	func ReasonOf(err error)     (string, bool)  // "" / false if none
-//	func PublicOf(err error)     string          // "" if none
-//	func PrivateOf(err error)    string          // "" if none — DIAGNOSTIC ONLY
+//	func PublicOf(err error)     (string, bool)  // "" / false if none
+//	func PrivateOf(err error)    (string, bool)  // "" / false if none — DIAGNOSTIC ONLY
 //	func HTTPStatusOf(err error) int             // 500 default
 //	func ExitCodeOf(err error)   int             // 70 (EX_SOFTWARE) default
 //	func FieldsOf(err error)     []Field         // nil if none — oldest cause first
@@ -101,7 +94,9 @@
 //	if errs.HasCode(err, 0x01_01_00_01) {
 //	    // configuration problem on our side
 //	}
-//	fmt.Println("wire-safe message:", errs.PublicOf(err))
+//	if public, ok := errs.PublicOf(err); ok {
+//	    fmt.Println("wire-safe message:", public)
+//	}
 //	if code, ok := errs.CodeOf(err); ok {
 //	    fmt.Println("layer:", code.Layer())
 //	}
@@ -118,6 +113,11 @@
 // can see. It exists so observability tooling can correlate a request
 // ID with a detailed server-side explanation in the log backend
 // without re-logging the entire chain.
+//
+// Both return the text and whether an SDK error was found, as [ReasonOf]
+// does: ("", false) when the chain holds no SDK error. An SDK error always
+// carries both texts — construction refuses an empty one — so ok is false
+// exactly when the text is empty. Import only pkg/v1/errs to read either.
 //
 // # Reading the fields an error carries
 //
@@ -155,8 +155,8 @@
 // explicit override. That default is deliberate for internal failures
 // but it is a leak-by-default anti-pattern for domain errors that are
 // really 4xx (validation, not-found, conflict, authorisation). Such
-// errors MUST pass errs.WithHTTPStatus(4xx) at Define time so the
-// accessor surfaces the correct status.
+// errors should pass the appropriate status to [Define]. The status
+// travels with the origin through subsequent wraps.
 //
 // # Semantics reminders
 //
@@ -167,8 +167,8 @@
 //     the explicit [HasCode] / [HasReason] helpers; errors.Is(err,
 //     context.Canceled) still walks the chain through errs.Wrap.
 //   - Default HTTP / exit codes are global (500 / 70). Per-error
-//     overrides come from errs.WithHTTPStatus / WithExitCode inside the
-//     emitter package.
+//     overrides come from the HTTP status and WrapParams.ExitCode supplied
+//     to [Define].
 //
 // # PrefixMatcher routing
 //
@@ -191,11 +191,10 @@
 //
 // # Construction vs. Define
 //
-// SDK-internal packages mint sentinels with internal/kernel/errs.Define, which
-// panics at init on a malformed sentinel — safe because a build-time AST audit
-// proves every Define call well-formed before the binary ships. External
-// consumers get no such audit, so [New] and [Wrap] follow a runtime policy
-// instead: a structural failure (bad code, non-SCREAMING_SNAKE reason,
+// The SDK validates generated sentinels against the design before shipping.
+// External providers use [Define] for a sentinel, [New] for a new error
+// and [Wrap] to preserve a cause. All three validate their inputs at runtime.
+// A structural failure (bad code, non-SCREAMING_SNAKE reason,
 // empty/over-long/multiline public, empty private) returns a typed validation
 // error (CodeInvalidCode / Reason / Public / Private) — the result is always a
 // usable, introspectable SDK error, never nil and never a panic.
@@ -203,10 +202,12 @@
 // # Code space for third-party modules
 //
 // The dotted-quad MM.LL.PP.SS taxonomy (ADR 0005) assumes a coordinated Major
-// (MM) octet. The SDK only ever allocates Major in the range [0, MinAppMajor)
-// — 0 for internal codes, then the public semver major (1 for pkg/v1, 2 for a
-// future pkg/v2, …). To stay collision-free with the SDK now and across every
-// future SDK release, a consumer assigns its own codes a Major in
+// (MM) octet. Reserve 0 through 62 for SDK declarations, including historical
+// allocations retained during migration. Major 63 belongs to new Framework
+// declarations. Owners must allocate distinct codes in their manifests.
+// There is no process-global registration. [Define] uses the Framework or
+// application range and accepts HTTP and exit overrides. [New] and [Wrap]
+// also reconstruct existing identities. A provider assigns its own codes in
 // [MinAppMajor, MaxMajor] (0x40–0x7F). Declare them as hex literals exactly as
 // the SDK does internally:
 //

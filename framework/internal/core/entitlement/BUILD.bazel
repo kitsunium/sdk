@@ -5,6 +5,7 @@ package(default_visibility = ["//visibility:public"])
 go_library(
     name = "entitlement",
     srcs = [
+        "ciaccount.go",
         "doc.go",
         "entitlement.go",
         "gen_codes.go",
@@ -32,6 +33,7 @@ alias(
 go_test(
     name = "entitlement_test",
     srcs = [
+        "ciaccount_internal_test.go",
         "gen_api_test.go",
         "grant_internal_test.go",
         "port_internal_test.go",

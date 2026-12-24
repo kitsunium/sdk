@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"go/ast"
 	"go/constant"
 	"go/token"
@@ -130,6 +131,8 @@ type pkgReader struct {
 	// codes are the cell's sentinel codes by id, read from the packages
 	// already read.
 	codes map[string]*apiCode
+	// signatureErr is the first invalid public type before aliases are rendered.
+	signatureErr error
 	// out are the symbols read so far.
 	out []apiSymbol
 	// spell writes a type as the file being read does.
@@ -140,7 +143,7 @@ type pkgReader struct {
 
 // readSymbols returns every exported symbol of the package, in source order,
 // and records its sentinels' codes for the packages read after it.
-func (r *pkgReader) readSymbols(fset *token.FileSet) []apiSymbol {
+func (r *pkgReader) readSymbols(fset *token.FileSet) ([]apiSymbol, error) {
 	//: each file, in name order.
 	for _, f := range r.files {
 		r.spell = r.qualifier(f)
@@ -148,11 +151,14 @@ func (r *pkgReader) readSymbols(fset *token.FileSet) []apiSymbol {
 		//: each declaration of the file.
 		for _, d := range f.Decls {
 			r.decl(d)
+			if r.signatureErr != nil {
+				return nil, r.signatureErr
+			}
 		}
 	}
 	r.resolveCodes()
 	//: the package's symbols.
-	return r.out
+	return r.out, nil
 }
 
 // decl reads one top-level declaration.
@@ -244,11 +250,15 @@ func (r *pkgReader) both(t types.Type) (spelled, canonical string) {
 }
 
 // symbol starts a record of the package for the file being read.
-func (r *pkgReader) symbol(kind string, obj types.Object, doc *ast.CommentGroup) apiSymbol {
+func (r *pkgReader) symbol(kind string, obj types.Object, doc string) apiSymbol {
 	id, _ := objectID(obj)
+	//: an unexported alias has no index record. Resolve it while types are available.
+	if strings.HasPrefix(r.pkg.Path(), publicSDKPath) && exposesKernelError(obj) {
+		r.signatureErr = fmt.Errorf("%s exposes the private concrete error type", id)
+	}
 	//: the fields every kind carries.
 	return apiSymbol{
-		ID: id, Kind: kind, Package: r.pkg.Path(), Name: obj.Name(), Doc: doc.Text(),
+		ID: id, Kind: kind, Package: r.pkg.Path(), Name: obj.Name(), Doc: doc,
 		File: r.file, Layer: r.place.layer, Family: r.place.family,
 	}
 }
@@ -273,7 +283,7 @@ func (r *pkgReader) funcDecl(d *ast.FuncDecl) {
 		}
 		kind, recv = kindMethod, id.recv
 	}
-	s := r.symbol(kind, fn, d.Doc)
+	s := r.symbol(kind, fn, d.Doc.Text())
 	s.Recv = recv
 	s.Spelled, s.Canonical = r.both(fn.Signature())
 	r.out = append(r.out, s)
@@ -309,7 +319,7 @@ func (r *pkgReader) valueSpec(d *ast.GenDecl, s *ast.ValueSpec) {
 
 // constSymbol records a constant: its type, its exact value, the name it is
 // initialised with, and its dotted quad when it is an error code.
-func (r *pkgReader) constSymbol(o *types.Const, init ast.Expr, doc *ast.CommentGroup) apiSymbol {
+func (r *pkgReader) constSymbol(o *types.Const, init ast.Expr, doc string) apiSymbol {
 	s := r.symbol(kindConst, o, doc)
 	s.Spelled, s.Canonical = r.both(o.Type())
 	s.Value = o.Val().ExactString()
@@ -327,7 +337,7 @@ func (r *pkgReader) constSymbol(o *types.Const, init ast.Expr, doc *ast.CommentG
 
 // varSymbol records a variable: its type, the name it is initialised with,
 // and an errs sentinel's code.
-func (r *pkgReader) varSymbol(o *types.Var, init ast.Expr, doc *ast.CommentGroup) apiSymbol {
+func (r *pkgReader) varSymbol(o *types.Var, init ast.Expr, doc string) apiSymbol {
 	s := r.symbol(kindVar, o, doc)
 	s.Spelled, s.Canonical = r.both(o.Type())
 	s.Init, _ = r.initID(init)

@@ -33,7 +33,7 @@ err = queue.Consume(ctx, broker, queue.ConsumerConfig{
 
 ### This is not an event bus, and the difference is the whole design
 
-Read this before anything else in the package. pkg/v1/app/events and this package are described with the same words — publish, handler, message — and they guarantee opposite things:
+Read this before anything else in the package. pkg/v1/events and this package are described with the same words — publish, handler, message — and they guarantee opposite things:
 
 ```
                 | events                     | queue (this package)
@@ -516,7 +516,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/data/queue.PriorityNorm
 
 <a name="Acknowledged"></a>
 ```go
-var Acknowledged *errs.Error
+var Acknowledged error
 ```
 
 Acknowledged is what a [Handler](#Handler) returns once it has acknowledged its delivery itself, inside the transaction that holds its effects: [Consume](#Consume) then neither acknowledges nor hands the message back.
@@ -527,7 +527,7 @@ Code `0.2.23.12` · reason `ACKNOWLEDGED` · public "The handler acknowledged th
 
 <a name="ConsumerMisconfigured"></a>
 ```go
-var ConsumerMisconfigured *errs.Error
+var ConsumerMisconfigured error
 ```
 
 ConsumerMisconfigured refuses a consumer with no Handler, or one whose author has not asserted HandlerIsIdempotent.
@@ -538,7 +538,7 @@ Code `0.3.53.3` · reason `CONSUMER_MISCONFIGURED` · public "The consumer confi
 
 <a name="DeadLetterNotFound"></a>
 ```go
-var DeadLetterNotFound *errs.Error
+var DeadLetterNotFound error
 ```
 
 DeadLetterNotFound refuses a replay or a deletion naming a dead letter the store does not hold.
@@ -549,7 +549,7 @@ Code `0.2.23.7` · reason `DEAD_LETTER_NOT_FOUND` · public "No dead letter has 
 
 <a name="HandlerPanicked"></a>
 ```go
-var HandlerPanicked *errs.Error
+var HandlerPanicked error
 ```
 
 HandlerPanicked reports a recovered handler panic. The message was nacked and the consumer kept running.
@@ -562,7 +562,7 @@ Code `0.3.53.4` · reason `HANDLER_PANICKED` · public "The queue handler panick
 
 <a name="InvalidBatchSize"></a>
 ```go
-var InvalidBatchSize *errs.Error
+var InvalidBatchSize error
 ```
 
 InvalidBatchSize refuses a non-positive batch size.
@@ -573,7 +573,7 @@ Code `0.2.23.5` · reason `INVALID_BATCH_SIZE` · public "A batch size must be p
 
 <a name="InvalidDeadLetter"></a>
 ```go
-var InvalidDeadLetter *errs.Error
+var InvalidDeadLetter error
 ```
 
 InvalidDeadLetter refuses a dead letter [DeadLetterWriter](#DeadLetterWriter) cannot write as it was given; the "field" field names which value.
@@ -584,7 +584,7 @@ Code `0.2.23.8` · reason `INVALID_DEAD_LETTER` · public "The dead letter canno
 
 <a name="InvalidMessage"></a>
 ```go
-var InvalidMessage *errs.Error
+var InvalidMessage error
 ```
 
 InvalidMessage refuses a live message [MessageWriter](#MessageWriter) cannot write as it was given; the "field" field names which value.
@@ -595,7 +595,7 @@ Code `0.2.23.9` · reason `INVALID_MESSAGE` · public "The message cannot be wri
 
 <a name="LeaseExpired"></a>
 ```go
-var LeaseExpired *errs.Error
+var LeaseExpired error
 ```
 
 LeaseExpired reports an acknowledgement whose lease had already lapsed. Nothing happened, and the message is elsewhere.
@@ -606,7 +606,7 @@ Code `0.2.23.4` · reason `LEASE_EXPIRED` · public "The lease on that message h
 
 <a name="MessageExpired"></a>
 ```go
-var MessageExpired *errs.Error
+var MessageExpired error
 ```
 
 MessageExpired is what a dead letter records of a message that outlived [Policy](#Policy).MaxAge before any consumer was handed it.
@@ -617,7 +617,7 @@ Code `0.2.23.11` · reason `MESSAGE_EXPIRED` · public "The message expired befo
 
 <a name="MessageTooLarge"></a>
 ```go
-var MessageTooLarge *errs.Error
+var MessageTooLarge error
 ```
 
 MessageTooLarge refuses a payload above the policy's bound, at the producer, where it can still be made smaller.
@@ -628,7 +628,7 @@ Code `0.2.23.2` · reason `MESSAGE_TOO_LARGE` · public "The message payload exc
 
 <a name="NotRetryable"></a>
 ```go
-var NotRetryable *errs.Error
+var NotRetryable error
 ```
 
 NotRetryable is the failure no retry can fix: what a dead letter records when [DoNotRetry](#DoNotRetry) marked an error with no public words of its own, or none at all.
@@ -639,7 +639,7 @@ Code `0.2.23.6` · reason `NOT_RETRYABLE` · public "The message cannot be proce
 
 <a name="QueueBackendFailed"></a>
 ```go
-var QueueBackendFailed *errs.Error
+var QueueBackendFailed error
 ```
 
 QueueBackendFailed reports a refusal from a durable broker's storage: the filesystem's, or a statement the SQL broker's database did not complete.
@@ -650,7 +650,7 @@ Code `0.3.53.1` · reason `QUEUE_BACKEND_FAILED` · public "The queue's storage 
 
 <a name="QueueDirectoryUnusable"></a>
 ```go
-var QueueDirectoryUnusable *errs.Error
+var QueueDirectoryUnusable error
 ```
 
 QueueDirectoryUnusable refuses a queue directory that is missing, is not a directory, or is writable by accounts that must not be able to inject or drain messages.
@@ -661,7 +661,7 @@ Code `0.3.53.2` · reason `QUEUE_DIRECTORY_UNUSABLE` · public "The queue direct
 
 <a name="QueueMisconfigured"></a>
 ```go
-var QueueMisconfigured *errs.Error
+var QueueMisconfigured error
 ```
 
 QueueMisconfigured refuses a Policy field the broker cannot honour.
@@ -672,7 +672,7 @@ Code `0.2.23.1` · reason `QUEUE_MISCONFIGURED` · public "The queue policy is n
 
 <a name="RetryRequested"></a>
 ```go
-var RetryRequested *errs.Error
+var RetryRequested error
 ```
 
 RetryRequested is what a dead letter records when [RetryAfter](#RetryAfter) marked an error with no public words of its own, or none at all, and the message ran out of attempts.
@@ -683,7 +683,7 @@ Code `0.2.23.10` · reason `RETRY_REQUESTED` · public "The message was handed b
 
 <a name="SQLQueueMisconfigured"></a>
 ```go
-var SQLQueueMisconfigured *errs.Error
+var SQLQueueMisconfigured error
 ```
 
 SQLQueueMisconfigured refuses an SQLConfig no SQL broker could run: no transactor, one it cannot join a transaction of, a dialect it cannot spell, or a table name it cannot use.
@@ -694,7 +694,7 @@ Code `0.3.53.5` · reason `SQL_QUEUE_MISCONFIGURED` · public "The SQL queue's c
 
 <a name="UnknownReceipt"></a>
 ```go
-var UnknownReceipt *errs.Error
+var UnknownReceipt error
 ```
 
 UnknownReceipt refuses an acknowledgement naming a lease this queue never issued.
@@ -940,7 +940,7 @@ type Broker interface {
 	// A receipt whose lease has already lapsed is [LeaseExpired] and removes
 	// NOTHING: the message is back in the queue, or in the dead-letter
 	// store, and another consumer may already hold it. Reporting that is the
-	// same decision core/app/lock makes for a lapsed lease — a holder that lost
+	// same decision core/lock makes for a lapsed lease — a holder that lost
 	// its claim must not be able to end somebody else's turn, and must find
 	// out that it lost it.
 	//
@@ -1014,7 +1014,7 @@ func (Broker) Ack(ctx context.Context, receipt ReceiptValue) error
 
 Ack removes the leased message permanently. It is the only call that does.
 
-A receipt whose lease has already lapsed is [LeaseExpired](#LeaseExpired) and removes NOTHING: the message is back in the queue, or in the dead-letter store, and another consumer may already hold it. Reporting that is the same decision core/app/lock makes for a lapsed lease — a holder that lost its claim must not be able to end somebody else's turn, and must find out that it lost it.
+A receipt whose lease has already lapsed is [LeaseExpired](#LeaseExpired) and removes NOTHING: the message is back in the queue, or in the dead-letter store, and another consumer may already hold it. Reporting that is the same decision core/lock makes for a lapsed lease — a holder that lost its claim must not be able to end somebody else's turn, and must find out that it lost it.
 
 A receipt this broker never issued, or one it cannot parse, is [UnknownReceipt](#UnknownReceipt).
 

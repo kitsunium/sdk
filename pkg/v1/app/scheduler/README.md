@@ -104,7 +104,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/app/scheduler.OverlapSk
 
 <a name="DuplicateJob"></a>
 ```go
-var DuplicateJob *errs.Error
+var DuplicateJob error
 ```
 
 DuplicateJob is returned by Add when the name is already registered.
@@ -115,7 +115,7 @@ Code `0.2.12.2` · reason `DUPLICATE_JOB` · public "A job is already registered
 
 <a name="InvalidEntry"></a>
 ```go
-var InvalidEntry *errs.Error
+var InvalidEntry error
 ```
 
 InvalidEntry is returned by Add for an entry that could never run — an empty Name, a nil Schedule, a nil Job, named by the "missing" field — or whose overlap policy it cannot honour, named by the "field" field.
@@ -126,40 +126,40 @@ Code `0.2.12.1` · reason `INVALID_ENTRY` · public "The scheduler entry is not 
 
 <a name="InvalidExpression"></a>
 ```go
-var InvalidExpression *errs.Error
+var InvalidExpression error
 ```
 
 InvalidExpression is returned by Parse for a malformed or out-of-range cron field.
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/scheduler.InvalidExpression`.
+Initialised with `github.com/kitsunium/sdk/internal/core/schedule.InvalidExpression`.
 
 Code `0.3.43.1` · reason `INVALID_EXPRESSION` · public "The cron expression is not valid"
 
 <a name="InvalidInterval"></a>
 ```go
-var InvalidInterval *errs.Error
+var InvalidInterval error
 ```
 
 InvalidInterval is returned by Every for a non-positive period.
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/scheduler.InvalidInterval`.
+Initialised with `github.com/kitsunium/sdk/internal/core/schedule.InvalidInterval`.
 
 Code `0.3.43.5` · reason `INVALID_INTERVAL` · public "The interval must be greater than zero"
 
 <a name="InvalidLocation"></a>
 ```go
-var InvalidLocation *errs.Error
+var InvalidLocation error
 ```
 
 InvalidLocation is returned by ParseInLocation for a nil location.
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/scheduler.InvalidLocation`.
+Initialised with `github.com/kitsunium/sdk/internal/core/schedule.InvalidLocation`.
 
 Code `0.3.43.4` · reason `INVALID_LOCATION` · public "A time zone is required and none was given"
 
 <a name="JobPanicked"></a>
 ```go
-var JobPanicked *errs.Error
+var JobPanicked error
 ```
 
 JobPanicked is the Result.Err of a job that panicked. The scheduler recovered it and kept running; the panic value travels as a field.
@@ -170,7 +170,7 @@ Code `0.2.12.4` · reason `JOB_PANICKED` · public "The scheduled job panicked a
 
 <a name="SchedulerRunning"></a>
 ```go
-var SchedulerRunning *errs.Error
+var SchedulerRunning error
 ```
 
 SchedulerRunning is returned by Add, and by a second Run, while a Run is in progress. The entry set is frozen for the duration of a Run; add before it starts or after it returns.
@@ -181,23 +181,23 @@ Code `0.2.12.3` · reason `SCHEDULER_RUNNING` · public "The scheduler is alread
 
 <a name="UnreachableSchedule"></a>
 ```go
-var UnreachableSchedule *errs.Error
+var UnreachableSchedule error
 ```
 
 UnreachableSchedule is returned by Parse for a valid expression that matches no date on the calendar, such as "0 0 30 2 \*".
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/scheduler.UnreachableSchedule`.
+Initialised with `github.com/kitsunium/sdk/internal/core/schedule.UnreachableSchedule`.
 
 Code `0.3.43.3` · reason `UNREACHABLE_SCHEDULE` · public "The cron expression matches no date on the calendar"
 
 <a name="UnsupportedSyntax"></a>
 ```go
-var UnsupportedSyntax *errs.Error
+var UnsupportedSyntax error
 ```
 
 UnsupportedSyntax is returned by Parse for a construct from another cron dialect — a seconds field, @reboot, @every, L / W / # / ?.
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/scheduler.UnsupportedSyntax`.
+Initialised with `github.com/kitsunium/sdk/internal/core/schedule.UnsupportedSyntax`.
 
 Code `0.3.43.2` · reason `UNSUPPORTED_SYNTAX` · public "That cron syntax is outside the accepted subset"
 
@@ -422,10 +422,10 @@ type Result struct {
 Schedule is the public alias for the "when is this next due" port.
 
 ```go
-type Schedule = coresched.Schedule
+type Schedule = corecal.Schedule
 ```
 
-Schedule is an alias of `github.com/kitsunium/sdk/internal/core/app/scheduler.Schedule`, declared as:
+Schedule is an alias of `github.com/kitsunium/sdk/internal/core/schedule.Schedule`, declared as:
 
 ```go
 type Schedule func(after time.Time) (next time.Time, ok bool)

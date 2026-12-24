@@ -657,10 +657,10 @@ sequences:
           do:
             - return: public
           init:
-            bind: public
+            bind: public, ok
             eval: kerrs.PublicOf(err)
             to: kerrs
-          when: public != ""
+          when: ok
       - return: genericReason
   - of: New
     steps:
@@ -744,14 +744,14 @@ sequences:
       - opt:
           do:
             - return: |-
-                kerrs.Wrap(corehealth.InvalidCheck, kerrs.WrapParams{},
+                kerrs.Wrap(coreprobe.InvalidCheck, kerrs.WrapParams{},
                 			kerrs.String("missing", "Name"), kerrs.String("probe", e.probe.String()))
               to: kerrs
           when: e.name == ""
       - opt:
           do:
             - return: |-
-                kerrs.Wrap(corehealth.InvalidCheck, kerrs.WrapParams{},
+                kerrs.Wrap(coreprobe.InvalidCheck, kerrs.WrapParams{},
                 			kerrs.String("missing", "Check"), kerrs.String("check", e.name),
                 			kerrs.String("probe", e.probe.String()))
               to: kerrs
@@ -777,7 +777,7 @@ sequences:
       - opt:
           do:
             - return: |-
-                kerrs.Wrap(corehealth.DuplicateCheck, kerrs.WrapParams{},
+                kerrs.Wrap(coreprobe.DuplicateCheck, kerrs.WrapParams{},
                 			kerrs.String("check", e.name), kerrs.String("probe", e.probe.String()))
               to: kerrs
           when: h.names[e.probe][e.name]
@@ -1124,7 +1124,7 @@ sequences:
         to: h.clk.Now
       - bind: err
         eval: |-
-          kerrs.Wrap(corehealth.UnknownProbe, kerrs.WrapParams{},
+          kerrs.Wrap(coreprobe.UnknownProbe, kerrs.WrapParams{},
           		kerrs.String("probe", probe.String()))
         to: kerrs
       - return: |-
@@ -1371,7 +1371,7 @@ sequences:
           		//: the recovered value travels as a FIELD, never as the wrap origin.
           		//: A panic string routinely carries an address or a query, and as a
           		//: cause it would become the Public a stranger reads.
-          		err = kerrs.Wrap(corehealth.CheckPanicked, kerrs.WrapParams{},
+          		err = kerrs.Wrap(coreprobe.CheckPanicked, kerrs.WrapParams{},
           			kerrs.String("check", e.name), kerrs.String("probe", e.probe.String()),
           			kerrs.String("panic", fmt.Sprint(value)))
           	}()

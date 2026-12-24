@@ -85,8 +85,8 @@ sequences:
         kind: self
       - id: encodeRecordTo
         kind: internal
-      - id: buf.WriteByte
-        kind: value
+      - id: io
+        kind: stdlib
     steps:
       - loop:
           do:
@@ -95,11 +95,17 @@ sequences:
                   - return: merr
                 init:
                   bind: merr
-                  eval: encodeRecordTo(buf, getElem(i))
+                  eval: encodeRecordTo(w, getElem(i))
                   to: encodeRecordTo
                 when: merr != nil
-            - eval: buf.WriteByte('\n')
-              to: buf.WriteByte
+            - opt:
+                do:
+                  - return: werr
+                init:
+                  bind: _, werr
+                  eval: io.WriteString(w, "\n")
+                  to: io
+                when: werr != nil
           key: i
           range: "n"
       - return: nil

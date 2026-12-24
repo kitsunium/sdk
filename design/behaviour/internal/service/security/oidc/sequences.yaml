@@ -1,0 +1,2576 @@
+# Derived from the code by kit design derive. DO NOT EDIT.
+apiVersion: design/behaviour/v1
+sequences:
+  - of: parseAddress
+    participants:
+      - id: caller
+        kind: actor
+      - id: parseAddress
+        kind: self
+      - id: url
+        kind: stdlib
+    steps:
+      - bind: parsed, perr
+        eval: url.Parse(raw)
+        to: url
+      - opt:
+          do:
+            - return: nil, configInvalid(field, "it is not an absolute URL")
+          when: perr != nil || parsed.Host == "" || parsed.Opaque != ""
+      - opt:
+          do:
+            - return: nil, configInvalid(field, "it holds credentials")
+          when: parsed.User != nil
+      - opt:
+          do:
+            - return: nil, configInvalid(field, "it has a fragment")
+          when: parsed.Fragment != "" || strings.Contains(raw, "#")
+      - opt:
+          do:
+            - return: nil, errs.Wrap(coreoidc.InsecureEndpoint, errs.WrapParams{}, errs.String("field", field))
+          when: parsed.Scheme != schemeHTTPS && (parsed.Scheme != schemeHTTP || !isLoopback(parsed.Hostname()))
+      - return: parsed, nil
+  - of: isLoopback
+    participants:
+      - id: caller
+        kind: actor
+      - id: isLoopback
+        kind: self
+      - id: netip
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - return: "true"
+          when: strings.EqualFold(host, "localhost")
+      - bind: address, err
+        eval: netip.ParseAddr(host)
+        to: netip
+      - return: err == nil && address.IsLoopback()
+  - of: checkIssuer
+    participants:
+      - id: caller
+        kind: actor
+      - id: checkIssuer
+        kind: self
+      - id: checkPlainAddress
+        kind: internal
+    steps:
+      - return: checkPlainAddress("Issuer", issuer)
+        to: checkPlainAddress
+  - of: checkRedirectURL
+    participants:
+      - id: caller
+        kind: actor
+      - id: checkRedirectURL
+        kind: self
+      - id: checkPlainAddress
+        kind: internal
+    steps:
+      - return: checkPlainAddress("RedirectURL", redirect)
+        to: checkPlainAddress
+  - of: checkPlainAddress
+    participants:
+      - id: caller
+        kind: actor
+      - id: checkPlainAddress
+        kind: self
+      - id: parseAddress
+        kind: internal
+      - id: configInvalid
+        kind: internal
+    steps:
+      - bind: parsed, err
+        eval: parseAddress(field, raw)
+        to: parseAddress
+      - opt:
+          do:
+            - return: err
+          when: err != nil
+      - opt:
+          do:
+            - return: configInvalid(field, "it has a query")
+              to: configInvalid
+          when: parsed.RawQuery != "" || parsed.ForceQuery
+      - return: nil
+  - of: originOf
+    participants:
+      - id: caller
+        kind: actor
+      - id: originOf
+        kind: self
+      - id: u.Port
+        kind: value
+    steps:
+      - bind: port
+        eval: u.Port()
+        to: u.Port
+      - opt:
+          do:
+            - set: port
+              value: "\"443\""
+            - opt:
+                do:
+                  - set: port
+                    value: "\"80\""
+                when: u.Scheme == schemeHTTP
+          when: port == ""
+      - return: u.Scheme + "://" + strings.ToLower(u.Hostname()) + ":" + port
+  - of: allowedOrigins
+    participants:
+      - id: caller
+        kind: actor
+      - id: allowedOrigins
+        kind: self
+      - id: parseAddress
+        kind: internal
+    steps:
+      - set: origins
+        value: make(map[string]struct{}, len(listed)+1)
+      - bind: own, ierr
+        eval: parseAddress("Issuer", issuer)
+        to: parseAddress
+      - opt:
+          do:
+            - return: nil, ierr
+          when: ierr != nil
+      - set: origins[originOf(own)]
+        value: struct{}{}
+      - loop:
+          do:
+            - bind: parsed, perr
+              eval: parseAddress("EndpointOrigins", entry)
+              to: parseAddress
+            - opt:
+                do:
+                  - return: nil, perr
+                when: perr != nil
+            - opt:
+                do:
+                  - return: nil, configInvalid("EndpointOrigins", "an entry has a path or a query")
+                when: parsed.Path != "" && parsed.Path != "/" || parsed.RawQuery != ""
+            - set: origins[originOf(parsed)]
+              value: struct{}{}
+          key: _
+          range: listed
+          value: entry
+      - return: origins, nil
+  - of: (*Provider).AuthCodeURL
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Provider).AuthCodeURL
+        kind: self
+      - id: checkUnguessable
+        kind: internal
+      - id: checkVerifier
+        kind: internal
+      - id: cloneValues
+        kind: internal
+      - id: query.Set
+        kind: value
+      - id: withQuery
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: "\"\", configInvalid(\"RedirectURL\", \"it is empty, so there is no authorization code flow\")"
+          when: p.cfg.RedirectURL == ""
+      - opt:
+          do:
+            - return: "\"\", serr"
+          init:
+            bind: serr
+            eval: checkUnguessable("state", state)
+            to: checkUnguessable
+          when: serr != nil
+      - opt:
+          do:
+            - return: "\"\", verr"
+          init:
+            bind: verr
+            eval: checkVerifier(verifier.RevealString())
+            to: checkVerifier
+          when: verr != nil
+      - bind: query
+        eval: cloneValues(p.cfg.AuthParams)
+        to: cloneValues
+      - alt:
+          - do:
+              - opt:
+                  do:
+                    - return: "\"\", nerr"
+                  init:
+                    bind: nerr
+                    eval: checkUnguessable("nonce", nonce)
+                    to: checkUnguessable
+                  when: nerr != nil
+              - eval: query.Set("nonce", nonce)
+                to: query.Set
+            when: p.cfg.wantsIDToken()
+          - do:
+              - return: "\"\", parameterInvalid(\"nonce\", \"it is set and the openid scope is not requested\")"
+            when: nonce != ""
+      - eval: query.Set("response_type", "code")
+        to: query.Set
+      - eval: query.Set("client_id", p.cfg.ClientID)
+        to: query.Set
+      - eval: query.Set("redirect_uri", p.cfg.RedirectURL)
+        to: query.Set
+      - eval: query.Set("scope", strings.Join(p.cfg.Scopes, " "))
+        to: query.Set
+      - eval: query.Set("state", state)
+        to: query.Set
+      - eval: query.Set("code_challenge", challengeOf(verifier.RevealString()))
+        to: query.Set
+      - eval: query.Set("code_challenge_method", pkceS256)
+        to: query.Set
+      - return: withQuery(p.endpoints.Authorization, query)
+        to: withQuery
+  - of: withQuery
+    participants:
+      - id: caller
+        kind: actor
+      - id: withQuery
+        kind: self
+      - id: url
+        kind: stdlib
+      - id: parsed.Query
+        kind: value
+      - id: maps
+        kind: stdlib
+      - id: merged.Encode
+        kind: value
+      - id: parsed.String
+        kind: value
+    steps:
+      - bind: parsed, perr
+        eval: url.Parse(address)
+        to: url
+      - opt:
+          do:
+            - return: "\"\", metadataInvalid(\"authorization_endpoint\", \"it is not usable\")"
+          when: perr != nil
+      - bind: merged
+        eval: parsed.Query()
+        to: parsed.Query
+      - eval: maps.Copy(merged, query)
+        to: maps
+      - set: parsed.RawQuery
+        to: merged.Encode
+        value: merged.Encode()
+      - return: parsed.String(), nil
+        to: parsed.String
+  - of: (*Config).normalise
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Config).normalise
+        kind: self
+      - id: checkIssuer
+        kind: internal
+      - id: configInvalid
+        kind: internal
+      - id: c.checkCodeFlow
+        kind: internal
+      - id: checkAuthParams
+        kind: internal
+      - id: slices
+        kind: stdlib
+      - id: cloneValues
+        kind: internal
+      - id: c.withPolicy
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: ierr
+          init:
+            bind: ierr
+            eval: checkIssuer(c.Issuer)
+            to: checkIssuer
+          when: ierr != nil
+      - opt:
+          do:
+            - return: configInvalid("ClientID", "it is empty")
+              to: configInvalid
+          when: c.ClientID == ""
+      - opt:
+          do:
+            - return: cerr
+          init:
+            bind: cerr
+            eval: c.checkCodeFlow()
+            to: c.checkCodeFlow
+          when: cerr != nil
+      - opt:
+          do:
+            - return: configInvalid("ClientAuth", "it is not a declared method")
+              to: configInvalid
+          when: "!c.ClientAuth.Known()"
+      - opt:
+          do:
+            - return: configInvalid("ClientSecret", "it is empty and ClientAuth names a method that needs it")
+              to: configInvalid
+          when: c.ClientAuth != coreoidc.ClientAuthAuto && c.ClientSecret.IsZero()
+      - opt:
+          do:
+            - return: perr
+          init:
+            bind: perr
+            eval: checkAuthParams(c.AuthParams)
+            to: checkAuthParams
+          when: perr != nil
+      - set: c.Scopes
+        to: slices
+        value: slices.Clone(c.Scopes)
+      - set: c.EndpointOrigins
+        to: slices
+        value: slices.Clone(c.EndpointOrigins)
+      - set: c.TrustedAudiences
+        to: slices
+        value: slices.Clone(c.TrustedAudiences)
+      - set: c.AuthParams
+        to: cloneValues
+        value: cloneValues(c.AuthParams)
+      - return: c.withPolicy()
+        to: c.withPolicy
+  - of: (*Config).checkCodeFlow
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Config).checkCodeFlow
+        kind: self
+      - id: checkScopes
+        kind: internal
+      - id: checkRedirectURL
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: nil
+          when: c.RedirectURL == "" && len(c.Scopes) == 0
+      - opt:
+          do:
+            - return: serr
+          init:
+            bind: serr
+            eval: checkScopes(c.Scopes)
+            to: checkScopes
+          when: serr != nil
+      - opt:
+          do:
+            - return: nil
+          when: c.RedirectURL == ""
+      - return: checkRedirectURL(c.RedirectURL)
+        to: checkRedirectURL
+  - of: (*Config).withPolicy
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Config).withPolicy
+        kind: self
+      - id: configInvalid
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - set: c.SigningAlgorithm
+              value: coretoken.AlgorithmRS256
+          when: c.SigningAlgorithm == coretoken.AlgorithmUnknown
+      - opt:
+          do:
+            - return: configInvalid("SigningAlgorithm", "it is not RS256, ES256 or EdDSA")
+              to: configInvalid
+          when: "!verifiable(c.SigningAlgorithm)"
+      - opt:
+          do:
+            - return: configInvalid("Leeway", "it is outside 0 to 5 minutes")
+              to: configInvalid
+          when: c.Leeway < 0 || c.Leeway > svctoken.MaxLeeway
+      - opt:
+          do:
+            - set: c.KeyRefreshWindow
+              value: DefaultKeyRefreshWindow
+          when: c.KeyRefreshWindow == 0
+      - opt:
+          do:
+            - return: configInvalid("KeyRefreshWindow", "it is outside 1 second to 1 hour")
+              to: configInvalid
+          when: c.KeyRefreshWindow < MinKeyRefreshWindow || c.KeyRefreshWindow > MaxKeyRefreshWindow
+      - opt:
+          do:
+            - set: c.Clock
+              value: clock.System
+          when: c.Clock == nil
+      - return: nil
+  - of: (*Config).wantsIDToken
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Config).wantsIDToken
+        kind: self
+      - id: slices
+        kind: stdlib
+    steps:
+      - return: slices.Contains(c.Scopes, scopeOpenID)
+        to: slices
+  - of: verifiable
+    steps:
+      - return: alg == coretoken.AlgorithmRS256 || alg == coretoken.AlgorithmES256 || alg == coretoken.AlgorithmEdDSA
+  - of: checkScopes
+    participants:
+      - id: caller
+        kind: actor
+      - id: checkScopes
+        kind: self
+      - id: configInvalid
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: configInvalid("Scopes", "it is empty")
+              to: configInvalid
+          when: len(scopes) == 0
+      - loop:
+          do:
+            - opt:
+                do:
+                  - return: configInvalid("Scopes", "an entry is empty or holds a character RFC 6749 §3.3 excludes")
+                    to: configInvalid
+                when: "!validScope(scope)"
+          key: _
+          range: scopes
+          value: scope
+      - return: nil
+  - of: validScope
+    steps:
+      - return: |-
+          scope != "" && !strings.ContainsFunc(scope, func(r rune) bool {
+          		//: NQCHAR.
+          		return r <= ' ' || r > '~' || r == '"' || r == '\\'
+          	})
+  - of: checkAuthParams
+    participants:
+      - id: caller
+        kind: actor
+      - id: checkAuthParams
+        kind: self
+      - id: configInvalid
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: coreoidc.PlainPKCERefused
+          when: slices.Contains(params["code_challenge_method"], "plain")
+      - opt:
+          do:
+            - return: coreoidc.FlowUnsupported
+          when: |-
+            slices.ContainsFunc(params["response_type"], func(kind string) bool { return kind != "code" }) ||
+            		slices.Contains(params["response_mode"], "fragment")
+      - loop:
+          do:
+            - opt:
+                do:
+                  - return: configInvalid("AuthParams", "it sets a parameter this client owns")
+                    to: configInvalid
+                init:
+                  bind: _, owned
+                  eval: authParamsOwned[name]
+                when: owned
+          key: name
+          range: params
+      - return: nil
+  - of: cloneValues
+    participants:
+      - id: caller
+        kind: actor
+      - id: cloneValues
+        kind: self
+      - id: slices
+        kind: stdlib
+    steps:
+      - bind: copied
+        eval: make(url.Values, len(params))
+      - loop:
+          do:
+            - set: copied[name]
+              to: slices
+              value: slices.Clone(values)
+          key: name
+          range: params
+          value: values
+      - return: copied
+  - of: readDocument
+    participants:
+      - id: caller
+        kind: actor
+      - id: readDocument
+        kind: self
+      - id: strictjson
+        kind: package
+    steps:
+      - bind: err
+        eval: strictjson.Decode(bytes.NewReader(body), &members, maxDocumentBytes)
+        to: strictjson
+      - return: members, err == nil && members != nil
+  - of: document.has
+    steps:
+      - bind: raw, found
+        eval: d[name]
+      - return: found && raw.Kind() != 'n'
+  - of: document.text
+    participants:
+      - id: caller
+        kind: actor
+      - id: document.text
+        kind: self
+      - id: jsonv2
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - return: "\"\", true"
+          when: "!d.has(name)"
+      - opt:
+          do:
+            - return: "\"\", false"
+          init:
+            bind: err
+            eval: jsonv2.Unmarshal(d[name], &value)
+            to: jsonv2
+          when: err != nil
+      - return: value, true
+  - of: document.texts
+    participants:
+      - id: caller
+        kind: actor
+      - id: document.texts
+        kind: self
+      - id: jsonv2
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - return: nil, true
+          when: "!d.has(name)"
+      - opt:
+          do:
+            - return: nil, false
+          init:
+            bind: err
+            eval: jsonv2.Unmarshal(d[name], &values)
+            to: jsonv2
+          when: err != nil
+      - return: values, true
+  - of: document.flag
+    steps:
+      - return: d.has(name) && d[name].Kind() == 't'
+  - of: (*Provider).Exchange
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Provider).Exchange
+        kind: self
+      - id: checkVerifier
+        kind: internal
+      - id: p.requestTokens
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: coreoidc.TokensValue{}, configInvalid("RedirectURL", "it is empty, so there is no authorization code flow")
+          when: p.cfg.RedirectURL == ""
+      - opt:
+          do:
+            - return: coreoidc.TokensValue{}, parameterInvalid("code", "it is empty")
+          when: code == ""
+      - opt:
+          do:
+            - return: coreoidc.TokensValue{}, verr
+          init:
+            bind: verr
+            eval: checkVerifier(verifier.RevealString())
+            to: checkVerifier
+          when: verr != nil
+      - return: |-
+          p.requestTokens(ctx, url.Values{
+          		"grant_type":    {"authorization_code"},
+          		"code":          {code},
+          		"redirect_uri":  {p.cfg.RedirectURL},
+          		"code_verifier": {verifier.RevealString()},
+          	}, p.cfg.Scopes)
+        to: p.requestTokens
+  - of: (*Provider).ClientCredentials
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Provider).ClientCredentials
+        kind: self
+      - id: checkScopes
+        kind: internal
+      - id: form.Set
+        kind: value
+      - id: p.requestTokens
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: coreoidc.TokensValue{}, configInvalid("ClientSecret", "the client-credentials grant needs one")
+          when: p.cfg.ClientSecret.IsZero()
+      - opt:
+          do:
+            - return: coreoidc.TokensValue{}, endpointMissing("token")
+          when: p.endpoints.Token == ""
+      - bind: form
+        eval: "url.Values{\"grant_type\": {\"client_credentials\"}}"
+      - opt:
+          do:
+            - opt:
+                do:
+                  - return: coreoidc.TokensValue{}, parameterInvalid("scopes", "an entry is not an RFC 6749 §3.3 scope")
+                init:
+                  bind: serr
+                  eval: checkScopes(scopes)
+                  to: checkScopes
+                when: serr != nil
+            - eval: form.Set("scope", strings.Join(scopes, " "))
+              to: form.Set
+          when: len(scopes) > 0
+      - return: p.requestTokens(ctx, form, scopes)
+        to: p.requestTokens
+  - of: (*Provider).requestTokens
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Provider).requestTokens
+        kind: self
+      - id: form.Set
+        kind: value
+      - id: newTokenRequest
+        kind: internal
+      - id: req.SetBasicAuth
+        kind: value
+      - id: p.cfg.Clock.Now
+        kind: value
+      - id: p.calls.send
+        kind: internal
+      - id: readTokens
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - eval: form.Set("client_id", p.cfg.ClientID)
+              to: form.Set
+            - opt:
+                do:
+                  - eval: form.Set("client_secret", p.cfg.ClientSecret.RevealString())
+                    to: form.Set
+                when: "!p.cfg.ClientSecret.IsZero()"
+          when: p.auth == coreoidc.ClientAuthPost
+      - bind: req, rerr
+        eval: newTokenRequest(ctx, p.endpoints.Token, form)
+        to: newTokenRequest
+      - opt:
+          do:
+            - return: coreoidc.TokensValue{}, rerr
+          when: rerr != nil
+      - opt:
+          do:
+            - eval: req.SetBasicAuth(url.QueryEscape(p.cfg.ClientID), url.QueryEscape(p.cfg.ClientSecret.RevealString()))
+              to: req.SetBasicAuth
+          when: p.auth == coreoidc.ClientAuthBasic
+      - bind: asked
+        eval: p.cfg.Clock.Now()
+        to: p.cfg.Clock.Now
+      - bind: members, serr
+        eval: p.calls.send(req)
+        to: p.calls.send
+      - opt:
+          do:
+            - return: coreoidc.TokensValue{}, serr
+          when: serr != nil
+      - return: readTokens(members, requested, asked)
+        to: readTokens
+  - of: readTokens
+    participants:
+      - id: caller
+        kind: actor
+      - id: readTokens
+        kind: self
+      - id: members.text
+        kind: internal
+      - id: readExpiry
+        kind: internal
+      - id: slices
+        kind: stdlib
+      - id: splitScopes
+        kind: internal
+    steps:
+      - bind: access, ok
+        eval: members.text("access_token")
+        to: members.text
+      - opt:
+          do:
+            - return: coreoidc.TokensValue{}, responseInvalid("access_token", "it is absent or not a string")
+          when: "!ok || access == \"\""
+      - bind: kind, ok
+        eval: members.text("token_type")
+        to: members.text
+      - opt:
+          do:
+            - return: coreoidc.TokensValue{}, responseInvalid("token_type", "it is not Bearer")
+          when: "!ok || !strings.EqualFold(kind, tokenTypeBearer)"
+      - bind: refresh, refreshOK
+        eval: members.text("refresh_token")
+        to: members.text
+      - bind: idToken, idOK
+        eval: members.text("id_token")
+        to: members.text
+      - bind: granted, scopeOK
+        eval: members.text("scope")
+        to: members.text
+      - opt:
+          do:
+            - return: coreoidc.TokensValue{}, responseInvalid("refresh_token, id_token or scope", "it is not a string")
+          when: "!refreshOK || !idOK || !scopeOK"
+      - bind: expiry, eerr
+        eval: readExpiry(members, asked)
+        to: readExpiry
+      - opt:
+          do:
+            - return: coreoidc.TokensValue{}, eerr
+          when: eerr != nil
+      - bind: scopes
+        eval: slices.Clone(requested)
+        to: slices
+      - opt:
+          do:
+            - set: scopes
+              to: splitScopes
+              value: splitScopes(granted, requested)
+          when: members.has("scope")
+      - return: |-
+          coreoidc.TokensValue{
+          		Access: secret.FromString(access), Refresh: secretOrZero(refresh), IDToken: secretOrZero(idToken),
+          		Scopes: scopes, Expiry: expiry,
+          	}, nil
+  - of: secretOrZero
+    participants:
+      - id: caller
+        kind: actor
+      - id: secretOrZero
+        kind: self
+      - id: secret
+        kind: package
+    steps:
+      - opt:
+          do:
+            - return: secret.Value{}
+          when: text == ""
+      - return: secret.FromString(text)
+        to: secret
+  - of: readExpiry
+    participants:
+      - id: caller
+        kind: actor
+      - id: readExpiry
+        kind: self
+      - id: strconv
+        kind: stdlib
+      - id: asked.Add
+        kind: value
+    steps:
+      - opt:
+          do:
+            - return: time.Time{}, nil
+          when: "!members.has(\"expires_in\")"
+      - bind: seconds, perr
+        eval: strconv.ParseInt(string(members["expires_in"]), 10, 64)
+        to: strconv
+      - opt:
+          do:
+            - return: time.Time{}, responseInvalid("expires_in", "it is not a number of seconds")
+          when: perr != nil || seconds < 0 || seconds > maxExpirySeconds
+      - return: asked.Add(time.Duration(seconds) * time.Second), nil
+        to: asked.Add
+  - of: splitScopes
+    participants:
+      - id: caller
+        kind: actor
+      - id: splitScopes
+        kind: self
+      - id: slices
+        kind: stdlib
+      - id: strings
+        kind: stdlib
+    steps:
+      - bind: commas
+        eval: "!slices.ContainsFunc(requested, func(scope string) bool { return strings.Contains(scope, \",\") })"
+        to: slices
+      - bind: scopes
+        eval: strings.FieldsFunc(granted, func(r rune) bool { return r == ' ' || r == ',' && commas })
+        to: strings
+      - opt:
+          do:
+            - return: nil
+          when: len(scopes) == 0
+      - return: scopes
+  - of: (*LoginValue).Identity
+    steps:
+      - bind: issuer, subject
+        eval: l.Claims.Issuer(), l.Claims.Subject()
+      - opt:
+          do:
+            - return: "\"\", false"
+          when: issuer == "" || subject == ""
+      - return: issuer + "#" + subject, true
+  - of: NewFlow
+    participants:
+      - id: caller
+        kind: actor
+      - id: NewFlow
+        kind: self
+      - id: parseAddress
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: nil, configInvalid("provider or store", "it is nil")
+          when: provider == nil || store == nil
+      - opt:
+          do:
+            - return: nil, configInvalid("RedirectURL", "it is empty, so there is no authorization code flow")
+          when: provider.cfg.RedirectURL == ""
+      - bind: ttl
+        eval: cfg.TTL
+      - opt:
+          do:
+            - set: ttl
+              value: DefaultFlowTTL
+          when: ttl == 0
+      - opt:
+          do:
+            - return: nil, configInvalid("TTL", "it is outside 0 to 1 hour")
+          when: ttl < 0 || ttl > MaxFlowTTL
+      - bind: redirect, rerr
+        eval: parseAddress("RedirectURL", provider.cfg.RedirectURL)
+        to: parseAddress
+      - opt:
+          do:
+            - return: nil, rerr
+          when: rerr != nil
+      - return: "&Flow{provider: provider, store: store, ttl: ttl, path: pathOf(redirect)}, nil"
+  - of: (*Flow).Start
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Flow).Start
+        kind: self
+      - id: NewNonce
+        kind: internal
+      - id: f.provider.AuthCodeURL
+        kind: internal
+      - id: f.store.New
+        kind: value
+      - id: |-
+          fresh.
+          		Set(keyState, state).
+          		Set(keyNonce, nonce).
+          		Set(keyVerifier, verifier.RevealString()).
+          		Set(keyIssuer, f.provider.cfg.Issuer).
+          		Set
+        kind: value
+      - id: f.store.Save
+        kind: value
+    steps:
+      - bind: state, nonce, verifier
+        eval: NewState(), "", NewCodeVerifier()
+      - opt:
+          do:
+            - set: nonce
+              to: NewNonce
+              value: NewNonce()
+          when: f.provider.cfg.wantsIDToken()
+      - bind: address, aerr
+        eval: f.provider.AuthCodeURL(state, nonce, verifier)
+        to: f.provider.AuthCodeURL
+      - opt:
+          do:
+            - return: StartValue{}, aerr
+          when: aerr != nil
+      - bind: fresh, nerr
+        eval: f.store.New(ctx)
+        to: f.store.New
+      - opt:
+          do:
+            - return: StartValue{}, nerr
+          when: nerr != nil
+      - bind: pending
+        eval: |-
+          fresh.
+          		Set(keyState, state).
+          		Set(keyNonce, nonce).
+          		Set(keyVerifier, verifier.RevealString()).
+          		Set(keyIssuer, f.provider.cfg.Issuer).
+          		Set(keyStarted, strconv.FormatInt(f.provider.cfg.Clock.Now().Unix(), 10))
+        to: |-
+          fresh.
+          		Set(keyState, state).
+          		Set(keyNonce, nonce).
+          		Set(keyVerifier, verifier.RevealString()).
+          		Set(keyIssuer, f.provider.cfg.Issuer).
+          		Set
+      - opt:
+          do:
+            - return: StartValue{}, serr
+          init:
+            bind: serr
+            eval: f.store.Save(ctx, pending)
+            to: f.store.Save
+          when: serr != nil
+      - return: "StartValue{URL: address, Session: pending}, nil"
+  - of: (*Flow).Finish
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Flow).Finish
+        kind: self
+      - id: callback.Query
+        kind: value
+      - id: f.consume
+        kind: internal
+      - id: f.complete
+        kind: internal
+      - id: f.store.Destroy
+        kind: value
+      - id: errs
+        kind: package
+    steps:
+      - opt:
+          do:
+            - return: LoginValue{}, coreoidc.CallbackInvalid
+          when: callback == nil || pathOf(callback) != f.path
+      - bind: query
+        eval: callback.Query()
+        to: callback.Query
+      - loop:
+          do:
+            - opt:
+                do:
+                  - return: LoginValue{}, coreoidc.CallbackInvalid
+                when: len(query[name]) > 1
+          key: _
+          range: callbackParameters
+          value: name
+      - bind: pending, consumed, cerr
+        eval: f.consume(ctx, id, query.Get("state"))
+        to: f.consume
+      - opt:
+          do:
+            - return: LoginValue{}, cerr
+          when: cerr != nil
+      - bind: tokens, claims, lerr
+        eval: f.complete(ctx, pending, query)
+        to: f.complete
+      - opt:
+          do:
+            - opt:
+                do:
+                  - set: lerr
+                    to: errs
+                    value: errs.Wrap(lerr, errs.WrapParams{}, errs.String("leftover", "the consumed session was not destroyed"))
+                init:
+                  bind: derr
+                  eval: f.store.Destroy(context.WithoutCancel(ctx), consumed.ID())
+                  to: f.store.Destroy
+                when: derr != nil
+            - return: LoginValue{}, lerr
+          when: lerr != nil
+      - return: "LoginValue{Tokens: tokens, Claims: claims, Session: consumed}, nil"
+  - of: pathOf
+    participants:
+      - id: caller
+        kind: actor
+      - id: pathOf
+        kind: self
+      - id: cmp
+        kind: stdlib
+    steps:
+      - return: cmp.Or(u.EscapedPath(), "/")
+        to: cmp
+  - of: (*Flow).consume
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Flow).consume
+        kind: self
+      - id: f.store.Load
+        kind: value
+      - id: pending.Get
+        kind: value
+      - id: f.store.Regenerate
+        kind: value
+      - id: consumed.Delete
+        kind: value
+      - id: f.store.Save
+        kind: value
+    steps:
+      - bind: pending, lerr
+        eval: f.store.Load(ctx, id)
+        to: f.store.Load
+      - opt:
+          do:
+            - return: coresession.SessionValue{}, coresession.SessionValue{}, sessionGone(lerr)
+          when: lerr != nil
+      - bind: expected, started
+        eval: pending.Get(keyState)
+        to: pending.Get
+      - opt:
+          do:
+            - return: coresession.SessionValue{}, coresession.SessionValue{}, coreoidc.StateMismatch
+          when: "!started || expected == \"\" || !sameText(state, expected)"
+      - bind: rotated, rerr
+        eval: f.store.Regenerate(ctx, id, "")
+        to: f.store.Regenerate
+      - opt:
+          do:
+            - return: coresession.SessionValue{}, coresession.SessionValue{}, sessionGone(rerr)
+          when: rerr != nil
+      - set: consumed
+        value: rotated
+      - loop:
+          do:
+            - set: consumed
+              to: consumed.Delete
+              value: consumed.Delete(key)
+          key: _
+          range: "[...]string{keyState, keyNonce, keyVerifier, keyIssuer, keyStarted}"
+          value: key
+      - opt:
+          do:
+            - return: coresession.SessionValue{}, coresession.SessionValue{}, serr
+          init:
+            bind: serr
+            eval: f.store.Save(ctx, consumed)
+            to: f.store.Save
+          when: serr != nil
+      - return: pending, consumed, nil
+  - of: sessionGone
+    steps:
+      - opt:
+          do:
+            - return: coreoidc.StateMismatch
+          when: |-
+            errs.HasCode(err, coresession.CodeNotFound) || errs.HasCode(err, coresession.CodeExpired) ||
+            		errs.HasCode(err, coresession.CodeInvalidID)
+      - return: err
+  - of: (*Flow).complete
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Flow).complete
+        kind: self
+      - id: f.checkPending
+        kind: internal
+      - id: query.Get
+        kind: value
+      - id: pending.Get
+        kind: value
+      - id: f.provider.Exchange
+        kind: internal
+      - id: f.provider.VerifyIDToken
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: coreoidc.TokensValue{}, coretoken.ClaimsValue{}, perr
+          init:
+            bind: perr
+            eval: f.checkPending(pending, query)
+            to: f.checkPending
+          when: perr != nil
+      - opt:
+          do:
+            - return: coreoidc.TokensValue{}, coretoken.ClaimsValue{}, providerRefused(query.Get("error"))
+          when: query.Has("error")
+      - bind: code
+        eval: query.Get("code")
+        to: query.Get
+      - opt:
+          do:
+            - return: coreoidc.TokensValue{}, coretoken.ClaimsValue{}, coreoidc.CallbackInvalid
+          when: code == ""
+      - bind: verifier, _
+        eval: pending.Get(keyVerifier)
+        to: pending.Get
+      - bind: tokens, eerr
+        eval: f.provider.Exchange(ctx, code, secret.FromString(verifier))
+        to: f.provider.Exchange
+      - opt:
+          do:
+            - return: coreoidc.TokensValue{}, coretoken.ClaimsValue{}, eerr
+          when: eerr != nil
+      - opt:
+          do:
+            - return: tokens, coretoken.ClaimsValue{}, nil
+          when: "!f.provider.cfg.wantsIDToken()"
+      - bind: nonce, _
+        eval: pending.Get(keyNonce)
+        to: pending.Get
+      - bind: claims, verr
+        eval: f.provider.VerifyIDToken(ctx, tokens.IDToken, nonce)
+        to: f.provider.VerifyIDToken
+      - opt:
+          do:
+            - return: coreoidc.TokensValue{}, coretoken.ClaimsValue{}, verr
+          when: verr != nil
+      - return: tokens, claims, nil
+  - of: (*Flow).checkPending
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Flow).checkPending
+        kind: self
+      - id: pending.Get
+        kind: value
+      - id: strconv
+        kind: stdlib
+    steps:
+      - bind: text, _
+        eval: pending.Get(keyStarted)
+        to: pending.Get
+      - bind: started, err
+        eval: strconv.ParseInt(text, 10, 64)
+        to: strconv
+      - opt:
+          do:
+            - return: coreoidc.FlowExpired
+          when: err != nil || f.provider.cfg.Clock.Now().After(time.Unix(started, 0).Add(f.ttl))
+      - bind: issuer, _
+        eval: pending.Get(keyIssuer)
+        to: pending.Get
+      - opt:
+          do:
+            - return: coreoidc.IssuerMismatch
+          when: issuer != f.provider.cfg.Issuer
+      - opt:
+          do:
+            - opt:
+                do:
+                  - return: coreoidc.IssuerMismatch
+                when: f.provider.returnsIssuer || f.provider.cfg.RequireResponseIssuer
+            - return: nil
+          when: "!query.Has(\"iss\")"
+      - opt:
+          do:
+            - return: coreoidc.IssuerMismatch
+          when: "!sameText(query.Get(\"iss\"), issuer)"
+      - return: nil
+  - of: (*Provider).VerifyIDToken
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Provider).VerifyIDToken
+        kind: self
+      - id: p.keys.verify
+        kind: internal
+      - id: p.checkClaims
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: coretoken.ClaimsValue{}, coreoidc.IDTokenMissing
+          when: raw.IsZero()
+      - opt:
+          do:
+            - return: coretoken.ClaimsValue{}, parameterInvalid("nonce", "it is empty and AllowMissingNonce is false")
+          when: nonce == "" && !p.cfg.AllowMissingNonce
+      - opt:
+          do:
+            - return: coretoken.ClaimsValue{}, endpointMissing("keys")
+          when: p.keys == nil
+      - bind: verified, verr
+        eval: p.keys.verify(ctx, raw.RevealString())
+        to: p.keys.verify
+      - opt:
+          do:
+            - return: coretoken.ClaimsValue{}, verr
+          when: verr != nil
+      - opt:
+          do:
+            - return: coretoken.ClaimsValue{}, cerr
+          init:
+            bind: cerr
+            eval: p.checkClaims(verified, nonce)
+            to: p.checkClaims
+          when: cerr != nil
+      - return: verified, nil
+  - of: (*Provider).checkClaims
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Provider).checkClaims
+        kind: self
+      - id: claims.Subject
+        kind: value
+      - id: claimsInvalid
+        kind: internal
+      - id: claims.IssuedAt
+        kind: value
+      - id: p.checkAudience
+        kind: internal
+      - id: p.checkNonce
+        kind: internal
+    steps:
+      - bind: subject
+        eval: claims.Subject()
+        to: claims.Subject
+      - opt:
+          do:
+            - return: claimsInvalid(coretoken.ClaimSubject, "it is absent")
+              to: claimsInvalid
+          when: subject == ""
+      - opt:
+          do:
+            - return: claimsInvalid(coretoken.ClaimSubject, "it is longer than 255 characters")
+              to: claimsInvalid
+          when: nonce != "" && len(subject) > maxSubjectLen
+      - bind: issued
+        eval: claims.IssuedAt()
+        to: claims.IssuedAt
+      - opt:
+          do:
+            - return: claimsInvalid(coretoken.ClaimIssuedAt, "it is absent")
+              to: claimsInvalid
+          when: issued.IsZero()
+      - opt:
+          do:
+            - return: claimsInvalid(coretoken.ClaimIssuedAt, "it is in the future")
+              to: claimsInvalid
+          when: issued.After(p.cfg.Clock.Now().Add(p.cfg.Leeway))
+      - opt:
+          do:
+            - return: aerr
+          init:
+            bind: aerr
+            eval: p.checkAudience(claims)
+            to: p.checkAudience
+          when: aerr != nil
+      - return: p.checkNonce(claims, nonce)
+        to: p.checkNonce
+  - of: (*Provider).checkAudience
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Provider).checkAudience
+        kind: self
+      - id: claims.Audience
+        kind: value
+      - id: claimsInvalid
+        kind: internal
+      - id: privateText
+        kind: internal
+    steps:
+      - bind: audience
+        eval: claims.Audience()
+        to: claims.Audience
+      - opt:
+          do:
+            - return: claimsInvalid(coretoken.ClaimAudience, "it names an audience outside TrustedAudiences")
+              to: claimsInvalid
+          when: |-
+            slices.ContainsFunc(audience, func(member string) bool {
+            		//: the token package already saw this client among them.
+            		return member != p.cfg.ClientID && !slices.Contains(p.cfg.TrustedAudiences, member)
+            	})
+      - bind: party, present, ok
+        eval: privateText(claims, "azp")
+        to: privateText
+      - opt:
+          do:
+            - return: claimsInvalid("azp", "it is not a string")
+              to: claimsInvalid
+          when: "!ok"
+      - opt:
+          do:
+            - return: claimsInvalid("azp", "it is absent and the token has several audiences")
+              to: claimsInvalid
+          when: "!present && len(audience) > 1"
+      - opt:
+          do:
+            - return: claimsInvalid("azp", "it names another client")
+              to: claimsInvalid
+          when: present && party != p.cfg.ClientID
+      - return: nil
+  - of: (*Provider).checkNonce
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Provider).checkNonce
+        kind: self
+      - id: privateText
+        kind: internal
+    steps:
+      - bind: carried, present, ok
+        eval: privateText(claims, "nonce")
+        to: privateText
+      - opt:
+          do:
+            - opt:
+                do:
+                  - return: nil
+                when: p.cfg.AllowMissingNonce
+            - return: coreoidc.NonceMissing
+          when: ok && !present
+      - opt:
+          do:
+            - return: coreoidc.NonceMismatch
+          when: "!ok || !sameText(carried, nonce)"
+      - return: nil
+  - of: privateText
+    participants:
+      - id: caller
+        kind: actor
+      - id: privateText
+        kind: self
+      - id: claims.PrivateRaw
+        kind: value
+      - id: jsonv2
+        kind: stdlib
+    steps:
+      - bind: raw, found
+        eval: claims.PrivateRaw(name)
+        to: claims.PrivateRaw
+      - opt:
+          do:
+            - return: "\"\", false, true"
+          when: "!found"
+      - opt:
+          do:
+            - return: "\"\", true, false"
+          init:
+            bind: err
+            eval: jsonv2.Unmarshal(raw, &value)
+            to: jsonv2
+          when: err != nil
+      - return: value, true, true
+  - of: newKeyCache
+    steps:
+      - return: "&keyCache{cfg: cfg, calls: calls, address: address}"
+  - of: (*keyCache).verify
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*keyCache).verify
+        kind: self
+      - id: k.usable
+        kind: internal
+      - id: keys.verifier.Verify
+        kind: value
+      - id: k.refresh
+        kind: internal
+      - id: newer.verifier.Verify
+        kind: value
+    steps:
+      - bind: keys, kerr
+        eval: k.usable(ctx)
+        to: k.usable
+      - opt:
+          do:
+            - return: coretoken.ClaimsValue{}, kerr
+          when: kerr != nil
+      - bind: claims, verr
+        eval: keys.verifier.Verify(raw)
+        to: keys.verifier.Verify
+      - opt:
+          do:
+            - return: claims, verr
+          when: verr == nil || !errs.HasCode(verr, coretoken.CodeKeyNotFound)
+      - bind: newer, rerr
+        eval: k.refresh(ctx, keys)
+        to: k.refresh
+      - opt:
+          do:
+            - return: coretoken.ClaimsValue{}, coreoidc.KeyUnknown
+          when: rerr != nil && errs.HasCode(rerr, coreoidc.CodeKeysUnavailable)
+      - opt:
+          do:
+            - return: coretoken.ClaimsValue{}, rerr
+          when: rerr != nil
+      - set: claims, verr
+        to: newer.verifier.Verify
+        value: newer.verifier.Verify(raw)
+      - opt:
+          do:
+            - return: coretoken.ClaimsValue{}, coreoidc.KeyUnknown
+          when: verr != nil && errs.HasCode(verr, coretoken.CodeKeyNotFound)
+      - return: claims, verr
+  - of: (*keyCache).usable
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*keyCache).usable
+        kind: self
+      - id: k.mu.Lock
+        kind: value
+      - id: k.mu.Unlock
+        kind: value
+      - id: k.refresh
+        kind: internal
+    steps:
+      - eval: k.mu.Lock()
+        to: k.mu.Lock
+      - bind: held
+        eval: k.current
+      - eval: k.mu.Unlock()
+        to: k.mu.Unlock
+      - opt:
+          do:
+            - return: held, nil
+          when: held != nil && k.cfg.Clock.Now().Before(held.expires)
+      - return: k.refresh(ctx, held)
+        to: k.refresh
+  - of: (*keyCache).refresh
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*keyCache).refresh
+        kind: self
+      - id: k.flight.Do
+        kind: value
+    steps:
+      - bind: keys, _, ferr
+        eval: |-
+          k.flight.Do(ctx, struct{}{}, func(shared context.Context) (*keySet, error) {
+          		newer, allowed := k.admit(seen)
+          		//: another caller fetched it between this one's look and this call.
+          		if newer != nil {
+          			//: nothing to fetch.
+          			return newer, nil
+          		}
+          		//: one attempt per wait, whatever became of it.
+          		if !allowed {
+          			//: the caller decides what it means.
+          			return nil, coreoidc.KeysUnavailable
+          		}
+          		//: a caller that gives up must not spend the window for the others.
+          		return k.fetch(context.WithoutCancel(shared))
+          	})
+        to: k.flight.Do
+      - opt:
+          do:
+            - return: nil, waitError(ferr)
+          when: ferr != nil
+      - return: keys, nil
+  - of: (*keyCache).admit
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*keyCache).admit
+        kind: self
+      - id: k.cfg.Clock.Now
+        kind: value
+    steps:
+      - bind: now
+        eval: k.cfg.Clock.Now()
+        to: k.cfg.Clock.Now
+      - lock:
+          mutex: k.mu
+      - opt:
+          do:
+            - return: k.current, false
+          when: k.current != nil && k.current != seen && now.Before(k.current.expires)
+      - bind: window
+        eval: k.cfg.KeyRefreshWindow
+      - opt:
+          do:
+            - set: window
+              value: min(window, failedRetryWindow)
+          when: k.failed
+      - opt:
+          do:
+            - return: nil, false
+          when: "!k.attempted.IsZero() && now.Before(k.attempted.Add(window))"
+      - set: k.attempted, k.failed
+        value: now, true
+      - return: nil, true
+  - of: (*keyCache).fetch
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*keyCache).fetch
+        kind: self
+      - id: k.calls.fetchDocument
+        kind: internal
+      - id: readKeys
+        kind: internal
+      - id: svctoken
+        kind: package
+      - id: k.cfg.Clock.Now
+        kind: value
+    steps:
+      - bind: members, header, ferr
+        eval: k.calls.fetchDocument(ctx, k.address, "jwks_uri")
+        to: k.calls.fetchDocument
+      - opt:
+          do:
+            - return: nil, ferr
+          when: ferr != nil
+      - bind: set, serr
+        eval: readKeys(members, k.cfg.SigningAlgorithm)
+        to: readKeys
+      - opt:
+          do:
+            - return: nil, serr
+          when: serr != nil
+      - bind: verifier, verr
+        eval: |-
+          svctoken.NewSetVerifier(set, svctoken.VerifierConfig{
+          		Issuer: k.cfg.Issuer, Audience: k.cfg.ClientID, Leeway: k.cfg.Leeway,
+          		MaxTokenLen: maxIDTokenLen, Clock: k.cfg.Clock,
+          	})
+        to: svctoken
+      - opt:
+          do:
+            - return: nil, metadataInvalid("keys", "none has a kid and is usable with the configured algorithm")
+          when: verr != nil
+      - bind: now
+        eval: k.cfg.Clock.Now()
+        to: k.cfg.Clock.Now
+      - set: keys
+        value: "&keySet{verifier: verifier, expires: now.Add(k.lifetime(header))}"
+      - lock:
+          mutex: k.mu
+      - set: k.current, k.failed
+        value: keys, false
+      - return: keys, nil
+  - of: (*keyCache).lifetime
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*keyCache).lifetime
+        kind: self
+      - id: strings
+        kind: stdlib
+      - id: deltaSeconds
+        kind: internal
+    steps:
+      - bind: lifetime
+        eval: defaultKeyLifetime
+      - loop:
+          do:
+            - bind: name, value, _
+              eval: strings.Cut(strings.ToLower(strings.TrimSpace(directive)), "=")
+              to: strings
+            - opt:
+                do:
+                  - return: k.cfg.KeyRefreshWindow
+                when: name == "no-store" || name == "no-cache"
+            - opt:
+                do:
+                  - continue: true
+                when: name != "max-age"
+            - opt:
+                do:
+                  - set: lifetime
+                    value: seconds
+                init:
+                  bind: seconds, ok
+                  eval: deltaSeconds(strings.Trim(value, "\""))
+                  to: deltaSeconds
+                when: ok
+          key: directive
+          range: strings.SplitSeq(strings.Join(header.Values("Cache-Control"), ","), ",")
+      - opt:
+          do:
+            - op: "-="
+              set: lifetime
+              value: age
+          init:
+            bind: age, ok
+            eval: deltaSeconds(header.Get("Age"))
+            to: deltaSeconds
+          when: ok
+      - return: min(max(lifetime, k.cfg.KeyRefreshWindow), maxKeyLifetime)
+  - of: deltaSeconds
+    participants:
+      - id: caller
+        kind: actor
+      - id: deltaSeconds
+        kind: self
+      - id: strconv
+        kind: stdlib
+    steps:
+      - bind: count, err
+        eval: strconv.ParseUint(text, 10, 32)
+        to: strconv
+      - opt:
+          do:
+            - return: 0, false
+          when: err != nil
+      - return: min(time.Duration(count)*time.Second, maxKeyLifetime), true
+  - of: readKeys
+    participants:
+      - id: caller
+        kind: actor
+      - id: readKeys
+        kind: self
+      - id: jwk
+        kind: package
+    steps:
+      - var:
+          name: published
+          type: "[]jsontext.Value"
+      - opt:
+          do:
+            - return: jwk.Set{}, metadataInvalid("keys", "it is absent or not an array")
+          when: "!members.has(\"keys\") || jsonv2.Unmarshal(members[\"keys\"], &published) != nil"
+      - opt:
+          do:
+            - return: jwk.Set{}, metadataInvalid("keys", "it holds more than 64 members")
+          when: len(published) > maxPublishedKeys
+      - bind: kept
+        eval: make([]jwk.KeyValue, 0, len(published))
+      - loop:
+          do:
+            - bind: key, perr
+              eval: jwk.Parse(raw)
+              to: jwk
+            - opt:
+                do:
+                  - continue: true
+                when: perr != nil || key.IsPrivate() || !signsWith(key, algorithm)
+            - set: kept
+              value: append(kept, key)
+          key: _
+          range: published
+          value: raw
+      - return: jwk.NewSet(kept...), nil
+        to: jwk
+  - of: signsWith
+    steps:
+      - switch:
+          cases:
+            - case: coretoken.AlgorithmRS256
+              do:
+                - return: key.Kty() == jwk.TypeRSA
+            - case: coretoken.AlgorithmES256
+              do:
+                - return: key.Kty() == jwk.TypeEC && key.Crv() == jwk.CurveP256
+            - case: coretoken.AlgorithmEdDSA
+              do:
+                - return: key.Kty() == jwk.TypeOKP && key.Crv() == jwk.CurveEd25519
+            - default: true
+              do:
+                - return: "false"
+          "on": algorithm
+  - of: waitError
+    participants:
+      - id: caller
+        kind: actor
+      - id: waitError
+        kind: self
+      - id: errs
+        kind: package
+    steps:
+      - opt:
+          do:
+            - return: err
+          init:
+            bind: _, typed
+            eval: errs.CodeOf(err)
+            to: errs
+          when: typed
+      - return: errs.Wrap(err, coreoidc.KeysUnavailable.Params())
+        to: errs
+  - of: readMetadata
+    participants:
+      - id: caller
+        kind: actor
+      - id: readMetadata
+        kind: self
+      - id: members.text
+        kind: internal
+      - id: checkCapabilities
+        kind: internal
+      - id: readEndpoints
+        kind: internal
+      - id: members.texts
+        kind: internal
+    steps:
+      - bind: issuer, ok
+        eval: members.text("issuer")
+        to: members.text
+      - opt:
+          do:
+            - return: metadata{}, coreoidc.IssuerMismatch
+          when: "!ok || !sameText(issuer, cfg.Issuer)"
+      - opt:
+          do:
+            - return: metadata{}, cerr
+          init:
+            bind: cerr
+            eval: checkCapabilities(cfg, members)
+            to: checkCapabilities
+          when: cerr != nil
+      - bind: endpoints, eerr
+        eval: readEndpoints(cfg, members)
+        to: readEndpoints
+      - opt:
+          do:
+            - return: metadata{}, eerr
+          when: eerr != nil
+      - bind: methods, ok
+        eval: members.texts("token_endpoint_auth_methods_supported")
+        to: members.texts
+      - opt:
+          do:
+            - return: metadata{}, metadataInvalid("token_endpoint_auth_methods_supported", "it is not a list of names")
+          when: "!ok"
+      - return: |-
+          metadata{
+          		endpoints: endpoints, authMethods: methods,
+          		returnsIssuer: members.flag("authorization_response_iss_parameter_supported"),
+          	}, nil
+  - of: checkCapabilities
+    participants:
+      - id: caller
+        kind: actor
+      - id: checkCapabilities
+        kind: self
+      - id: members.texts
+        kind: internal
+      - id: metadataInvalid
+        kind: internal
+    steps:
+      - bind: methods, ok
+        eval: members.texts("code_challenge_methods_supported")
+        to: members.texts
+      - opt:
+          do:
+            - return: metadataInvalid("code_challenge_methods_supported", "it is not a list of names")
+              to: metadataInvalid
+          when: "!ok"
+      - opt:
+          do:
+            - return: coreoidc.PlainPKCERefused
+          when: methods != nil && !slices.Contains(methods, pkceS256)
+      - bind: algorithms, ok
+        eval: members.texts("id_token_signing_alg_values_supported")
+        to: members.texts
+      - opt:
+          do:
+            - return: metadataInvalid("id_token_signing_alg_values_supported", "it is not a list of names")
+              to: metadataInvalid
+          when: "!ok"
+      - opt:
+          do:
+            - return: metadataInvalid("id_token_signing_alg_values_supported", "it lacks the configured algorithm")
+              to: metadataInvalid
+          when: cfg.wantsIDToken() && algorithms != nil && !slices.Contains(algorithms, cfg.SigningAlgorithm.String())
+      - return: nil
+  - of: readEndpoints
+    participants:
+      - id: caller
+        kind: actor
+      - id: readEndpoints
+        kind: self
+      - id: allowedOrigins
+        kind: internal
+      - id: readAddress
+        kind: internal
+    steps:
+      - bind: origins, oerr
+        eval: allowedOrigins(cfg.Issuer, cfg.EndpointOrigins)
+        to: allowedOrigins
+      - opt:
+          do:
+            - return: coreoidc.EndpointsValue{}, oerr
+          when: oerr != nil
+      - loop:
+          do:
+            - bind: address, aerr
+              eval: readAddress(members, entry.member, origins)
+              to: readAddress
+            - opt:
+                do:
+                  - return: coreoidc.EndpointsValue{}, aerr
+                when: aerr != nil
+            - set: "*entry.into"
+              value: address
+          key: _
+          range: |-
+            [...]struct {
+            		member string
+            		into   *string
+            	}{
+            		{"authorization_endpoint", &endpoints.Authorization},
+            		{"token_endpoint", &endpoints.Token},
+            		{"userinfo_endpoint", &endpoints.UserInfo},
+            		{"jwks_uri", &endpoints.Keys},
+            	}
+          value: entry
+      - return: endpoints, nil
+  - of: readAddress
+    participants:
+      - id: caller
+        kind: actor
+      - id: readAddress
+        kind: self
+      - id: members.text
+        kind: internal
+      - id: parseAddress
+        kind: internal
+    steps:
+      - bind: address, ok
+        eval: members.text(member)
+        to: members.text
+      - opt:
+          do:
+            - return: "\"\", metadataInvalid(member, \"it is not a string\")"
+          when: "!ok"
+      - opt:
+          do:
+            - return: "\"\", nil"
+          when: address == ""
+      - bind: parsed, perr
+        eval: parseAddress(member, address)
+        to: parseAddress
+      - opt:
+          do:
+            - return: "\"\", perr"
+          when: perr != nil && errs.HasCode(perr, coreoidc.CodeInsecureEndpoint)
+      - opt:
+          do:
+            - return: "\"\", metadataInvalid(member, \"it is not an absolute URL\")"
+          when: perr != nil
+      - opt:
+          do:
+            - return: "\"\", metadataInvalid(member, \"its origin is neither the issuer's nor in EndpointOrigins\")"
+          init:
+            bind: _, allowed
+            eval: origins[originOf(parsed)]
+          when: "!allowed"
+      - return: address, nil
+  - of: sameText
+    steps:
+      - return: subtle.ConstantTimeCompare([]byte(left), []byte(right)) == 1
+  - of: Discover
+    participants:
+      - id: caller
+        kind: actor
+      - id: Discover
+        kind: self
+      - id: prepare
+        kind: internal
+      - id: calls.fetchDocument
+        kind: internal
+      - id: readMetadata
+        kind: internal
+      - id: resolveAuth
+        kind: internal
+      - id: assemble
+        kind: internal
+    steps:
+      - bind: calls, perr
+        eval: prepare(&cfg)
+        to: prepare
+      - opt:
+          do:
+            - return: nil, perr
+          when: perr != nil
+      - bind: members, _, ferr
+        eval: calls.fetchDocument(ctx, strings.TrimSuffix(cfg.Issuer, "/")+wellKnownPath, "openid-configuration")
+        to: calls.fetchDocument
+      - opt:
+          do:
+            - return: nil, ferr
+          when: ferr != nil
+      - bind: found, merr
+        eval: readMetadata(&cfg, members)
+        to: readMetadata
+      - opt:
+          do:
+            - return: nil, merr
+          when: merr != nil
+      - bind: auth, aerr
+        eval: resolveAuth(&cfg, found.authMethods)
+        to: resolveAuth
+      - opt:
+          do:
+            - return: nil, aerr
+          when: aerr != nil
+      - return: assemble(&cfg, calls, found.endpoints, auth, found.returnsIssuer)
+        to: assemble
+  - of: NewProvider
+    participants:
+      - id: caller
+        kind: actor
+      - id: NewProvider
+        kind: self
+      - id: prepare
+        kind: internal
+      - id: parseAddress
+        kind: internal
+      - id: resolveAuth
+        kind: internal
+      - id: assemble
+        kind: internal
+    steps:
+      - bind: calls, perr
+        eval: prepare(&cfg)
+        to: prepare
+      - opt:
+          do:
+            - return: nil, perr
+          when: perr != nil
+      - loop:
+          do:
+            - opt:
+                do:
+                  - continue: true
+                when: entry.address == ""
+            - opt:
+                do:
+                  - return: nil, aerr
+                init:
+                  bind: _, aerr
+                  eval: parseAddress(entry.field, entry.address)
+                  to: parseAddress
+                when: aerr != nil
+          key: _
+          range: |-
+            [...]struct{ field, address string }{
+            		{"Endpoints.Authorization", endpoints.Authorization},
+            		{"Endpoints.Token", endpoints.Token},
+            		{"Endpoints.UserInfo", endpoints.UserInfo},
+            		{"Endpoints.Keys", endpoints.Keys},
+            	}
+          value: entry
+      - bind: auth, aerr
+        eval: resolveAuth(&cfg, nil)
+        to: resolveAuth
+      - opt:
+          do:
+            - return: nil, aerr
+          when: aerr != nil
+      - return: assemble(&cfg, calls, endpoints, auth, false)
+        to: assemble
+  - of: (*Provider).Endpoints
+    steps:
+      - return: p.endpoints
+  - of: prepare
+    participants:
+      - id: caller
+        kind: actor
+      - id: prepare
+        kind: self
+      - id: cfg.normalise
+        kind: internal
+      - id: newTransport
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: transport{}, nerr
+          init:
+            bind: nerr
+            eval: cfg.normalise()
+            to: cfg.normalise
+          when: nerr != nil
+      - return: newTransport(cfg.Identity)
+        to: newTransport
+  - of: assemble
+    participants:
+      - id: caller
+        kind: actor
+      - id: assemble
+        kind: self
+      - id: checkAuthorizationQuery
+        kind: internal
+      - id: newKeyCache
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: nil, endpointMissing("token")
+          when: endpoints.Token == "" && (cfg.RedirectURL != "" || endpoints.Keys == "")
+      - opt:
+          do:
+            - opt:
+                do:
+                  - return: nil, endpointMissing("authorization")
+                when: endpoints.Authorization == ""
+            - opt:
+                do:
+                  - return: nil, qerr
+                init:
+                  bind: qerr
+                  eval: checkAuthorizationQuery(endpoints.Authorization)
+                  to: checkAuthorizationQuery
+                when: qerr != nil
+          when: cfg.RedirectURL != ""
+      - opt:
+          do:
+            - return: nil, endpointMissing("keys")
+          when: cfg.wantsIDToken() && endpoints.Keys == ""
+      - bind: built
+        eval: "&Provider{cfg: *cfg, endpoints: endpoints, auth: auth, calls: calls, returnsIssuer: returnsIssuer}"
+      - opt:
+          do:
+            - set: built.keys
+              to: newKeyCache
+              value: newKeyCache(&built.cfg, calls, endpoints.Keys)
+          when: endpoints.Keys != ""
+      - return: built, nil
+  - of: checkAuthorizationQuery
+    participants:
+      - id: caller
+        kind: actor
+      - id: checkAuthorizationQuery
+        kind: self
+      - id: url
+        kind: stdlib
+      - id: metadataInvalid
+        kind: internal
+    steps:
+      - bind: parsed, err
+        eval: url.Parse(endpoint)
+        to: url
+      - opt:
+          do:
+            - return: metadataInvalid("authorization_endpoint", "it is not usable")
+              to: metadataInvalid
+          when: err != nil
+      - loop:
+          do:
+            - opt:
+                do:
+                  - return: metadataInvalid("authorization_endpoint", "its query sets a parameter this client owns")
+                    to: metadataInvalid
+                init:
+                  bind: _, owned
+                  eval: authParamsOwned[name]
+                when: owned
+          key: name
+          range: parsed.Query()
+      - return: nil
+  - of: resolveAuth
+    steps:
+      - opt:
+          do:
+            - return: coreoidc.ClientAuthPost, nil
+          when: cfg.ClientSecret.IsZero()
+      - opt:
+          do:
+            - return: cfg.ClientAuth, nil
+          when: cfg.ClientAuth != coreoidc.ClientAuthAuto
+      - opt:
+          do:
+            - return: coreoidc.ClientAuthBasic, nil
+          when: len(announced) == 0 || slices.Contains(announced, coreoidc.ClientAuthBasic.String())
+      - opt:
+          do:
+            - return: coreoidc.ClientAuthPost, nil
+          when: slices.Contains(announced, coreoidc.ClientAuthPost.String())
+      - return: 0, metadataInvalid("token_endpoint_auth_methods_supported", "it offers no method this client has")
+  - of: endpointMissing
+    participants:
+      - id: caller
+        kind: actor
+      - id: endpointMissing
+        kind: self
+      - id: errs
+        kind: package
+    steps:
+      - return: errs.Wrap(coreoidc.EndpointMissing, errs.WrapParams{}, errs.String("endpoint", endpoint))
+        to: errs
+  - of: NewState
+    participants:
+      - id: caller
+        kind: actor
+      - id: NewState
+        kind: self
+      - id: randomText
+        kind: internal
+    steps:
+      - return: randomText()
+        to: randomText
+  - of: NewNonce
+    participants:
+      - id: caller
+        kind: actor
+      - id: NewNonce
+        kind: self
+      - id: randomText
+        kind: internal
+    steps:
+      - return: randomText()
+        to: randomText
+  - of: NewCodeVerifier
+    participants:
+      - id: caller
+        kind: actor
+      - id: NewCodeVerifier
+        kind: self
+      - id: secret
+        kind: package
+    steps:
+      - return: secret.FromString(randomText())
+        to: secret
+  - of: randomText
+    participants:
+      - id: caller
+        kind: actor
+      - id: randomText
+        kind: self
+      - id: rand
+        kind: stdlib
+      - id: base64.RawURLEncoding.EncodeToString
+        kind: value
+    steps:
+      - bind: raw
+        eval: make([]byte, randomLen)
+      - set: _, _
+        to: rand
+        value: rand.Read(raw)
+      - return: base64.RawURLEncoding.EncodeToString(raw)
+        to: base64.RawURLEncoding.EncodeToString
+  - of: challengeOf
+    participants:
+      - id: caller
+        kind: actor
+      - id: challengeOf
+        kind: self
+      - id: sha256
+        kind: stdlib
+      - id: base64.RawURLEncoding.EncodeToString
+        kind: value
+    steps:
+      - bind: digest
+        eval: sha256.Sum256([]byte(verifier))
+        to: sha256
+      - return: base64.RawURLEncoding.EncodeToString(digest[:])
+        to: base64.RawURLEncoding.EncodeToString
+  - of: checkUnguessable
+    participants:
+      - id: caller
+        kind: actor
+      - id: checkUnguessable
+        kind: self
+      - id: parameterInvalid
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: parameterInvalid(parameter, "it must be 22 to 512 characters")
+              to: parameterInvalid
+          when: len(value) < minUnguessableLen || len(value) > maxUnguessableLen
+      - return: nil
+  - of: checkVerifier
+    participants:
+      - id: caller
+        kind: actor
+      - id: checkVerifier
+        kind: self
+      - id: parameterInvalid
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: parameterInvalid("verifier", "it must be 43 to 128 unreserved characters")
+              to: parameterInvalid
+          when: |-
+            len(verifier) < minVerifierLen || len(verifier) > maxVerifierLen ||
+            		strings.ContainsFunc(verifier, reservedRune)
+      - return: nil
+  - of: reservedRune
+    participants:
+      - id: caller
+        kind: actor
+      - id: reservedRune
+        kind: self
+      - id: strings
+        kind: stdlib
+    steps:
+      - return: "!strings.ContainsRune(unreserved, r)"
+        to: strings
+  - of: configInvalid
+    participants:
+      - id: caller
+        kind: actor
+      - id: configInvalid
+        kind: self
+      - id: errs
+        kind: package
+    steps:
+      - return: |-
+          errs.Wrap(coreoidc.ConfigInvalid, errs.WrapParams{},
+          		errs.String("field", field), errs.String("why", why))
+        to: errs
+  - of: parameterInvalid
+    participants:
+      - id: caller
+        kind: actor
+      - id: parameterInvalid
+        kind: self
+      - id: errs
+        kind: package
+    steps:
+      - return: |-
+          errs.Wrap(coreoidc.ParameterInvalid, errs.WrapParams{},
+          		errs.String("parameter", parameter), errs.String("why", why))
+        to: errs
+  - of: metadataInvalid
+    participants:
+      - id: caller
+        kind: actor
+      - id: metadataInvalid
+        kind: self
+      - id: errs
+        kind: package
+    steps:
+      - return: |-
+          errs.Wrap(coreoidc.MetadataInvalid, errs.WrapParams{},
+          		errs.String("member", member), errs.String("why", why))
+        to: errs
+  - of: responseInvalid
+    participants:
+      - id: caller
+        kind: actor
+      - id: responseInvalid
+        kind: self
+      - id: errs
+        kind: package
+    steps:
+      - return: |-
+          errs.Wrap(coreoidc.ResponseInvalid, errs.WrapParams{},
+          		errs.String("member", member), errs.String("why", why))
+        to: errs
+  - of: claimsInvalid
+    participants:
+      - id: caller
+        kind: actor
+      - id: claimsInvalid
+        kind: self
+      - id: errs
+        kind: package
+    steps:
+      - return: |-
+          errs.Wrap(coreoidc.ClaimsInvalid, errs.WrapParams{},
+          		errs.String("claim", claim), errs.String("why", why))
+        to: errs
+  - of: providerRefused
+    participants:
+      - id: caller
+        kind: actor
+      - id: providerRefused
+        kind: self
+      - id: errs
+        kind: package
+    steps:
+      - opt:
+          do:
+            - set: code
+              value: "\"other\""
+          init:
+            bind: _, known
+            eval: providerErrors[code]
+          when: "!known"
+      - return: errs.Wrap(coreoidc.ProviderRefused, errs.WrapParams{}, errs.String("provider_error", code))
+        to: errs
+  - of: newTransport
+    participants:
+      - id: caller
+        kind: actor
+      - id: newTransport
+        kind: self
+      - id: newClient
+        kind: internal
+    steps:
+      - bind: documents, derr
+        eval: newClient(identity, documentRedirects, http.MethodGet)
+        to: newClient
+      - opt:
+          do:
+            - return: transport{}, derr
+          when: derr != nil
+      - bind: direct, cerr
+        eval: newClient(identity, noRedirects, http.MethodGet, http.MethodPost)
+        to: newClient
+      - opt:
+          do:
+            - return: transport{}, cerr
+          when: cerr != nil
+      - return: "transport{documents: documents, direct: direct}, nil"
+  - of: newClient
+    participants:
+      - id: caller
+        kind: actor
+      - id: newClient
+        kind: self
+      - id: corenet
+        kind: package
+      - id: client
+        kind: package
+    steps:
+      - bind: allowed
+        eval: make(map[string]struct{}, len(methods))
+      - loop:
+          do:
+            - set: allowed[method]
+              value: struct{}{}
+          key: _
+          range: methods
+          value: method
+      - bind: policy
+        eval: |-
+          corenet.PolicyFunc(func(req corenet.RequestValue) error {
+          		_, known := allowed[req.Method]
+          		//: judged on every hop, so a redirect cannot leave TLS either.
+          		if known && (req.Scheme == schemeHTTPS || req.Scheme == schemeHTTP && isLoopback(hostOf(req.Host))) {
+          			//: allowed.
+          			return nil
+          		}
+          		//: the address is not quoted.
+          		return errs.Wrap(corenet.RequestDenied, errs.WrapParams{},
+          			errs.String("why", "the method or the address is not one an OpenID Connect client uses"))
+          	})
+        to: corenet
+      - return: |-
+          client.New(corenet.ClientConfig{
+          		TotalTimeout:    corenet.DurationValue(callTimeout),
+          		MaxResponseSize: maxDocumentBytes,
+          		MaxRedirects:    redirects,
+          	}, identity, policy, nil)
+        to: client
+  - of: hostOf
+    participants:
+      - id: caller
+        kind: actor
+      - id: hostOf
+        kind: self
+      - id: "(&url.URL{Host: authority}).Hostname"
+        kind: value
+    steps:
+      - return: "(&url.URL{Host: authority}).Hostname()"
+        to: "(&url.URL{Host: authority}).Hostname"
+  - of: transport.fetchDocument
+    participants:
+      - id: caller
+        kind: actor
+      - id: transport.fetchDocument
+        kind: self
+      - id: http
+        kind: stdlib
+      - id: req.Header.Set
+        kind: value
+      - id: t.documents.Do
+        kind: value
+      - id: readDocument
+        kind: internal
+    steps:
+      - bind: req, rerr
+        eval: http.NewRequestWithContext(ctx, http.MethodGet, address, http.NoBody)
+        to: http
+      - opt:
+          do:
+            - return: nil, nil, metadataInvalid(member, "its address is not usable")
+          when: rerr != nil
+      - eval: req.Header.Set("Accept", mediaJSON)
+        to: req.Header.Set
+      - bind: resp, derr
+        eval: t.documents.Do(req)
+        to: t.documents.Do
+      - opt:
+          do:
+            - return: nil, nil, callRefusal(derr)
+          when: derr != nil
+      - bind: members, ok
+        eval: readDocument(resp.Body)
+        to: readDocument
+      - opt:
+          do:
+            - return: nil, nil, metadataInvalid(member, "it is not a JSON object")
+          when: "!ok"
+      - return: members, resp.Header, nil
+  - of: transport.send
+    participants:
+      - id: caller
+        kind: actor
+      - id: transport.send
+        kind: self
+      - id: req.Header.Set
+        kind: value
+      - id: t.direct.Do
+        kind: value
+      - id: readDocument
+        kind: internal
+      - id: members.text
+        kind: internal
+    steps:
+      - eval: req.Header.Set("Accept", mediaJSON)
+        to: req.Header.Set
+      - bind: resp, derr
+        eval: t.direct.Do(req)
+        to: t.direct.Do
+      - bind: members, ok
+        eval: readDocument(resp.Body)
+        to: readDocument
+      - opt:
+          do:
+            - bind: code, _
+              eval: members.text("error")
+              to: members.text
+            - return: nil, providerRefused(code)
+          when: ok && members.has("error")
+      - opt:
+          do:
+            - return: nil, callRefusal(derr)
+          when: derr != nil
+      - opt:
+          do:
+            - return: nil, responseInvalid("body", "it is not a JSON object")
+          when: "!ok"
+      - return: members, nil
+  - of: callRefusal
+    participants:
+      - id: caller
+        kind: actor
+      - id: callRefusal
+        kind: self
+      - id: errs
+        kind: package
+    steps:
+      - opt:
+          do:
+            - return: err
+          init:
+            bind: _, typed
+            eval: errs.CodeOf(err)
+            to: errs
+          when: typed
+      - loop:
+          do:
+            - opt:
+                do:
+                  - return: errs.Wrap(cause, corenet.CallFailed.Params())
+                    to: errs
+                when: errors.Is(err, cause)
+          key: _
+          range: "[...]error{context.Canceled, context.DeadlineExceeded}"
+          value: cause
+      - return: |-
+          errs.Wrap(corenet.CallFailed, errs.WrapParams{},
+          		errs.String("why", "the provider was not reached or its answer is not usable"))
+        to: errs
+  - of: newTokenRequest
+    participants:
+      - id: caller
+        kind: actor
+      - id: newTokenRequest
+        kind: self
+      - id: http
+        kind: stdlib
+      - id: req.Header.Set
+        kind: value
+    steps:
+      - bind: req, rerr
+        eval: http.NewRequestWithContext(ctx, http.MethodPost, address, strings.NewReader(form.Encode()))
+        to: http
+      - opt:
+          do:
+            - return: nil, metadataInvalid("token_endpoint", "it is not usable")
+          when: rerr != nil
+      - eval: req.Header.Set("Content-Type", mediaForm)
+        to: req.Header.Set
+      - return: req, nil
+  - of: (*Provider).UserInfo
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Provider).UserInfo
+        kind: self
+      - id: http
+        kind: stdlib
+      - id: req.Header.Set
+        kind: value
+      - id: p.calls.send
+        kind: internal
+      - id: members.text
+        kind: internal
+      - id: claimsOf
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: coretoken.ClaimsValue{}, endpointMissing("userinfo")
+          when: p.endpoints.UserInfo == ""
+      - opt:
+          do:
+            - return: coretoken.ClaimsValue{}, parameterInvalid("subject", "it is empty")
+          when: subject == ""
+      - opt:
+          do:
+            - return: coretoken.ClaimsValue{}, parameterInvalid("access", "it is empty")
+          when: access.IsZero()
+      - bind: req, rerr
+        eval: http.NewRequestWithContext(ctx, http.MethodGet, p.endpoints.UserInfo, http.NoBody)
+        to: http
+      - opt:
+          do:
+            - return: coretoken.ClaimsValue{}, metadataInvalid("userinfo_endpoint", "it is not usable")
+          when: rerr != nil
+      - eval: req.Header.Set("Authorization", "Bearer "+access.RevealString())
+        to: req.Header.Set
+      - bind: members, serr
+        eval: p.calls.send(req)
+        to: p.calls.send
+      - opt:
+          do:
+            - return: coretoken.ClaimsValue{}, serr
+          when: serr != nil
+      - bind: answered, ok
+        eval: members.text(coretoken.ClaimSubject)
+        to: members.text
+      - opt:
+          do:
+            - return: coretoken.ClaimsValue{}, coreoidc.SubjectMismatch
+          when: "!ok || !sameText(answered, subject)"
+      - return: claimsOf(members, answered)
+        to: claimsOf
+  - of: claimsOf
+    participants:
+      - id: caller
+        kind: actor
+      - id: claimsOf
+        kind: self
+      - id: coretoken.NewClaimsValue().WithSubject
+        kind: value
+      - id: built.WithPrivateRaw
+        kind: value
+    steps:
+      - bind: built
+        eval: coretoken.NewClaimsValue().WithSubject(subject)
+        to: coretoken.NewClaimsValue().WithSubject
+      - loop:
+          do:
+            - opt:
+                do:
+                  - continue: true
+                when: coretoken.IsRegisteredClaim(name)
+            - bind: next, werr
+              eval: built.WithPrivateRaw(name, raw)
+              to: built.WithPrivateRaw
+            - opt:
+                do:
+                  - return: coretoken.ClaimsValue{}, responseInvalid("userinfo", "it does not fit a claim set")
+                when: werr != nil
+            - set: built
+              value: next
+          key: name
+          range: members
+          value: raw
+      - return: built, nil

@@ -476,6 +476,8 @@ sequences:
         kind: internal
       - id: parseBundleAnyAnchor
         kind: internal
+      - id: s.keepVerifiedBundle
+        kind: internal
     steps:
       - opt:
           do:
@@ -499,8 +501,16 @@ sequences:
           do:
             - return: nil, readErr
           when: readErr != nil
-      - return: parseBundleAnyAnchor(raw, s.anchors, now)
+      - bind: parsed, parseErr
+        eval: parseBundleAnyAnchor(raw, s.anchors, now)
         to: parseBundleAnyAnchor
+      - opt:
+          do:
+            - return: nil, parseErr
+          when: parseErr != nil
+      - eval: s.keepVerifiedBundle(raw)
+        to: s.keepVerifiedBundle
+      - return: parsed, nil
   - of: readCappedFile
     participants:
       - id: caller
@@ -1093,32 +1103,45 @@ sequences:
             - return: nil, entitlementErr
           init:
             bind: _, entitlementErr
-            eval: roster.CIEntitlementFor(verified.RepositoryOwnerID, now)
+            eval: roster.CIEntitlementFor(githubAccount(verified).Key(), now)
             to: roster.CIEntitlementFor
           when: entitlementErr != nil
       - return: verified, nil
+  - of: githubAccount
+    steps:
+      - return: "coreent.CIAccountValue{Provider: coreent.CIProviderGitHub, Host: githubHost, ID: claims.RepositoryOwnerID}"
+  - of: (*Service).provider
+    steps:
+      - opt:
+          do:
+            - return: ciGitHub
+          when: InCI()
+      - opt:
+          do:
+            - return: ciGitLab
+          when: s.gitLabToken() != ""
+      - return: ciNone
   - of: (*Service).ciSeat
     participants:
       - id: caller
         kind: actor
       - id: (*Service).ciSeat
         kind: self
-      - id: s.publishedJWKS
-        kind: internal
-      - id: VerifyCI
+      - id: s.provider
         kind: internal
       - id: roster.CIEntitlementFor
         kind: value
-      - id: time
-        kind: stdlib
     steps:
+      - bind: provider
+        eval: s.provider()
+        to: s.provider
       - opt:
           do:
             - return: |-
                 coreent.GrantValue{}, refuse(coreent.ErrCIUnverifiable,
                 			errs.String("stage", "ci_seat"),
-                			errs.String("condition", "neither runner token variable is set"))
-          when: "!InCI()"
+                			errs.String("condition", "no forge offered this process a token"))
+          when: provider == ciNone
       - opt:
           do:
             - return: |-
@@ -1126,44 +1149,72 @@ sequences:
                 			errs.String("stage", "ci_seat"),
                 			errs.String("condition", "the roster carries no CI block at all"))
           when: len(roster.CIAccounts) == 0
+      - bind: prove
+        eval: s.githubProof
+      - opt:
+          do:
+            - set: prove
+              value: s.gitLabProof
+          when: provider == ciGitLab
+      - bind: proof, proofErr
+        eval: prove(roster, now)
+      - opt:
+          do:
+            - return: coreent.GrantValue{}, proofErr
+          when: proofErr != nil
+      - bind: entitlement, entitlementErr
+        eval: roster.CIEntitlementFor(proof.account.Key(), now)
+        to: roster.CIEntitlementFor
+      - opt:
+          do:
+            - return: coreent.GrantValue{}, entitlementErr
+          when: entitlementErr != nil
+      - opt:
+          do:
+            - return: |-
+                coreent.GrantValue{}, refuse(coreent.ErrCIUnverifiable,
+                			errs.String("stage", "ci_seat"),
+                			errs.String("condition", "the CI token expired before this verification, so any grant built on it would be expired the instant it was returned"),
+                			errs.String("token_exp", proof.expiresAt.UTC().Format(time.RFC3339)),
+                			errs.String("now", now.UTC().Format(time.RFC3339)))
+          when: "!proof.expiresAt.After(now)"
+      - return: |-
+          coreent.GrantValue{
+          		Subject:    "ci:" + proof.subject,
+          		VerifiedAt: now,
+          		NotAfter:   coreent.GrantDeadline(now, roster.ExpiresAt, entitlement.ExpiresAt, proof.expiresAt),
+          		CI:         proof.account,
+          	}, nil
+  - of: (*Service).githubProof
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).githubProof
+        kind: self
+      - id: s.publishedJWKS
+        kind: internal
+      - id: VerifyCI
+        kind: internal
+    steps:
       - bind: keys, keysErr
         eval: s.publishedJWKS()
         to: s.publishedJWKS
       - opt:
           do:
-            - return: coreent.GrantValue{}, keysErr
+            - return: ciProof{}, keysErr
           when: keysErr != nil
       - bind: claims, verifyErr
         eval: VerifyCI(s.bearerFetch, keys, roster, s.product.audience(), now)
         to: VerifyCI
       - opt:
           do:
-            - return: coreent.GrantValue{}, verifyErr
+            - return: ciProof{}, verifyErr
           when: verifyErr != nil
-      - bind: entitlement, entitlementErr
-        eval: roster.CIEntitlementFor(claims.RepositoryOwnerID, now)
-        to: roster.CIEntitlementFor
-      - opt:
-          do:
-            - return: coreent.GrantValue{}, entitlementErr
-          when: entitlementErr != nil
-      - bind: tokenExpiry
-        eval: time.Unix(claims.ExpiresAt, 0)
-        to: time
-      - opt:
-          do:
-            - return: |-
-                coreent.GrantValue{}, refuse(coreent.ErrCIUnverifiable,
-                			errs.String("stage", "ci_seat"),
-                			errs.String("condition", "the Actions token expired before this verification, so any grant built on it would be expired the instant it was returned"),
-                			errs.String("token_exp", tokenExpiry.UTC().Format(time.RFC3339)),
-                			errs.String("now", now.UTC().Format(time.RFC3339)))
-          when: "!tokenExpiry.After(now)"
       - return: |-
-          coreent.GrantValue{
-          		Subject:    "ci:" + claims.Repository,
-          		VerifiedAt: now,
-          		NotAfter:   coreent.GrantDeadline(now, roster.ExpiresAt, entitlement.ExpiresAt, tokenExpiry),
+          ciProof{
+          		account:   githubAccount(claims),
+          		subject:   claims.Repository,
+          		expiresAt: time.Unix(claims.ExpiresAt, 0),
           	}, nil
   - of: (*Service).publishedJWKS
     participants:
@@ -1171,14 +1222,25 @@ sequences:
         kind: actor
       - id: (*Service).publishedJWKS
         kind: self
-      - id: s.fetch
+      - id: s.publishedKeys
+        kind: internal
+    steps:
+      - return: s.publishedKeys(s.client, ActionsJWKSURL)
+        to: s.publishedKeys
+  - of: (*Service).publishedKeys
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).publishedKeys
+        kind: self
+      - id: fetchWith
         kind: internal
       - id: ParseJWKS
         kind: internal
     steps:
       - bind: raw, fetchErr
-        eval: s.fetch(ActionsJWKSURL)
-        to: s.fetch
+        eval: fetchWith(client, url)
+        to: fetchWith
       - opt:
           do:
             - return: |-
@@ -1194,7 +1256,7 @@ sequences:
           do:
             - return: "false"
           when: roster == nil
-      - return: InCI() && !roster.CIRelaxed
+      - return: inCI && !roster.CIRelaxed
   - of: ciContext
     participants:
       - id: caller
@@ -1209,7 +1271,7 @@ sequences:
       - opt:
           do:
             - return: deviceErr
-          when: ciErr == nil || !InCI()
+          when: ciErr == nil || !inCI
       - bind: seat
         eval: "[]errs.FieldValue{errs.String(\"ci_refusal\", ciErr.Error())}"
       - opt:
@@ -1263,6 +1325,273 @@ sequences:
   - of: sha512Prefix
     steps:
       - return: digestOf(hash.SHA512, data)[:size]
+  - of: (*Service).gitLabToken
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).gitLabToken
+        kind: self
+      - id: os
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - return: "\"\""
+          when: s.product == nil || s.product.GitLabTokenVariable == ""
+      - return: os.Getenv(s.product.GitLabTokenVariable)
+        to: os
+  - of: (*Service).gitLabProof
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).gitLabProof
+        kind: self
+      - id: s.gitLabToken
+        kind: internal
+      - id: signedGitLabIssuer
+        kind: internal
+      - id: s.publishedKeys
+        kind: internal
+      - id: verifyGitLabToken
+        kind: internal
+    steps:
+      - bind: raw
+        eval: s.gitLabToken()
+        to: s.gitLabToken
+      - bind: issuer, host, issuerErr
+        eval: signedGitLabIssuer(raw, roster)
+        to: signedGitLabIssuer
+      - opt:
+          do:
+            - return: ciProof{}, issuerErr
+          when: issuerErr != nil
+      - bind: keys, keysErr
+        eval: "s.publishedKeys(directGetter{client: s.client}, issuer+gitLabKeysPath)"
+        to: s.publishedKeys
+      - opt:
+          do:
+            - return: ciProof{}, keysErr
+          when: keysErr != nil
+      - bind: claims, verifyErr
+        eval: verifyGitLabToken(raw, keys, issuer, s.product.audience(), now)
+        to: verifyGitLabToken
+      - opt:
+          do:
+            - return: ciProof{}, verifyErr
+          when: verifyErr != nil
+      - bind: account
+        eval: "coreent.CIAccountValue{Provider: coreent.CIProviderGitLab, Host: host, ID: claims.NamespaceID}"
+      - return: |-
+          ciProof{
+          		account:   account,
+          		subject:   account.Key(),
+          		expiresAt: time.Unix(claims.ExpiresAt, 0),
+          	}, nil
+  - of: signedGitLabIssuer
+    participants:
+      - id: caller
+        kind: actor
+      - id: signedGitLabIssuer
+        kind: self
+      - id: jwtSegments
+        kind: internal
+      - id: checkHeader
+        kind: internal
+      - id: strictUnmarshal
+        kind: internal
+      - id: coreent
+        kind: package
+    steps:
+      - bind: _, header, payload, _, splitErr
+        eval: jwtSegments(raw)
+        to: jwtSegments
+      - opt:
+          do:
+            - return: "\"\", \"\", splitErr"
+          when: splitErr != nil
+      - opt:
+          do:
+            - return: "\"\", \"\", headerErr"
+          init:
+            bind: _, headerErr
+            eval: checkHeader(header)
+            to: checkHeader
+          when: headerErr != nil
+      - bind: claimed, decodeErr
+        eval: strictUnmarshal[issuerClaim](payload, "token issuer")
+        to: strictUnmarshal
+      - opt:
+          do:
+            - return: "\"\", \"\", decodeErr"
+          when: decodeErr != nil
+      - bind: host, usable
+        eval: coreent.GitLabHost(claimed.Issuer)
+        to: coreent
+      - opt:
+          do:
+            - return: |-
+                "", "", refuse(coreent.ErrCIUnverifiable,
+                			errs.String("stage", "check_issuer"),
+                			errs.String("condition", "the roster lists no such GitLab issuer"),
+                			errs.String("host", host),
+                			errs.Int("listed_issuers", len(roster.GitLabIssuers)))
+          when: "!usable || !slices.Contains(roster.GitLabIssuers, claimed.Issuer)"
+      - return: claimed.Issuer, host, nil
+  - of: verifyGitLabToken
+    participants:
+      - id: caller
+        kind: actor
+      - id: verifyGitLabToken
+        kind: self
+      - id: authenticatedPayload
+        kind: internal
+      - id: strictUnmarshal
+        kind: internal
+      - id: checkAudience
+        kind: internal
+      - id: checkNamespace
+        kind: internal
+      - id: times.check
+        kind: internal
+    steps:
+      - bind: payload, authErr
+        eval: authenticatedPayload(raw, keys)
+        to: authenticatedPayload
+      - opt:
+          do:
+            - return: nil, authErr
+          when: authErr != nil
+      - bind: decoded, decodeErr
+        eval: strictUnmarshal[gitLabClaims](payload, "token payload")
+        to: strictUnmarshal
+      - opt:
+          do:
+            - return: nil, decodeErr
+          when: decodeErr != nil
+      - opt:
+          do:
+            - return: |-
+                nil, refuse(coreent.ErrCIUnverifiable,
+                			errs.String("stage", "check_claims"),
+                			errs.String("condition", "signed by one instance and issued by another"))
+          when: decoded.Issuer != issuer
+      - opt:
+          do:
+            - return: nil, audienceErr
+          init:
+            bind: audienceErr
+            eval: checkAudience(&decoded.Audience, audience)
+            to: checkAudience
+          when: audienceErr != nil
+      - opt:
+          do:
+            - return: nil, namespaceErr
+          init:
+            bind: namespaceErr
+            eval: checkNamespace(&decoded)
+            to: checkNamespace
+          when: namespaceErr != nil
+      - bind: times
+        eval: "tokenTimes{expiresAt: decoded.ExpiresAt, issuedAt: decoded.IssuedAt, notBefore: decoded.NotBefore}"
+      - opt:
+          do:
+            - return: nil, timingErr
+          init:
+            bind: timingErr
+            eval: times.check(maxGitLabTokenLifetime, now)
+            to: times.check
+          when: timingErr != nil
+      - return: "&decoded, nil"
+  - of: checkNamespace
+    participants:
+      - id: caller
+        kind: actor
+      - id: checkNamespace
+        kind: self
+      - id: refuse
+        kind: internal
+    steps:
+      - bind: account
+        eval: "coreent.CIAccountValue{Provider: coreent.CIProviderGitLab, Host: \"gitlab.com\", ID: claims.NamespaceID}"
+      - opt:
+          do:
+            - return: |-
+                refuse(coreent.ErrCIUnverifiable,
+                			errs.String("stage", "check_claims"),
+                			errs.String("condition", "no decimal namespace id to match an entitlement against"))
+              to: refuse
+          when: account.Key() == ""
+      - opt:
+          do:
+            - return: |-
+                refuse(coreent.ErrCIUnverifiable,
+                			errs.String("stage", "check_claims"),
+                			errs.String("condition", "the token has no job_namespace_id, which needs GitLab 18.4 or later"))
+              to: refuse
+          when: claims.JobNamespaceID == ""
+      - opt:
+          do:
+            - return: |-
+                refuse(coreent.ErrCIUnverifiable,
+                			errs.String("stage", "check_claims"),
+                			errs.String("condition", "the job runs in another namespace than the one it would be entitled by"))
+              to: refuse
+          when: claims.JobNamespaceID != claims.NamespaceID
+      - return: nil
+  - of: directGetter.Get
+    participants:
+      - id: caller
+        kind: actor
+      - id: directGetter.Get
+        kind: self
+      - id: client.Get
+        kind: internal
+      - id: closeBestEffort
+        kind: internal
+    steps:
+      - bind: client
+        eval: d.client
+      - opt:
+          do:
+            - bind: direct
+              eval: "*following"
+            - set: direct.CheckRedirect
+              value:
+                closure:
+                  params: "*http.Request, []*http.Request"
+                  results: error
+                  steps:
+                    - return: http.ErrUseLastResponse
+            - set: client
+              value: "&direct"
+          init:
+            bind: following, ok
+            eval: client.(*http.Client)
+          when: ok && following != nil
+      - bind: resp, getErr
+        eval: client.Get(url)
+        to: client.Get
+      - opt:
+          do:
+            - return: nil, getErr
+          when: getErr != nil
+      - opt:
+          do:
+            - return: |-
+                nil, refuse(coreent.ErrCIUnverifiable,
+                			errs.String("stage", "fetch_jwks"),
+                			errs.String("condition", "the transport returned neither a response nor an error"))
+          when: resp == nil || resp.Body == nil
+      - opt:
+          do:
+            - eval: closeBestEffort(resp.Body, url)
+              to: closeBestEffort
+            - return: |-
+                nil, refuse(coreent.ErrCIUnverifiable,
+                			errs.String("stage", "fetch_jwks"),
+                			errs.String("condition", "the key set was answered by another address"))
+          when: resp.Request != nil && resp.Request.URL != nil && resp.Request.URL.String() != url
+      - return: resp, nil
   - of: checkNoDuplicateNames
     participants:
       - id: caller
@@ -1813,17 +2142,30 @@ sequences:
             - return: |-
                 refuse(coreent.ErrCIUnverifiable,
                 			errs.String("stage", "check_window"),
-                			errs.String("condition", "a window wider than Actions ever issues"),
-                			errs.String("limit", maxTokenLifetime.String()),
+                			errs.String("condition", "a window wider than this forge may claim"),
+                			errs.String("limit", limit.String()),
                 			errs.String("window", expires.Sub(issued).String()))
               to: refuse
-          when: expires.Sub(issued) > maxTokenLifetime
+          when: expires.Sub(issued) > limit
       - return: nil
   - of: checkTiming
     participants:
       - id: caller
         kind: actor
       - id: checkTiming
+        kind: self
+      - id: times.check
+        kind: internal
+    steps:
+      - bind: times
+        eval: "tokenTimes{expiresAt: claims.ExpiresAt, issuedAt: claims.IssuedAt, notBefore: claims.NotBefore}"
+      - return: times.check(maxTokenLifetime, now)
+        to: times.check
+  - of: tokenTimes.check
+    participants:
+      - id: caller
+        kind: actor
+      - id: tokenTimes.check
         kind: self
       - id: refuse
         kind: internal
@@ -1839,12 +2181,12 @@ sequences:
                 			errs.String("stage", "check_timing"),
                 			errs.String("condition", "the token does not bound itself"))
               to: refuse
-          when: claims.ExpiresAt == 0 || claims.IssuedAt == 0
+          when: t.expiresAt == 0 || t.issuedAt == 0
       - bind: expires
-        eval: time.Unix(claims.ExpiresAt, 0)
+        eval: time.Unix(t.expiresAt, 0)
         to: time
       - bind: issued
-        eval: time.Unix(claims.IssuedAt, 0)
+        eval: time.Unix(t.issuedAt, 0)
         to: time
       - opt:
           do:
@@ -1870,32 +2212,20 @@ sequences:
                 refuse(coreent.ErrCIUnverifiable,
                 			errs.String("stage", "check_timing"),
                 			errs.String("condition", "not-before is still ahead, allowance included"),
-                			errs.String("not_before", time.Unix(claims.NotBefore, 0).UTC().Format(time.RFC3339)))
+                			errs.String("not_before", time.Unix(t.notBefore, 0).UTC().Format(time.RFC3339)))
               to: refuse
-          when: claims.NotBefore != 0 && time.Unix(claims.NotBefore, 0).After(now.Add(clockSkew))
-      - return: checkTokenWindow(issued, expires)
+          when: t.notBefore != 0 && time.Unix(t.notBefore, 0).After(now.Add(clockSkew))
+      - return: checkTokenWindow(issued, expires, limit)
         to: checkTokenWindow
-  - of: checkClaims
+  - of: checkAudience
     participants:
       - id: caller
         kind: actor
-      - id: checkClaims
+      - id: checkAudience
         kind: self
       - id: refuse
         kind: internal
-      - id: checkTiming
-        kind: internal
     steps:
-      - opt:
-          do:
-            - return: |-
-                refuse(coreent.ErrCIUnverifiable,
-                			errs.String("stage", "check_claims"),
-                			errs.String("condition", "another identity provider entirely"),
-                			errs.String("issuer", claims.Issuer),
-                			errs.String("want_issuer", ActionsIssuer))
-              to: refuse
-          when: claims.Issuer != ActionsIssuer
       - opt:
           do:
             - return: |-
@@ -1912,7 +2242,39 @@ sequences:
                 			errs.String("condition", "minted for another service"),
                 			errs.String("want_audience", audience))
               to: refuse
-          when: "!claims.Audience.contains(audience)"
+          when: "!claimed.contains(audience)"
+      - return: nil
+  - of: checkClaims
+    participants:
+      - id: caller
+        kind: actor
+      - id: checkClaims
+        kind: self
+      - id: refuse
+        kind: internal
+      - id: checkAudience
+        kind: internal
+      - id: checkTiming
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: |-
+                refuse(coreent.ErrCIUnverifiable,
+                			errs.String("stage", "check_claims"),
+                			errs.String("condition", "another identity provider entirely"),
+                			errs.String("issuer", claims.Issuer),
+                			errs.String("want_issuer", ActionsIssuer))
+              to: refuse
+          when: claims.Issuer != ActionsIssuer
+      - opt:
+          do:
+            - return: audienceErr
+          init:
+            bind: audienceErr
+            eval: checkAudience(&claims.Audience, audience)
+            to: checkAudience
+          when: audienceErr != nil
       - opt:
           do:
             - return: |-
@@ -1931,11 +2293,11 @@ sequences:
           when: claims.RepositoryOwnerID == ""
       - return: checkTiming(claims, now)
         to: checkTiming
-  - of: VerifyActionsToken
+  - of: authenticatedPayload
     participants:
       - id: caller
         kind: actor
-      - id: VerifyActionsToken
+      - id: authenticatedPayload
         kind: self
       - id: jwtSegments
         kind: internal
@@ -1944,10 +2306,6 @@ sequences:
       - id: usableRSAKey
         kind: internal
       - id: verifySignature
-        kind: internal
-      - id: strictUnmarshal
-        kind: internal
-      - id: checkClaims
         kind: internal
     steps:
       - bind: signingInput, header, payload, signature, splitErr
@@ -1990,6 +2348,27 @@ sequences:
             eval: verifySignature(signingInput, signature, key)
             to: verifySignature
           when: sigErr != nil
+      - return: payload, nil
+  - of: VerifyActionsToken
+    participants:
+      - id: caller
+        kind: actor
+      - id: VerifyActionsToken
+        kind: self
+      - id: authenticatedPayload
+        kind: internal
+      - id: strictUnmarshal
+        kind: internal
+      - id: checkClaims
+        kind: internal
+    steps:
+      - bind: payload, authErr
+        eval: authenticatedPayload(raw, keys)
+        to: authenticatedPayload
+      - opt:
+          do:
+            - return: nil, authErr
+          when: authErr != nil
       - bind: decoded, decodeErr
         eval: strictUnmarshal[ActionsClaimsValue](payload, "token payload")
         to: strictUnmarshal
@@ -3251,7 +3630,7 @@ sequences:
       - opt:
           do:
             - return: coreent.GrantValue{}, discoverErr
-          when: discoverErr != nil && !InCI()
+          when: discoverErr != nil && s.provider() == ciNone
       - opt:
           do:
             - return: coreent.GrantValue{}, clockErr
@@ -3299,20 +3678,22 @@ sequences:
           do:
             - return: ciGrant, nil
           when: ciErr == nil
+      - bind: inCI
+        eval: s.provider() != ciNone
       - opt:
           do:
             - return: coreent.GrantValue{}, ciErr
-          when: ciRefusalIsFinal(roster)
+          when: ciRefusalIsFinal(roster, inCI)
       - opt:
           do:
-            - return: coreent.GrantValue{}, ciContext(discoverErr, ciErr)
+            - return: coreent.GrantValue{}, ciContext(discoverErr, ciErr, inCI)
           when: discoverErr != nil
       - bind: matched, matchErr
         eval: s.matchSubject(roster, subject, now)
         to: s.matchSubject
       - opt:
           do:
-            - return: coreent.GrantValue{}, ciContext(matchErr, ciErr)
+            - return: coreent.GrantValue{}, ciContext(matchErr, ciErr, inCI)
           when: matchErr != nil
       - return: |-
           coreent.GrantValue{
@@ -3378,6 +3759,8 @@ sequences:
         kind: internal
       - id: s.rememberRoster
         kind: internal
+      - id: s.keepVerifiedBundle
+        kind: internal
     steps:
       - bind: raw, fetchErr
         eval: s.fetch(origin.BundleURL)
@@ -3401,6 +3784,8 @@ sequences:
             eval: s.rememberRoster(raw)
             to: s.rememberRoster
           when: markErr != nil
+      - eval: s.keepVerifiedBundle(raw)
+        to: s.keepVerifiedBundle
       - return: parsed, nil
   - of: (*Service).matchSubject
     participants:
@@ -3512,7 +3897,18 @@ sequences:
         kind: actor
       - id: (*Service).fetch
         kind: self
-      - id: s.client.Get
+      - id: fetchWith
+        kind: internal
+    steps:
+      - return: fetchWith(s.client, url)
+        to: fetchWith
+  - of: fetchWith
+    participants:
+      - id: caller
+        kind: actor
+      - id: fetchWith
+        kind: self
+      - id: client.Get
         kind: internal
       - id: closeBestEffort
         kind: internal
@@ -3520,8 +3916,8 @@ sequences:
         kind: internal
     steps:
       - bind: resp, getErr
-        eval: s.client.Get(url)
-        to: s.client.Get
+        eval: client.Get(url)
+        to: client.Get
       - opt:
           do:
             - return: |-
@@ -3571,6 +3967,43 @@ sequences:
                 			errs.Int("got_bytes", len(data)))
           when: int64(len(data)) > maxArtefactBytes
       - return: data, nil
+  - of: (*Service).LastVerifiedBundle
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).LastVerifiedBundle
+        kind: self
+      - id: bytes
+        kind: stdlib
+    steps:
+      - lock:
+          mutex: s.verifiedMu
+      - opt:
+          do:
+            - return: nil, false
+          when: s.verifiedRaw == nil
+      - return: bytes.Clone(s.verifiedRaw), true
+        to: bytes
+  - of: (*Service).keepVerifiedBundle
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).keepVerifiedBundle
+        kind: self
+      - id: bundleMarkAnyAnchor
+        kind: internal
+    steps:
+      - bind: offered
+        eval: bundleMarkAnyAnchor(raw, s.anchors)
+        to: bundleMarkAnyAnchor
+      - lock:
+          mutex: s.verifiedMu
+      - opt:
+          do:
+            - return: ""
+          when: "!judgeMark(offered, s.verifiedMark).install"
+      - set: s.verifiedRaw, s.verifiedMark
+        value: raw, offered
   - of: RequiresUpdate
     participants:
       - id: caller
@@ -3660,12 +4093,18 @@ sequences:
       - bind: reason, _
         eval: errs.ReasonOf(sentinel)
         to: errs
+      - bind: private, _
+        eval: errs.PrivateOf(sentinel)
+        to: errs
+      - bind: public, _
+        eval: errs.PublicOf(sentinel)
+        to: errs
       - return: |-
           errs.Wrap(cause, errs.WrapParams{
           		Code:     code,
           		Reason:   reason,
-          		Public:   errs.PublicOf(sentinel),
-          		Private:  errs.PrivateOf(sentinel),
+          		Public:   public,
+          		Private:  private,
           		ExitCode: errs.ExitCodeOf(sentinel),
           	}, fields...)
         to: errs
@@ -3751,10 +4190,10 @@ sequences:
             - set: parts
               value: append(parts, private)
           init:
-            bind: private
+            bind: private, ok
             eval: errs.PrivateOf(err)
             to: errs
-          when: private != ""
+          when: ok
       - opt:
           do:
             - set: parts

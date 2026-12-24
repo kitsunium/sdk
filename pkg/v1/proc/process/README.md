@@ -749,7 +749,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/proc.StdioPTY`.
 
 <a name="AdoptionRefused"></a>
 ```go
-var AdoptionRefused *errs.Error
+var AdoptionRefused error
 ```
 
 AdoptionRefused is returned by Attach and AttachPIDFile for a process they may not adopt.
@@ -760,7 +760,7 @@ Code `0.2.6.33` · reason `ADOPTION_REFUSED` · public "The process may not be a
 
 <a name="PIDFileRefused"></a>
 ```go
-var PIDFileRefused *errs.Error
+var PIDFileRefused error
 ```
 
 PIDFileRefused is returned by AttachPIDFile for a PID file it cannot read safely: relative, a symbolic link, not regular, or not one PID.
@@ -771,7 +771,7 @@ Code `0.2.6.32` · reason `PID_FILE_REFUSED` · public "The PID file cannot be r
 
 <a name="ReservedEnv"></a>
 ```go
-var ReservedEnv *errs.Error
+var ReservedEnv error
 ```
 
 ReservedEnv is returned by Start and Run, before any fork, when Spec.Env names a key that begins \_\_KITSUNIUM\_SDK\_PROC\_, in any case: the SDK's own spawn protocol, which such a key would override. errors.Is matches it.
@@ -782,7 +782,7 @@ Code `0.2.6.31` · reason `RESERVED_ENV` · public "The environment names a vari
 
 <a name="SandboxFailed"></a>
 ```go
-var SandboxFailed *errs.Error
+var SandboxFailed error
 ```
 
 SandboxFailed is returned by Start when a step of Spec.Sandbox failed in the child before its program ran; the step and errno fields say which and why.
@@ -793,7 +793,7 @@ Code `0.2.6.30` · reason `SANDBOX_FAILED` · public "Could not confine the proc
 
 <a name="SandboxUnavailable"></a>
 ```go
-var SandboxUnavailable *errs.Error
+var SandboxUnavailable error
 ```
 
 SandboxUnavailable is returned by Start, before any fork, for a part of Spec.Sandbox the running kernel lacks, and by LandlockABI without Landlock; the feature field names it.
@@ -804,7 +804,7 @@ Code `0.2.6.36` · reason `SANDBOX_UNAVAILABLE` · public "The kernel cannot app
 
 <a name="StatusUnknown"></a>
 ```go
-var StatusUnknown *errs.Error
+var StatusUnknown error
 ```
 
 StatusUnknown is what an attached process's Wait returns once it has ended: its exit status is not this process's to read.

@@ -561,7 +561,8 @@ func (r *settingResolution) fromFile(file configFile) {
 	}
 	values, err := sdkconfig.FSSource(r.a.opts.configFiles, file.format, file.path).Load()
 	if err != nil {
-		r.problem("", nil, "setting.file-unreadable", "file", file.path, "detail", errs.PublicOf(err))
+		public, _ := errs.PublicOf(err)
+		r.problem("", nil, "setting.file-unreadable", "file", file.path, "detail", public)
 		return
 	}
 	values = r.a.moduleSections(file.path, values, r.problem)

@@ -7,12 +7,12 @@ sequences:
         kind: actor
       - id: CodeOf
         kind: self
-      - id: deepestError
+      - id: Origin
         kind: internal
     steps:
       - bind: deepest
-        eval: deepestError(err)
-        to: deepestError
+        eval: Origin(err)
+        to: Origin
       - opt:
           do:
             - return: 0, false
@@ -24,12 +24,12 @@ sequences:
         kind: actor
       - id: ReasonOf
         kind: self
-      - id: deepestError
+      - id: Origin
         kind: internal
     steps:
       - bind: deepest
-        eval: deepestError(err)
-        to: deepestError
+        eval: Origin(err)
+        to: Origin
       - opt:
           do:
             - return: "\"\", false"
@@ -41,34 +41,34 @@ sequences:
         kind: actor
       - id: PublicOf
         kind: self
-      - id: deepestError
+      - id: Origin
         kind: internal
     steps:
       - bind: deepest
-        eval: deepestError(err)
-        to: deepestError
+        eval: Origin(err)
+        to: Origin
       - opt:
           do:
-            - return: "\"\""
+            - return: "\"\", false"
           when: deepest == nil
-      - return: deepest.public
+      - return: deepest.public, true
   - of: PrivateOf
     participants:
       - id: caller
         kind: actor
       - id: PrivateOf
         kind: self
-      - id: deepestError
+      - id: Origin
         kind: internal
     steps:
       - bind: deepest
-        eval: deepestError(err)
-        to: deepestError
+        eval: Origin(err)
+        to: Origin
       - opt:
           do:
-            - return: "\"\""
+            - return: "\"\", false"
           when: deepest == nil
-      - return: deepest.private
+      - return: deepest.private, true
   - of: FieldsOf
     participants:
       - id: caller
@@ -92,14 +92,14 @@ sequences:
         kind: actor
       - id: HTTPStatusOf
         kind: self
-      - id: deepestError
+      - id: Origin
         kind: internal
       - id: deepest.HTTPStatus
         kind: internal
     steps:
       - bind: deepest
-        eval: deepestError(err)
-        to: deepestError
+        eval: Origin(err)
+        to: Origin
       - opt:
           do:
             - return: defaultHTTPStatus
@@ -112,20 +112,69 @@ sequences:
         kind: actor
       - id: ExitCodeOf
         kind: self
-      - id: deepestError
+      - id: Origin
         kind: internal
       - id: deepest.ExitCode
         kind: internal
     steps:
       - bind: deepest
-        eval: deepestError(err)
-        to: deepestError
+        eval: Origin(err)
+        to: Origin
       - opt:
           do:
             - return: defaultExitCode
           when: deepest == nil
       - return: deepest.ExitCode()
         to: deepest.ExitCode
+  - of: Origin
+    participants:
+      - id: caller
+        kind: actor
+      - id: Origin
+        kind: self
+      - id: current.Unwrap
+        kind: internal
+    steps:
+      - var:
+          name: deepest
+          type: "*Error"
+      - loop:
+          cond: err != nil
+          do:
+            - var:
+                name: layer
+                type: "*Error"
+            - typeswitch:
+                bind: current
+                cases:
+                  - do:
+                      - set: layer
+                        value: current
+                    types: "*Error"
+                  - do:
+                      - set: layer, _
+                        value: errors.AsType[*Error](err)
+                    types: interface{ As(any) bool }
+                  - do:
+                      - set: err
+                        to: current.Unwrap
+                        value: current.Unwrap()
+                      - continue: true
+                    types: interface{ Unwrap() error }
+                  - default: true
+                    do:
+                      - set: layer, _
+                        value: errors.AsType[*Error](err)
+                "on": err
+            - opt:
+                do:
+                  - break: true
+                when: layer == nil
+            - set: deepest
+              value: layer
+            - set: err
+              value: layer.source
+      - return: deepest
   - of: Pack
     steps:
       - return: Code(mm)<<shiftMajor | Code(ll)<<shiftLayer | Code(pp)<<shiftPackage | Code(ss)
@@ -595,6 +644,21 @@ sequences:
                 when: e.trailTruncated
           when: len(e.trail) > 0
       - return: size
+  - of: (*Error).GoString
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Error).GoString
+        kind: self
+      - id: e.Error
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: "\"<nil>\""
+          when: e == nil
+      - return: e.Error()
+        to: e.Error
   - of: (*Error).Source
     steps:
       - return: e.source

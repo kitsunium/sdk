@@ -111,7 +111,7 @@ func TestVerifyEnforcesRequiredVersion(t *testing.T) {
 				states:  map[string]originState{"solo": originHealthy},
 				current: pair,
 			}
-			svc := svcent.NewServiceWithOrigins(getter, sshid.NewSSHIdentity(dir), vendorPub, testOrigins("solo")).WithVersion(tt.binary)
+			svc := svcent.NewServiceWithOrigins(getter, sshid.NewIdentity(dir), vendorPub, testOrigins("solo")).WithVersion(tt.binary)
 
 			_, verifyErr := svc.Verify(now)
 

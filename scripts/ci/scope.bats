@@ -60,7 +60,7 @@ fixture() {
   put docs/adr/0001-x.md '# x'
   put docs/api/sdk.json '{}'
   put design/net.yaml 'net: {}'
-  put design/app/lock.yaml 'lock: {}'
+  put design/lock.yaml 'lock: {}'
   put .github/workflows/bazel-ci.yml 'name: x'
   put .github/workflows/docs-deploy.yml 'name: y'
   put README.md '# sdk'
@@ -181,7 +181,7 @@ field() { sed -n "s/^$1=//p" <<<"$output"; }
 
 @test "paths: BUILD files, prose, ADRs, the design and another workflow touch no Go package" {
   fixture
-  change internal/kernel/clock/BUILD.bazel internal/CLAUDE.md docs/adr/0001-x.md design/app/lock.yaml \
+  change internal/kernel/clock/BUILD.bazel internal/CLAUDE.md docs/adr/0001-x.md design/lock.yaml \
     .github/workflows/docs-deploy.yml README.md
   plan_pr
   [ "$(field mode)" = scoped ]

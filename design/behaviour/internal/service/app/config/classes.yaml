@@ -15,7 +15,7 @@ constants:
     name: causeNonPositiveInterval
   - doc: |-
       keySeparator is the one level-separator of the key grammar. It is the same
-      character core/app/validation.JoinField writes, so a default's key and a
+      character core/validation.JoinField writes, so a default's key and a
       violation's path are literally the same string.
     items:
       - name: keySeparator
@@ -794,7 +794,7 @@ imports:
   context: context
   coreconfig: github.com/kitsunium/sdk/internal/core/app/config
   coresecret: github.com/kitsunium/sdk/internal/core/security/secret
-  corevalidation: github.com/kitsunium/sdk/internal/core/app/validation
+  corevalidation: github.com/kitsunium/sdk/internal/core/validation
   encoding: encoding
   errors: errors
   errs: github.com/kitsunium/sdk/internal/kernel/errs
@@ -807,7 +807,7 @@ imports:
   slices: slices
   strconv: strconv
   strings: strings
-  svcvalidation: github.com/kitsunium/sdk/internal/service/app/validation
+  svcvalidation: github.com/kitsunium/sdk/internal/service/validation
   sync: sync
   time: time
   unicode: unicode
@@ -1276,7 +1276,7 @@ types:
           express "all of these, but stop at the first" the way the real
           combinators can. Pass validation.All(a, b) for several.
 
-          A rule reports at core/app/validation.RootPath when no single key is at
+          A rule reports at core/validation.RootPath when no single key is at
           fault, which is exactly what the grammar reserves the root for.
         name: Rule
         type: corevalidation.Constraint[T]

@@ -893,18 +893,9 @@ sequences:
         value: true, fd
       - return: func() { swallowErr(syscall.Close(fd)) }, nil
   - of: cloneSpawnError
-    participants:
-      - id: caller
-        kind: actor
-      - id: cloneSpawnError
-        kind: self
-      - id: refused.Store
-        kind: value
     steps:
       - opt:
           do:
-            - eval: refused.Store(true)
-              to: refused.Store
             - return: true, nil
           when: errors.Is(cause, syscall.ENOSYS)
       - opt:
@@ -1694,6 +1685,8 @@ sequences:
         kind: internal
       - id: cloneSpawnError
         kind: internal
+      - id: cloneIntoCgroupRefused.Store
+        kind: value
       - id: spawn
         kind: internal
     steps:
@@ -1704,10 +1697,12 @@ sequences:
             - return: nil, nil, wrapSpawn(cause, errs.String("path", spec.Path))
           when: "!cloned"
       - bind: retry, cErr
-        eval: cloneSpawnError(cause, spec.CgroupPath, spec.Path, &cloneIntoCgroupRefused)
+        eval: cloneSpawnError(cause, spec.CgroupPath, spec.Path)
         to: cloneSpawnError
       - opt:
           do:
+            - eval: cloneIntoCgroupRefused.Store(true)
+              to: cloneIntoCgroupRefused.Store
             - return: spawn(spec, sio)
               to: spawn
           when: retry

@@ -1,0 +1,31 @@
+# Derived from the code by kit design derive. DO NOT EDIT.
+apiVersion: design/behaviour/v1
+sequences:
+  - of: Register
+    participants:
+      - id: caller
+        kind: actor
+      - id: Register
+        kind: self
+      - id: errs
+        kind: package
+      - id: registry.AddReadiness
+        kind: value
+      - id: registry.AddLiveness
+        kind: value
+    steps:
+      - opt:
+          do:
+            - return: errs.Wrap(coreprobe.InvalidCheck, errs.WrapParams{}, errs.String("check", name))
+              to: errs
+          when: registry == nil
+      - opt:
+          do:
+            - return: err
+          init:
+            bind: err
+            eval: "registry.AddReadiness(coreprobe.ReadinessCheckValue{Name: name, Check: ready})"
+            to: registry.AddReadiness
+          when: err != nil
+      - return: "registry.AddLiveness(coreprobe.LivenessCheckValue{Name: name, Check: live})"
+        to: registry.AddLiveness

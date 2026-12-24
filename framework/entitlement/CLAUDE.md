@@ -21,6 +21,7 @@ Every code keeps its value (ADR 0160).
 | `Identity` | type alias | `= coreent.Identity` — the three-method port, FROZEN |
 | `BoundProver` | type alias | `= coreent.BoundProver` — the opt-in sibling that binds a proof to the authorised fingerprint (ADR 0092) |
 | `Roster` / `Subject` / `CIEntitlement` | type alias | what a signed roster carries |
+| `CIAccount`, `CIProviderGitHub`, `CIProviderGitLab` | type alias, constants | `Grant.CI`: the forge, host and id a CI seat was granted to (ADR 0264) |
 | `Grant` | type alias | what a successful verification hands back — read `Deadline()`, not the `NotAfter` field, to act on it |
 | `Origin` | type alias | one place a roster is published |
 | `Product` | type alias | `= svcent.ProductValue` — one engine's parameters (ADR 0074) |
@@ -88,7 +89,7 @@ so widening would break every implementation at compile time — and would not e
 guarantee the binding, since a signature can be satisfied and its argument
 ignored. ADR 0039, ADR 0040 §4, ADR 0092.
 
-The framework's own ssh implementation is `framework/connectors/ssh.NewSSHIdentity(dir)`
+The framework's own ssh implementation is `framework/connectors/ssh.NewIdentity(dir)`
 and is a connector module of its own, because `golang.org/x/crypto/ssh` reaches
 `golang.org/x/sys` — which is why importing THIS package brings neither into a
 consumer's graph (ADR 0079 §3, ADR 0158 §3).
@@ -114,6 +115,15 @@ it is that the list is ordered, capped, and a **build** decision: no roster fiel
 no environment variable and no cache file can extend it. Past the cap the tail is
 dropped and a line is logged. An **empty** list refuses every document with
 `ErrRosterUnsigned`; it is not a way to switch the signature check off.
+
+## Handing the roster to another process
+
+`Service.LastVerifiedBundle` returns a copy of the signed bytes this `Service`
+last accepted, and `false` before the first. It does not depend on the cache
+file, which a read-only directory or a guard held elsewhere leaves absent or
+stale. It is filled when the roster is accepted, so also by one that refuses this
+machine; a document that was refused never reaches it. The receiver runs its own
+`Verify`: the bytes are evidence, not a grant (ADR 0268).
 
 ## The distinction that matters most
 
@@ -175,7 +185,9 @@ device-path test inherits the CI path from the job, not from its own setup.
 The rotation test clears both with `t.Setenv(…, "")` per row, which is why it is sequential; it failed `CI_NOT_ENTITLED` the first time a job held the grant. A test of the CI path sets both variables itself with `t.Setenv`. Reproduce
 the hostile environment with
 `ACTIONS_ID_TOKEN_REQUEST_URL=https://x ACTIONS_ID_TOKEN_REQUEST_TOKEN=y GITHUB_ACTIONS=true`
-in front of the `go test` below.
+in front of the `go test` below. A GitLab job takes the CI path when the variable
+`Product.GitLabTokenVariable` names is set; a product that names none ignores it. The seat needs GitLab 18.4 or
+later (ADR 0264 §10).
 
 ```sh
 bazel test --config=race //framework/entitlement:entitlement_test

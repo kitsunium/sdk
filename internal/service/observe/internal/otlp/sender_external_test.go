@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
+	corebackoff "github.com/kitsunium/sdk/internal/core/backoff"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
-	svcres "github.com/kitsunium/sdk/internal/service/app/resilience"
 	"github.com/kitsunium/sdk/internal/service/observe/internal/otlp"
 )
 
@@ -186,7 +186,7 @@ func TestTheRetryPolicyReadsTheCollectorsDelay(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewSender: %v", err)
 			}
-			got, ok := svcres.RetryAfter(sender.Post([]byte(`{}`)))
+			got, ok := corebackoff.RetryAfter(sender.Post([]byte(`{}`)))
 			if ok != c.wantOK || got != c.want {
 				t.Fatalf("RetryAfter = %v, %v; want %v, %v", got, ok, c.want, c.wantOK)
 			}

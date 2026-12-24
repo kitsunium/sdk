@@ -136,7 +136,8 @@ func TestFallbackOverHedge(t *testing.T) {
 		}
 		if !c.withFallback {
 			//: uncovered, so the refusal reaches the caller as itself.
-			if !errs.HasCode(err, resilience.PolicyMisconfigured.Code()) {
+			policyMisconfiguredCode, ok := errs.CodeOf(resilience.PolicyMisconfigured)
+			if !ok || !errs.HasCode(err, policyMisconfiguredCode) {
 				t.Fatalf("Run = %v, want POLICY_MISCONFIGURED", err)
 			}
 			return

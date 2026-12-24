@@ -56,7 +56,7 @@ would make one domain's decision every domain's, weakening whichever was
 strictest without a test noticing (ADR 0083, ADR 0084, ADR 0148). Each
 package's `CLAUDE.md` states its own column and why.
 
-| | `app/lock` | `proc/ipc` | `security/secret` | `security/session` | `data/queue` |
+| | `lock` | `proc/ipc` | `security/secret` | `security/session` | `data/queue` |
 |---|---|---|---|---|---|
 | The directory is | the lock's SCOPE, shared on purpose | a private socket's whole access control | the secrets, and their names | the session records | the messages, one per entry |
 | Created as | `MkdirAll` `0700` | `Mkdir` `0700` (its parent must exist) | `MkdirAll` `0700` | `MkdirAll` `0700`, then `fchmod 0700` on the held handle | root `MkdirAll` `0700`; each state `Mkdir` `0700` |

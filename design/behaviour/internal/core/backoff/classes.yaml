@@ -1,0 +1,51 @@
+# Derived from the code by kit design derive. DO NOT EDIT.
+apiVersion: design/behaviour/v1
+constants:
+  - doc: |-
+      retryAfterField is the errs field a failure carries to say how many seconds
+      to wait before the next attempt. The OTLP sender and the guarded HTTP client
+      write the same key, each spelled in its own package; their suites pin that
+      RetryAfter reads what they write.
+    items:
+      - name: retryAfterField
+        type: string
+        value: "\"retry_after_seconds\""
+    name: retryAfterField
+  - doc: floatBits is the width strconv parses a field's rendering at.
+    items:
+      - name: floatBits
+        type: int
+        value: "64"
+    name: floatBits
+files:
+  - decls: []
+    name: doc.go
+  - decls:
+      - retryAfterField
+      - floatBits
+      - RetryAfter
+      - secondsToDuration
+    name: retry_after.go
+functions:
+  - name: RetryAfter
+    params: err error
+    results: time.Duration, bool
+  - doc: |-
+      secondsToDuration parses a field's rendering as a number of seconds and
+      converts it to a Duration, reporting false for anything that is not a
+      finite positive number.
+    name: secondsToDuration
+    params: rendered string
+    results: time.Duration, bool
+imports:
+  kerrs: github.com/kitsunium/sdk/internal/kernel/errs
+  math: math
+  slices: slices
+  strconv: strconv
+  time: time
+package:
+  docFile: doc.go
+  importPath: github.com/kitsunium/sdk/internal/core/backoff
+  name: backoff
+  purpose: Package backoff interprets retry delay hints without imposing a retry policy.
+types: []

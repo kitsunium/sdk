@@ -112,7 +112,8 @@ func TestAnInstallFromBeforeChecksumsUpgradesInPlace(t *testing.T) {
 	}
 	edited := compatSet(t, false)
 	edited[2].Checksum = sql.ChecksumOf("CREATE TABLE jobs (id TEXT)")
-	if err := migrateUp(t, db, edited); !errs.HasCode(err, sql.MigrationChanged.Code()) {
+	migrationChangedCode, ok := errs.CodeOf(sql.MigrationChanged)
+	if err := migrateUp(t, db, edited); !ok || !errs.HasCode(err, migrationChangedCode) {
 		t.Fatalf("Up() with the queue's statements edited = %v, want MIGRATION_CHANGED", err)
 	}
 }

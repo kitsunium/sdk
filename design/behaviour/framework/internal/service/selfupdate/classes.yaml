@@ -590,7 +590,7 @@ functions:
       errors.Is finds it by unwrapping as well as by (Code, Reason), and the
       fields carry every particular the public sentence deliberately leaves out.
     name: refuse
-    params: sentinel *errs.Error, fields ...errs.FieldValue
+    params: sentinel error, fields ...errs.FieldValue
     results: error
   - doc: |-
       classify reports a failure that arrived from OUTSIDE — a transport, a

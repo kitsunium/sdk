@@ -33,10 +33,8 @@ go_test(
     ],
     deps = [
         ":bson",
-        "//internal/core/app/config",
         "//internal/core/data/codec",
         "//internal/kernel/errs",
-        "//internal/service/app/config",
         "//internal/service/data/codec/bson",
         "//pkg/v1/errs",
     ],

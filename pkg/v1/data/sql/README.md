@@ -264,7 +264,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/data/sql.StatementRollb
 
 <a name="BeginFailed"></a>
 ```go
-var BeginFailed *errs.Error
+var BeginFailed error
 ```
 
 BeginFailed reports a transaction the driver would not open.
@@ -275,7 +275,7 @@ Code `0.3.54.3` · reason `BEGIN_FAILED` · public "The database refused to open
 
 <a name="CommitFailed"></a>
 ```go
-var CommitFailed *errs.Error
+var CommitFailed error
 ```
 
 CommitFailed reports a transaction that had NO effect.
@@ -286,7 +286,7 @@ Code `0.3.54.4` · reason `COMMIT_FAILED` · public "The transaction could not b
 
 <a name="ConfigInvalid"></a>
 ```go
-var ConfigInvalid *errs.Error
+var ConfigInvalid error
 ```
 
 ConfigInvalid is returned by every constructor for a Config that could never produce a working port.
@@ -297,7 +297,7 @@ Code `0.3.54.1` · reason `CONFIG_INVALID` · public "The SQL configuration is i
 
 <a name="DialectRefused"></a>
 ```go
-var DialectRefused *errs.Error
+var DialectRefused error
 ```
 
 DialectRefused is returned by ParseDialect for an engine this SDK recognises and declines. The reason travels in a field.
@@ -308,7 +308,7 @@ Code `0.2.24.2` · reason `DIALECT_REFUSED` · public "That SQL engine is recogn
 
 <a name="DuplicateMigration"></a>
 ```go
-var DuplicateMigration *errs.Error
+var DuplicateMigration error
 ```
 
 DuplicateMigration refuses two migrations declaring the same version.
@@ -319,7 +319,7 @@ Code `0.3.54.17` · reason `DUPLICATE_MIGRATION` · public "Two migrations decla
 
 <a name="HealthCheckFailed"></a>
 ```go
-var HealthCheckFailed *errs.Error
+var HealthCheckFailed error
 ```
 
 HealthCheckFailed reports a database that answered the probe with an error.
@@ -330,7 +330,7 @@ Code `0.3.54.9` · reason `HEALTH_CHECK_FAILED` · public "The database is not r
 
 <a name="HealthCheckTimeout"></a>
 ```go
-var HealthCheckTimeout *errs.Error
+var HealthCheckTimeout error
 ```
 
 HealthCheckTimeout reports a database that did not answer in time.
@@ -341,7 +341,7 @@ Code `0.3.54.10` · reason `HEALTH_CHECK_TIMEOUT` · public "The database did no
 
 <a name="InvalidMigration"></a>
 ```go
-var InvalidMigration *errs.Error
+var InvalidMigration error
 ```
 
 InvalidMigration is returned for a migration with version 0, an empty name, a nil Up or a nil Down.
@@ -352,7 +352,7 @@ Code `0.2.24.4` · reason `INVALID_MIGRATION` · public "The migration is not ru
 
 <a name="MigrationChanged"></a>
 ```go
-var MigrationChanged *errs.Error
+var MigrationChanged error
 ```
 
 MigrationChanged refuses a run over an applied migration whose statements were edited after they ran. Nothing was applied.
@@ -363,7 +363,7 @@ Code `0.3.54.18` · reason `MIGRATION_CHANGED` · public "A migration already ap
 
 <a name="MigrationFailed"></a>
 ```go
-var MigrationFailed *errs.Error
+var MigrationFailed error
 ```
 
 MigrationFailed reports a migration that did not apply; it was rolled back.
@@ -374,7 +374,7 @@ Code `0.3.54.11` · reason `MIGRATION_FAILED` · public "A migration did not app
 
 <a name="MigrationIrreversible"></a>
 ```go
-var MigrationIrreversible *errs.Error
+var MigrationIrreversible error
 ```
 
 MigrationIrreversible is what the Irreversible step returns.
@@ -385,7 +385,7 @@ Code `0.2.24.5` · reason `MIGRATION_IRREVERSIBLE` · public "That migration was
 
 <a name="MigrationLockTimeout"></a>
 ```go
-var MigrationLockTimeout *errs.Error
+var MigrationLockTimeout error
 ```
 
 MigrationLockTimeout reports another process holding the migration lock for the whole budget. Nothing was applied.
@@ -396,7 +396,7 @@ Code `0.3.54.14` · reason `MIGRATION_LOCK_TIMEOUT` · public "Another process i
 
 <a name="MigrationLockUnsupported"></a>
 ```go
-var MigrationLockUnsupported *errs.Error
+var MigrationLockUnsupported error
 ```
 
 MigrationLockUnsupported refuses a Migrator on a dialect with no lock that dies with its holder. No dialect this SDK speaks answers it since SQLite's runner serialises on its file's write lock (ADR 0140).
@@ -407,7 +407,7 @@ Code `0.3.54.13` · reason `MIGRATION_LOCK_UNSUPPORTED` · public "That dialect 
 
 <a name="MigrationOutOfOrder"></a>
 ```go
-var MigrationOutOfOrder *errs.Error
+var MigrationOutOfOrder error
 ```
 
 MigrationOutOfOrder refuses a pending migration older than one already applied.
@@ -418,7 +418,7 @@ Code `0.3.54.12` · reason `MIGRATION_OUT_OF_ORDER` · public "A pending migrati
 
 <a name="MigrationUnknownVersion"></a>
 ```go
-var MigrationUnknownVersion *errs.Error
+var MigrationUnknownVersion error
 ```
 
 MigrationUnknownVersion refuses a Down over a version this build does not carry.
@@ -429,7 +429,7 @@ Code `0.3.54.15` · reason `MIGRATION_UNKNOWN_VERSION` · public "The database r
 
 <a name="NestedIsolation"></a>
 ```go
-var NestedIsolation *errs.Error
+var NestedIsolation error
 ```
 
 NestedIsolation is returned when a nested Transact asks for isolation or read-only mode a savepoint cannot provide.
@@ -440,7 +440,7 @@ Code `0.2.24.3` · reason `NESTED_ISOLATION` · public "A nested transaction can
 
 <a name="PoolMisconfigured"></a>
 ```go
-var PoolMisconfigured *errs.Error
+var PoolMisconfigured error
 ```
 
 PoolMisconfigured refuses a pool policy whose zero value database/sql would read as a decision nobody made — a non-positive MaxOpen.
@@ -451,7 +451,7 @@ Code `0.3.54.2` · reason `POOL_MISCONFIGURED` · public "The connection-pool po
 
 <a name="RollbackFailed"></a>
 ```go
-var RollbackFailed *errs.Error
+var RollbackFailed error
 ```
 
 RollbackFailed travels alongside the error that triggered the rollback.
@@ -462,7 +462,7 @@ Code `0.3.54.5` · reason `ROLLBACK_FAILED` · public "Rolling the transaction b
 
 <a name="SavepointFailed"></a>
 ```go
-var SavepointFailed *errs.Error
+var SavepointFailed error
 ```
 
 SavepointFailed reports a rejected savepoint statement; the "statement" field names which of the three.
@@ -473,7 +473,7 @@ Code `0.3.54.6` · reason `SAVEPOINT_FAILED` · public "A savepoint statement wa
 
 <a name="StatementTimedOut"></a>
 ```go
-var StatementTimedOut *errs.Error
+var StatementTimedOut error
 ```
 
 StatementTimedOut is joined with the driver's error when a statement outlived the transactor's statement budget.
@@ -484,7 +484,7 @@ Code `0.3.54.20` · reason `STATEMENT_TIMED_OUT` · public "A database statement
 
 <a name="TxClosed"></a>
 ```go
-var TxClosed *errs.Error
+var TxClosed error
 ```
 
 TxClosed reports an Executor used after the scope that lent it returned.
@@ -495,7 +495,7 @@ Code `0.3.54.8` · reason `TX_CLOSED` · public "That transaction handle is no l
 
 <a name="TxPoisoned"></a>
 ```go
-var TxPoisoned *errs.Error
+var TxPoisoned error
 ```
 
 TxPoisoned refuses every operation on a transaction whose savepoint rollback failed. It is never committed.
@@ -506,7 +506,7 @@ Code `0.3.54.7` · reason `TX_POISONED` · public "The transaction is no longer 
 
 <a name="TxRetriesExhausted"></a>
 ```go
-var TxRetriesExhausted *errs.Error
+var TxRetriesExhausted error
 ```
 
 TxRetriesExhausted is joined with the last attempt's error when every attempt of a retrying transactor failed on a transient error.
@@ -517,7 +517,7 @@ Code `0.3.54.19` · reason `TX_RETRIES_EXHAUSTED` · public "The transaction kep
 
 <a name="UnknownDialect"></a>
 ```go
-var UnknownDialect *errs.Error
+var UnknownDialect error
 ```
 
 UnknownDialect is returned by ParseDialect for a name this SDK has never heard of.
@@ -528,7 +528,7 @@ Code `0.2.24.1` · reason `UNKNOWN_DIALECT` · public "The SQL dialect is not on
 
 <a name="VersionTableInvalid"></a>
 ```go
-var VersionTableInvalid *errs.Error
+var VersionTableInvalid error
 ```
 
 VersionTableInvalid refuses a version-table name that is not a plain SQL identifier.

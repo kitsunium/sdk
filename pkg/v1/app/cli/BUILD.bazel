@@ -36,7 +36,6 @@ go_test(
     deps = [
         ":cli",
         "//internal/core/app/cli",
-        "//internal/kernel/errs",
         "//internal/service/app/cli",
         "//pkg/v1/app/config",
         "//pkg/v1/errs",

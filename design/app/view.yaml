@@ -940,7 +940,8 @@ packages:
               html/template cannot contextually escape.
             name: ViewMisconfigured
             reexport: coreview.ViewMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               TemplateNotFound is returned by Render for a name the engine does not
@@ -948,7 +949,8 @@ packages:
               legitimate and refuses everything by name.
             name: TemplateNotFound
             reexport: coreview.TemplateNotFound
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               RenderFailed is returned when execution started and could not finish.
@@ -956,14 +958,16 @@ packages:
               inside the engine.
             name: RenderFailed
             reexport: coreview.RenderFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               RenderTooLarge is returned when a render reached Config.MaxBytes. It is
               a denial-of-service guard, not a formatting complaint.
             name: RenderTooLarge
             reexport: coreview.RenderTooLarge
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               UnsafeValue is returned when render data carries one of the six refused
@@ -971,21 +975,24 @@ packages:
               the value.
             name: UnsafeValue
             reexport: coreview.UnsafeValue
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               EngineUnknown is returned by [Open] for a name no factory claims —
               usually an engine package that was never imported.
             name: EngineUnknown
             reexport: coreview.EngineUnknown
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               EngineInvalid is the boot-time panic for a nil Factory or one claiming
               the empty Engine name.
             name: EngineInvalid
             reexport: coreview.EngineInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               DuplicateEngine is the boot-time panic for two distinct factories under
@@ -993,21 +1000,24 @@ packages:
               two would silently decide how every value in the program is escaped.
             name: DuplicateEngine
             reexport: coreview.DuplicateEngine
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               TemplateSourceFailed is returned when the template FS could not be READ
               — usually an embed pattern that matched nothing.
             name: TemplateSourceFailed
             reexport: coreview.TemplateSourceFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               TemplateParseFailed is returned for a file html/template refused to
               parse or could not build an escaping plan for.
             name: TemplateParseFailed
             reexport: coreview.TemplateParseFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             TrustHTML marks s as HTML that is already safe to write unescaped.
@@ -1096,6 +1106,5 @@ packages:
             - type: "[]Engine"
     imports:
       coreview: github.com/kitsunium/sdk/internal/core/app/view
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       svcview: github.com/kitsunium/sdk/internal/service/app/view
     path: github.com/kitsunium/sdk/pkg/v1/app/view

@@ -322,7 +322,7 @@ func (z *sealer) openIn(ctx context.Context, value []byte, binds ...[]string) ([
 // for the first binding the box opens under, or for the last it tried.
 func (z *sealer) openFirst(ctx context.Context, root bool, raw []byte, binds [][]string) ([]byte, error) {
 	var plain []byte
-	var err error = secret.SealInvalid
+	err := secret.SealInvalid
 	for _, bind := range binds {
 		if !errors.Is(err, secret.SealInvalid) {
 			break
@@ -591,8 +591,9 @@ func (a *App) rewrapDataKeys(ctx context.Context) {
 			a.retireFormerDataKey(ctx, z, report)
 			return
 		}
+		public, _ := errs.PublicOf(err)
 		logger.Warn(ctx, a.log, "some of the framework's data keys could not be re-wrapped", logger.Int("unreadable", report.Unreadable),
-			logger.Int("rewrapped", report.Rewrapped), logger.String("error", errs.PublicOf(err)))
+			logger.Int("rewrapped", report.Rewrapped), logger.String("error", public))
 	}
 	if keys := a.privacyKeyStore(); keys != nil {
 		a.problem(keys.id, say("seal.rewrap", "secret", privacyService+"/secret/"+dataKeySecret, "detail", describeText(

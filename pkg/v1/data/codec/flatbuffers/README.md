@@ -12,7 +12,7 @@ Package flatbuffers registers the FlatBuffers codec with the SDK's codec registr
 import _ "github.com/kitsunium/sdk/pkg/v1/data/codec/flatbuffers"
 ```
 
-The codec is a passthrough for payloads flatc-generated code already encoded: Marshal takes a \[]byte or a [BytesProvider](#BytesProvider) and hands the bytes back, Unmarshal fills a \*\[]byte or a [BytesAcceptor](#BytesAcceptor). Reading the fields of a buffer stays in the generated accessors; the codec checks only that the buffer is long enough to hold a root offset and short enough to be read.
+The codec is a passthrough for payloads flatc-generated code already encoded: Marshal takes a \[]byte or a [BytesProvider](#BytesProvider) and hands the bytes back, Unmarshal fills a \*\[]byte or a [BytesSetter](#BytesSetter). Reading the fields of a buffer stays in the generated accessors; the codec checks only that the buffer is long enough to hold a root offset and short enough to be read.
 
 Everything that dispatches through the registry by format name then reads and writes it: the codec package's Marshal and Unmarshal, config.FSSource and i18n.LoadFS. Importing github.com/kitsunium/sdk/pkg/v1/data/codec instead registers every format the SDK ships; this package links this one codec, the core package declaring its codes and the standard library, and nothing else. Importing both is harmless: a format is registered by the package that implements it, which Go initialises once however many packages import it.
 
@@ -22,7 +22,7 @@ Failures carry the range 0.3.23.\*; match them with errs.HasCode, or the sentine
 
 ```
 CodeBadType    0.3.23.1  Marshal was given neither a []byte nor a BytesProvider
-CodeBadTarget  0.3.23.2  Unmarshal was given neither a *[]byte nor a BytesAcceptor
+CodeBadTarget  0.3.23.2  Unmarshal was given neither a *[]byte nor a BytesSetter
 CodeTruncated  0.3.23.3  the buffer is shorter than its root offset, or past 64 MiB
 ```
 
@@ -32,10 +32,10 @@ No error message quotes the input.
 
 - [Constants](<#constants>)
 - [Variables](<#variables>)
-- [type BytesAcceptor](<#BytesAcceptor>)
-  - [func \(BytesAcceptor\) SetBytes\(data \[\]byte\)](<#BytesAcceptor.SetBytes>)
 - [type BytesProvider](<#BytesProvider>)
   - [func \(BytesProvider\) Bytes\(\) \[\]byte](<#BytesProvider.Bytes>)
+- [type BytesSetter](<#BytesSetter>)
+  - [func \(BytesSetter\) SetBytes\(data \[\]byte\)](<#BytesSetter.SetBytes>)
 
 ## Constants
 
@@ -44,7 +44,7 @@ No error message quotes the input.
 const CodeBadTarget errs.Code = 202498
 ```
 
-CodeBadTarget is 0.3.23.2: Unmarshal was given neither a \*\[]byte nor a BytesAcceptor.
+CodeBadTarget is 0.3.23.2: Unmarshal was given neither a \*\[]byte nor a BytesSetter.
 
 Initialised with `github.com/kitsunium/sdk/internal/core/data/codec/flatbuffers.CodeFlatbuffersBadTarget`.
 
@@ -83,18 +83,18 @@ Format is the name FlatBuffers is registered under. It is an untyped constant, s
 
 <a name="BadTarget"></a>
 ```go
-var BadTarget *errs.Error
+var BadTarget error
 ```
 
 BadTarget is the sentinel of [CodeBadTarget](#CodeBadTarget).
 
 Initialised with `github.com/kitsunium/sdk/internal/core/data/codec/flatbuffers.FlatbuffersBadTarget`.
 
-Code `0.3.23.2` · reason `FLATBUFFERS_BAD_TARGET` · public "FlatBuffers codec requires a *[]byte or BytesAcceptor target"
+Code `0.3.23.2` · reason `FLATBUFFERS_BAD_TARGET` · public "FlatBuffers codec requires a *[]byte or BytesSetter target"
 
 <a name="BadType"></a>
 ```go
-var BadType *errs.Error
+var BadType error
 ```
 
 BadType is the sentinel of [CodeBadType](#CodeBadType).
@@ -105,7 +105,7 @@ Code `0.3.23.1` · reason `FLATBUFFERS_BAD_TYPE` · public "FlatBuffers codec re
 
 <a name="Truncated"></a>
 ```go
-var Truncated *errs.Error
+var Truncated error
 ```
 
 Truncated is the sentinel of [CodeTruncated](#CodeTruncated).
@@ -113,30 +113,6 @@ Truncated is the sentinel of [CodeTruncated](#CodeTruncated).
 Initialised with `github.com/kitsunium/sdk/internal/core/data/codec/flatbuffers.FlatbuffersTruncated`.
 
 Code `0.3.23.3` · reason `FLATBUFFERS_TRUNCATED` · public "FlatBuffers buffer is truncated"
-
-<a name="BytesAcceptor"></a>
-## type [BytesAcceptor](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/data/codec/flatbuffers/gen_facade.go>)
-
-BytesAcceptor is what an Unmarshal target may implement to receive the buffer. The slice is the caller's input, passed by reference: an implementation that keeps it copies it.
-
-```go
-type BytesAcceptor = svcflatbuffers.BytesAcceptor
-```
-
-BytesAcceptor is an alias of `github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers.BytesAcceptor`, declared as:
-
-```go
-type BytesAcceptor interface {
-	SetBytes(data []byte)
-}
-```
-
-<a name="BytesAcceptor.SetBytes"></a>
-### func \(BytesAcceptor\) [SetBytes](<https://github.com/kitsunium/sdk/blob/main/internal/service/data/codec/flatbuffers/types.go>)
-
-```go
-func (BytesAcceptor) SetBytes(data []byte)
-```
 
 <a name="BytesProvider"></a>
 ## type [BytesProvider](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/data/codec/flatbuffers/gen_facade.go>)
@@ -160,6 +136,30 @@ type BytesProvider interface {
 
 ```go
 func (BytesProvider) Bytes() []byte
+```
+
+<a name="BytesSetter"></a>
+## type [BytesSetter](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/data/codec/flatbuffers/gen_facade.go>)
+
+BytesSetter is what an Unmarshal target may implement to receive the buffer. The slice is the caller's input, passed by reference: an implementation that keeps it copies it.
+
+```go
+type BytesSetter = svcflatbuffers.BytesSetter
+```
+
+BytesSetter is an alias of `github.com/kitsunium/sdk/internal/service/data/codec/flatbuffers.BytesSetter`, declared as:
+
+```go
+type BytesSetter interface {
+	SetBytes(data []byte)
+}
+```
+
+<a name="BytesSetter.SetBytes"></a>
+### func \(BytesSetter\) [SetBytes](<https://github.com/kitsunium/sdk/blob/main/internal/service/data/codec/flatbuffers/types.go>)
+
+```go
+func (BytesSetter) SetBytes(data []byte)
 ```
 
 Generated from [docs/api](<https://github.com/kitsunium/sdk/blob/main/docs/api>) by tools/genindex.

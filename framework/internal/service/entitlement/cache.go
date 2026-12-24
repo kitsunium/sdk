@@ -494,7 +494,16 @@ func (s *Service) cachedRoster(now time.Time) (roster *coreent.RosterValue, err 
 	}
 	//: Signature first, then the window — the same order, in the same
 	//: function, as the bytes that arrive over HTTPS.
-	return parseBundleAnyAnchor(raw, s.anchors, now)
+	parsed, parseErr := parseBundleAnyAnchor(raw, s.anchors, now)
+	//: Forged, stale, or not a bundle at all.
+	if parseErr != nil {
+		//: Propagate the refusal; these bytes are handed to nobody.
+		return nil, parseErr
+	}
+	//: Authenticated here, so they may be handed on like a fetched bundle.
+	s.keepVerifiedBundle(raw)
+	//: The roster the offline verification acts on.
+	return parsed, nil
 }
 
 // readCappedFile reads a file under the SAME artefact cap the network fetch

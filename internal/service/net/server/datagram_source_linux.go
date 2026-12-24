@@ -2,7 +2,10 @@
 
 package server
 
-import stdnet "net"
+import (
+	stdnet "net"
+	"syscall"
+)
 
 // newDatagramSource returns the batched reader when the socket exposes a raw
 // descriptor, and the portable one otherwise. With gro, the batched reader
@@ -14,7 +17,7 @@ import stdnet "net"
 // — a test double, or a wrapper. Falling back keeps such a socket working
 // instead of failing at the first read.
 func newDatagramSource(pc stdnet.PacketConn, gro bool) datagramSource {
-	raw, ok := pc.(rawConnProvider)
+	raw, ok := pc.(syscall.Conn)
 	//: no raw descriptor means no recvmmsg; the portable path still serves.
 	if !ok {
 		//: the portable floor still serves this socket correctly.
@@ -43,7 +46,7 @@ func newDatagramSource(pc stdnet.PacketConn, gro bool) datagramSource {
 // destination, #972 — a reply can leave from that destination.
 func newDatagramSink(pc stdnet.PacketConn, batched, pinned bool, counters *datagramCounters, onGSOOff func()) datagramSink {
 	var pin *pinWriter
-	raw, hasRaw := pc.(rawConnProvider)
+	raw, hasRaw := pc.(syscall.Conn)
 	//: only a socket whose reads name a destination has a source to pin.
 	if pinned && hasRaw {
 		pin = newPinWriter(pc, raw)

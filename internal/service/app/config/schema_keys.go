@@ -11,7 +11,7 @@ import (
 )
 
 // keySeparator is the one level-separator of the key grammar. It is the same
-// character core/app/validation.JoinField writes, so a default's key and a
+// character core/validation.JoinField writes, so a default's key and a
 // violation's path are literally the same string.
 const keySeparator string = "."
 

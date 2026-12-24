@@ -117,7 +117,7 @@ Success is the process exit status of a command that did what it was asked.
 
 <a name="AmbiguousCommand"></a>
 ```go
-var AmbiguousCommand *errs.Error
+var AmbiguousCommand error
 ```
 
 AmbiguousCommand refuses a command carrying BOTH an Action and sub-commands, where adding a child would silently change what an existing command line means.
@@ -128,7 +128,7 @@ Code `0.2.32.2` · reason `AMBIGUOUS_COMMAND` · public "A command may declare a
 
 <a name="CommandPanicked"></a>
 ```go
-var CommandPanicked *errs.Error
+var CommandPanicked error
 ```
 
 CommandPanicked is returned when an [Action](#Action) panicked. The recovered value and the originating stack travel as fields; the status stays EX\_SOFTWARE (70).
@@ -139,7 +139,7 @@ Code `0.3.62.4` · reason `COMMAND_PANICKED` · public "The command panicked and
 
 <a name="DuplicateCommand"></a>
 ```go
-var DuplicateCommand *errs.Error
+var DuplicateCommand error
 ```
 
 DuplicateCommand refuses two sub-commands of one group sharing a name.
@@ -150,7 +150,7 @@ Code `0.2.32.3` · reason `DUPLICATE_COMMAND` · public "Two sub-commands are de
 
 <a name="HelpWriteFailed"></a>
 ```go
-var HelpWriteFailed *errs.Error
+var HelpWriteFailed error
 ```
 
 HelpWriteFailed is returned when -h asked for the help and the stream it goes to did not take the page — a closed pipe, a full disk. The stream's own error stays matchable beneath it, or rides in a field when it is itself an SDK error, so the code and EX\_IOERR (74) are always this one's. A bad command line keeps its EX\_USAGE even when its help could not be written.
@@ -161,7 +161,7 @@ Code `0.3.62.5` · reason `HELP_WRITE_FAILED` · public "The help could not be w
 
 <a name="InvalidCommand"></a>
 ```go
-var InvalidCommand *errs.Error
+var InvalidCommand error
 ```
 
 InvalidCommand refuses a declaration that could never be reached or could never run: a blank name, a name that would be parsed as a flag, a child with no summary, or neither an Action nor sub-commands.
@@ -172,7 +172,7 @@ Code `0.2.32.1` · reason `INVALID_COMMAND` · public "The command declaration i
 
 <a name="InvalidFlags"></a>
 ```go
-var InvalidFlags *errs.Error
+var InvalidFlags error
 ```
 
 InvalidFlags is returned when package flag refused the vector. EX\_USAGE (64).
@@ -183,7 +183,7 @@ Code `0.3.62.3` · reason `INVALID_FLAGS` · public "The flags for this command 
 
 <a name="MissingCommand"></a>
 ```go
-var MissingCommand *errs.Error
+var MissingCommand error
 ```
 
 MissingCommand is returned when a group is invoked with no sub-command. EX\_USAGE (64).
@@ -194,7 +194,7 @@ Code `0.3.62.2` · reason `MISSING_COMMAND` · public "This command needs a sub-
 
 <a name="ReservedFlag"></a>
 ```go
-var ReservedFlag *errs.Error
+var ReservedFlag error
 ```
 
 ReservedFlag refuses a Binder that bound -h or -help, the two names the SDK answers itself.
@@ -205,7 +205,7 @@ Code `0.2.32.4` · reason `RESERVED_FLAG` · public "The flag names -h and -help
 
 <a name="UnknownCommand"></a>
 ```go
-var UnknownCommand *errs.Error
+var UnknownCommand error
 ```
 
 UnknownCommand is returned when a token names no sub-command of the group it was typed under. EX\_USAGE (64).

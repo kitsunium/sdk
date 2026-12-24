@@ -1,0 +1,93 @@
+{
+  "source": "7458ef6cbb328aed085cbc828423c6221f21e685",
+  "go": "go1.27.5",
+  "os": "linux",
+  "arch": "amd64",
+  "cgo": 0,
+  "casesHash": "0669e2ec68af215c0aac9d3cec5cf1f547e3800287da63b541b43066a363b48a",
+  "registry": {
+    "sha256": "33cb259ad2b3302123a690f5c41cb3d44db096562301fb49b34e19477399fbb8",
+    "entries": 1028
+  },
+  "fixtures": {
+    "files": 2556,
+    "sha256": "d48c93665cd772c05d55ad78500eab832fbeb0d5300476152f1e21b09c6f21a1"
+  },
+  "tests": {
+    "cli-missing": {
+      "test": "TestAProductThatDeclaresAStoreWithoutItsImportIsRefused",
+      "outcome": "pass",
+      "subtests": 0
+    },
+    "tcp-drain": {
+      "test": "TestServeStartsBlocksAndDrains",
+      "outcome": "pass",
+      "subtests": 3
+    },
+    "http-tls": {
+      "test": "TestPlainDialAgainstATLSGroupFails",
+      "outcome": "pass",
+      "subtests": 3
+    },
+    "json-golden": {
+      "test": "TestComplexRTJSONIsGolden",
+      "outcome": "pass",
+      "subtests": 0
+    },
+    "queue-lease": {
+      "test": "TestAnAcknowledgementFromALapsedLeaseIsRefusedAndRemovesNothing",
+      "outcome": "pass",
+      "subtests": 6
+    },
+    "store-journal": {
+      "test": "TestATailIsTornOrDamaged",
+      "outcome": "pass",
+      "subtests": 8
+    },
+    "wire-frame": {
+      "test": "TestAHeaderThenItsEntriesAreTheMessagesBytes",
+      "outcome": "pass",
+      "subtests": 0
+    },
+    "snapshot-v2": {
+      "test": "TestASnapshotMetaOfVersion2IsRead",
+      "outcome": "pass",
+      "subtests": 0
+    },
+    "snapshot-v3": {
+      "test": "TestEveryBitFlippedInAVersion3MetaIsRefused",
+      "outcome": "pass",
+      "subtests": 0
+    },
+    "snapshot-v4": {
+      "test": "TestASnapshotMetaOfVersion4CarriesTheSessions",
+      "outcome": "pass",
+      "subtests": 0
+    },
+    "cluster-election": {
+      "test": "TestClusterElectsReplicatesAndSurvivesLeaderLoss",
+      "outcome": "pass",
+      "subtests": 0
+    },
+    "cluster-partition": {
+      "test": "TestLeaderKilledAgainAfterKillsRestartsAndPartitionsElectsInTime",
+      "outcome": "pass",
+      "subtests": 40
+    },
+    "cluster-storage": {
+      "test": "TestStorageFailureStopsTheNode",
+      "outcome": "pass",
+      "subtests": 0
+    },
+    "cluster-install": {
+      "test": "TestInstallResumesAfterACrashAtPublication",
+      "outcome": "pass",
+      "subtests": 0
+    },
+    "cluster-tcp": {
+      "test": "TestFacadeThreeNodesOverPEMAndDataDirs",
+      "outcome": "pass",
+      "subtests": 0
+    }
+  }
+}

@@ -91,7 +91,7 @@ Format is the name PEM is registered under. It is an untyped constant, so it goe
 
 <a name="MarshalFailed"></a>
 ```go
-var MarshalFailed *errs.Error
+var MarshalFailed error
 ```
 
 MarshalFailed is the sentinel of [CodeMarshalFailed](#CodeMarshalFailed).
@@ -102,7 +102,7 @@ Code `0.3.10.1` · reason `MARSHAL_FAILED` · public "PEM encoding failed"
 
 <a name="SizeExceeded"></a>
 ```go
-var SizeExceeded *errs.Error
+var SizeExceeded error
 ```
 
 SizeExceeded is the sentinel of [CodeSizeExceeded](#CodeSizeExceeded).
@@ -113,7 +113,7 @@ Code `0.3.10.4` · reason `SIZE_EXCEEDED` · public "PEM block exceeds size limi
 
 <a name="UnmarshalFailed"></a>
 ```go
-var UnmarshalFailed *errs.Error
+var UnmarshalFailed error
 ```
 
 UnmarshalFailed is the sentinel of [CodeUnmarshalFailed](#CodeUnmarshalFailed).
@@ -124,7 +124,7 @@ Code `0.3.10.2` · reason `UNMARSHAL_FAILED` · public "PEM decoding failed"
 
 <a name="ValueInvalid"></a>
 ```go
-var ValueInvalid *errs.Error
+var ValueInvalid error
 ```
 
 ValueInvalid is the sentinel of [CodeValueInvalid](#CodeValueInvalid).

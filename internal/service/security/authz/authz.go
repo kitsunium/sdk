@@ -133,7 +133,7 @@ func causeCode(cause error) string {
 
 // Must unwraps a constructor pair for a package-level var, panicking on error.
 //
-// It is the same shape internal/service/app/validation ships, and for the same
+// It is the same shape internal/service/validation ships, and for the same
 // reason: a policy is built once at start-up, and a misconfiguration there is
 // a programming fault that must stop the process rather than be handled per
 // request. Never call it on data read at run time — that turns a bad

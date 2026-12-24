@@ -33,7 +33,7 @@ func Test_newMultiReader(t *testing.T) {
 	runCase := func(t *testing.T, c tc) {
 		t.Helper()
 		var pc stdnet.PacketConn
-		var provider rawConnProvider = brokenRawConn{}
+		var provider syscall.Conn = brokenRawConn{}
 		if !c.broken {
 			receiver, _ := udpPair(t)
 			pc, provider = receiver, receiver

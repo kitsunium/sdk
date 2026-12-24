@@ -294,7 +294,7 @@ Format is the name BSON is registered under. It is an untyped constant, so it go
 
 <a name="DepthExceeded"></a>
 ```go
-var DepthExceeded *errs.Error
+var DepthExceeded error
 ```
 
 DepthExceeded marks nesting past 100 levels.
@@ -305,7 +305,7 @@ Code `0.3.36.4` · reason `DEPTH_EXCEEDED` · public "BSON nesting depth exceeds
 
 <a name="MarshalFailed"></a>
 ```go
-var MarshalFailed *errs.Error
+var MarshalFailed error
 ```
 
 MarshalFailed marks a value Marshal or Append cannot encode.
@@ -323,7 +323,7 @@ NilObjectID is the zero ObjectID.
 
 <a name="SizeExceeded"></a>
 ```go
-var SizeExceeded *errs.Error
+var SizeExceeded error
 ```
 
 SizeExceeded marks an Unmarshal input past 10 MiB.
@@ -334,7 +334,7 @@ Code `0.3.36.3` · reason `SIZE_EXCEEDED` · public "BSON input exceeds size lim
 
 <a name="UnmarshalFailed"></a>
 ```go
-var UnmarshalFailed *errs.Error
+var UnmarshalFailed error
 ```
 
 UnmarshalFailed marks input Unmarshal refuses.
@@ -345,7 +345,7 @@ Code `0.3.36.2` · reason `BSON_UNMARSHAL_FAILED` · public "BSON decoding faile
 
 <a name="ValueInvalid"></a>
 ```go
-var ValueInvalid *errs.Error
+var ValueInvalid error
 ```
 
 ValueInvalid marks a value type's constructor or parser refusing its input.

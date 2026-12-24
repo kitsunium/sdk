@@ -1,0 +1,180 @@
+{
+  "format": "sdk.api/v1",
+  "module": "github.com/kitsunium/sdk/pkg/v1/probe",
+  "dir": "pkg/v1/probe",
+  "cells": [
+    "linux/amd64",
+    "linux/arm64",
+    "linux/386",
+    "linux/arm",
+    "darwin/arm64",
+    "windows/amd64",
+    "freebsd/amd64",
+    "openbsd/amd64",
+    "netbsd/amd64",
+    "dragonfly/amd64",
+    "illumos/amd64",
+    "solaris/amd64"
+  ],
+  "packages": [
+    {
+      "path": "github.com/kitsunium/sdk/pkg/v1/probe",
+      "name": "probe",
+      "dir": ".",
+      "layer": "public",
+      "family": "root",
+      "doc": "Package probe connects readiness and liveness callbacks to a registry selected by the caller.\n"
+    }
+  ],
+  "symbols": [
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/probe.Check",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/probe",
+      "name": "Check",
+      "spelled": "corehealth.Check",
+      "canonical": "github.com/kitsunium/sdk/internal/core/probe.Check",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/probe.Check",
+      "doc": "Check is the public alias for the ctx-aware body of a startup or readiness\ncheck. It is the shape a dependency call has.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/probe.CheckPanicked",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/probe",
+      "name": "CheckPanicked",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/probe.CheckPanicked",
+      "code": {
+        "value": "0.2.29.4",
+        "reason": "CHECK_PANICKED",
+        "public": "The health check panicked and was recovered"
+      },
+      "doc": "CheckPanicked is the failure of a check whose body panicked. It was\nrecovered; the panic value travels as a field and never reaches a body.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/probe.DuplicateCheck",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/probe",
+      "name": "DuplicateCheck",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/probe.DuplicateCheck",
+      "code": {
+        "value": "0.2.29.2",
+        "reason": "DUPLICATE_CHECK",
+        "public": "A health check is already registered under that name"
+      },
+      "doc": "DuplicateCheck is returned by an Add whose name is already registered\non that probe. The namespace is per probe, so the same name may appear\nonce on readiness and once on liveness.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/probe.InvalidCheck",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/probe",
+      "name": "InvalidCheck",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/probe.InvalidCheck",
+      "code": {
+        "value": "0.2.29.1",
+        "reason": "INVALID_CHECK",
+        "public": "The health check is not runnable and was refused"
+      },
+      "doc": "InvalidCheck is returned by every Add for a check that could never run\n— an empty Name or a nil Check. The \"missing\" field names which.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/probe.LivenessCheck",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/probe",
+      "name": "LivenessCheck",
+      "spelled": "corehealth.LivenessCheckValue",
+      "canonical": "github.com/kitsunium/sdk/internal/core/probe.LivenessCheckValue",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/probe.LivenessCheckValue",
+      "doc": "LivenessCheck is the public alias for process-local evidence that the\nprocess is not irrecoverable.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/probe.ReadinessCheck",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/probe",
+      "name": "ReadinessCheck",
+      "spelled": "corehealth.ReadinessCheckValue",
+      "canonical": "github.com/kitsunium/sdk/internal/core/probe.ReadinessCheckValue",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/probe.ReadinessCheckValue",
+      "doc": "ReadinessCheck is the public alias for a check that gates routing. Every\ndependency check belongs here.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/probe.Register",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/probe",
+      "name": "Register",
+      "spelled": "func(registry Registry, name string, ready Check, live SelfCheck) error",
+      "canonical": "func(registry github.com/kitsunium/sdk/pkg/v1/probe.Registry, name string, ready github.com/kitsunium/sdk/pkg/v1/probe.Check, live github.com/kitsunium/sdk/pkg/v1/probe.SelfCheck) error",
+      "doc": "Register attaches readiness first, then liveness under the same name.\nA refusal stops registration. A readiness check already accepted by\nthe registry stays registered if it refuses liveness.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/probe.Registry",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/probe",
+      "name": "Registry",
+      "spelled": "corehealth.Registry",
+      "canonical": "github.com/kitsunium/sdk/internal/core/probe.Registry",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/probe.Registry",
+      "doc": "Registry is the minimal destination of a readiness and liveness pair.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/probe.SelfCheck",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/probe",
+      "name": "SelfCheck",
+      "spelled": "corehealth.SelfCheck",
+      "canonical": "github.com/kitsunium/sdk/internal/core/probe.SelfCheck",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/probe.SelfCheck",
+      "doc": "SelfCheck is the public alias for the body of a LIVENESS check. It takes no\ncontext, which is what keeps a dependency call out of the probe that\nrestarts the process.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/probe.UnknownProbe",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/probe",
+      "name": "UnknownProbe",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/probe.UnknownProbe",
+      "code": {
+        "value": "0.2.29.3",
+        "reason": "UNKNOWN_PROBE",
+        "public": "The requested health probe does not exist"
+      },
+      "doc": "UnknownProbe is carried by a report for a Probe value the SDK never\nmints, including the zero value.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    }
+  ]
+}

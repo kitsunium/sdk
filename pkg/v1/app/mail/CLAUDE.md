@@ -11,7 +11,7 @@ ADR 0160), and the constructors —
 the envelope without a transport. The durable outbox (ADR 0111, ADR 0141) is NOT here: it is
 `pkg/v1/app/mail/spool`, so a program that only composes and sends links no
 queue, no filesystem engine and no SQL port — `go list -deps` of this package
-names none of `data/queue`, `data/vfs`, `data/sql` or `app/id`.
+names none of `data/queue`, `data/vfs`, `data/sql` or `id`.
 
 Consumer-facing prose lives in the package doc comment in `doc.go`, which kit
 writes from `design/app/mail.yaml`, and reaches `README.md` through `docs/api`

@@ -415,7 +415,7 @@ func TestASetThatCanVerifyNothingIsRefused(t *testing.T) {
 	}
 	//: the Private half is the actionable one: a kid-less key is one key.
 	_, err := svctoken.NewSetVerifier(jwk.NewSet(ecJWK(t, &signing.PublicKey, "")), laxConfig())
-	if private := errs.PrivateOf(err); !strings.Contains(private, "NewVerifierFromJWK") {
+	if private, _ := errs.PrivateOf(err); !strings.Contains(private, "NewVerifierFromJWK") {
 		t.Fatalf("a kid-less set: Private = %q, want it to name NewVerifierFromJWK", private)
 	}
 	//: one usable member among unusable ones — one of them under its own kid.

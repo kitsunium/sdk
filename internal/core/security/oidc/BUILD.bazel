@@ -1,0 +1,53 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+package(default_visibility = ["//internal/core:core_consumers"])
+
+go_library(
+    name = "oidc",
+    srcs = [
+        "client_auth.go",
+        "doc.go",
+        "endpoints_value.go",
+        "gen_codes.go",
+        "tokens_value.go",
+    ],
+    importpath = "github.com/kitsunium/sdk/internal/core/security/oidc",
+    visibility = [
+        "//:__subpackages__",
+        "//internal/core:core_consumers",
+    ],
+    deps = [
+        "//internal/core/security/secret",
+        "//internal/kernel/errs",
+    ],
+)
+
+alias(
+    name = "go_default_library",
+    actual = ":oidc",
+    visibility = [
+        "//:__subpackages__",
+        "//internal/core:core_consumers",
+    ],
+)
+
+go_test(
+    name = "oidc_test",
+    size = "small",
+    srcs = [
+        "gen_api_test.go",
+        "oidc_external_test.go",
+    ],
+    deps = [
+        ":oidc",
+        "//internal/core/security/secret",
+        "//internal/kernel/errs",
+    ],
+)
+
+# audit_srcs ships this package's .go files to the //internal/kernel/errs AST audit.
+filegroup(
+    name = "audit_srcs",
+    srcs = glob(["*.go"]),
+    visibility = ["//:__pkg__"],
+)

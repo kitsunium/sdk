@@ -898,6 +898,10 @@ this is defence against a future edit and **not** a fix for a panic anything can
 currently produce, which is stated here and in the field's own comment so
 nobody inherits a claim nothing can reproduce.
 
+*Since 2026-12-24* the four families return their concrete type and `bindJWK`
+converts through `asVerifyingKey`, so a refusal is a nil interface. The test below
+is now `TestABindRefusalIsANilInterface` and pins that.
+
 ### 16.6 The three guards this campaign added
 
 **`TestSetVerificationDoesNotRederiveTheKey`** (`jwkbind_alloc_internal_test.go`,

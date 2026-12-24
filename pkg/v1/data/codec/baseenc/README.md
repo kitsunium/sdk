@@ -147,7 +147,7 @@ Hex is lower-case hexadecimal.
 
 <a name="DecodeFailed"></a>
 ```go
-var DecodeFailed *errs.Error
+var DecodeFailed error
 ```
 
 DecodeFailed is the sentinel of [CodeDecodeFailed](#CodeDecodeFailed).
@@ -158,7 +158,7 @@ Code `0.3.24.3` · reason `BASE_ENC_DECODE_FAILED` · public "base-N decoding fa
 
 <a name="MarshalFailed"></a>
 ```go
-var MarshalFailed *errs.Error
+var MarshalFailed error
 ```
 
 MarshalFailed is the sentinel of [CodeMarshalFailed](#CodeMarshalFailed).
@@ -169,7 +169,7 @@ Code `0.3.24.1` · reason `BASE_ENC_MARSHAL_FAILED` · public "base-N encoding f
 
 <a name="SizeExceeded"></a>
 ```go
-var SizeExceeded *errs.Error
+var SizeExceeded error
 ```
 
 SizeExceeded is the sentinel of [CodeSizeExceeded](#CodeSizeExceeded).
@@ -180,7 +180,7 @@ Code `0.3.24.4` · reason `SIZE_EXCEEDED` · public "base-N input exceeds size l
 
 <a name="UnmarshalFailed"></a>
 ```go
-var UnmarshalFailed *errs.Error
+var UnmarshalFailed error
 ```
 
 UnmarshalFailed is the sentinel of [CodeUnmarshalFailed](#CodeUnmarshalFailed).

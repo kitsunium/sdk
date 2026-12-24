@@ -13,6 +13,7 @@ Go SDK providing a normed, performant toolbox for downstream applications: the m
 | `secret` | security | A `Value` no rendering writes down; versioned stores (memory, environment, sealed file), a keyring and a rotator; one key per subject, destroyed to erase | 0096, 0142 |
 | `redact` | security | Display redaction of values, JSON, text and log attributes — names, declared fields, URL credentials — within an exact byte bound | 0101 |
 | `token` | security | JWT over JWS Compact and PASETO v4.public; the algorithm is bound by the constructor, never read from the token | 0042 |
+| `oidc` | security | An OpenID Connect client: discovery held to its issuer, the authorization code flow with PKCE S256 only, ID tokens under a configured algorithm, a key cache refreshed at most once per window, and a `Flow` that consumes each sign-in once through a `session` store | 0270 |
 | `session` | security | Server-side sessions: a self-redacting 256-bit identifier, memory and file stores (the file store's directory audited for a planted link, then held, so nothing is read or locked through one), absolute and sliding expiry, `Regenerate` the only login | 0045, 0073 |
 | `authz` | security | RBAC and ABAC with no policy language; abstention is the zero verdict, deny-overrides the one combiner | 0057 |
 | `net` | net | TLS/mTLS identities, the guarded outbound client, the server engine and its drain signal — an address another process holds refused at Start, shared only on `ShareAddress` —, SSE, WebSocket (RFC 6455) and a static file tree; an opt-in plaintext loop engine (io_uring, epoll, kqueue — `auto`'s on darwin and the BSDs —, portable) entered by `Group.HandleLoop` (`Shards(0)` one `SO_REUSEPORT` listener per loop; a loop pinned to a CPU, `SO_INCOMING_CPU`, `TCP_NOTSENT_LOWAT`; a slab budget derived from the cgroup allowance and given back when idle), the engine chosen by the handler's type and every group option judged by its kind, the operator's switches that only lower it (`KITSUNIUM_NET_ENGINE`, `KITSUNIUM_NET_DISABLE`) and a `State` that lists what the server runs without, and its restricted HTTP/1.1 profile, `net/http1`, with the links of a chain — routing, Bearer, response fields, an access log — judging one canonical target, loop middlewares (`UseLoop`) checked to forward every callback, `LoopsAuto` and a drain that stops the routing first and serves the listen queue, and datagrams read with UDP GRO and replies batched with `sendmmsg` and GSO on request (`BatchReplies`), or served on the loop engine (`PacketGroup.HandleLoop`: io_uring's multishot RECVMSG, the batched reader as its epoll lane), and an HTTP/2 codec on bytes (`net/http2`), the frame layer, HPACK and one connection's state machine, the loop's sibling profile (ADR 0221); a connection's copies reaching the socket's own, a wildcard datagram socket naming each datagram's destination and replying from it, the PROXY protocol of a trusted balancer, gzip response compression with static sidecars, datagram shards steered by a cBPF program, HTTP/2 beside HTTP/1.1 on that loop (`net/http2`, h2c by prior knowledge, a connection's first bytes choosing the version) | 0029, 0043, 0047, 0069, 0130, 0186, 0187, 0188, 0189, 0191, 0192, 0196, 0199, 0200, 0201, 0202, 0221, 0222 |
@@ -52,7 +53,7 @@ Go SDK providing a normed, performant toolbox for downstream applications: the m
 | `gate` | framework (ADR 0158) | Whether an invocation is subject to the check: a policy value and a decision that performs nothing | 0080 |
 | `git` | framework (ADR 0158) | What a branch changed and what a working tree is at, through hardened git invocations; it degrades, never empties | 0076, 0087, 0100 |
 
-**Repository**: `github.com/kitsunium/sdk` · **Modules**: the root (the framework), `…/internal`, one `…/pkg/v1/<family>` per family, and the vendor modules (ADR 0171) · **Go**: 1.27.4 (pinned in `MODULE.bazel`)
+**Repository**: `github.com/kitsunium/sdk` · **Modules**: the root (the framework), `…/internal`, one `…/pkg/v1/<family>` per family, and the vendor modules (ADR 0171) · **Go**: 1.27.5 (pinned in `MODULE.bazel`)
 
 ## Architecture at a glance
 
@@ -68,9 +69,10 @@ internal/
 ├── core/          domain interfaces + domain values — each package by its path
 │                  crypto, crypto/key/jwk, net, net/http2,
 │                  proc, proc/bpf, proc/dbus, proc/ipc, proc/ipc/rpc, proc/service,
-│                  app/{cli, config, consensus, events, forward, health, i18n, id,
-│                       lifecycle, lock, mail, mail/spool, resilience,
-│                       scheduler, statemachine, validation, view},
+│                  backoff, events, id, lock, probe, schedule, transition, validation,
+│                  app/{cli, config, consensus, forward, health, i18n,
+│                       lifecycle, mail, mail/spool, resilience,
+│                       scheduler, statemachine, view},
 │                  data/{cache, codec, codec/scratch,
 │                        codec/{asn1, baseenc, bson, cbor, csv, flatbuffers,
 │                               form, jcs, json, jsonpatch, jsonschema,
@@ -83,7 +85,7 @@ internal/
 │                           logger/sink/{console, file, syslog},
 │                           logger/writer/{journald, nettransport, otlpjson, rotfile},
 │                           metrics, otel, profiling, trace},
-│                  security/{authz, redact, secret, session, token}
+│                  security/{authz, oidc, redact, secret, session, token}
 └── service/       concrete implementations — continued in NOTES.md
 ```
 

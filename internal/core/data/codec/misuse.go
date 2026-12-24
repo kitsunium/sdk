@@ -19,7 +19,7 @@ const (
 // CheckTarget refuses v as the target of an Unmarshal or a Decode unless it
 // is a non-nil pointer: TargetInvalid, its "target" field naming v's type,
 // "nil" for an untyped nil. Every codec calls it before reading a byte
-// (#1101) — bson also takes a non-nil map, flatbuffers a BytesAcceptor that
+// (#1101) — bson also takes a non-nil map, flatbuffers a BytesSetter that
 // is not a pointer —, so a programmer's error is never reported as corrupt
 // input. It allocates only when it refuses.
 func CheckTarget(v any) error {

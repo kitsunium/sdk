@@ -5,7 +5,7 @@ import "errors"
 // CodeOf walks the chain and returns the deepest *Error's typed Code.
 func CodeOf(err error) (c Code, ok bool) {
 	//: reuse the shared traversal helper.
-	deepest := deepestError(err)
+	deepest := Origin(err)
 	//: absence path → zero pair by contract.
 	if deepest == nil {
 		//: no *Error in the chain; surface the documented zero pair.
@@ -18,7 +18,7 @@ func CodeOf(err error) (c Code, ok bool) {
 // ReasonOf walks the Unwrap chain and returns the deepest *Error.Reason.
 func ReasonOf(err error) (reason string, ok bool) {
 	//: reuse the shared traversal helper.
-	deepest := deepestError(err)
+	deepest := Origin(err)
 	//: absence path → empty pair.
 	if deepest == nil {
 		//: caller's response to absence is to fall back to defaults.
@@ -29,33 +29,37 @@ func ReasonOf(err error) (reason string, ok bool) {
 }
 
 // PublicOf walks the Unwrap chain and returns the deepest *Error.Public,
-// or "" when no *Error is present in the chain.
-func PublicOf(err error) string {
+// or ("", false) when no *Error is present in the chain. A present
+// *Error always carries a non-empty Public, so ok is true exactly when
+// public is not empty.
+func PublicOf(err error) (public string, ok bool) {
 	//: reuse the shared traversal helper.
-	deepest := deepestError(err)
-	//: absence path → empty wire-safe default.
+	deepest := Origin(err)
+	//: absence path → empty pair, as ReasonOf.
 	if deepest == nil {
 		//: no *Error means nothing to surface publicly.
-		return ""
+		return "", false
 	}
 	//: hand back the deepest Public.
-	return deepest.public
+	return deepest.public, true
 }
 
 // PrivateOf walks the chain and returns the deepest *Error.Private,
-// or "" when no *Error is present in the chain.
+// or ("", false) when no *Error is present in the chain. A present
+// *Error always carries a non-empty Private, so ok is true exactly when
+// private is not empty.
 // DIAGNOSTIC-ONLY: never expose in HTTP/gRPC responses or any user-facing
 // surface. Intended for operator tooling and log correlation.
-func PrivateOf(err error) string {
+func PrivateOf(err error) (private string, ok bool) {
 	//: reuse the shared traversal helper.
-	deepest := deepestError(err)
-	//: absence path → empty string.
+	deepest := Origin(err)
+	//: absence path → empty pair, as ReasonOf.
 	if deepest == nil {
 		//: diagnostic accessor stays empty when there is nothing to diagnose.
-		return ""
+		return "", false
 	}
 	//: hand back the diagnostic string to the operator tool.
-	return deepest.private
+	return deepest.private, true
 }
 
 // FieldsOf collects the FieldValues attached to every *Error along the
@@ -76,7 +80,7 @@ func FieldsOf(err error) []FieldValue {
 // HTTPStatusOf walks the chain and returns the deepest *Error.HTTPStatus().
 func HTTPStatusOf(err error) int {
 	//: reuse the shared traversal helper.
-	deepest := deepestError(err)
+	deepest := Origin(err)
 	//: absence path → safe default 500.
 	if deepest == nil {
 		//: keep the wire behaviour predictable even when no *Error is present.
@@ -89,7 +93,7 @@ func HTTPStatusOf(err error) int {
 // ExitCodeOf walks the chain and returns the deepest *Error.ExitCode().
 func ExitCodeOf(err error) int {
 	//: reuse the shared traversal helper.
-	deepest := deepestError(err)
+	deepest := Origin(err)
 	//: absence path → default 70 (EX_SOFTWARE).
 	if deepest == nil {
 		//: keep the CLI behaviour predictable even when no *Error is present.
@@ -124,26 +128,33 @@ func HasReason(err error, reason string) bool {
 	return false
 }
 
-// deepestError walks err via errors.As and returns the innermost *Error.
-// Unexported because only the public accessors should use it.
-func deepestError(err error) *Error {
+// Origin returns the deepest SDK error on the first branch matched by
+// errors.AsType, or nil when no SDK error is present.
+func Origin(err error) *Error {
 	var deepest *Error
-	//: walk by unwrapping, remembering the most recent *Error we saw.
-	cursor := err
-	//: iterate every level of the chain.
-	for cursor != nil {
-		//: extract the *Error sitting at this level.
-		layer, ok := errors.AsType[*Error](cursor)
-		//: stop as soon as there is no longer an *Error below us.
-		if !ok {
-			//: break out — "deepest" is whatever we already captured.
+	//: retain the deepest SDK layer reached through foreign wrappers.
+	for err != nil {
+		var layer *Error
+		switch current := err.(type) {
+		case *Error:
+			layer = current
+		case interface{ As(any) bool }:
+			//: custom As takes priority over Unwrap, even on a single cause.
+			layer, _ = errors.AsType[*Error](err)
+		case interface{ Unwrap() error }:
+			err = current.Unwrap()
+			continue
+		default:
+			//: leave joined errors and their traversal order to the standard library.
+			layer, _ = errors.AsType[*Error](err)
+		}
+		//: an interface may match *Error while carrying a nil pointer.
+		if layer == nil {
 			break
 		}
-		//: remember this layer; a deeper one may replace it next iteration.
 		deepest = layer
-		//: descend past this *Error via its explicit wrapped field.
-		cursor = layer.source
+		err = layer.source
 	}
-	//: hand back the deepest *Error we saw, or nil.
+	//: absence is reported by the caller's ok result.
 	return deepest
 }

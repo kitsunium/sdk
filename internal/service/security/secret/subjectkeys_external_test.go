@@ -403,7 +403,8 @@ func TestSubjectKeysRefuseAMalformedSubject(t *testing.T) {
 		if !errs.HasCode(err, coresecret.CodeInvalidSubject) {
 			t.Fatalf("verdict = %v, want InvalidSubject", err)
 		}
-		if strings.Contains(err.Error()+errs.PrivateOf(err)+fieldText(err), identity) {
+		private, _ := errs.PrivateOf(err)
+		if strings.Contains(err.Error()+private+fieldText(err), identity) {
 			t.Fatal("the refusal repeats the identity it refused")
 		}
 	}

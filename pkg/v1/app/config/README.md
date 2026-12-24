@@ -87,7 +87,7 @@ A message never contains the value that was refused. A configuration value is ro
 
 A schema that contradicts itself — a default outside the bounds it also declares, a key naming no field of the type, the same key twice, a key both required and defaulted — is refused by [NewSchema](#NewSchema) with SchemaInvalid, before any source is read. A schema that declares nothing is legitimate and accepts (and still refuses an unknown key).
 
-[SchemaSpec](#SchemaSpec).Rule and [Schema](#Schema).Check speak in the vocabulary of pkg/v1/app/validation: a rule is a validation.Constraint and a report is a validation.Report. They are the same types, not converted ones — this domain composes that engine rather than reimplementing it, and a rule written for an HTTP body is the same value here. The schema describes the SHAPE (which keys, required or not, and what they default to); the constraints on a VALUE stay where they already are.
+[SchemaSpec](#SchemaSpec).Rule and [Schema](#Schema).Check speak in the vocabulary of pkg/v1/validation: a rule is a validation.Constraint and a report is a validation.Report. They are the same types, not converted ones — this domain composes that engine rather than reimplementing it, and a rule written for an HTTP body is the same value here. The schema describes the SHAPE (which keys, required or not, and what they default to); the constraints on a VALUE stay where they already are.
 
 ### Where each value came from
 
@@ -175,7 +175,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/app/config.LayerSource`
 
 <a name="DecodeFailed"></a>
 ```go
-var DecodeFailed *errs.Error
+var DecodeFailed error
 ```
 
 DecodeFailed is returned when the merged config cannot decode into the target.
@@ -186,7 +186,7 @@ Code `0.2.10.2` · reason `CONFIG_DECODE_FAILED` · public "The configuration co
 
 <a name="KeyMissing"></a>
 ```go
-var KeyMissing *errs.Error
+var KeyMissing error
 ```
 
 KeyMissing is returned by LoadSchema when the schema requires keys no source supplied. Its fields name every one of them.
@@ -197,7 +197,7 @@ Code `0.2.10.6` · reason `CONFIG_KEY_MISSING` · public "The configuration is m
 
 <a name="SchemaInvalid"></a>
 ```go
-var SchemaInvalid *errs.Error
+var SchemaInvalid error
 ```
 
 SchemaInvalid is returned by NewSchema when the schema contradicts the type it describes, or itself. It is never a load outcome.
@@ -208,7 +208,7 @@ Code `0.2.10.5` · reason `CONFIG_SCHEMA_INVALID` · public "The configuration s
 
 <a name="SourceFailed"></a>
 ```go
-var SourceFailed *errs.Error
+var SourceFailed error
 ```
 
 SourceFailed is returned when a source cannot be read.
@@ -219,7 +219,7 @@ Code `0.2.10.1` · reason `CONFIG_SOURCE_FAILED` · public "A configuration sour
 
 <a name="UnknownKey"></a>
 ```go
-var UnknownKey *errs.Error
+var UnknownKey error
 ```
 
 UnknownKey is returned by LoadSchema when a source supplied keys the target type cannot address and the schema did not opt out.
@@ -230,7 +230,7 @@ Code `0.2.10.7` · reason `CONFIG_UNKNOWN_KEY` · public "The configuration carr
 
 <a name="ValidationFailed"></a>
 ```go
-var ValidationFailed *errs.Error
+var ValidationFailed error
 ```
 
 ValidationFailed is returned when the decoded config fails Validate().
@@ -241,7 +241,7 @@ Code `0.2.10.3` · reason `CONFIG_VALIDATION_FAILED` · public "The configuratio
 
 <a name="WatchFailed"></a>
 ```go
-var WatchFailed *errs.Error
+var WatchFailed error
 ```
 
 WatchFailed is returned when the watcher cannot observe its source.
@@ -355,7 +355,7 @@ Default is an alias of `github.com/kitsunium/sdk/internal/core/app/config.Declar
 ```go
 type Default struct {
 	// Key is the operator's key, in the dotted grammar
-	// core/app/validation.JoinField produces — "database.max_conns", never
+	// core/validation.JoinField produces — "database.max_conns", never
 	// "MaxConns". A segment is one level of nesting in the merged map, so the
 	// key an author declares here, the key an operator writes in a TOML table,
 	// and the path a violation reports are the SAME string. That is the whole
@@ -549,7 +549,7 @@ type SchemaSpec[T any] struct {
 	// express "all of these, but stop at the first" the way the real
 	// combinators can. Pass validation.All(a, b) for several.
 	//
-	// A rule reports at core/app/validation.RootPath when no single key is at
+	// A rule reports at core/validation.RootPath when no single key is at
 	// fault, which is exactly what the grammar reserves the root for.
 	Rule             corevalidation.Constraint[T]
 }

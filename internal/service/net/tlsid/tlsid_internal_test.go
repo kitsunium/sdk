@@ -137,8 +137,9 @@ func Test_wrapMaterial(t *testing.T) {
 		}
 		//: the public message stays the domain's own; it must not become the
 		//: filesystem's.
-		if c.cause != nil && strings.Contains(errs.PublicOf(err), c.cause.Error()) {
-			t.Errorf("the public message leaked the OS error: %q", errs.PublicOf(err))
+		publicText, _ := errs.PublicOf(err)
+		if c.cause != nil && strings.Contains(publicText, c.cause.Error()) {
+			t.Errorf("the public message leaked the OS error: %q", publicText)
 		}
 	}
 	for _, c := range tests {

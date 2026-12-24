@@ -340,7 +340,7 @@ func TestNoPublicMessageDescribesInfrastructure(t *testing.T) {
 	}
 	banned := []string{"password", "host=", "://", "SELECT", "INSERT", "dsn"}
 	for _, sentinel := range sentinels {
-		public := errs.PublicOf(sentinel)
+		public, _ := errs.PublicOf(sentinel)
 		for _, word := range banned {
 			if containsFold(public, word) {
 				t.Fatalf("Public %q contains %q — a wire-safe message must not describe infrastructure", public, word)

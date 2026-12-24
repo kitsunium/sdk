@@ -223,7 +223,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/app/health.StatusUnheal
 
 <a name="AskMisconfigured"></a>
 ```go
-var AskMisconfigured *errs.Error
+var AskMisconfigured error
 ```
 
 AskMisconfigured refuses an Ask no answer could satisfy — an address with no usable port, a path that is not absolute, a negative timeout — before anything is dialled. The "argument" field names which.
@@ -234,7 +234,7 @@ Code `0.3.59.7` · reason `ASK_MISCONFIGURED` · public "The readiness probe was
 
 <a name="AskNotReady"></a>
 ```go
-var AskNotReady *errs.Error
+var AskNotReady error
 ```
 
 AskNotReady reports an Ask the process answered with a status other than 200 — a redirect included, since none is followed. The "status" field carries it; the body never does.
@@ -245,7 +245,7 @@ Code `0.3.59.10` · reason `ASK_NOT_READY` · public "The process answered that 
 
 <a name="AskTimeout"></a>
 ```go
-var AskTimeout *errs.Error
+var AskTimeout error
 ```
 
 AskTimeout reports an Ask with no answer when its budget, or the caller's context, ended. A caller's own context error stays in the chain, so errors.Is answers context.Canceled or DeadlineExceeded too.
@@ -256,7 +256,7 @@ Code `0.3.59.9` · reason `ASK_TIMEOUT` · public "The process did not answer th
 
 <a name="AskUnreachable"></a>
 ```go
-var AskUnreachable *errs.Error
+var AskUnreachable error
 ```
 
 AskUnreachable reports an Ask the process never answered because the connection or the request failed; the transport's error is the cause.
@@ -267,7 +267,7 @@ Code `0.3.59.8` · reason `ASK_UNREACHABLE` · public "The process could not be 
 
 <a name="CheckFailed"></a>
 ```go
-var CheckFailed *errs.Error
+var CheckFailed error
 ```
 
 CheckFailed is the identity a PLAIN error from a check is given. An error that already carries an SDK Code keeps its own.
@@ -278,18 +278,18 @@ Code `0.3.59.1` · reason `CHECK_FAILED` · public "A health check reported a fa
 
 <a name="CheckPanicked"></a>
 ```go
-var CheckPanicked *errs.Error
+var CheckPanicked error
 ```
 
 CheckPanicked is the failure of a check whose body panicked. It was recovered; the panic value travels as a field and never reaches a body.
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/health.CheckPanicked`.
+Initialised with `github.com/kitsunium/sdk/internal/core/probe.CheckPanicked`.
 
 Code `0.2.29.4` · reason `CHECK_PANICKED` · public "The health check panicked and was recovered"
 
 <a name="CheckTimeout"></a>
 ```go
-var CheckTimeout *errs.Error
+var CheckTimeout error
 ```
 
 CheckTimeout reports a check that had not answered when its budget expired. A failure, not an unknown — Result.TimedOut is what distinguishes it.
@@ -300,7 +300,7 @@ Code `0.3.59.2` · reason `CHECK_TIMEOUT` · public "A health check did not answ
 
 <a name="Draining"></a>
 ```go
-var Draining *errs.Error
+var Draining error
 ```
 
 Draining is the synthetic result of a readiness probe answered after Drain. No readiness check was run, and no later probe will say anything else.
@@ -311,29 +311,29 @@ Code `0.3.59.5` · reason `DRAINING` · public "The process is shutting down and
 
 <a name="DuplicateCheck"></a>
 ```go
-var DuplicateCheck *errs.Error
+var DuplicateCheck error
 ```
 
 DuplicateCheck is returned by an Add whose name is already registered on that probe. The namespace is per probe, so the same name may appear once on readiness and once on liveness.
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/health.DuplicateCheck`.
+Initialised with `github.com/kitsunium/sdk/internal/core/probe.DuplicateCheck`.
 
 Code `0.2.29.2` · reason `DUPLICATE_CHECK` · public "A health check is already registered under that name"
 
 <a name="InvalidCheck"></a>
 ```go
-var InvalidCheck *errs.Error
+var InvalidCheck error
 ```
 
 InvalidCheck is returned by every Add for a check that could never run — an empty Name or a nil Check. The "missing" field names which.
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/health.InvalidCheck`.
+Initialised with `github.com/kitsunium/sdk/internal/core/probe.InvalidCheck`.
 
 Code `0.2.29.1` · reason `INVALID_CHECK` · public "The health check is not runnable and was refused"
 
 <a name="NotifyFailed"></a>
 ```go
-var NotifyFailed *errs.Error
+var NotifyFailed error
 ```
 
 NotifyFailed reaches Config.OnNotifyError when an opt-in sd\_notify datagram could not be delivered.
@@ -344,7 +344,7 @@ Code `0.3.59.6` · reason `NOTIFY_FAILED` · public "The readiness notification 
 
 <a name="StaleCacheWindow"></a>
 ```go
-var StaleCacheWindow *errs.Error
+var StaleCacheWindow error
 ```
 
 StaleCacheWindow is returned by AddReadiness for a MaxAge above MaxCacheAge.
@@ -355,7 +355,7 @@ Code `0.3.59.3` · reason `STALE_CACHE_WINDOW` · public "The health check cache
 
 <a name="StartupPending"></a>
 ```go
-var StartupPending *errs.Error
+var StartupPending error
 ```
 
 StartupPending is the synthetic result of a readiness probe answered while the process is still starting. No readiness check was run.
@@ -366,12 +366,12 @@ Code `0.3.59.4` · reason `STARTUP_PENDING` · public "The process is still star
 
 <a name="UnknownProbe"></a>
 ```go
-var UnknownProbe *errs.Error
+var UnknownProbe error
 ```
 
 UnknownProbe is carried by a report for a Probe value the SDK never mints, including the zero value.
 
-Initialised with `github.com/kitsunium/sdk/internal/core/app/health.UnknownProbe`.
+Initialised with `github.com/kitsunium/sdk/internal/core/probe.UnknownProbe`.
 
 Code `0.2.29.3` · reason `UNKNOWN_PROBE` · public "The requested health probe does not exist"
 
@@ -480,10 +480,10 @@ type AskConfig struct {
 Check is the public alias for the ctx-aware body of a startup or readiness check. It is the shape a dependency call has.
 
 ```go
-type Check = corehealth.Check
+type Check = coreprobe.Check
 ```
 
-Check is an alias of `github.com/kitsunium/sdk/internal/core/app/health.Check`, declared as:
+Check is an alias of `github.com/kitsunium/sdk/internal/core/probe.Check`, declared as:
 
 ```go
 type Check func(ctx context.Context) error
@@ -612,8 +612,8 @@ type Health interface {
 	// over the readiness namespace.
 	AddReadiness(check ReadinessCheckValue) error
 	// AddStartup registers a check that gates the startup probe. It is
-	// refused on an empty name or a nil body ([InvalidCheck]), and on a name
-	// already registered for the startup probe ([DuplicateCheck]).
+	// refused on an empty name or a nil body ([coreprobe.InvalidCheck]), and on a name
+	// already registered for the startup probe ([coreprobe.DuplicateCheck]).
 	AddStartup(check StartupCheckValue) error
 	// Drain marks the process as going away: readiness reports not-ready from
 	// here on, without running a single check, while liveness keeps answering
@@ -627,7 +627,7 @@ type Health interface {
 	// Probe answers one probe. It never returns an error: a probe that could
 	// not be answered IS an answer, and the answer is the report's Status
 	// (see [ReportValue]). A Probe value this package never mints reports
-	// StatusUnhealthy carrying one [UnknownProbe] result, rather than
+	// StatusUnhealthy carrying one [coreprobe.UnknownProbe] result, rather than
 	// defaulting to a verdict nobody asked for.
 	Probe(ctx context.Context, probe Probe) ReportValue
 }
@@ -658,7 +658,7 @@ AddReadiness registers a check that gates routing. The same refusals, over the r
 func (Health) AddStartup(check StartupCheckValue) error
 ```
 
-AddStartup registers a check that gates the startup probe. It is refused on an empty name or a nil body ([InvalidCheck](#InvalidCheck)), and on a name already registered for the startup probe ([DuplicateCheck](#DuplicateCheck)).
+AddStartup registers a check that gates the startup probe. It is refused on an empty name or a nil body (\[coreprobe.InvalidCheck]), and on a name already registered for the startup probe (\[coreprobe.DuplicateCheck]).
 
 <a name="Health.Drain"></a>
 ### func \(Health\) [Drain](<https://github.com/kitsunium/sdk/blob/main/internal/core/app/health/gen_ports.go>)
@@ -678,7 +678,7 @@ It is idempotent and it is ONE-WAY. There is deliberately no Undrain: a process 
 func (Health) Probe(ctx context.Context, probe Probe) ReportValue
 ```
 
-Probe answers one probe. It never returns an error: a probe that could not be answered IS an answer, and the answer is the report's Status (see \[ReportValue]). A Probe value this package never mints reports StatusUnhealthy carrying one [UnknownProbe](#UnknownProbe) result, rather than defaulting to a verdict nobody asked for.
+Probe answers one probe. It never returns an error: a probe that could not be answered IS an answer, and the answer is the report's Status (see \[ReportValue]). A Probe value this package never mints reports StatusUnhealthy carrying one \[coreprobe.UnknownProbe] result, rather than defaulting to a verdict nobody asked for.
 
 <a name="LivenessCheck"></a>
 ## type [LivenessCheck](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/app/health/gen_facade.go>)
@@ -686,10 +686,10 @@ Probe answers one probe. It never returns an error: a probe that could not be an
 LivenessCheck is the public alias for process-local evidence that the process is not irrecoverable.
 
 ```go
-type LivenessCheck = corehealth.LivenessCheckValue
+type LivenessCheck = coreprobe.LivenessCheckValue
 ```
 
-LivenessCheck is an alias of `github.com/kitsunium/sdk/internal/core/app/health.LivenessCheckValue`, declared as:
+LivenessCheck is an alias of `github.com/kitsunium/sdk/internal/core/probe.LivenessCheckValue`, declared as:
 
 ```go
 type LivenessCheck struct {
@@ -698,8 +698,7 @@ type LivenessCheck struct {
 	Name    string
 	// Check is the body: process-local evidence only.
 	Check   SelfCheck
-	// Timeout is this check's budget, clamped exactly as
-	// [StartupCheckValue.Timeout] is.
+	// Timeout is the time budget the registry applies to this check.
 	//
 	// A SelfCheck cannot be cancelled — it has no context to cancel — so the
 	// budget bounds the WAIT and not the work: the engine stops waiting,
@@ -740,10 +739,10 @@ String renders the probe for a log line. An out-of-range value renders as "unkno
 ReadinessCheck is the public alias for a check that gates routing. Every dependency check belongs here.
 
 ```go
-type ReadinessCheck = corehealth.ReadinessCheckValue
+type ReadinessCheck = coreprobe.ReadinessCheckValue
 ```
 
-ReadinessCheck is an alias of `github.com/kitsunium/sdk/internal/core/app/health.ReadinessCheckValue`, declared as:
+ReadinessCheck is an alias of `github.com/kitsunium/sdk/internal/core/probe.ReadinessCheckValue`, declared as:
 
 ```go
 type ReadinessCheck struct {
@@ -754,8 +753,7 @@ type ReadinessCheck struct {
 	// MUST honour it: a readiness endpoint that blocks is a second outage on
 	// top of the one it was trying to report.
 	Check       Check
-	// Timeout is this check's budget, clamped exactly as
-	// [StartupCheckValue.Timeout] is.
+	// Timeout is the time budget the registry applies to this check.
 	Timeout     time.Duration
 	// NonCritical downgrades this check's failure from unhealthy to degraded,
 	// so the replica KEEPS taking traffic while the check fails.
@@ -880,10 +878,10 @@ It takes the instant rather than reading a clock so that the value type keeps no
 SelfCheck is the public alias for the body of a LIVENESS check. It takes no context, which is what keeps a dependency call out of the probe that restarts the process.
 
 ```go
-type SelfCheck = corehealth.SelfCheck
+type SelfCheck = coreprobe.SelfCheck
 ```
 
-SelfCheck is an alias of `github.com/kitsunium/sdk/internal/core/app/health.SelfCheck`, declared as:
+SelfCheck is an alias of `github.com/kitsunium/sdk/internal/core/probe.SelfCheck`, declared as:
 
 ```go
 type SelfCheck func() error

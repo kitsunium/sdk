@@ -520,7 +520,7 @@ packages:
           developer wrote — and never an [Args] VALUE.
 
           That asymmetry is the security property, and it is the same one
-          internal/core/app/validation, internal/core/security/authz and internal/service/app/view each
+          internal/core/validation, internal/core/security/authz and internal/service/app/view each
           state for themselves. A value is the untrusted half: a username, a filename,
           an account number, a token someone pasted into a form. An identifier is the
           trusted half and is useless to an attacker who can already read the binary.
@@ -1964,84 +1964,97 @@ packages:
               element it cannot use and never fails.
             name: InvalidTag
             reexport: corei18n.InvalidTag
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidKey is returned for an empty message key, or one carrying a
               control character.
             name: InvalidKey
             reexport: corei18n.InvalidKey
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidPattern is returned for a malformed pattern: an unclosed brace,
               an unmatched closing brace, or a placeholder name outside
               [A-Za-z_][A-Za-z0-9_]*.
             name: InvalidPattern
             reexport: corei18n.InvalidPattern
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               ArgumentMissing is returned when [Args] does not carry a placeholder
               the pattern names. It names the placeholder and never a value.
             name: ArgumentMissing
             reexport: corei18n.ArgumentMissing
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               MessageNotFound is returned when no language in the chain holds the
               key. The render still returns a non-empty string — the key itself.
             name: MessageNotFound
             reexport: corei18n.MessageNotFound
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               PluralFormMissing is returned when a message is asked for a category it
               does not carry. A catalogue built by [NewStore] cannot produce it.
             name: PluralFormMissing
             reexport: corei18n.PluralFormMissing
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidCount is returned by [Decimal] for a NaN, an infinity, or a
               fraction-digit count outside 0..9.
             name: InvalidCount
             reexport: corei18n.InvalidCount
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidForm is returned by [ParseForm] for a name outside the six CLDR
               categories.
             name: InvalidForm
             reexport: corei18n.InvalidForm
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               UnsupportedLanguage is returned when a catalogue or a printer names a
               language this SDK has no reviewed CLDR plural rule for. It is the
               domain's central refusal — see the package comment.
             name: UnsupportedLanguage
             reexport: corei18n.UnsupportedLanguage
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               CatalogInvalid is returned for a catalogue that cannot be compiled: an
               unset or unserved fallback, a duplicate tag, or an entry of the wrong
               shape.
             name: CatalogInvalid
             reexport: corei18n.CatalogInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               CatalogLoadFailed is returned when a catalogue directory cannot be read
               or its bytes cannot be decoded. The cause stays in the chain, so
               errors.Is(err, fs.ErrNotExist) still answers.
             name: CatalogLoadFailed
             reexport: corei18n.CatalogLoadFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               TranslationIncomplete is returned for a counted message missing a
               category its language can produce — the one catalogue defect a
               translator cannot see by reading their own file.
             name: TranslationIncomplete
             reexport: corei18n.TranslationIncomplete
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               NegotiationEmpty is returned by [NewNegotiator] for an empty supported
               set, which is an unfinished wiring rather than "accept anything".
             name: NegotiationEmpty
             reexport: corei18n.NegotiationEmpty
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             ParseTag canonicalises text into a [Tag], or returns [InvalidTag].
@@ -2280,7 +2293,6 @@ packages:
     imports:
       codec: github.com/kitsunium/sdk/internal/core/data/codec
       corei18n: github.com/kitsunium/sdk/internal/core/app/i18n
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       fs: io/fs
       svci18n: github.com/kitsunium/sdk/internal/service/app/i18n
     path: github.com/kitsunium/sdk/pkg/v1/app/i18n

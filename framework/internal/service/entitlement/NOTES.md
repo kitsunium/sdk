@@ -29,7 +29,8 @@ runs *before anything reads a date* after three that read dates.
 4. Apply the roster's mandatory-update floor. BEFORE the subject lookup on
    purpose: an out-of-date binary must be told to upgrade whether or not its
    licence is also in order.
-5. Try the CI seat: mint a GitHub Actions OIDC token, verify it against the
+5. Try the CI seat — for a GitLab job, ADR 0264 and `gitlab.go`; for GitHub
+   Actions: mint an OIDC token, verify it against the
    issuer's published RSA keys, then look the account up in the roster. It costs
    no device seat.
 6. Otherwise match the identity: compare the local `Fingerprint` against what the
@@ -325,7 +326,7 @@ into a revocation.
 
 ADR 0158 §2 sends this package's signatures, digests, JSON, HTTP, locks and
 waits through `pkg/v1`. Signatures (`pkg/v1/crypto/sign`), digests (`pkg/v1/crypto/hash`)
-and the cache lock (`pkg/v1/app/lock`) go through it — `crypto.go` and
+and the cache lock (`pkg/v1/lock`) go through it — `crypto.go` and
 `cache_lock.go`. Four things do not, each for a reason measured on this tree,
 and each is said again at its code site:
 

@@ -1079,35 +1079,40 @@ packages:
           - doc: WindowInvalid refuses a CPU window not positive or over MaxCPUWindow (400).
             name: WindowInvalid
             reexport: coreprofiling.WindowInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               ProfilerBusy refuses a CPU capture while the process's one CPU profiler is
               running, whoever started it (409).
             name: ProfilerBusy
             reexport: coreprofiling.ProfilerBusy
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               TraceBusy refuses a trace, a flight recorder or a snapshot while the
               runtime's one is in use (409).
             name: TraceBusy
             reexport: coreprofiling.TraceBusy
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               CaptureCanceled is a CPU capture whose context ended before the window
               (503); errors.Is still finds the context's error.
             name: CaptureCanceled
             reexport: coreprofiling.CaptureCanceled
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               CaptureFailed wraps an error runtime/pprof returned while writing a
               profile.
             name: CaptureFailed
             reexport: coreprofiling.CaptureFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               ProfileMalformed refuses bytes that are not a well-formed pprof profile —
@@ -1115,21 +1120,24 @@ packages:
               a sample short of values handed to Fold.
             name: ProfileMalformed
             reexport: coreprofiling.ProfileMalformed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               ProfileTooLarge refuses a profile over MaxProfileBytes, compressed or
               inflated, or whose stacks would take more than MaxFrames frames.
             name: ProfileTooLarge
             reexport: coreprofiling.ProfileTooLarge
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               SampleTypeMissing refuses a fold asked for a sample type the profile does
               not measure.
             name: SampleTypeMissing
             reexport: coreprofiling.SampleTypeMissing
-            type: "*errs.Error"
+            type: error
+            typed: true
       - alias:
           - doc: Profile is a decoded pprof profile.
             name: Profile

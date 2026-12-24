@@ -1213,23 +1213,31 @@ functions:
     params: s string
     results: bool
   - doc: |-
-      appendDoubleQuoted writes s as a double-quoted scalar, escaping what must
-      be: the quote, the backslash, and every character printable rejects.
+      appendDoubleQuoted appends s to dst as a double-quoted scalar, escaping
+      what must be: the quote, the backslash, and every character printable
+      rejects. It returns the extended slice, as strconv's Append functions do;
+      the encoder hands it its buffer's AvailableBuffer and writes the result.
     name: appendDoubleQuoted
-    params: buf *bytes.Buffer, s string
+    params: dst []byte, s string
+    results: "[]byte"
   - doc: |-
-      appendQuotedRune writes r inside a double-quoted scalar: its short escape,
-      a hexadecimal escape, or itself.
+      appendQuotedRune appends r as it reads inside a double-quoted scalar: its
+      short escape, a hexadecimal escape, or itself.
     name: appendQuotedRune
-    params: buf *bytes.Buffer, r rune
+    params: dst []byte, r rune
+    results: "[]byte"
   - doc: |-
-      appendHexEscape writes r as \xXX when it fits a byte, \uXXXX otherwise. A
+      appendHexEscape appends r as \xXX when it fits a byte, \uXXXX otherwise. A
       character printable rejects is always within the first plane.
     name: appendHexEscape
-    params: buf *bytes.Buffer, r rune
-  - doc: appendHexDigits writes the low digits hexadecimal digits of r.
+    params: dst []byte, r rune
+    results: "[]byte"
+  - doc: |-
+      appendHexDigits appends the low digits hexadecimal digits of r to dst and
+      returns the extended slice, as strconv's Append functions do.
     name: appendHexDigits
-    params: buf *bytes.Buffer, r rune, digits int
+    params: dst []byte, r rune, digits int
+    results: "[]byte"
   - doc: |-
       appendFloat writes f so that every reader reads it back as a float: .inf,
       -.inf and .nan for the special values, and a decimal that always carries a

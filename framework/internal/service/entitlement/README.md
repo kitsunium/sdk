@@ -151,6 +151,7 @@ The third, annotate, adds a field to an error whose identity belongs to somebody
   - [func \(\*ProductValue\) Validate\(\) error](<#ProductValue.Validate>)
 - [type RoughtimeServerValue](<#RoughtimeServerValue>)
 - [type Service](<#Service>)
+  - [func \(\*Service\) LastVerifiedBundle\(\) \(raw \[\]byte, ok bool\)](<#Service.LastVerifiedBundle>)
   - [func \(\*Service\) Verify\(now time.Time\) \(grant coreent.GrantValue, err error\)](<#Service.Verify>)
   - [func \(\*Service\) WithAnchors\(anchors \[\]\[\]byte\) \*Service](<#Service.WithAnchors>)
   - [func \(\*Service\) WithBearerFetch\(fetch BearerFetch\) \*Service](<#Service.WithBearerFetch>)
@@ -560,17 +561,22 @@ The zero value is usable and inert in the safe direction: no origins means nothi
 type ProductValue struct {
 	// Name is the product's binary name. It scopes the cache directory and
 	// labels generated key material.
-	Name       string
+	Name                string
 	// Origins are the roster publication locations, tried in order. The first
 	// that answers with an authentic bundle wins.
-	Origins    []coreent.OriginValue
+	Origins             []coreent.OriginValue
 	// CIAudience is the OIDC audience a CI provenance token must carry. It must
 	// be unique to this product: a token minted for one audience must not
 	// satisfy another's gate.
-	CIAudience string
+	CIAudience          string
 	// EnrolURL is where a new subject is directed to request enrolment. Empty
 	// means the product offers no self-service path.
-	EnrolURL   string
+	EnrolURL            string
+	// GitLabTokenVariable is the environment variable a GitLab job's ID token
+	// arrives in: the name the job declares under `id_tokens:`, with CIAudience
+	// as its `aud`. Empty, the default, switches the GitLab CI seat off. A
+	// process that has it set is a CI run, and is held to the CI seat as one.
+	GitLabTokenVariable string
 }
 ```
 
@@ -594,7 +600,7 @@ func (*ProductValue) Label() string
 
 Label is the name this product is known by, falling back to the package name when no product was configured.
 
-The receiver is a pointer on every method here because ProductValue is 72 bytes — four strings and a slice header — and copying all of it to read one field is what KTN-VAR-BIGSTRUCT exists to catch. Hold the product in a variable and call on that.
+The receiver is a pointer on every method here because ProductValue is 88 bytes — five strings and a slice header — and copying all of it to read one field is what KTN-VAR-BIGSTRUCT exists to catch. Hold the product in a variable and call on that.
 
 It tolerates a nil receiver, as every method here does: the one code path that runs when nothing else is working must not be the one that panics.
 
@@ -662,6 +668,19 @@ It DOES keep the last bundle it authenticated, which reverses half of an earlier
 ```go
 type Service struct{}
 ```
+
+<a name="Service.LastVerifiedBundle"></a>
+### func \(Service\) [LastVerifiedBundle](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/verified_bundle.go>)
+
+```go
+func (*Service) LastVerifiedBundle() (raw []byte, ok bool)
+```
+
+LastVerifiedBundle returns the signed roster bundle this Service last accepted, byte for byte as it was published, so a caller can hand it to a process that verifies it for itself. ok is false, and raw nil, until one has been accepted.
+
+Accepted means authenticated under an accepted anchor, inside its window at the instant Verify was given, and not refused as older than one already known. It says nothing about the grant: a roster that refuses this machine is kept too, because it is the one a second verifier must read. The bytes come from an origin or, when none answers, from the cache; a cache that cannot be written does not empty them.
+
+They never go back to an earlier roster, and the window is not checked again here: whoever receives them runs the whole verification. The slice is a copy the caller owns. Safe for concurrent use, beside Verify included.
 
 <a name="Service.Verify"></a>
 ### func \(Service\) [Verify](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/service.go>)

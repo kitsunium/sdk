@@ -1,4 +1,4 @@
-go 1.27.4
+go 1.27.5
 
 use (
 	.
@@ -8,16 +8,24 @@ use (
 	./framework/connectors/ssh
 	./internal
 	./pkg/v1/app
+	./pkg/v1/backoff
 	./pkg/v1/clock
 	./pkg/v1/collections
 	./pkg/v1/concur
 	./pkg/v1/crypto
 	./pkg/v1/data
 	./pkg/v1/errs
+	./pkg/v1/events
+	./pkg/v1/id
+	./pkg/v1/lock
 	./pkg/v1/net
 	./pkg/v1/observe
+	./pkg/v1/probe
 	./pkg/v1/proc
+	./pkg/v1/schedule
 	./pkg/v1/security
+	./pkg/v1/transition
+	./pkg/v1/validation
 	./third-party/aws
 	./third-party/codec/hcl
 	./third-party/codec/protobuf

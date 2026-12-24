@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	coretr "github.com/kitsunium/sdk/internal/core/transition"
+
 	corestm "github.com/kitsunium/sdk/internal/core/app/statemachine"
 	"github.com/kitsunium/sdk/internal/kernel/clock"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
@@ -69,7 +71,7 @@ func TestEventsMoveAnEntityAndTheMachineRecordsEachStep(t *testing.T) {
 		t.Fatalf("Record() = %+v, %v", rec, ok)
 	}
 	first := rec.History[0]
-	if first.Event != corestm.CreateEvent || first.Trigger != corestm.TriggerStart || first.From != 0 || first.To != Draft || first.Actor != "shop/endpoint/Fire" {
+	if first.Event != corestm.CreateEvent || first.Trigger != coretr.TriggerStart || first.From != 0 || first.To != Draft || first.Actor != "shop/endpoint/Fire" {
 		t.Errorf("the creation step = %+v", first)
 	}
 	mu.Lock()

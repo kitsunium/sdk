@@ -1081,8 +1081,8 @@ func (a *App) addScheduler(jobs []*Job, workflows []node) error {
 	}
 	autos, states := a.timerLoops(workflows)
 	r := a.newSchedRunner(sched, len(jobs))
-	start := func(ctx context.Context) error {
-		if err := r.start(ctx); err != nil {
+	start := func(_ context.Context) error {
+		if err := r.start(); err != nil {
 			return err
 		}
 		for i, w := range autos {

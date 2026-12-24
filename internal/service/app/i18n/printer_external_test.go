@@ -285,7 +285,9 @@ func TestRenderNeverDisclosesAnArgumentValue(t *testing.T) {
 		if strings.Contains(failure.Error(), leak) {
 			t.Errorf("Error() disclosed an argument value: %q", failure.Error())
 		}
-		if strings.Contains(errs.PublicOf(failure), leak) || strings.Contains(errs.PrivateOf(failure), leak) {
+		private, _ := errs.PrivateOf(failure)
+		public, _ := errs.PublicOf(failure)
+		if strings.Contains(public, leak) || strings.Contains(private, leak) {
 			t.Error("Public or Private disclosed an argument value")
 		}
 		for _, field := range errs.FieldsOf(failure) {

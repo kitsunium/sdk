@@ -408,11 +408,11 @@ codes:
   - code: "0.2.7.1"
     const: CodeUnknownScheme
     hex: "0x00_02_07_01"
-    package: internal/core/app/id
+    package: internal/core/id
   - code: "0.2.7.5"
     const: CodeDuplicateRegistration
     hex: "0x00_02_07_05"
-    package: internal/core/app/id
+    package: internal/core/id
   - code: "0.2.8.1"
     const: CodeRetryExhausted
     hex: "0x00_02_08_01"
@@ -956,11 +956,11 @@ codes:
   - code: "0.2.15.1"
     const: CodeValidationFailed
     hex: "0x00_02_0F_01"
-    package: internal/core/app/validation
+    package: internal/core/validation
   - code: "0.2.15.2"
     const: CodeConstraintMisconfigured
     hex: "0x00_02_0F_02"
-    package: internal/core/app/validation
+    package: internal/core/validation
   - code: "0.2.17.1"
     const: CodeLevelUnknown
     hex: "0x00_02_11_01"
@@ -1032,43 +1032,43 @@ codes:
   - code: "0.2.21.1"
     const: CodeLockMisconfigured
     hex: "0x00_02_15_01"
-    package: internal/core/app/lock
+    package: internal/core/lock
   - code: "0.2.21.2"
     const: CodeLockNotHeld
     hex: "0x00_02_15_02"
-    package: internal/core/app/lock
+    package: internal/core/lock
   - code: "0.2.21.3"
     const: CodeLockBackendFailed
     hex: "0x00_02_15_03"
-    package: internal/core/app/lock
+    package: internal/core/lock
   - code: "0.2.21.4"
     const: CodeLockNameRejected
     hex: "0x00_02_15_04"
-    package: internal/core/app/lock
+    package: internal/core/lock
   - code: "0.2.22.1"
     const: CodeInvalidSubscription
     hex: "0x00_02_16_01"
-    package: internal/core/app/events
+    package: internal/core/events
   - code: "0.2.22.2"
     const: CodeDuplicateListener
     hex: "0x00_02_16_02"
-    package: internal/core/app/events
+    package: internal/core/events
   - code: "0.2.22.3"
     const: CodeUnknownListener
     hex: "0x00_02_16_03"
-    package: internal/core/app/events
+    package: internal/core/events
   - code: "0.2.22.4"
     const: CodeInvalidEventType
     hex: "0x00_02_16_04"
-    package: internal/core/app/events
+    package: internal/core/events
   - code: "0.2.22.5"
     const: CodeListenerPanicked
     hex: "0x00_02_16_05"
-    package: internal/core/app/events
+    package: internal/core/events
   - code: "0.2.22.6"
     const: CodeHalt
     hex: "0x00_02_16_06"
-    package: internal/core/app/events
+    package: internal/core/events
   - code: "0.2.23.1"
     const: CodeQueueMisconfigured
     hex: "0x00_02_17_01"
@@ -1220,19 +1220,19 @@ codes:
   - code: "0.2.29.1"
     const: CodeInvalidCheck
     hex: "0x00_02_1D_01"
-    package: internal/core/app/health
+    package: internal/core/probe
   - code: "0.2.29.2"
     const: CodeDuplicateCheck
     hex: "0x00_02_1D_02"
-    package: internal/core/app/health
+    package: internal/core/probe
   - code: "0.2.29.3"
     const: CodeUnknownProbe
     hex: "0x00_02_1D_03"
-    package: internal/core/app/health
+    package: internal/core/probe
   - code: "0.2.29.4"
     const: CodeCheckPanicked
     hex: "0x00_02_1D_04"
-    package: internal/core/app/health
+    package: internal/core/probe
   - code: "0.2.30.1"
     const: CodeInvalidTag
     hex: "0x00_02_1E_01"
@@ -1533,10 +1533,90 @@ codes:
     const: CodePartitionsMixed
     hex: "0x00_02_26_09"
     package: internal/core/data/stream
+  - code: "0.2.39.1"
+    const: CodeConfigInvalid
+    hex: "0x00_02_27_01"
+    package: internal/core/security/oidc
+  - code: "0.2.39.2"
+    const: CodeInsecureEndpoint
+    hex: "0x00_02_27_02"
+    package: internal/core/security/oidc
+  - code: "0.2.39.3"
+    const: CodeFlowUnsupported
+    hex: "0x00_02_27_03"
+    package: internal/core/security/oidc
+  - code: "0.2.39.4"
+    const: CodePlainPKCERefused
+    hex: "0x00_02_27_04"
+    package: internal/core/security/oidc
+  - code: "0.2.39.5"
+    const: CodeParameterInvalid
+    hex: "0x00_02_27_05"
+    package: internal/core/security/oidc
+  - code: "0.2.39.6"
+    const: CodeIssuerMismatch
+    hex: "0x00_02_27_06"
+    package: internal/core/security/oidc
+  - code: "0.2.39.7"
+    const: CodeMetadataInvalid
+    hex: "0x00_02_27_07"
+    package: internal/core/security/oidc
+  - code: "0.2.39.8"
+    const: CodeEndpointMissing
+    hex: "0x00_02_27_08"
+    package: internal/core/security/oidc
+  - code: "0.2.39.9"
+    const: CodeStateMismatch
+    hex: "0x00_02_27_09"
+    package: internal/core/security/oidc
+  - code: "0.2.39.10"
+    const: CodeFlowExpired
+    hex: "0x00_02_27_0A"
+    package: internal/core/security/oidc
+  - code: "0.2.39.11"
+    const: CodeCallbackInvalid
+    hex: "0x00_02_27_0B"
+    package: internal/core/security/oidc
+  - code: "0.2.39.12"
+    const: CodeProviderRefused
+    hex: "0x00_02_27_0C"
+    package: internal/core/security/oidc
+  - code: "0.2.39.13"
+    const: CodeResponseInvalid
+    hex: "0x00_02_27_0D"
+    package: internal/core/security/oidc
+  - code: "0.2.39.14"
+    const: CodeIDTokenMissing
+    hex: "0x00_02_27_0E"
+    package: internal/core/security/oidc
+  - code: "0.2.39.15"
+    const: CodeNonceMissing
+    hex: "0x00_02_27_0F"
+    package: internal/core/security/oidc
+  - code: "0.2.39.16"
+    const: CodeNonceMismatch
+    hex: "0x00_02_27_10"
+    package: internal/core/security/oidc
+  - code: "0.2.39.17"
+    const: CodeClaimsInvalid
+    hex: "0x00_02_27_11"
+    package: internal/core/security/oidc
+  - code: "0.2.39.18"
+    const: CodeSubjectMismatch
+    hex: "0x00_02_27_12"
+    package: internal/core/security/oidc
+  - code: "0.2.39.19"
+    const: CodeKeyUnknown
+    hex: "0x00_02_27_13"
+    package: internal/core/security/oidc
+  - code: "0.2.39.20"
+    const: CodeKeysUnavailable
+    hex: "0x00_02_27_14"
+    package: internal/core/security/oidc
   - code: "0.2.56.1"
     const: CodeTriggerUnknown
     hex: "0x00_02_38_01"
-    package: internal/core/app/statemachine
+    package: internal/core/transition
   - code: "0.2.57.1"
     const: CodeConsensusMisconfigured
     hex: "0x00_02_39_01"
@@ -2188,31 +2268,31 @@ codes:
   - code: "0.3.39.1"
     const: CodeIDEntropyFailed
     hex: "0x00_03_27_01"
-    package: internal/core/app/id
+    package: internal/core/id
   - code: "0.3.39.2"
     const: CodeIDClockBackwards
     hex: "0x00_03_27_02"
-    package: internal/core/app/id
+    package: internal/core/id
   - code: "0.3.39.3"
     const: CodeIDClockStalled
     hex: "0x00_03_27_03"
-    package: internal/core/app/id
+    package: internal/core/id
   - code: "0.3.39.4"
     const: CodeIDInvalidSize
     hex: "0x00_03_27_04"
-    package: internal/core/app/id
+    package: internal/core/id
   - code: "0.3.39.5"
     const: CodeIDInvalidPrefix
     hex: "0x00_03_27_05"
-    package: internal/core/app/id
+    package: internal/core/id
   - code: "0.3.39.6"
     const: CodeIDMalformed
     hex: "0x00_03_27_06"
-    package: internal/core/app/id
+    package: internal/core/id
   - code: "0.3.39.7"
     const: CodeIDTimestampRange
     hex: "0x00_03_27_07"
-    package: internal/core/app/id
+    package: internal/core/id
   - code: "0.3.40.1"
     const: CodeFormValueInvalid
     hex: "0x00_03_28_01"
@@ -2297,26 +2377,30 @@ codes:
     const: CodeJWKAmbiguousKid
     hex: "0x00_03_2A_0B"
     package: internal/core/crypto/key/jwk
+  - code: "0.3.42.12"
+    const: CodeJWKOutOfBounds
+    hex: "0x00_03_2A_0C"
+    package: internal/core/crypto/key/jwk
   - code: "0.3.43.1"
     const: CodeInvalidExpression
     hex: "0x00_03_2B_01"
-    package: internal/core/app/scheduler
+    package: internal/core/schedule
   - code: "0.3.43.2"
     const: CodeUnsupportedSyntax
     hex: "0x00_03_2B_02"
-    package: internal/core/app/scheduler
+    package: internal/core/schedule
   - code: "0.3.43.3"
     const: CodeUnreachableSchedule
     hex: "0x00_03_2B_03"
-    package: internal/core/app/scheduler
+    package: internal/core/schedule
   - code: "0.3.43.4"
     const: CodeInvalidLocation
     hex: "0x00_03_2B_04"
-    package: internal/core/app/scheduler
+    package: internal/core/schedule
   - code: "0.3.43.5"
     const: CodeInvalidInterval
     hex: "0x00_03_2B_05"
-    package: internal/core/app/scheduler
+    package: internal/core/schedule
   - code: "0.3.44.1"
     const: CodeHeaderUnsupported
     hex: "0x00_03_2C_01"
@@ -2416,31 +2500,31 @@ codes:
   - code: "0.3.47.1"
     const: CodeRequired
     hex: "0x00_03_2F_01"
-    package: internal/core/app/validation
+    package: internal/core/validation
   - code: "0.3.47.2"
     const: CodeOutOfRange
     hex: "0x00_03_2F_02"
-    package: internal/core/app/validation
+    package: internal/core/validation
   - code: "0.3.47.3"
     const: CodeLengthOutOfRange
     hex: "0x00_03_2F_03"
-    package: internal/core/app/validation
+    package: internal/core/validation
   - code: "0.3.47.4"
     const: CodeNotInSet
     hex: "0x00_03_2F_04"
-    package: internal/core/app/validation
+    package: internal/core/validation
   - code: "0.3.47.5"
     const: CodePatternMismatch
     hex: "0x00_03_2F_05"
-    package: internal/core/app/validation
+    package: internal/core/validation
   - code: "0.3.47.6"
     const: CodeInvalidRule
     hex: "0x00_03_2F_06"
-    package: internal/core/app/validation
+    package: internal/core/validation
   - code: "0.3.47.7"
     const: CodeUnsupportedTarget
     hex: "0x00_03_2F_07"
-    package: internal/core/app/validation
+    package: internal/core/validation
   - code: "0.3.48.1"
     const: CodeCacheChainMisconfigured
     hex: "0x00_03_30_01"
@@ -2532,31 +2616,31 @@ codes:
   - code: "0.3.51.1"
     const: CodeLockFenceCorrupt
     hex: "0x00_03_33_01"
-    package: internal/core/app/lock
+    package: internal/core/lock
   - code: "0.3.51.2"
     const: CodeLockDirectoryUnsafe
     hex: "0x00_03_33_02"
-    package: internal/core/app/lock
+    package: internal/core/lock
   - code: "0.3.51.3"
     const: CodeLockKeepaliveLost
     hex: "0x00_03_33_03"
-    package: internal/core/app/lock
+    package: internal/core/lock
   - code: "0.3.51.4"
     const: CodeLockPathRedirected
     hex: "0x00_03_33_04"
-    package: internal/core/app/lock
+    package: internal/core/lock
   - code: "0.3.51.5"
     const: CodeLockFileReplaced
     hex: "0x00_03_33_05"
-    package: internal/core/app/lock
+    package: internal/core/lock
   - code: "0.3.52.1"
     const: CodeListenerFailed
     hex: "0x00_03_34_01"
-    package: internal/core/app/events
+    package: internal/core/events
   - code: "0.3.52.2"
     const: CodeHaltNotPermitted
     hex: "0x00_03_34_02"
-    package: internal/core/app/events
+    package: internal/core/events
   - code: "0.3.53.1"
     const: CodeQueueBackendFailed
     hex: "0x00_03_35_01"
@@ -4088,36 +4172,36 @@ codes:
   - code: "1.1.0.1"
     const: CodeWriterRequired
     hex: "0x01_01_00_01"
-    package: pkg/v1/observe/logger
+    package: internal/core/observe/logger
   - code: "1.1.0.2"
     const: CodeSinkConfigRequired
     hex: "0x01_01_00_02"
-    package: pkg/v1/observe/logger
+    package: internal/core/observe/logger
   - code: "1.1.0.3"
     const: CodeWriterSpecInvalid
     hex: "0x01_01_00_03"
-    package: pkg/v1/observe/logger
+    package: internal/core/observe/logger
   - code: "1.1.0.4"
     const: CodeTopologyInvalid
     hex: "0x01_01_00_04"
-    package: pkg/v1/observe/logger
+    package: internal/core/observe/logger
   - code: "1.1.1.1"
     const: CodeLoggerRequired
     hex: "0x01_01_01_01"
-    package: pkg/v1/observe/logger/slogbridge
+    package: internal/core/observe/logger
   - code: "1.2.0.1"
     const: CodeUnknownFormat
     hex: "0x01_02_00_01"
-    package: pkg/v1/data/codec
+    package: internal/core/data/codec
   - code: "1.2.0.2"
     const: CodeCodecUnavailable
     hex: "0x01_02_00_02"
-    package: pkg/v1/data/codec
+    package: internal/core/data/codec
   - code: "1.2.0.3"
     const: CodeStreamingUnsupported
     hex: "0x01_02_00_03"
-    package: pkg/v1/data/codec
+    package: internal/core/data/codec
   - code: "1.2.0.4"
     const: CodePromoteFailed
     hex: "0x01_02_00_04"
-    package: pkg/v1/data/codec
+    package: internal/core/data/codec

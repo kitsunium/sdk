@@ -138,7 +138,7 @@ EOF
 #   - the sqlite connector's former-refs fixture, read by the other two.
 reader_rules() {
   cat <<'EOF'
-\.go$	internal/kernel/errs internal/core/app/view internal/core/data/codec internal/service/app/cli internal/service/app/health internal/service/app/lifecycle internal/service/app/lock internal/service/app/scheduler internal/service/app/view internal/service/data/sql tools/genindex
+\.go$	internal/kernel/errs internal/core/app/view internal/core/data/codec internal/service/app/cli internal/service/app/health internal/service/app/lifecycle internal/service/lock internal/service/app/scheduler internal/service/app/view internal/service/data/sql tools/genindex
 ^docs/api/	tools/genindex
 ^docs/error-codes\.yaml$	tools/genindex
 ^scripts/ci/platforms\.sh$	tools/genindex

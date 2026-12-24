@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	corecal "github.com/kitsunium/sdk/internal/core/schedule"
+	svccal "github.com/kitsunium/sdk/internal/service/schedule"
+
 	coresched "github.com/kitsunium/sdk/internal/core/app/scheduler"
 	kerrs "github.com/kitsunium/sdk/internal/kernel/errs"
 	svcsched "github.com/kitsunium/sdk/internal/service/app/scheduler"
@@ -26,7 +29,7 @@ import (
 func TestZeroConfigIsAWorkingScheduler(t *testing.T) {
 	t.Parallel()
 	sched := svcsched.New(svcsched.Config{})
-	schedule, err := svcsched.Every(time.Hour)
+	schedule, err := svccal.Every(time.Hour)
 	if err != nil {
 		t.Fatalf("Every failed: %v", err)
 	}
@@ -119,8 +122,8 @@ func TestARefusalTruncatesTheEchoedExpression(t *testing.T) {
 	t.Parallel()
 	//: a single out-of-range minute item, far longer than the echo budget.
 	long := strings.Repeat("9", 200)
-	_, err := svcsched.Parse(long + " * * * *")
-	if !kerrs.HasCode(err, coresched.CodeInvalidExpression) {
+	_, err := svccal.Parse(long + " * * * *")
+	if !kerrs.HasCode(err, corecal.CodeInvalidExpression) {
 		t.Fatalf("Parse = %v, want INVALID_EXPRESSION", err)
 	}
 	var typed *kerrs.Error

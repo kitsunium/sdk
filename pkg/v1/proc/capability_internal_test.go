@@ -53,7 +53,7 @@ func Test_unsupportedError(t *testing.T) {
 			t.Fatalf("unsupportedError = %v, want code UNSUPPORTED_PLATFORM", err)
 		}
 
-		public := errs.PublicOf(err)
+		public, _ := errs.PublicOf(err)
 		if len([]rune(public)) > maxPublicLen {
 			t.Errorf("Public is %d runes, over the %d ceiling: %q",
 				len([]rune(public)), maxPublicLen, public)

@@ -1,5 +1,37 @@
 package errs
 
+import kerrs "github.com/kitsunium/sdk/internal/kernel/errs"
+
+// ReasonOf returns the deepest SDK error's stable reason.
+// It returns an empty string and false when no SDK error is present.
+func ReasonOf(err error) (reason string, ok bool) {
+	//: share the kernel traversal without re-exporting its concrete result.
+	if origin := kerrs.Origin(err); origin != nil {
+		return origin.Reason(), true
+	}
+	return "", false
+}
+
+// PublicOf returns the deepest SDK error's wire-safe message.
+// It returns an empty string and false when no SDK error is present.
+func PublicOf(err error) (public string, ok bool) {
+	//: share the kernel traversal without re-exporting its concrete result.
+	if origin := kerrs.Origin(err); origin != nil {
+		return origin.Public(), true
+	}
+	return "", false
+}
+
+// PrivateOf returns the deepest SDK error's operator-only diagnostic. Never return it to a client.
+// It returns an empty string and false when no SDK error is present.
+func PrivateOf(err error) (private string, ok bool) {
+	//: share the kernel traversal without re-exporting its concrete result.
+	if origin := kerrs.Origin(err); origin != nil {
+		return origin.Private(), true
+	}
+	return "", false
+}
+
 // HasAnyCode walks err's chain and reports whether any *errs.Error
 // carries a Code matching ANY of the supplied codes. Convenience
 // equivalent of `HasCode(err, c1) || HasCode(err, c2) || …` — useful

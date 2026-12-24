@@ -515,34 +515,7 @@ packages:
         name: NewBulkheadWait
         out:
           - type: coreres.Runner
-      - doc: |-
-          NewAdaptiveThrottle returns a Runner that refuses calls on the client
-          side, before sending them, when the dependency has been refusing more
-          than its share: the adaptive throttling of Google's SRE book ("Handling
-          Overload"). Over the last cfg.Window it counts requests — every call
-          Run was asked to make, the ones it refused included — and accepts —
-          the calls the dependency answered without refusing them — and refuses
-          each new call with probability
-
-          	max(0, (requests − K × accepts) / (requests + 1))
-
-          returning Throttled without running the operation. While the
-          dependency accepts at least one call in K, nothing is refused; past
-          that, the refusals grow with the excess. A dependency that refuses
-          everything still receives a trickle of calls — the traffic that tells
-          it, and us, when it has recovered — and the refusals fade as its
-          accepts come back into the window.
-
-          A call's error is a refusal when cfg.Rejected says so — every error
-          when it is nil —; a nil error is an accept, and so is a call that
-          ended in context.Canceled once the caller's own context was closed: a
-          caller who left says nothing about the dependency. The refusal is drawn
-          from cfg.Random, so a test decides it.
-
-          A K below 1 or not a number, a negative Window, more than 1000
-          Buckets, or a Window too short to split into its Buckets, is refused:
-          every call returns PolicyMisconfigured, naming the field. A call that
-          is not refused costs one lock and no allocation.
+      - doc: "NewAdaptiveThrottle returns a Runner that refuses calls on the client\nside, before sending them, when the dependency has been refusing more\nthan its share: the adaptive throttling of Google's SRE book (\"Handling\nOverload\"). Over the last cfg.Window it counts requests — every call\nRun was asked to make, the ones it refused included — and accepts —\nthe calls the dependency answered without refusing them — and refuses\neach new call with probability\n\n\tmax(0, (requests − K × accepts) / (requests + 1))\n\nreturning Throttled without running the operation. While the\ndependency accepts at least one call in K, nothing is refused; past\nthat, the refusals grow with the excess. A dependency that refuses\neverything still receives a trickle of calls — the traffic that tells\nit, and us, when it has recovered — and the refusals fade as its\naccepts come back into the window.\n\nA call's error is a refusal when cfg.Rejected says so — every error\nwhen it is nil —; a nil error is an accept, and so is a call that\nended in context.Canceled once the caller's own context was closed: a\ncaller who left says nothing about the dependency. The refusal is drawn\nfrom cfg.Random, so a test decides it.\n\nA K below 1 or not a number, a negative Window, more than 1000\nBuckets, or a Window too short to split into its Buckets, is refused:\nevery call returns PolicyMisconfigured, naming the field. A call that\nis not refused costs one lock and no allocation."
         in:
           - name: cfg
             type: AdaptiveThrottleConfig
@@ -750,34 +723,6 @@ packages:
         name: NewTimeoutWith
         out:
           - type: coreres.Runner
-      - doc: |-
-          RetryAfter reports the delay err says to wait before the next attempt,
-          and whether it says one. It reads the retry_after_seconds field of the
-          outermost *errs.Error in err's chain — a number of seconds, whole or
-          fractional — and reports false when there is none, or when it is not a
-          finite positive number.
-
-          Three producers in the SDK set it: the OTLP/HTTP exporters on a
-          retryable answer whose Retry-After header holds delta-seconds, the
-          guarded HTTP client (net/client) on a 429 or a 503 whose Retry-After
-          does the same, and RateLimited from NewRateLimiter and
-          NewKeyedRateLimiter, with the time the bucket needs to earn its next
-          token. An HTTP-date Retry-After is not read: converting it compares the
-          peer's clock to ours. Any other error sets the same field with
-          errs.Int or errs.Float to take part.
-
-          Its shape is RetryConfig.Delay's, so honouring the delay is one line:
-
-          	Delay: func(_ int, err error) (time.Duration, bool) { return RetryAfter(err) }
-
-          A delay too long for a time.Duration reports the longest one.
-        in:
-          - name: err
-            type: error
-        name: RetryAfter
-        out:
-          - type: time.Duration
-          - type: bool
       - doc: |-
           NewRetryBudget returns the token-bucket RetryBudget of gRPC's retry
           throttling (gRFC A6), to share between the NewRetry and NewHedge policies
@@ -1823,19 +1768,19 @@ packages:
             reexport: coreres.BreakerClosed
             type: BreakerPhase
             typed: true
-            value: "1"
+            value: '1'
           - doc: BreakerOpen is a breaker rejecting every call fast with CircuitOpen.
             name: BreakerOpen
             reexport: coreres.BreakerOpen
             type: BreakerPhase
             typed: true
-            value: "2"
+            value: '2'
           - doc: BreakerHalfOpen is a breaker admitting one trial call at a time.
             name: BreakerHalfOpen
             reexport: coreres.BreakerHalfOpen
             type: BreakerPhase
             typed: true
-            value: "3"
+            value: '3'
           - doc: |-
               JitterAdditive adds a random fraction of each wait, drawn from
               [0, Jitter). It is the zero JitterMode.
@@ -1843,13 +1788,13 @@ packages:
             reexport: kbackoff.JitterAdditive
             type: JitterMode
             typed: true
-            value: "0"
+            value: '0'
           - doc: JitterFull draws each wait uniformly from [0, the capped curve].
             name: JitterFull
             reexport: kbackoff.JitterFull
             type: JitterMode
             typed: true
-            value: "1"
+            value: '1'
           - doc: |-
               JitterDecorrelated draws each wait from [BaseDelay, 3 × the previous
               wait], held at MaxDelay.
@@ -1857,24 +1802,27 @@ packages:
             reexport: kbackoff.JitterDecorrelated
             type: JitterMode
             typed: true
-            value: "2"
+            value: '2'
       - var:
           - doc: RetryExhausted is returned when the retry budget is spent.
             name: RetryExhausted
             reexport: coreres.RetryExhausted
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               RetryBudgetExceeded is returned when the shared retry budget refused the
               next attempt; the last attempt's error is its cause.
             name: RetryBudgetExceeded
             reexport: coreres.RetryBudgetExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               CircuitOpen is returned when the breaker rejects a call fast. It carries
               HTTP 503 (errs.HTTPStatusOf): the dependency cannot take the call now.
             name: CircuitOpen
             reexport: coreres.CircuitOpen
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               RateLimited is returned when no rate-limit token is available. It
               carries HTTP 429: the client should slow down. A rejection by
@@ -1882,21 +1830,24 @@ packages:
               RetryAfter reads the time the bucket needs to earn its next token.
             name: RateLimited
             reexport: coreres.RateLimited
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               BulkheadFull is returned when every concurrency slot is occupied — and,
               for NewBulkheadWait, when the queue is full or no slot freed within
               MaxWait. It carries HTTP 503.
             name: BulkheadFull
             reexport: coreres.BulkheadFull
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               TimeoutExceeded is returned when an operation outruns its deadline. It
               carries HTTP 504: the call was made and its answer did not arrive in
               time.
             name: TimeoutExceeded
             reexport: coreres.TimeoutExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               FallbackFailed is returned when the primary operation AND its fallback
               both failed. Both messages travel as the "primary" and "fallback"
@@ -1904,13 +1855,15 @@ packages:
               hijack the policy's own code.
             name: FallbackFailed
             reexport: coreres.FallbackFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               Throttled is returned when NewAdaptiveThrottle refused the call on the
               client side, without sending it. It carries HTTP 503.
             name: Throttled
             reexport: coreres.Throttled
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               PolicyMisconfigured is returned by every call to a policy that was built
               with a configuration it cannot honour — a non-positive RateLimiterConfig
@@ -1926,7 +1879,8 @@ packages:
               retry (ADR 0031).
             name: PolicyMisconfigured
             reexport: coreres.PolicyMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             NewRetry returns a retry-with-backoff Runner. An error rejected by
@@ -2058,7 +2012,7 @@ packages:
             retry_after_seconds field an OTLP exporter, the guarded HTTP client on a 429
             or 503, and RateLimited set — and whether it says one. Its shape is
             RetryConfig.Delay's.
-          forward: svcres.RetryAfter
+          forward: corebackoff.RetryAfter
           in:
             - name: err
               type: error
@@ -2115,7 +2069,7 @@ packages:
             - type: Runner
     imports:
       coreres: github.com/kitsunium/sdk/internal/core/app/resilience
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       kbackoff: github.com/kitsunium/sdk/internal/kernel/backoff
       svcres: github.com/kitsunium/sdk/internal/service/app/resilience
+      corebackoff: github.com/kitsunium/sdk/internal/core/backoff
     path: github.com/kitsunium/sdk/pkg/v1/app/resilience

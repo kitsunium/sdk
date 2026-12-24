@@ -268,38 +268,6 @@ packages:
         name: MaxPrivateClaims
         type: int
         value: "64"
-      - doc: |-
-          AlgorithmUnknown is the zero value — the algorithm nobody chose. Every
-          constructor refuses it rather than defaulting to one.
-        name: AlgorithmUnknown
-        type: Algorithm
-        value: "0"
-      - doc: |-
-          AlgorithmHS256 is JOSE "HS256": HMAC-SHA-256 over a 256-bit shared
-          secret (RFC 7518 §3.2). Symmetric — a verifier can also mint tokens.
-        name: AlgorithmHS256
-        type: Algorithm
-        value: "1"
-      - doc: |-
-          AlgorithmES256 is JOSE "ES256": ECDSA on NIST P-256 with SHA-256 and the
-          fixed-width R||S signature encoding of RFC 7518 §3.4.
-        name: AlgorithmES256
-        type: Algorithm
-        value: "2"
-      - doc: |-
-          AlgorithmEdDSA is JOSE "EdDSA": Ed25519 over the JWS signing input
-          (RFC 8037 §3.1).
-        name: AlgorithmEdDSA
-        type: Algorithm
-        value: "3"
-      - doc: |-
-          AlgorithmPasetoV4Public is PASETO v4.public: Ed25519 over the
-          pre-authentication encoding of the version header, payload and footer.
-          It is a distinct Algorithm from AlgorithmEdDSA even though both use
-          Ed25519, because the bytes that get signed are not the same bytes.
-        name: AlgorithmPasetoV4Public
-        type: Algorithm
-        value: "4"
       - blockDoc: |-
           The fixed capacities of a [ClaimsBuf]. They are bounds, not budgets: a claim
           longer than its slot, an audience with more members, or more declared
@@ -377,6 +345,44 @@ packages:
         name: TimeIssuedAt
         type: TimeClaim
         value: "2"
+      - doc: |-
+          AlgorithmUnknown is the zero value — the algorithm nobody chose. Every
+          constructor refuses it rather than defaulting to one.
+        name: AlgorithmUnknown
+        type: Algorithm
+        value: "0"
+      - doc: |-
+          AlgorithmHS256 is JOSE "HS256": HMAC-SHA-256 over a 256-bit shared
+          secret (RFC 7518 §3.2). Symmetric — a verifier can also mint tokens.
+        name: AlgorithmHS256
+        type: Algorithm
+        value: "1"
+      - doc: |-
+          AlgorithmES256 is JOSE "ES256": ECDSA on NIST P-256 with SHA-256 and the
+          fixed-width R||S signature encoding of RFC 7518 §3.4.
+        name: AlgorithmES256
+        type: Algorithm
+        value: "2"
+      - doc: |-
+          AlgorithmEdDSA is JOSE "EdDSA": Ed25519 over the JWS signing input
+          (RFC 8037 §3.1).
+        name: AlgorithmEdDSA
+        type: Algorithm
+        value: "3"
+      - doc: |-
+          AlgorithmPasetoV4Public is PASETO v4.public: Ed25519 over the
+          pre-authentication encoding of the version header, payload and footer.
+          It is a distinct Algorithm from AlgorithmEdDSA even though both use
+          Ed25519, because the bytes that get signed are not the same bytes.
+        name: AlgorithmPasetoV4Public
+        type: Algorithm
+        value: "4"
+      - doc: |-
+          AlgorithmRS256 is JOSE "RS256": RSASSA-PKCS1-v1_5 with SHA-256
+          (RFC 7518 §3.3), for parties that offer nothing else (ADR 0269).
+        name: AlgorithmRS256
+        type: Algorithm
+        value: "5"
     doc: |-
       Package token — the immutable claim set every concrete token format decodes
       into and every issuer renders from.
@@ -437,6 +443,16 @@ packages:
         out:
           - type: bool
       - doc: |-
+          NewClaimsValue returns an empty claim set to build on. The zero ClaimsValue
+          is equally valid and equally empty; this constructor exists so a call site
+          reads as a statement of intent rather than a struct literal.
+
+          pkg/v1/security/token re-exports it as the shorter NewClaims, since the Value suffix
+          is a core-layer naming rule (KTN-STRUCT-ROLE) and not a consumer's concern.
+        name: NewClaimsValue
+        out:
+          - type: ClaimsValue
+      - doc: |-
           NewClaimsBuf returns an empty buffer declaring the private claim names
           private, in order. It refuses an empty name, a registered one, a repeated
           one, or one a token could only spell with an escape — a quote, a backslash,
@@ -453,16 +469,6 @@ packages:
           - name: err
             type: error
         variadic: true
-      - doc: |-
-          NewClaimsValue returns an empty claim set to build on. The zero ClaimsValue
-          is equally valid and equally empty; this constructor exists so a call site
-          reads as a statement of intent rather than a struct literal.
-
-          pkg/v1/security/token re-exports it as the shorter NewClaims, since the Value suffix
-          is a core-layer naming rule (KTN-STRUCT-ROLE) and not a consumer's concern.
-        name: NewClaimsValue
-        out:
-          - type: ClaimsValue
       - doc: |-
           NewScratchOwner returns a fresh owner token, distinct from every other. A
           [VerifierInto] implementation makes one at construction and keeps it
@@ -486,7 +492,6 @@ packages:
           - type: "*VerifyScratch"
     imports:
       errs: github.com/kitsunium/sdk/internal/kernel/errs
-      hash: hash
     path: github.com/kitsunium/sdk/internal/core/security/token
     ports:
       - doc: |-
@@ -1068,39 +1073,11 @@ packages:
         struct:
           unexported: true
       - doc: |-
-          Algorithm is the signature algorithm a token issuer or verifier is bound to.
-          The zero value is [AlgorithmUnknown] and is never usable.
-
-          The set is closed and deliberately small: an algorithm reaches this enum only
-          when the SDK's crypto domain already ships the primitive behind it. "none"
-          is absent by construction.
-        methods:
-          - doc: |-
-              String reports the wire name of a — the JOSE "alg" header value for the JWS
-              algorithms, and the version+purpose header for PASETO. An unknown Algorithm
-              renders "unknown", which matches no wire name, so a zero value can never be
-              mistaken for a real header on either side of a comparison.
-            name: String
-            out:
-              - type: string
-            recv: value
-          - doc: |-
-              Known reports whether a names an algorithm this domain implements. It is the
-              guard every constructor runs before binding a key, so an out-of-range value
-              is refused at construction rather than at the first verification.
-            name: Known
-            out:
-              - type: bool
-            recv: value
-        name: Algorithm
-        underlying: uint8
-      - doc: |-
           ClaimState is what a [ClaimsBuf] knows about one claim after a
           verification: absent, of the wrong JSON type, present but invalid, or
           present and usable. The zero value is [ClaimAbsent].
         methods:
-          - doc: |-
-              String reports the state's name: "absent", "wrong_type", "invalid" or "ok".
+          - doc: "String reports the state's name: \"absent\", \"wrong_type\", \"invalid\" or \"ok\"."
             name: String
             out:
               - type: string
@@ -1308,8 +1285,7 @@ packages:
             out:
               - type: string
             recv: pointer
-          - doc: |-
-              GoString implements fmt.GoStringer so %#v renders the same as %v.
+          - doc: GoString implements fmt.GoStringer so %#v renders the same as %v.
             name: GoString
             out:
               - type: string
@@ -1359,7 +1335,6 @@ packages:
               returns, whatever the outcome.
             in:
               - name: input
-                type: "[]byte"
               - name: tag
                 type: "[]byte"
             name: MACEqual
@@ -1383,6 +1358,33 @@ packages:
         name: VerifyScratch
         struct:
           unexported: true
+      - doc: |-
+          Algorithm is the signature algorithm a token issuer or verifier is bound to.
+          The zero value is [AlgorithmUnknown] and is never usable.
+
+          The set is closed and deliberately small: an algorithm reaches this enum only
+          when the SDK's crypto domain already ships the primitive behind it. "none"
+          is absent by construction.
+        methods:
+          - doc: |-
+              String reports the wire name of a — the JOSE "alg" header value for the JWS
+              algorithms, and the version+purpose header for PASETO. An unknown Algorithm
+              renders "unknown", which matches no wire name, so a zero value can never be
+              mistaken for a real header on either side of a comparison.
+            name: String
+            out:
+              - type: string
+            recv: value
+          - doc: |-
+              Known reports whether a names an algorithm this domain implements. It is the
+              guard every constructor runs before binding a key, so an out-of-range value
+              is refused at construction rather than at the first verification.
+            name: Known
+            out:
+              - type: bool
+            recv: value
+        name: Algorithm
+        underlying: uint8
   - constants:
       - doc: |-
           DefaultMaxTokenLen is the token-string bound applied when a config
@@ -1559,11 +1561,12 @@ packages:
       	NewHS256Verifier(secret crypto.Key,     cfg VerifierConfig)
       	NewES256Verifier(pub *ecdsa.PublicKey,  cfg VerifierConfig)
       	NewEdDSAVerifier(pub ed25519.PublicKey, cfg VerifierConfig)
+      	NewRS256Verifier(pub *rsa.PublicKey,    cfg VerifierConfig)
 
       The textbook algorithm-confusion bug — an RSA/EC public key handed to
       HMAC-SHA-256 as a shared secret, so that anybody holding the public key can
-      mint tokens — is a call that does not compile here: *ecdsa.PublicKey is not
-      a crypto.Key and never converts to one. Verification then compares the
+      mint tokens — is a call that does not compile here: neither *ecdsa.PublicKey
+      nor *rsa.PublicKey is a crypto.Key, and neither converts to one. Verification then compares the
       header against the binding and refuses a mismatch with
       coretoken.AlgorithmMismatch, before any key reaches any primitive.
 
@@ -1604,12 +1607,13 @@ packages:
           	kty=oct                -> HS256
           	kty=EC,  crv=P-256     -> ES256
           	kty=OKP, crv=Ed25519   -> EdDSA
+          	kty=RSA                -> RS256
 
           P-384 and P-521 are represented by the jwk package and refused HERE with
-          KeyUnsuitable. RSA never gets this far: jwk.Parse refuses it first, as
-          UNSUPPORTED_KEY_TYPE, because the SDK models no RSA scheme at all. The SDK
-          signs with none of them, and a verifier that pretends otherwise would promise
-          an interop the crypto domain cannot honour.
+          KeyUnsuitable: the SDK signs and verifies with neither, and a verifier that
+          pretended otherwise would promise an interop the crypto domain cannot
+          honour. An RSA key binds RS256 and nothing else, so one published for PS256
+          or RS512 — its "alg" says so — is refused the same way.
 
           The key's own advisory members are enforced, not ignored: a "use" other than
           "sig", a "key_ops" that excludes "verify", or an "alg" that disagrees with
@@ -1739,6 +1743,29 @@ packages:
             type: coretoken.Issuer
           - name: err
             type: error
+      - doc: |-
+          NewRS256Issuer returns a JWT issuer signing with RSASSA-PKCS1-v1_5 and
+          SHA-256 under key, a PEM private key in PKCS #1 or PKCS #8 form.
+
+          It exists for a recipient that accepts nothing else: a GitHub App proves who
+          it is with an RS256 token under the key file GitHub gave it. Between two
+          parties that can choose, reach for [NewEdDSAIssuer] or [NewES256Issuer].
+
+          The key is a secret.Value because an *rsa.PrivateKey prints its own private
+          exponent. It must be unencrypted, alone in the text, of two primes, and within the bounds of
+          [NewRS256Verifier]; anything else is refused with KeyUnsuitable, which quotes
+          nothing of it.
+        in:
+          - name: key
+            type: secret.Value
+          - name: cfg
+            type: IssuerConfig
+        name: NewRS256Issuer
+        out:
+          - name: issuer
+            type: coretoken.Issuer
+          - name: err
+            type: error
       - doc: NewHS256Verifier returns a JWT verifier bound to HMAC-SHA-256 under secret.
         in:
           - name: secret
@@ -1768,6 +1795,25 @@ packages:
           - name: cfg
             type: VerifierConfig
         name: NewES256Verifier
+        out:
+          - name: verifier
+            type: coretoken.Verifier
+          - name: err
+            type: error
+      - doc: |-
+          NewRS256Verifier returns a JWT verifier bound to RSASSA-PKCS1-v1_5 with
+          SHA-256 under pub.
+
+          It exists for issuers a relying party cannot choose the algorithm of (ADR
+          0269). pub must have an odd modulus of 2048 to 8192
+          bits (RFC 7518 §3.3 sets the floor) and an odd exponent from 3 to 2^31-1; it
+          is copied, so changing it afterwards changes nothing here.
+        in:
+          - name: pub
+            type: "*rsa.PublicKey"
+          - name: cfg
+            type: VerifierConfig
+        name: NewRS256Verifier
         out:
           - name: verifier
             type: coretoken.Verifier
@@ -1816,6 +1862,8 @@ packages:
       ecdsa: crypto/ecdsa
       ed25519: crypto/ed25519
       jwk: github.com/kitsunium/sdk/internal/service/crypto/key/jwk
+      rsa: crypto/rsa
+      secret: github.com/kitsunium/sdk/internal/core/security/secret
     path: github.com/kitsunium/sdk/internal/service/security/token
     types:
       - doc: |-
@@ -2095,12 +2143,13 @@ packages:
       	NewHS256Verifier(secret crypto.Key,      cfg VerifierConfig)
       	NewES256Verifier(pub *ecdsa.PublicKey,   cfg VerifierConfig)
       	NewEdDSAVerifier(pub ed25519.PublicKey,  cfg VerifierConfig)
+      	NewRS256Verifier(pub *rsa.PublicKey,     cfg VerifierConfig)
 
       The textbook attack — take the RSA or EC public key the server publishes,
       use it as an HMAC shared secret, mint tokens with it, and let a verifier
       that trusts the header do the rest — needs a call that hands a public key to
       the HMAC path. Here that call does not compile: crypto.Key is a struct with
-      an unexported field, and no *ecdsa.PublicKey converts to it. Verification
+      an unexported field, and no *ecdsa.PublicKey or *rsa.PublicKey converts to it. Verification
       then COMPARES the header against the binding and refuses a mismatch with
       AlgorithmMismatch, before any key reaches any primitive.
 
@@ -2128,8 +2177,22 @@ packages:
       exactly the declared public key — is not a step a caller can skip by
       decoding some other way. [NewJWKSet] assembles a set from keys already
       parsed. A refusal carries one of the CodeJWK* codes, matchable with
-      errs.HasCode; a set is accepted whole or not at all, so one RSA member —
-      the SDK verifies nothing with RSA — refuses the document.
+      errs.HasCode; a set is accepted whole or not at all, so one member of a
+      family the SDK does not model refuses the document.
+
+      An RSA key is accepted in its public form, from 2048 to 8192 bits, and binds
+      RS256: that is what the identity providers a relying party cannot choose for
+      publish.
+
+      [NewRS256Issuer] signs for a recipient that accepts nothing else. A GitHub App
+      is the case: its token lives ten minutes at most, and an "iat" a minute in the
+      past absorbs a clock that is ahead.
+
+      	app, err := token.NewRS256Issuer(privateKeyPEM, token.IssuerConfig{ // a secret.Value
+      	    Issuer:   clientID,
+      	    Lifetime: 9 * time.Minute,
+      	})
+      	jwt, err := app.Issue(token.NewClaims().WithIssuedAt(time.Now().Add(-time.Minute)))
 
       # What is always refused
 
@@ -2429,8 +2492,8 @@ packages:
             value: "0x00_03_2A_02"
       - const:
           - doc: |-
-              CodeJWKUnsupportedKeyType identifies a "kty" other than EC, OKP or oct — RSA
-              included, since the SDK verifies nothing with RSA (0.3.42.3).
+              CodeJWKUnsupportedKeyType identifies a "kty" other than EC, OKP, RSA or oct,
+              and an RSA key carrying a private member (0.3.42.3).
             name: CodeJWKUnsupportedKeyType
             reexport: corejwk.CodeJWKUnsupportedKeyType
             type: errs.Code
@@ -2464,6 +2527,16 @@ packages:
             type: errs.Code
             typed: true
             value: "0x00_03_2A_06"
+      - const:
+          - doc: |-
+              CodeJWKOutOfBounds identifies an RSA key whose modulus is not an odd integer
+              of 2048 to 8192 bits, or whose exponent is not an odd integer from 3 to
+              2^31-1 (0.3.42.12).
+            name: CodeJWKOutOfBounds
+            reexport: corejwk.CodeJWKOutOfBounds
+            type: errs.Code
+            typed: true
+            value: "0x00_03_2A_0C"
       - const:
           - doc: |-
               AlgorithmHS256 is JOSE "HS256" — HMAC-SHA-256 over a 256-bit shared secret
@@ -2500,6 +2573,15 @@ packages:
             type: Algorithm
             typed: true
             value: "4"
+      - const:
+          - doc: |-
+              AlgorithmRS256 is JOSE "RS256" — RSASSA-PKCS1-v1_5 with SHA-256 (RFC 7518
+              §3.3), for parties that offer nothing else.
+            name: AlgorithmRS256
+            reexport: coretoken.AlgorithmRS256
+            type: Algorithm
+            typed: true
+            value: "5"
       - const:
           - doc: ClaimIssuer is the registered claim "iss" (RFC 7519 §4.1.1).
             name: ClaimIssuer
@@ -2678,6 +2760,15 @@ packages:
             typed: true
             value: "\"oct\""
       - const:
+          - doc: |-
+              KeyTypeRSA is the JWK "kty" of an RSA public key (RFC 7518 §6.3.1): members
+              "n" and "e". A key carrying a private member is refused.
+            name: KeyTypeRSA
+            reexport: jwk.TypeRSA
+            type: KeyType
+            typed: true
+            value: "\"RSA\""
+      - const:
           - doc: CurveP256 is NIST P-256 (RFC 7518 §6.2.1.1), the curve of an ES256 key.
             name: CurveP256
             reexport: jwk.CurveP256
@@ -2740,8 +2831,8 @@ packages:
       - alias:
           - doc: |-
               KeyType is the public alias for a JWK's "kty" member, the key-type family
-              [JWK].Kty reports: [KeyTypeEC], [KeyTypeOKP] or [KeyTypeOct]. The zero JWK
-              reports the empty KeyType.
+              [JWK].Kty reports: [KeyTypeEC], [KeyTypeOKP], [KeyTypeRSA] or [KeyTypeOct]. The
+              zero JWK reports the empty KeyType.
             name: KeyType
             target: jwk.Type
       - alias:
@@ -2802,6 +2893,31 @@ packages:
               type: error
       - func:
           doc: |-
+            NewRS256Issuer returns a JWT issuer signing with RSASSA-PKCS1-v1_5 and
+            SHA-256 under key, a PEM private key in PKCS #1 or PKCS #8 form.
+
+            It exists for a recipient that accepts nothing else: a GitHub App proves who
+            it is with an RS256 token under the key file GitHub gave it. Between two
+            parties that can choose, reach for [NewEdDSAIssuer] or [NewES256Issuer].
+
+            The key is a value of pkg/v1/security/secret because an *rsa.PrivateKey prints its own private
+            exponent. It must be unencrypted, alone in the text, of two primes, and within the bounds of
+            [NewRS256Verifier]; anything else is refused with [KeyUnsuitable], which quotes
+            nothing of it.
+          forward: svctoken.NewRS256Issuer
+          in:
+            - name: key
+              type: secret.Value
+            - name: cfg
+              type: IssuerConfig
+          name: NewRS256Issuer
+          out:
+            - name: issuer
+              type: Issuer
+            - name: err
+              type: error
+      - func:
+          doc: |-
             NewHS256Verifier returns a JWT verifier bound to HMAC-SHA-256 under secret.
             It accepts a [Key] and nothing else, which is what makes the HMAC half of
             algorithm confusion unwritable rather than merely documented.
@@ -2828,6 +2944,26 @@ packages:
             - name: cfg
               type: VerifierConfig
           name: NewES256Verifier
+          out:
+            - name: verifier
+              type: Verifier
+            - name: err
+              type: error
+      - func:
+          doc: |-
+            NewRS256Verifier returns a JWT verifier bound to RSASSA-PKCS1-v1_5 with
+            SHA-256 under pub, for issuers a relying party cannot choose the algorithm
+            of.
+
+            pub must have an odd modulus of 2048 to 8192 bits and an odd exponent from 3
+            to 2^31-1, or it is refused with [KeyUnsuitable]; it is copied.
+          forward: svctoken.NewRS256Verifier
+          in:
+            - name: pub
+              type: "*rsa.PublicKey"
+            - name: cfg
+              type: VerifierConfig
+          name: NewRS256Verifier
           out:
             - name: verifier
               type: Verifier
@@ -2897,8 +3033,8 @@ packages:
             [CodeJWKMalformed], [CodeJWKMissingMember], [CodeJWKUnsupportedKeyType],
             [CodeJWKUnsupportedCurve], [CodeJWKInvalidEncoding] or [CodeJWKKeyMismatch];
             its message names the rule that failed and never a member's value. An RSA
-            key is refused here, with [CodeJWKUnsupportedKeyType], because the SDK
-            verifies nothing with RSA.
+            key is accepted in its public form only, and one outside the sizes a signing
+            key has is refused with [CodeJWKOutOfBounds].
           forward: jwk.Parse
           in:
             - name: document
@@ -2918,8 +3054,7 @@ packages:
             Every member is validated exactly as [ParseJWK] validates one, and the set is
             accepted whole or not at all: one refused member refuses the document, with
             that member's own CodeJWK* code and its index attached, rather than yielding
-            a set that silently holds fewer keys than were published. A set carrying an
-            RSA member is therefore refused, with [CodeJWKUnsupportedKeyType].
+            a set that silently holds fewer keys than were published.
 
             The "keys" member is required — absent or null is refused with
             [CodeJWKMissingMember] — while an empty array is a valid empty set, which
@@ -2953,10 +3088,9 @@ packages:
       - func:
           doc: |-
             NewVerifierFromJWK returns a JWT verifier bound to the algorithm key's own
-            kty/crv imply: oct to HS256, EC P-256 to ES256, OKP Ed25519 to EdDSA. Every
-            other key the SDK can represent — P-384, P-521 — is refused with
-            [KeyUnsuitable]; an RSA key never gets this far, because [ParseJWK] refuses
-            it with [CodeJWKUnsupportedKeyType].
+            kty/crv imply: oct to HS256, EC P-256 to ES256, OKP Ed25519 to EdDSA, RSA to
+            RS256. Every other key the SDK can represent — P-384, P-521 — is refused with
+            [KeyUnsuitable].
 
             The key's advisory members are enforced: a "use" other than "sig", a
             "key_ops" without "verify", or an "alg" contradicting the key type all refuse
@@ -3006,154 +3140,180 @@ packages:
           - doc: Malformed is returned when the input cannot be read as a token.
             name: Malformed
             reexport: coretoken.Malformed
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               AlgorithmNone is returned for a token declaring the unsecured "none"
               algorithm. It is unconditional — no configuration accepts one.
             name: AlgorithmNone
             reexport: coretoken.AlgorithmNone
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               AlgorithmMismatch is returned when the token's algorithm header is not
               the algorithm the verifier is bound to. It is the verdict an
               algorithm-confusion attempt produces, reached before any key is used.
             name: AlgorithmMismatch
             reexport: coretoken.AlgorithmMismatch
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               SignatureInvalid is returned when the signature or MAC tag did not
               authenticate under the bound key — the same verdict for a wrong key and
               for tampered bytes, because they are the same event.
             name: SignatureInvalid
             reexport: coretoken.SignatureInvalid
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: Expired is returned when an AUTHENTICATED token's exp is past.
             name: Expired
             reexport: coretoken.Expired
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: NotYetValid is returned when an authenticated token's nbf is future.
             name: NotYetValid
             reexport: coretoken.NotYetValid
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               ExpiryRequired is returned when a token carries no exp and the profile
               requires one — the default on both the issuing and verifying side.
             name: ExpiryRequired
             reexport: coretoken.ExpiryRequired
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               AudienceMismatch is returned when the configured audience is absent from
               an authenticated token's aud (RFC 8725 §3.9).
             name: AudienceMismatch
             reexport: coretoken.AudienceMismatch
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               IssuerMismatch is returned when an authenticated token's iss is not the
               configured issuer (RFC 8725 §3.8).
             name: IssuerMismatch
             reexport: coretoken.IssuerMismatch
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               TooLarge is returned for an input past a declared size bound, checked
               before any parsing happens.
             name: TooLarge
             reexport: coretoken.TooLarge
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: TooDeep is returned for claims nested past MaxClaimDepth.
             name: TooDeep
             reexport: coretoken.TooDeep
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               KeyUnsuitable is returned when a key cannot serve the algorithm it was
               handed to — the wrong length, curve, or key type.
             name: KeyUnsuitable
             reexport: coretoken.KeyUnsuitable
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               PolicyMisconfigured is returned by a constructor given a configuration
               it cannot honour. Permanent, not transient: the fix is at the
               construction site, never a retry (ADR 0031).
             name: PolicyMisconfigured
             reexport: coretoken.PolicyMisconfigured
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               IssueFailed is returned when an issuer cannot render the given claims —
               a claim the target format cannot express, or a signing fault.
             name: IssueFailed
             reexport: coretoken.IssueFailed
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               ClaimNameInvalid is returned for a private claim name that is empty or
               shadows a registered one.
             name: ClaimNameInvalid
             reexport: coretoken.ClaimNameInvalid
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               LifetimeTooLong is returned when an authenticated token's exp-iat span
               exceeds VerifierConfig.MaxLifetime.
             name: LifetimeTooLong
             reexport: coretoken.LifetimeTooLong
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               ScratchBusy is returned by [VerifierInto] when the scratch it was given is
               held by another verification — one scratch shared across threads. No MAC
               was computed.
             name: ScratchBusy
             reexport: coretoken.ScratchBusy
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               ScratchForeign is returned by [VerifierInto] for a scratch the verifier did
               not make: nil, the zero scratch, or another verifier's.
             name: ScratchForeign
             reexport: coretoken.ScratchForeign
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               ClaimsBufOverflow is returned when a claim does not fit a [ClaimsBuf]. The
               claim is refused, never truncated.
             name: ClaimsBufOverflow
             reexport: coretoken.ClaimsBufOverflow
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               HeaderUnsupported is returned for a header carrying a non-empty "crit",
               or a "typ" other than VerifierConfig.RequireType.
             name: HeaderUnsupported
             reexport: coretoken.HeaderUnsupported
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: KeyNotFound is returned when a token's kid names no key in the set.
             name: KeyNotFound
             reexport: coretoken.KeyNotFound
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               KeyIDMissing is returned when a set verifier is handed a token with no
               kid header.
             name: KeyIDMissing
             reexport: coretoken.KeyIDMissing
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               KeyIDAmbiguous is returned when more keys share a kid than
               VerifierConfig.MaxKeyCandidates allows the verifier to try.
             name: KeyIDAmbiguous
             reexport: coretoken.KeyIDAmbiguous
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               FooterMismatch is returned for a PASETO footer that is not the expected
               one, including a footer present where none was configured.
             name: FooterMismatch
             reexport: coretoken.FooterMismatch
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               SchemeUnsupported is returned for a PASETO version+purpose this package
               does not implement — every local purpose, and every version but v4.
             name: SchemeUnsupported
             reexport: coretoken.SchemeUnsupported
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               DuplicateMember is returned when a header or claims object repeats a
               member name (RFC 8725 §2.6).
             name: DuplicateMember
             reexport: coretoken.DuplicateMember
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               JWKMalformed is returned by ParseJWK / ParseJWKSet for a document that is
@@ -3161,38 +3321,51 @@ packages:
               object, or a set whose "keys" is not an array.
             name: JWKMalformed
             reexport: corejwk.Malformed
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               JWKMissingMember is returned for a key missing a member its declared type
-              requires ("kty", "crv", "x", "y" or "k"), or a set missing "keys".
+              requires ("kty", "crv", "x", "y", "n", "e" or "k"), or a set missing "keys".
             name: JWKMissingMember
             reexport: corejwk.MissingMember
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
-              JWKUnsupportedKeyType is returned for a "kty" other than EC, OKP or oct.
-              RSA is refused here on purpose: the SDK verifies nothing with RSA.
+              JWKUnsupportedKeyType is returned for a "kty" other than EC, OKP, RSA or
+              oct, and for an RSA key carrying a private member.
             name: JWKUnsupportedKeyType
             reexport: corejwk.UnsupportedKeyType
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               JWKUnsupportedCurve is returned for an unknown "crv", or a known one
               paired with the wrong "kty" (P-256 under OKP, Ed25519 under EC).
             name: JWKUnsupportedCurve
             reexport: corejwk.UnsupportedCurve
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               JWKInvalidEncoding is returned for a member that is not unpadded
               base64url, or not the fixed length its curve mandates.
             name: JWKInvalidEncoding
             reexport: corejwk.InvalidEncoding
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               JWKKeyMismatch is returned for well-encoded material that is not a key on
               the declared curve: an off-curve point, an out-of-range scalar, or a "d"
               that does not derive the declared public key.
             name: JWKKeyMismatch
             reexport: corejwk.KeyMismatch
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
+          - doc: |-
+              JWKOutOfBounds is returned for an RSA key whose modulus or exponent is
+              outside the sizes a signing key has.
+            name: JWKOutOfBounds
+            reexport: corejwk.OutOfBounds
+            type: error
+            typed: true
       - alias:
           - doc: |-
               Algorithm is the public alias for the signature algorithm a token issuer or
@@ -3348,6 +3521,7 @@ packages:
       ed25519: crypto/ed25519
       errs: github.com/kitsunium/sdk/pkg/v1/errs
       jwk: github.com/kitsunium/sdk/internal/service/crypto/key/jwk
-      kernelerrs: github.com/kitsunium/sdk/internal/kernel/errs
+      rsa: crypto/rsa
+      secret: github.com/kitsunium/sdk/internal/core/security/secret
       svctoken: github.com/kitsunium/sdk/internal/service/security/token
     path: github.com/kitsunium/sdk/pkg/v1/security/token

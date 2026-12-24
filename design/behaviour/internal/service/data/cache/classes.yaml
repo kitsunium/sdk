@@ -398,7 +398,7 @@ imports:
   clock: github.com/kitsunium/sdk/internal/kernel/clock
   context: context
   corecache: github.com/kitsunium/sdk/internal/core/data/cache
-  corelock: github.com/kitsunium/sdk/internal/core/app/lock
+  corelock: github.com/kitsunium/sdk/internal/core/lock
   errors: errors
   kcache: github.com/kitsunium/sdk/internal/kernel/collections/cache
   kerrs: github.com/kitsunium/sdk/internal/kernel/errs

@@ -7852,10 +7852,12 @@ packages:
         var:
           - name: ConsensusMisconfigured
             reexport: coreconsensus.ConsensusMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: NotLeader
             reexport: coreconsensus.NotLeader
-            type: "*errs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               OutcomeUnknown is returned when a proposal may or may not have been
@@ -7886,118 +7888,156 @@ packages:
               version, no forward is applied twice.
             name: OutcomeUnknown
             reexport: coreconsensus.OutcomeUnknown
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: LeadershipUnconfirmed
             reexport: coreconsensus.LeadershipUnconfirmed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: MembershipChangePending
             reexport: coreconsensus.MembershipChangePending
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: MembershipInvalid
             reexport: coreconsensus.MembershipInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: TransferFailed
             reexport: coreconsensus.TransferFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: EntryTooLarge
             reexport: coreconsensus.EntryTooLarge
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: Compacted
             reexport: coreconsensus.Compacted
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: StateMachineFailed
             reexport: coreconsensus.StateMachineFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: NodeStopped
             reexport: coreconsensus.NodeStopped
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: EntrySuperseded
             reexport: coreconsensus.EntrySuperseded
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: Overloaded
             reexport: coreconsensus.Overloaded
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: VersionUnsupported
             reexport: coreconsensus.VersionUnsupported
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: NodeIDRetired
             reexport: coreconsensus.NodeIDRetired
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: NoSpace
             reexport: coreconsensus.NoSpace
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: ResultTypeMismatch
             reexport: coreconsensus.ResultTypeMismatch
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: PayloadVersionRefused
             reexport: coreconsensus.PayloadVersionRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: LineageMismatch
             reexport: coreconsensus.LineageMismatch
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: AdminPreconditionFailed
             reexport: coreconsensus.AdminPreconditionFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: SessionDigestMismatch
             reexport: coreconsensus.SessionDigestMismatch
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: SessionExpired
             reexport: coreconsensus.SessionExpired
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: LogCorrupt
             reexport: coreconsensus.LogCorrupt
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: HardStateCorrupt
             reexport: coreconsensus.HardStateCorrupt
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: SnapshotCorrupt
             reexport: coreconsensus.SnapshotCorrupt
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: StorageFailed
             reexport: coreconsensus.StorageFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: DataDirLocked
             reexport: coreconsensus.DataDirLocked
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: DataDirMismatch
             reexport: coreconsensus.DataDirMismatch
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: PeerRejected
             reexport: coreconsensus.PeerRejected
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: ClusterMismatch
             reexport: coreconsensus.ClusterMismatch
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: FrameInvalid
             reexport: coreconsensus.FrameInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: SnapshotTooLarge
             reexport: coreconsensus.SnapshotTooLarge
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: BootstrapRefused
             reexport: coreconsensus.BootstrapRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: TransportMisconfigured
             reexport: coreconsensus.TransportMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: RecoverRefused
             reexport: coreconsensus.RecoverRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: LogQuarantined
             reexport: coreconsensus.LogQuarantined
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: RestoreRefused
             reexport: coreconsensus.RestoreRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: DataDirInUse
             reexport: coreconsensus.DataDirInUse
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: JoinRefused
             reexport: coreconsensus.JoinRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - name: StopMarkerPresent
             reexport: coreconsensus.StopMarkerPresent
-            type: "*errs.Error"
+            type: error
+            typed: true
       - alias:
           - doc: |-
               JoinReasonBinder is the sibling of a transport that carries a refused
@@ -8025,7 +8065,6 @@ packages:
             - type: bool
     imports:
       coreconsensus: github.com/kitsunium/sdk/internal/core/app/consensus
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       svcconsensus: github.com/kitsunium/sdk/internal/service/app/consensus
       url: net/url
       wire: github.com/kitsunium/sdk/internal/service/app/consensus/wire

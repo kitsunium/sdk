@@ -6,8 +6,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/kitsunium/sdk/pkg/v1/app/lock"
 	"github.com/kitsunium/sdk/pkg/v1/errs"
+	"github.com/kitsunium/sdk/pkg/v1/lock"
 	"github.com/kitsunium/sdk/pkg/v1/observe/logger"
 )
 
@@ -78,7 +78,8 @@ func (k *keyed) run(ctx context.Context, a *App, cmd node, key string, fn func(c
 	}
 	defer func() {
 		if err := lease.Release(context.WithoutCancel(ctx)); err != nil {
-			logger.Warn(ctx, a.log, "a key's lease could not be released: it expires on its own", logger.String("error", errs.PublicOf(err)))
+			public, _ := errs.PublicOf(err)
+			logger.Warn(ctx, a.log, "a key's lease could not be released: it expires on its own", logger.String("error", public))
 		}
 	}()
 	guarded, stop, err := lock.Keepalive(ctx, lease, lock.KeepaliveConfig{Every: keyRenew, Clock: a.clock})

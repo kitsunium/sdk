@@ -44,7 +44,7 @@ The codes — `0.3.91.1`–`11`: `MISCONFIGURED`, `DIRECTORY_UNSAFE`, `IN_USE`,
 
 ## The socket directory's rule, beside the other four
 
-`app/lock`, `security/secret`, `security/session` and `data/queue` each refuse
+`lock`, `security/secret`, `security/session` and `data/queue` each refuse
 a directory by a rule of their own, compared side by side in
 `internal/kernel/fs/CLAUDE.md` §Five directory rules. They share the kernel's
 `pathchain` walk and no rule; this one's, and why it is not a neighbour's:

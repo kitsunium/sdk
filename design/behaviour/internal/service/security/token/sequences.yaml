@@ -2903,11 +2903,7 @@ sequences:
         kind: self
       - id: checkJWKUsage
         kind: internal
-      - id: bindOctJWK
-        kind: internal
-      - id: bindECJWK
-        kind: internal
-      - id: bindOKPJWK
+      - id: asVerifyingKey
         kind: internal
     steps:
       - opt:
@@ -2922,19 +2918,30 @@ sequences:
           cases:
             - case: key.Kty() == jwk.TypeOct
               do:
-                - return: bindOctJWK(key)
-                  to: bindOctJWK
+                - return: asVerifyingKey(bindOctJWK(key))
+                  to: asVerifyingKey
             - case: key.Kty() == jwk.TypeEC && key.Crv() == jwk.CurveP256
               do:
-                - return: bindECJWK(key)
-                  to: bindECJWK
+                - return: asVerifyingKey(bindECJWK(key))
+                  to: asVerifyingKey
             - case: key.Kty() == jwk.TypeOKP && key.Crv() == jwk.CurveEd25519
               do:
-                - return: bindOKPJWK(key)
-                  to: bindOKPJWK
+                - return: asVerifyingKey(bindOKPJWK(key))
+                  to: asVerifyingKey
+            - case: key.Kty() == jwk.TypeRSA
+              do:
+                - return: asVerifyingKey(bindRSAJWK(key))
+                  to: asVerifyingKey
             - default: true
               do:
                 - return: nil, keyUnsuitable("no token algorithm for this kty/crv")
+  - of: asVerifyingKey
+    steps:
+      - opt:
+          do:
+            - return: nil, refusal
+          when: refusal != nil
+      - return: bound, nil
   - of: bindOctJWK
     participants:
       - id: caller
@@ -2951,7 +2958,7 @@ sequences:
         to: key.Secret
       - opt:
           do:
-            - return: nil, keyUnsuitable("oct JWK is not a 256-bit symmetric key")
+            - return: hs256Binding{}, keyUnsuitable("oct JWK is not a 256-bit symmetric key")
           when: serr != nil
       - return: bindSecret(secret)
         to: bindSecret
@@ -2973,20 +2980,20 @@ sequences:
         to: key.ECDSAPublic
       - opt:
           do:
-            - return: nil, keyUnsuitable("EC JWK does not render a PKIX public key")
+            - return: es256Verifying{}, keyUnsuitable("EC JWK does not render a PKIX public key")
           when: derr != nil
       - bind: parsed, perr
         eval: x509.ParsePKIXPublicKey(der)
         to: x509
       - opt:
           do:
-            - return: nil, keyUnsuitable("PKIX round-trip of an EC JWK failed")
+            - return: es256Verifying{}, keyUnsuitable("PKIX round-trip of an EC JWK failed")
           when: perr != nil
       - bind: public, isECDSA
         eval: parsed.(*ecdsa.PublicKey)
       - opt:
           do:
-            - return: nil, keyUnsuitable("EC JWK did not decode to an ECDSA public key")
+            - return: es256Verifying{}, keyUnsuitable("EC JWK did not decode to an ECDSA public key")
           when: "!isECDSA"
       - return: bindP256Public(public)
         to: bindP256Public
@@ -3006,10 +3013,30 @@ sequences:
         to: key.Ed25519Public
       - opt:
           do:
-            - return: nil, keyUnsuitable("OKP JWK does not render an Ed25519 public key")
+            - return: ed25519Verifying{}, keyUnsuitable("OKP JWK does not render an Ed25519 public key")
           when: perr != nil
       - return: bindEd25519Public(public, coretoken.AlgorithmEdDSA)
         to: bindEd25519Public
+  - of: bindRSAJWK
+    participants:
+      - id: caller
+        kind: actor
+      - id: bindRSAJWK
+        kind: self
+      - id: key.RSAPublic
+        kind: value
+      - id: bindRSAPublic
+        kind: internal
+    steps:
+      - bind: public, perr
+        eval: key.RSAPublic()
+        to: key.RSAPublic
+      - opt:
+          do:
+            - return: rs256Verifying{}, keyUnsuitable("RSA JWK does not render an RSA public key")
+          when: perr != nil
+      - return: bindRSAPublic(public)
+        to: bindRSAPublic
   - of: checkJWKUsage
     participants:
       - id: caller
@@ -3070,6 +3097,8 @@ sequences:
         kind: value
       - id: coretoken.AlgorithmEdDSA.String
         kind: value
+      - id: coretoken.AlgorithmRS256.String
+        kind: value
     steps:
       - switch:
           cases:
@@ -3085,6 +3114,10 @@ sequences:
               do:
                 - return: coretoken.AlgorithmEdDSA.String(), true
                   to: coretoken.AlgorithmEdDSA.String
+            - case: key.Kty() == jwk.TypeRSA
+              do:
+                - return: coretoken.AlgorithmRS256.String(), true
+                  to: coretoken.AlgorithmRS256.String
             - default: true
               do:
                 - return: "\"\", false"
@@ -3227,7 +3260,7 @@ sequences:
                   - return: known
                 when: bytes.Equal(body, []byte(known))
           key: _
-          range: "[...]string{\"HS256\", \"ES256\", \"EdDSA\", defaultType}"
+          range: "[...]string{\"HS256\", \"ES256\", \"EdDSA\", \"RS256\", defaultType}"
           value: known
       - return: decodeText(lit)
         to: decodeText
@@ -3674,6 +3707,26 @@ sequences:
           when: berr != nil
       - return: newJWSIssuer(binding, cfg)
         to: newJWSIssuer
+  - of: NewRS256Issuer
+    participants:
+      - id: caller
+        kind: actor
+      - id: NewRS256Issuer
+        kind: self
+      - id: bindRSAPrivate
+        kind: internal
+      - id: newJWSIssuer
+        kind: internal
+    steps:
+      - bind: binding, berr
+        eval: bindRSAPrivate(key)
+        to: bindRSAPrivate
+      - opt:
+          do:
+            - return: nil, berr
+          when: berr != nil
+      - return: newJWSIssuer(binding, cfg)
+        to: newJWSIssuer
   - of: NewHS256Verifier
     participants:
       - id: caller
@@ -3708,6 +3761,26 @@ sequences:
       - bind: binding, berr
         eval: bindP256Public(pub)
         to: bindP256Public
+      - opt:
+          do:
+            - return: nil, berr
+          when: berr != nil
+      - return: newJWSVerifier(binding, cfg)
+        to: newJWSVerifier
+  - of: NewRS256Verifier
+    participants:
+      - id: caller
+        kind: actor
+      - id: NewRS256Verifier
+        kind: self
+      - id: bindRSAPublic
+        kind: internal
+      - id: newJWSVerifier
+        kind: internal
+    steps:
+      - bind: binding, berr
+        eval: bindRSAPublic(pub)
+        to: bindRSAPublic
       - opt:
           do:
             - return: nil, berr
@@ -3814,6 +3887,32 @@ sequences:
             - return: es256Signing{}, keyUnsuitable("P-256 private scalar does not match its public point")
           when: "!derived.PublicKey().Equal(public)"
       - return: "es256Signing{key: priv}, nil"
+  - of: bindRSAPublic
+    participants:
+      - id: caller
+        kind: actor
+      - id: bindRSAPublic
+        kind: self
+      - id: jwk
+        kind: package
+      - id: key.RSAPublic
+        kind: value
+    steps:
+      - bind: key, kerr
+        eval: jwk.FromRSAPublic(pub)
+        to: jwk
+      - opt:
+          do:
+            - return: rs256Verifying{}, keyUnsuitable("RS256 needs an RSA public key of 2048 to 8192 bits with an odd exponent of 3 or more")
+          when: kerr != nil
+      - bind: bounded, berr
+        eval: key.RSAPublic()
+        to: key.RSAPublic
+      - opt:
+          do:
+            - return: rs256Verifying{}, keyUnsuitable("RSA public key did not survive its own representation")
+          when: berr != nil
+      - return: "rs256Verifying{key: bounded}, nil"
   - of: bindEd25519Public
     steps:
       - opt:
@@ -4277,6 +4376,135 @@ sequences:
             - return: clock.System
           when: configured == nil
       - return: configured
+  - of: rs256Signing.algorithm
+    steps:
+      - return: coretoken.AlgorithmRS256
+  - of: rs256Signing.sign
+    participants:
+      - id: caller
+        kind: actor
+      - id: rs256Signing.sign
+        kind: self
+      - id: sha256
+        kind: stdlib
+      - id: rsa
+        kind: stdlib
+    steps:
+      - bind: digest
+        eval: sha256.Sum256(input)
+        to: sha256
+      - bind: sig, serr
+        eval: rsa.SignPKCS1v15(rand.Reader, b.key, crypto.SHA256, digest[:])
+        to: rsa
+      - opt:
+          do:
+            - return: |-
+                nil, errs.Wrap(coretoken.IssueFailed, errs.WrapParams{},
+                			errs.String("detail", "crypto/rsa did not sign"))
+          when: serr != nil
+      - return: sig, nil
+  - of: rs256Verifying.algorithm
+    steps:
+      - return: coretoken.AlgorithmRS256
+  - of: rs256Verifying.verify
+    participants:
+      - id: caller
+        kind: actor
+      - id: rs256Verifying.verify
+        kind: self
+      - id: sha256
+        kind: stdlib
+    steps:
+      - bind: digest
+        eval: sha256.Sum256(input)
+        to: sha256
+      - return: rsa.VerifyPKCS1v15(b.key, crypto.SHA256, digest[:], sig) == nil
+  - of: bindRSAPrivate
+    participants:
+      - id: caller
+        kind: actor
+      - id: bindRSAPrivate
+        kind: self
+      - id: bytes
+        kind: stdlib
+      - id: pem
+        kind: stdlib
+      - id: parseRSAPrivate
+        kind: internal
+      - id: bindRSAPublic
+        kind: internal
+    steps:
+      - bind: text
+        eval: bytes.TrimSpace(key.Reveal())
+        to: bytes
+      - opt:
+          do:
+            - return: rs256Signing{}, keyUnsuitable("RS256 signing needs one PEM private key and nothing before it")
+          when: "!bytes.HasPrefix(text, []byte(pemBegin)) || bytes.Count(text, []byte(pemBegin)) != 1"
+      - bind: block, rest
+        eval: pem.Decode(text)
+        to: pem
+      - opt:
+          do:
+            - return: rs256Signing{}, keyUnsuitable("RS256 signing needs a PEM private key")
+          when: block == nil
+      - opt:
+          do:
+            - return: rs256Signing{}, keyUnsuitable("the PEM text holds something after the private key")
+          when: len(bytes.TrimSpace(rest)) != 0
+      - bind: private, ok
+        eval: parseRSAPrivate(block)
+        to: parseRSAPrivate
+      - opt:
+          do:
+            - return: "rs256Signing{}, keyUnsuitable(\"the PEM block is not an unencrypted PKCS #1 or PKCS #8 RSA private key\")"
+          when: "!ok"
+      - opt:
+          do:
+            - return: rs256Signing{}, keyUnsuitable("the RSA private key does not have exactly two primes")
+          when: len(private.Primes) != rsaPrimes
+      - opt:
+          do:
+            - return: rs256Signing{}, berr
+          init:
+            bind: _, berr
+            eval: bindRSAPublic(&private.PublicKey)
+            to: bindRSAPublic
+          when: berr != nil
+      - return: "rs256Signing{key: private}, nil"
+  - of: parseRSAPrivate
+    participants:
+      - id: caller
+        kind: actor
+      - id: parseRSAPrivate
+        kind: self
+      - id: x509
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - return: nil, false
+          when: len(block.Headers) != 0
+      - switch:
+          cases:
+            - case: pemPKCS1
+              do:
+                - bind: parsed, err
+                  eval: x509.ParsePKCS1PrivateKey(block.Bytes)
+                  to: x509
+                - return: parsed, err == nil
+            - case: pemPKCS8
+              do:
+                - bind: parsed, err
+                  eval: x509.ParsePKCS8PrivateKey(block.Bytes)
+                  to: x509
+                - bind: private, isRSA
+                  eval: parsed.(*rsa.PrivateKey)
+                - return: private, err == nil && isRSA
+            - default: true
+              do:
+                - return: nil, false
+          "on": block.Type
   - of: validateIssuerConfig
     participants:
       - id: caller

@@ -118,14 +118,14 @@ func checkErrsReason() harness.Result {
 func checkErrsPublicPrivate() harness.Result {
 	//: produce the pure-Go SDK error under introspection.
 	err := codecUnknownFormatErr()
-	//: PublicOf is the wire-safe message; it must be non-empty.
-	public := errs.PublicOf(err)
-	//: PrivateOf is the diagnostic message; it must be non-empty.
-	private := errs.PrivateOf(err)
-	//: an empty Public or Private breaks the documented split contract.
-	if public == "" || private == "" {
-		//: report which side was empty for diagnosis.
-		return harness.Failed(errsDomain, "public-private", fmt.Sprintf("public=%q private=%q", public, private))
+	//: PublicOf is the wire-safe message; it must be found and non-empty.
+	public, okPublic := errs.PublicOf(err)
+	//: PrivateOf is the diagnostic message; it must be found and non-empty.
+	private, okPrivate := errs.PrivateOf(err)
+	//: an absent or empty Public or Private breaks the documented split contract.
+	if !okPublic || !okPrivate || public == "" || private == "" {
+		//: report which side was missing for diagnosis.
+		return harness.Failed(errsDomain, "public-private", fmt.Sprintf("public=%q ok=%v private=%q ok=%v", public, okPublic, private, okPrivate))
 	}
 	//: both sides of the Public/Private split are populated (Private redacted).
 	return harness.Passed(errsDomain, "public-private", fmt.Sprintf("public=%q (private non-empty, redacted)", public))
@@ -213,17 +213,17 @@ func checkErrsNilDegrades() harness.Result {
 	codeNil, okNil := errs.CodeOf(nil)
 	//: CodeOf on a plain error must likewise report (0, false).
 	_, okPlain := errs.CodeOf(errPlainNonSDK)
-	//: PublicOf must return "" when no SDK error is present.
-	publicNil := errs.PublicOf(nil)
+	//: PublicOf must return ("", false) when no SDK error is present.
+	publicNil, okPublicNil := errs.PublicOf(nil)
 	//: the HTTP default is 500 for a non-SDK error.
 	statusPlain := errs.HTTPStatusOf(errPlainNonSDK)
 	//: the exit default is 70 (EX_SOFTWARE) for a non-SDK error.
 	exitPlain := errs.ExitCodeOf(errPlainNonSDK)
 	//: any deviation from the documented degraded defaults is a failure.
-	if okNil || okPlain || codeNil != 0 || publicNil != "" || statusPlain != httpDefaultStatus || exitPlain != exitDefaultCode {
+	if okNil || okPlain || okPublicNil || codeNil != 0 || publicNil != "" || statusPlain != httpDefaultStatus || exitPlain != exitDefaultCode {
 		//: report every observed value for diagnosis.
-		return harness.Failed(errsDomain, "nil-degrades", fmt.Sprintf("okNil=%v okPlain=%v code=%v public=%q status=%d exit=%d", okNil, okPlain, codeNil, publicNil, statusPlain, exitPlain))
+		return harness.Failed(errsDomain, "nil-degrades", fmt.Sprintf("okNil=%v okPlain=%v code=%v public=%q okPublic=%v status=%d exit=%d", okNil, okPlain, codeNil, publicNil, okPublicNil, statusPlain, exitPlain))
 	}
 	//: nil and plain errors degraded to the documented defaults.
-	return harness.Passed(errsDomain, "nil-degrades", fmt.Sprintf("nil/plain to (0,false), public=\"\", status=%d, exit=%d", statusPlain, exitPlain))
+	return harness.Passed(errsDomain, "nil-degrades", fmt.Sprintf("nil/plain to (0,false), public=(\"\",false), status=%d, exit=%d", statusPlain, exitPlain))
 }

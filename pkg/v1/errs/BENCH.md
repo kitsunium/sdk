@@ -134,6 +134,12 @@ Float                    5.042              3.193           -36.67% (p=0.000)   
 NewFieldValue            8.087              3.152           -61.03% (p=0.000)   yes (18)         forwarder
 ```
 
+The `PublicOf` and `PrivateOf` rows measure their former `string` forms. Since
+they return `(string, bool)`, like `ReasonOf` (kodflow/ktn-linter#1361), their
+forwarders cost 88 and do not inline, and kit writes them as variables under
+the same budget as `ReasonOf` (`pkg/v1/errs/CLAUDE.md`); not re-measured with
+this harness.
+
 Allocations are identical in both shapes: `FieldsOf` 64 B and one allocation
 (its defensive copy), `NewPrefixMatcher` 8 B and one (the matcher, kept alive
 by the benchmark's sink), every other name zero.

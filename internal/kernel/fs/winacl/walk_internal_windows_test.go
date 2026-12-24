@@ -22,7 +22,7 @@ import (
 // the memory is this test's rather than the security descriptor's. The
 // end-to-end proof that an object entry survives a round trip through NTFS
 // lives with the lock domain, which drives it through its own rule
-// (internal/service/app/lock/dacl_objectace_windows_test.go).
+// (internal/service/lock/dacl_objectace_windows_test.go).
 //
 // The masks every row asks are ReplaceRights of the directory and
 // ContentRights of what its files inherit — the lock directory's question,

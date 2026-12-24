@@ -16,7 +16,6 @@ go_library(
         "compressed.go",
         "detect.go",
         "doc.go",
-        "gen_codes.go",
         "gen_facade.go",
         "promote.go",
     ],

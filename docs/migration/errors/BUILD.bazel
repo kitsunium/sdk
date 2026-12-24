@@ -1,0 +1,7 @@
+# Compiled in a disposable module outside the SDK by run.mjs.
+# gazelle:exclude testdata
+
+filegroup(
+    name = "provider_test_source",
+    srcs = ["testdata/provider_test.go"],
+)

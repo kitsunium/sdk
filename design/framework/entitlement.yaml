@@ -39,6 +39,11 @@ packages:
         name: CIEntitlement
         target: coreent.CIEntitlementValue
       - doc: |-
+          CIAccount is the account a CI seat was granted to, in Grant.CI: which forge,
+          which host and which id. Its Key is the roster key that covers it.
+        name: CIAccount
+        target: coreent.CIAccountValue
+      - doc: |-
           Grant is a verified entitlement, with the deadline past which it must be
           re-verified and whether it was decided offline.
 
@@ -117,6 +122,14 @@ packages:
         name: RosterLifetime
         type: time.Duration
         value: "86400000000000"
+      - doc: CIProviderGitHub is the CIAccount provider of a GitHub Actions run.
+        name: CIProviderGitHub
+        type: string
+        value: "\"github\""
+      - doc: CIProviderGitLab is the CIAccount provider of a GitLab job.
+        name: CIProviderGitLab
+        type: string
+        value: "\"gitlab\""
       - doc: CodeNoLicence identifies a machine with no entitlement key at all.
         name: CodeNoLicence
         type: errs.Code
@@ -308,6 +321,16 @@ packages:
       deadline — and the question gets asked when the answer changes instead of on a
       cadence. Grant.Expired(now) is the same rule asked the other way round.
 
+      # A CI seat is GitHub's or GitLab's
+
+      A GitHub Actions run granted `id-token: write` proves itself with no
+      configuration but CIAudience. A GitLab job does once Product.GitLabTokenVariable
+      names the variable its `id_tokens:` block declares, and the roster's
+      GitLabIssuers lists its instance: anyone can run one, so which instances count is
+      signed by the vendor. Grant.CI says which account was proven, and no login, email
+      or path of a GitLab token is ever read. A GitLab token may claim up to 3 hours, and
+      its instance must run GitLab 18.4 or later.
+
       # A CI seat cannot outlive its token
 
       BEHAVIOUR CHANGE. A grant issued for a proven GitHub Actions run is now bounded
@@ -437,7 +460,7 @@ packages:
           of which a consumer reads directly off the sentinel to render a message or
           exit a process. Without it they are reachable only through a type assertion
           to a type a consumer cannot name, since internal/kernel/errs is internal.
-          pkg/v1/app/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
+          pkg/v1/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
           this package shipped as the outlier, when it was pkg/v1/entitlement.
           TestTheSentinelsKeepTheirConcreteType
           fails the BUILD if the annotation comes back.
@@ -459,7 +482,7 @@ packages:
           of which a consumer reads directly off the sentinel to render a message or
           exit a process. Without it they are reachable only through a type assertion
           to a type a consumer cannot name, since internal/kernel/errs is internal.
-          pkg/v1/app/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
+          pkg/v1/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
           this package shipped as the outlier, when it was pkg/v1/entitlement.
           TestTheSentinelsKeepTheirConcreteType
           fails the BUILD if the annotation comes back.
@@ -481,7 +504,7 @@ packages:
           of which a consumer reads directly off the sentinel to render a message or
           exit a process. Without it they are reachable only through a type assertion
           to a type a consumer cannot name, since internal/kernel/errs is internal.
-          pkg/v1/app/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
+          pkg/v1/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
           this package shipped as the outlier, when it was pkg/v1/entitlement.
           TestTheSentinelsKeepTheirConcreteType
           fails the BUILD if the annotation comes back.
@@ -505,7 +528,7 @@ packages:
           of which a consumer reads directly off the sentinel to render a message or
           exit a process. Without it they are reachable only through a type assertion
           to a type a consumer cannot name, since internal/kernel/errs is internal.
-          pkg/v1/app/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
+          pkg/v1/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
           this package shipped as the outlier, when it was pkg/v1/entitlement.
           TestTheSentinelsKeepTheirConcreteType
           fails the BUILD if the annotation comes back.
@@ -527,7 +550,7 @@ packages:
           of which a consumer reads directly off the sentinel to render a message or
           exit a process. Without it they are reachable only through a type assertion
           to a type a consumer cannot name, since internal/kernel/errs is internal.
-          pkg/v1/app/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
+          pkg/v1/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
           this package shipped as the outlier, when it was pkg/v1/entitlement.
           TestTheSentinelsKeepTheirConcreteType
           fails the BUILD if the annotation comes back.
@@ -549,7 +572,7 @@ packages:
           of which a consumer reads directly off the sentinel to render a message or
           exit a process. Without it they are reachable only through a type assertion
           to a type a consumer cannot name, since internal/kernel/errs is internal.
-          pkg/v1/app/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
+          pkg/v1/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
           this package shipped as the outlier, when it was pkg/v1/entitlement.
           TestTheSentinelsKeepTheirConcreteType
           fails the BUILD if the annotation comes back.
@@ -571,7 +594,7 @@ packages:
           of which a consumer reads directly off the sentinel to render a message or
           exit a process. Without it they are reachable only through a type assertion
           to a type a consumer cannot name, since internal/kernel/errs is internal.
-          pkg/v1/app/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
+          pkg/v1/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
           this package shipped as the outlier, when it was pkg/v1/entitlement.
           TestTheSentinelsKeepTheirConcreteType
           fails the BUILD if the annotation comes back.
@@ -593,7 +616,7 @@ packages:
           of which a consumer reads directly off the sentinel to render a message or
           exit a process. Without it they are reachable only through a type assertion
           to a type a consumer cannot name, since internal/kernel/errs is internal.
-          pkg/v1/app/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
+          pkg/v1/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
           this package shipped as the outlier, when it was pkg/v1/entitlement.
           TestTheSentinelsKeepTheirConcreteType
           fails the BUILD if the annotation comes back.
@@ -615,7 +638,7 @@ packages:
           of which a consumer reads directly off the sentinel to render a message or
           exit a process. Without it they are reachable only through a type assertion
           to a type a consumer cannot name, since internal/kernel/errs is internal.
-          pkg/v1/app/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
+          pkg/v1/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
           this package shipped as the outlier, when it was pkg/v1/entitlement.
           TestTheSentinelsKeepTheirConcreteType
           fails the BUILD if the annotation comes back.
@@ -637,7 +660,7 @@ packages:
           of which a consumer reads directly off the sentinel to render a message or
           exit a process. Without it they are reachable only through a type assertion
           to a type a consumer cannot name, since internal/kernel/errs is internal.
-          pkg/v1/app/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
+          pkg/v1/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
           this package shipped as the outlier, when it was pkg/v1/entitlement.
           TestTheSentinelsKeepTheirConcreteType
           fails the BUILD if the annotation comes back.
@@ -659,7 +682,7 @@ packages:
           of which a consumer reads directly off the sentinel to render a message or
           exit a process. Without it they are reachable only through a type assertion
           to a type a consumer cannot name, since internal/kernel/errs is internal.
-          pkg/v1/app/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
+          pkg/v1/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
           this package shipped as the outlier, when it was pkg/v1/entitlement.
           TestTheSentinelsKeepTheirConcreteType
           fails the BUILD if the annotation comes back.
@@ -681,7 +704,7 @@ packages:
           of which a consumer reads directly off the sentinel to render a message or
           exit a process. Without it they are reachable only through a type assertion
           to a type a consumer cannot name, since internal/kernel/errs is internal.
-          pkg/v1/app/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
+          pkg/v1/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
           this package shipped as the outlier, when it was pkg/v1/entitlement.
           TestTheSentinelsKeepTheirConcreteType
           fails the BUILD if the annotation comes back.
@@ -703,7 +726,7 @@ packages:
           of which a consumer reads directly off the sentinel to render a message or
           exit a process. Without it they are reachable only through a type assertion
           to a type a consumer cannot name, since internal/kernel/errs is internal.
-          pkg/v1/app/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
+          pkg/v1/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
           this package shipped as the outlier, when it was pkg/v1/entitlement.
           TestTheSentinelsKeepTheirConcreteType
           fails the BUILD if the annotation comes back.
@@ -725,7 +748,7 @@ packages:
           of which a consumer reads directly off the sentinel to render a message or
           exit a process. Without it they are reachable only through a type assertion
           to a type a consumer cannot name, since internal/kernel/errs is internal.
-          pkg/v1/app/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
+          pkg/v1/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
           this package shipped as the outlier, when it was pkg/v1/entitlement.
           TestTheSentinelsKeepTheirConcreteType
           fails the BUILD if the annotation comes back.
@@ -840,6 +863,14 @@ packages:
         name: RosterLifetime
         type: time.Duration
         value: "86400000000000"
+      - doc: CIProviderGitHub names GitHub Actions in a CIAccountValue.
+        name: CIProviderGitHub
+        type: string
+        value: "\"github\""
+      - doc: CIProviderGitLab names GitLab CI/CD in a CIAccountValue.
+        name: CIProviderGitLab
+        type: string
+        value: "\"gitlab\""
     doc: |-
       Package entitlement — the error-code range this domain owns (framework/connectors/ssh block).
 
@@ -899,6 +930,23 @@ packages:
       and only because the vendor signed it. Origin is irrelevant here; a
       substituted endpoint can serve any bytes but cannot forge the signature.
     functions:
+      - doc: |-
+          GitLabHost returns the host a GitLab issuer names, as an account key spells
+          it, and whether the issuer can be used at all.
+
+          The host is lower-cased and loses a default port; any other port stays, since
+          it is another instance. Only "https://host[:port]" is usable: a path, a query,
+          a fragment or userinfo is refused, because the host alone would then not say
+          which instance it is.
+        in:
+          - name: issuer
+            type: string
+        name: GitLabHost
+        out:
+          - name: host
+            type: string
+          - name: usable
+            type: bool
       - doc: |-
           GrantDeadline computes NotAfter from the verification's own lifetime and
           however many further bounds the caller can name.
@@ -1346,7 +1394,7 @@ packages:
                 NotAfter is the instant this grant stops authorising anything: the
                 EARLIEST of the verification's own lifetime and every document the
                 verification rested on — the roster's expiry, the subject's term, and
-                for a CI seat the expiry of the Actions token that proved the run.
+                for a CI seat the expiry of the CI token that proved the run.
                 Each bounds something different, so the tightest is the only correct
                 answer — a grant may not outlive the document that authorised it.
 
@@ -1375,6 +1423,13 @@ packages:
                 come apart, and the operator is the only party who can act on that.
               name: Offline
               type: bool
+            - doc: |-
+                CI is the account a CI seat was granted to, and the zero value for a
+                device. It is what the forge's signed token asserted and the roster
+                covers, so a caller can say which forge and which account authorised the
+                run without reading the token.
+              name: CI
+              type: CIAccountValue
       - doc: |-
           OriginValue is one publication point for the roster pair.
 
@@ -1406,6 +1461,9 @@ packages:
         methods:
           - doc: |-
               CIEntitlementFor returns what the roster grants an account's CI runs.
+
+              accountID is the key CIAccountValue.Key spells; a bare id is GitHub's. An
+              account of one forge never matches an entry of another.
 
               Absence is not an error worth distinguishing from a refusal here: either
               way the caller falls back to the device path, which is what an
@@ -1493,9 +1551,16 @@ packages:
               tag: json:"minv,omitempty"
               type: string
             - doc: |-
-                CIAccounts maps a GitHub account's NUMERIC id to what the roster grants
-                its CI runs. A run inside that account's Actions may be authorised
-                without spending one of the licence's device seats.
+                CIAccounts maps a CI account's key to what the roster grants its runs. A
+                run proven to be that account's may be authorised without spending one of
+                the licence's device seats.
+
+                The key is "github:<id>" or "gitlab:<host>:<id>", as CIAccountValue.Key
+                spells it: one number under two forges is two accounts. A key with no
+                prefix is GitHub's, which is how every roster published before the prefix
+                existed reads. When both spellings of one GitHub account are present, the
+                earliest recorded term wins. Revoking an account by removing it means
+                removing both: the spelling left behind still grants the seat.
 
                 Keyed by id and never by login: a login can be renamed, and a released
                 one can be claimed by somebody else, so matching on the name would turn
@@ -1508,7 +1573,7 @@ packages:
               tag: json:"ci,omitempty"
               type: map[string]CIEntitlementValue
             - doc: |-
-                CIRelaxed restores the historical fall-through: inside GitHub Actions a
+                CIRelaxed restores the historical fall-through: inside a CI run a
                 failed CI seat stops being a refusal and the device path answers next.
 
                 The DEFAULT is the strict direction, which is the inversion this field
@@ -1518,7 +1583,7 @@ packages:
                 open. Requiring the seat is now what happens unless this says otherwise.
 
                 It lives in the signed roster, and that placement is the whole design.
-                "A run in Actions need not prove it is one" is a statement only the
+                "A CI run need not prove it is one" is a statement only the
                 vendor is entitled to make, and it has to travel somewhere the party
                 being checked cannot rewrite — a flag or an environment variable would
                 be set by that very party. Note the direction: this field can only
@@ -1526,12 +1591,68 @@ packages:
                 thing the signature prevents; absence, which is what any tampering
                 produces, is the strict reading.
 
-                The strictness applies only when InCI reports both runner variables
-                present. A laptop never had a seat to prove, and refusing one would be a
+                The strictness applies only where a seat could be proven: both GitHub
+                Actions runner variables are present, or the GitLab token variable the
+                product names. A laptop never had a seat to prove, and refusing one would be a
                 far worse defect than the hole this closes.
               name: CIRelaxed
               tag: json:"cilax,omitempty"
               type: bool
+            - doc: |-
+                GitLabIssuers lists the GitLab instances whose job tokens may prove a CI
+                run, each as the exact `iss` its tokens carry: "https://gitlab.com".
+
+                Anyone can run a GitLab instance and mint tokens naming any namespace, so
+                which instances count is the vendor's to say, in the document it signs. A
+                token's issuer is compared byte for byte, and the keys are fetched from the
+                listed entry. An entry GitLabHost does not accept is never used.
+
+                Listing an instance trusts the whole of it, since a forge's administrators
+                issue its tokens. A roster anyone can read also publishes the host of each
+                instance it lists.
+
+                Absent or empty accepts no GitLab token, which is how every roster
+                published before this field existed behaves.
+              name: GitLabIssuers
+              tag: json:"gitlab_issuers,omitempty"
+              type: "[]string"
+      - doc: |-
+          CIAccountValue is the account a CI run was proven to belong to: the forge, the
+          instance and the id the forge gave it.
+
+          The three travel together because an id means nothing alone: two forges, and
+          two GitLab instances, number their accounts independently.
+        methods:
+          - doc: |-
+              Key returns the roster key of this account: "github:<id>" or
+              "gitlab:<host>:<id>".
+
+              It returns the empty string for an account that has no unambiguous key — an
+              unknown provider, a missing part, an id that carries a separator, a GitLab id
+              that is not a decimal number. CIEntitlementFor refuses the empty string.
+            name: Key
+            out:
+              - type: string
+            recv: value
+        name: CIAccountValue
+        struct:
+          fields:
+            - doc: |-
+                Provider is CIProviderGitHub or CIProviderGitLab, and empty when no CI run
+                was proven.
+              name: Provider
+              type: string
+            - doc: |-
+                Host is the forge's host: "github.com", or the GitLab instance's as
+                GitLabHost names it.
+              name: Host
+              type: string
+            - doc: |-
+                ID is the account's immutable id: GitHub's repository_owner_id, or
+                GitLab's namespace_id. Never a path or a login, which can be renamed and
+                then claimed by somebody else.
+              name: ID
+              type: string
       - doc: CIEntitlementValue is what the roster grants one account's CI.
         name: CIEntitlementValue
         struct:
@@ -2400,8 +2521,8 @@ packages:
               Label is the name this product is known by, falling back to the package name
               when no product was configured.
 
-              The receiver is a pointer on every method here because ProductValue is 72
-              bytes — four strings and a slice header — and copying all of it to read one
+              The receiver is a pointer on every method here because ProductValue is 88
+              bytes — five strings and a slice header — and copying all of it to read one
               field is what KTN-VAR-BIGSTRUCT exists to catch. Hold the product in a
               variable and call on that.
 
@@ -2480,6 +2601,13 @@ packages:
                 EnrolURL is where a new subject is directed to request enrolment. Empty
                 means the product offers no self-service path.
               name: EnrolURL
+              type: string
+            - doc: |-
+                GitLabTokenVariable is the environment variable a GitLab job's ID token
+                arrives in: the name the job declares under `id_tokens:`, with CIAudience
+                as its `aud`. Empty, the default, switches the GitLab CI seat off. A
+                process that has it set is a CI run, and is held to the CI seat as one.
+              name: GitLabTokenVariable
               type: string
       - doc: |-
           RoughtimeServerValue is one server this client will ask, and the key it must
@@ -2637,6 +2765,28 @@ packages:
             name: WithAnchors
             out:
               - type: "*Service"
+            recv: pointer
+          - doc: |-
+              LastVerifiedBundle returns the signed roster bundle this Service last accepted,
+              byte for byte as it was published, so a caller can hand it to a process that
+              verifies it for itself. ok is false, and raw nil, until one has been accepted.
+
+              Accepted means authenticated under an accepted anchor, inside its window at
+              the instant Verify was given, and not refused as older than one already known.
+              It says nothing about the grant: a roster that refuses this machine is kept
+              too, because it is the one a second verifier must read. The bytes come from an
+              origin or, when none answers, from the cache; a cache that cannot be written
+              does not empty them.
+
+              They never go back to an earlier roster, and the window is not checked again
+              here: whoever receives them runs the whole verification. The slice is a copy
+              the caller owns. Safe for concurrent use, beside Verify included.
+            name: LastVerifiedBundle
+            out:
+              - name: raw
+                type: "[]byte"
+              - name: ok
+                type: bool
             recv: pointer
           - doc: |-
               Verify performs a full cold verification: fetch, authenticate, match, and

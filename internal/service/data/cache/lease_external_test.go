@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	corelock "github.com/kitsunium/sdk/internal/core/app/lock"
 	corecache "github.com/kitsunium/sdk/internal/core/data/cache"
+	corelock "github.com/kitsunium/sdk/internal/core/lock"
 	"github.com/kitsunium/sdk/internal/kernel/clock"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
-	svclock "github.com/kitsunium/sdk/internal/service/app/lock"
 	svccache "github.com/kitsunium/sdk/internal/service/data/cache"
+	svclock "github.com/kitsunium/sdk/internal/service/lock"
 )
 
 // leasePoll is the step every in-process lease test waits on its manual

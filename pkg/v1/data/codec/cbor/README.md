@@ -128,7 +128,7 @@ Format is the name CBOR is registered under. It is an untyped constant, so it go
 
 <a name="DepthExceeded"></a>
 ```go
-var DepthExceeded *errs.Error
+var DepthExceeded error
 ```
 
 DepthExceeded is the sentinel of [CodeDepthExceeded](#CodeDepthExceeded).
@@ -139,7 +139,7 @@ Code `0.3.6.7` · reason `DEPTH_EXCEEDED` · public "CBOR input nests too deeply
 
 <a name="DuplicateKey"></a>
 ```go
-var DuplicateKey *errs.Error
+var DuplicateKey error
 ```
 
 DuplicateKey is the sentinel of [CodeDuplicateKey](#CodeDuplicateKey).
@@ -150,7 +150,7 @@ Code `0.3.6.3` · reason `DUPLICATE_KEY` · public "CBOR document repeats a map 
 
 <a name="MarshalFailed"></a>
 ```go
-var MarshalFailed *errs.Error
+var MarshalFailed error
 ```
 
 MarshalFailed is the sentinel of [CodeMarshalFailed](#CodeMarshalFailed).
@@ -161,7 +161,7 @@ Code `0.3.6.1` · reason `MARSHAL_FAILED` · public "CBOR encoding failed"
 
 <a name="NotDeterministic"></a>
 ```go
-var NotDeterministic *errs.Error
+var NotDeterministic error
 ```
 
 NotDeterministic is the sentinel of [CodeNotDeterministic](#CodeNotDeterministic).
@@ -172,7 +172,7 @@ Code `0.3.6.5` · reason `NOT_DETERMINISTIC` · public "CBOR document is not in 
 
 <a name="SizeExceeded"></a>
 ```go
-var SizeExceeded *errs.Error
+var SizeExceeded error
 ```
 
 SizeExceeded is the sentinel of [CodeSizeExceeded](#CodeSizeExceeded).
@@ -183,7 +183,7 @@ Code `0.3.6.6` · reason `SIZE_EXCEEDED` · public "CBOR input exceeds a size li
 
 <a name="UnknownMember"></a>
 ```go
-var UnknownMember *errs.Error
+var UnknownMember error
 ```
 
 UnknownMember is the sentinel of [CodeUnknownMember](#CodeUnknownMember).
@@ -194,7 +194,7 @@ Code `0.3.6.4` · reason `UNKNOWN_MEMBER` · public "CBOR document carries an un
 
 <a name="UnmarshalFailed"></a>
 ```go
-var UnmarshalFailed *errs.Error
+var UnmarshalFailed error
 ```
 
 UnmarshalFailed is the sentinel of [CodeUnmarshalFailed](#CodeUnmarshalFailed).

@@ -837,7 +837,7 @@ packages:
       - doc: |-
           Must unwraps a constructor pair for a package-level var, panicking on error.
 
-          It is the same shape internal/service/app/validation ships, and for the same
+          It is the same shape internal/service/validation ships, and for the same
           reason: a policy is built once at start-up, and a misconfiguration there is
           a programming fault that must stop the process rather than be handled per
           request. Never call it on data read at run time — that turns a bad
@@ -957,7 +957,7 @@ packages:
 
           DenyOverrides() with no members abstains — the identity of the combiner —
           and [Check] then refuses. An authorizer with no policy grants nothing, which
-          is the exact opposite of internal/service/app/validation, where a validator with
+          is the exact opposite of internal/service/validation, where a validator with
           no constraint passes. Both are the safe direction for their domain, and the
           contrast is the reason ADR 0031 is about SAFE defaults rather than permissive
           or restrictive ones.
@@ -1455,39 +1455,46 @@ packages:
               to it, with the same code, status and sentence.
             name: PermissionDenied
             reexport: coreauthz.PermissionDenied
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               AttributeMissing is reported by a condition whose rule named an
               attribute the request does not carry.
             name: AttributeMissing
             reexport: coreauthz.AttributeMissing
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               AttributeKindMismatch is reported by a condition whose attribute is
               present under another kind.
             name: AttributeKindMismatch
             reexport: coreauthz.AttributeKindMismatch
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               PolicyMisconfigured is reported for a nil policy in a composition, or a
               decision outside allow/deny/abstain.
             name: PolicyMisconfigured
             reexport: coreauthz.PolicyMisconfigured
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: GrantInvalid is returned by [NewRBAC] for a grant table it cannot honour.
             name: GrantInvalid
             reexport: coreauthz.GrantInvalid
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: RuleInvalid is returned by [NewABAC] for a rule set it cannot honour.
             name: RuleInvalid
             reexport: coreauthz.RuleInvalid
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               ConditionInvalid is returned by a condition constructor for arguments it
               cannot honour.
             name: ConditionInvalid
             reexport: coreauthz.ConditionInvalid
-            type: "*kernelerrs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             NewRequest builds the immutable question. Attributes are indexed by key,
@@ -1761,6 +1768,5 @@ packages:
     imports:
       coreauthz: github.com/kitsunium/sdk/internal/core/security/authz
       errs: github.com/kitsunium/sdk/pkg/v1/errs
-      kernelerrs: github.com/kitsunium/sdk/internal/kernel/errs
       svcauthz: github.com/kitsunium/sdk/internal/service/security/authz
     path: github.com/kitsunium/sdk/pkg/v1/security/authz

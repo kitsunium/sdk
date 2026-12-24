@@ -1,0 +1,7 @@
+# The client is built as an independent module by run.mjs.
+# gazelle:exclude testdata
+
+filegroup(
+    name = "primitives_test_source",
+    srcs = ["testdata/primitives_test.go"],
+)

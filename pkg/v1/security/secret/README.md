@@ -206,7 +206,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/security/secret.Redacte
 
 <a name="EmptyValue"></a>
 ```go
-var EmptyValue *errs.Error
+var EmptyValue error
 ```
 
 EmptyValue is returned by a Put of an empty secret.
@@ -217,7 +217,7 @@ Code `0.2.37.6` · reason `EMPTY_VALUE` · public "An empty secret cannot be sto
 
 <a name="EnvRefused"></a>
 ```go
-var EnvRefused *errs.Error
+var EnvRefused error
 ```
 
 EnvRefused is returned when the environment names a secret without a usable value: both forms set, or an empty or oversized file.
@@ -228,7 +228,7 @@ Code `0.3.68.3` · reason `ENV_REFUSED` · public "The environment does not supp
 
 <a name="GenerateFailed"></a>
 ```go
-var GenerateFailed *errs.Error
+var GenerateFailed error
 ```
 
 GenerateFailed is returned when a rotation's generator failed.
@@ -239,7 +239,7 @@ Code `0.3.68.7` · reason `GENERATE_FAILED` · public "A new secret could not be
 
 <a name="InvalidConfig"></a>
 ```go
-var InvalidConfig *errs.Error
+var InvalidConfig error
 ```
 
 InvalidConfig is returned by a constructor given a configuration it cannot honour.
@@ -250,7 +250,7 @@ Code `0.3.68.1` · reason `INVALID_CONFIG` · public "The secret store configura
 
 <a name="InvalidKeep"></a>
 ```go
-var InvalidKeep *errs.Error
+var InvalidKeep error
 ```
 
 InvalidKeep is returned by a Prune asked to keep fewer than one version.
@@ -261,7 +261,7 @@ Code `0.2.37.7` · reason `INVALID_KEEP` · public "A prune must keep at least o
 
 <a name="InvalidName"></a>
 ```go
-var InvalidName *errs.Error
+var InvalidName error
 ```
 
 InvalidName is returned for a name outside the grammar.
@@ -272,7 +272,7 @@ Code `0.2.37.2` · reason `INVALID_NAME` · public "That is not a valid secret n
 
 <a name="InvalidSubject"></a>
 ```go
-var InvalidSubject *errs.Error
+var InvalidSubject error
 ```
 
 InvalidSubject is returned for a subject outside the grammar; the rejected string is never repeated.
@@ -283,7 +283,7 @@ Code `0.2.37.8` · reason `INVALID_SUBJECT` · public "That is not a valid subje
 
 <a name="KeyDestroyed"></a>
 ```go
-var KeyDestroyed *errs.Error
+var KeyDestroyed error
 ```
 
 KeyDestroyed is returned by SubjectKeys.Open for a box whose data key is not held: the value was erased.
@@ -294,7 +294,7 @@ Code `0.3.68.9` · reason `KEY_DESTROYED` · public "That value was erased"
 
 <a name="KeyFileInvalid"></a>
 ```go
-var KeyFileInvalid *errs.Error
+var KeyFileInvalid error
 ```
 
 KeyFileInvalid is returned by KeyFile for a file that exists and does not hold exactly one key of raw bytes.
@@ -305,7 +305,7 @@ Code `0.3.68.8` · reason `KEY_FILE_INVALID` · public "The key file does not ho
 
 <a name="KeyMaterialInvalid"></a>
 ```go
-var KeyMaterialInvalid *errs.Error
+var KeyMaterialInvalid error
 ```
 
 KeyMaterialInvalid is returned when a keyring version is not exactly 32 bytes.
@@ -316,7 +316,7 @@ Code `0.3.68.6` · reason `KEY_MATERIAL_INVALID` · public "That secret cannot b
 
 <a name="NotFound"></a>
 ```go
-var NotFound *errs.Error
+var NotFound error
 ```
 
 NotFound is returned for a name that holds no version.
@@ -327,7 +327,7 @@ Code `0.2.37.1` · reason `NOT_FOUND` · public "No secret has that name"
 
 <a name="ReadOnly"></a>
 ```go
-var ReadOnly *errs.Error
+var ReadOnly error
 ```
 
 ReadOnly is returned by a write to a store that only reads.
@@ -338,7 +338,7 @@ Code `0.2.37.3` · reason `READ_ONLY` · public "This secret store cannot be wri
 
 <a name="RecordUnreadable"></a>
 ```go
-var RecordUnreadable *errs.Error
+var RecordUnreadable error
 ```
 
 RecordUnreadable is returned by the file store for a record it found and could not read back — most often, one written under another key.
@@ -349,7 +349,7 @@ Code `0.3.68.2` · reason `RECORD_UNREADABLE` · public "A stored secret could n
 
 <a name="SealInvalid"></a>
 ```go
-var SealInvalid *errs.Error
+var SealInvalid error
 ```
 
 SealInvalid is returned by Keyring.Open for every box it cannot open.
@@ -360,7 +360,7 @@ Code `0.3.68.4` · reason `SEAL_INVALID` · public "That sealed value could not 
 
 <a name="SignatureInvalid"></a>
 ```go
-var SignatureInvalid *errs.Error
+var SignatureInvalid error
 ```
 
 SignatureInvalid is returned by Keyring.Verify for every signature it cannot verify.
@@ -371,7 +371,7 @@ Code `0.3.68.5` · reason `SIGNATURE_INVALID` · public "That signature is not v
 
 <a name="StoreUnavailable"></a>
 ```go
-var StoreUnavailable *errs.Error
+var StoreUnavailable error
 ```
 
 StoreUnavailable is returned when the backend could not be read or written; a retry is meaningful.
@@ -382,7 +382,7 @@ Code `0.2.37.4` · reason `STORE_UNAVAILABLE` · public "The secret store is una
 
 <a name="SubjectKeyUnreadable"></a>
 ```go
-var SubjectKeyUnreadable *errs.Error
+var SubjectKeyUnreadable error
 ```
 
 SubjectKeyUnreadable is returned when a subject's data key is held and does not unwrap under the root: a fault, never an erasure.
@@ -393,7 +393,7 @@ Code `0.3.68.10` · reason `SUBJECT_KEY_UNREADABLE` · public "A data key could 
 
 <a name="ValueRefused"></a>
 ```go
-var ValueRefused *errs.Error
+var ValueRefused error
 ```
 
 ValueRefused is returned by a decode given anything but a string, or the placeholder itself.

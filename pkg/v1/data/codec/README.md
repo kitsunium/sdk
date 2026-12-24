@@ -291,6 +291,8 @@ const CodeCodecUnavailable v1errs.Code = 16908290
 
 CodeCodecUnavailable fires when a codec entry exists but is unusable (e.g., blank import missing or build tag not active).
 
+Initialised with `github.com/kitsunium/sdk/internal/core/data/codec.CodeCodecUnavailable`.
+
 Code `1.2.0.2`
 
 <a name="CodePromoteFailed"></a>
@@ -299,6 +301,8 @@ const CodePromoteFailed v1errs.Code = 16908292
 ```
 
 CodePromoteFailed fires when the facade's JSON-bridge promotion path cannot serve the request (unknown Format with no promotion strategy, a malformed container after the codec populated it, or encoding/json failing on the bridge itself).
+
+Initialised with `github.com/kitsunium/sdk/internal/core/data/codec.CodePromoteFailed`.
 
 Code `1.2.0.4`
 
@@ -309,6 +313,8 @@ const CodeStreamingUnsupported v1errs.Code = 16908291
 
 CodeStreamingUnsupported fires when NewEncoder / NewDecoder is called on a codec that does not implement StreamingCodec, or NewBoundedDecoder on one that does not implement BoundedStreamingCodec.
 
+Initialised with `github.com/kitsunium/sdk/internal/core/data/codec.CodeStreamingUnsupported`.
+
 Code `1.2.0.3`
 
 <a name="CodeUnknownFormat"></a>
@@ -317,6 +323,8 @@ const CodeUnknownFormat v1errs.Code = 16908289
 ```
 
 CodeUnknownFormat fires when a Format is not registered in the registry.
+
+Initialised with `github.com/kitsunium/sdk/internal/core/data/codec.CodeUnknownFormat`.
 
 Code `1.2.0.1`
 
@@ -422,37 +430,45 @@ YAML denotes YAML as the SDK reads and writes it: a named subset of YAML 1.2.2 o
 
 <a name="CodecUnavailable"></a>
 ```go
-var CodecUnavailable *errs.Error
+var CodecUnavailable error
 ```
 
 CodecUnavailable is returned when the registry entry exists but the codec itself cannot be used (reserved for future gating).
+
+Initialised with `github.com/kitsunium/sdk/internal/core/data/codec.CodecUnavailable`.
 
 Code `1.2.0.2` · reason `CODEC_UNAVAILABLE` · public "codec is registered but unavailable"
 
 <a name="PromoteFailed"></a>
 ```go
-var PromoteFailed *errs.Error
+var PromoteFailed error
 ```
 
 PromoteFailed is returned when the facade's JSON-bridge promotion cannot serve the request — the Format has no promotion strategy registered, the codec populated a container whose shape no longer matches what the wrap stage produced (an NDJSON stream of more than one record included), or encoding/json refused the value or the target on the bridge, its error kept as the cause.
+
+Initialised with `github.com/kitsunium/sdk/internal/core/data/codec.PromoteFailed`.
 
 Code `1.2.0.4` · reason `PROMOTE_FAILED` · public "codec promotion failed"
 
 <a name="StreamingUnsupported"></a>
 ```go
-var StreamingUnsupported *errs.Error
+var StreamingUnsupported error
 ```
 
 StreamingUnsupported is returned when NewEncoder / NewDecoder is called on a codec that does not implement StreamingCodec.
+
+Initialised with `github.com/kitsunium/sdk/internal/core/data/codec.StreamingUnsupported`.
 
 Code `1.2.0.3` · reason `STREAMING_UNSUPPORTED` · public "codec does not support streaming"
 
 <a name="UnknownFormat"></a>
 ```go
-var UnknownFormat *errs.Error
+var UnknownFormat error
 ```
 
 UnknownFormat is returned when Marshal / Unmarshal / NewEncoder / NewDecoder receives a Format that no codec has registered.
+
+Initialised with `github.com/kitsunium/sdk/internal/core/data/codec.UnknownFormat`.
 
 Code `1.2.0.1` · reason `UNKNOWN_FORMAT` · public "codec format is not registered"
 

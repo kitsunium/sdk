@@ -7,13 +7,14 @@ go_library(
     srcs = [
         "convert.go",
         "doc.go",
-        "gen_codes.go",
+        "gen_facade.go",
         "handler.go",
         "slogbridge.go",
     ],
     importpath = "github.com/kitsunium/sdk/pkg/v1/observe/logger/slogbridge",
     visibility = ["//visibility:public"],
     deps = [
+        "//internal/core/observe/logger",
         "//internal/kernel/errs",
         "//pkg/v1/observe/logger",
     ],

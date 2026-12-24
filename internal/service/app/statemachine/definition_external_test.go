@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	coretr "github.com/kitsunium/sdk/internal/core/transition"
+	svctr "github.com/kitsunium/sdk/internal/service/transition"
+
 	corestm "github.com/kitsunium/sdk/internal/core/app/statemachine"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
 	svcstm "github.com/kitsunium/sdk/internal/service/app/statemachine"
@@ -46,13 +49,13 @@ func TestTheDeclarationReadsBack(t *testing.T) {
 		t.Errorf("States() = %v", states)
 	}
 	got := def.Transitions()
-	want := []svcstm.TransitionValue[State]{
-		{Event: "publish", From: Draft, To: Live, Trigger: corestm.TriggerEvent},
-		{Event: "sell", From: Live, To: Sold, Trigger: corestm.TriggerEvent},
-		{Event: "expire", From: Live, To: Expired, Trigger: corestm.TriggerDelay, Delay: time.Hour},
-		{Event: "lapse", From: Live, To: Expired, Trigger: corestm.TriggerDeadline},
-		{Event: "sold-out", From: Live, To: Sold, Trigger: corestm.TriggerGuard},
-		{Event: "retire", From: Draft, To: Retired, Trigger: corestm.TriggerEvent},
+	want := []svctr.StepValue[State]{
+		{Event: "publish", From: Draft, To: Live, Trigger: coretr.TriggerEvent},
+		{Event: "sell", From: Live, To: Sold, Trigger: coretr.TriggerEvent},
+		{Event: "expire", From: Live, To: Expired, Trigger: coretr.TriggerDelay, Delay: time.Hour},
+		{Event: "lapse", From: Live, To: Expired, Trigger: coretr.TriggerDeadline},
+		{Event: "sold-out", From: Live, To: Sold, Trigger: coretr.TriggerGuard},
+		{Event: "retire", From: Draft, To: Retired, Trigger: coretr.TriggerEvent},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("Transitions() =\n%v\nwant\n%v", got, want)

@@ -10,42 +10,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/fstest"
 
-	coreconfig "github.com/kitsunium/sdk/internal/core/app/config"
 	corecodec "github.com/kitsunium/sdk/internal/core/data/codec"
-	config "github.com/kitsunium/sdk/internal/service/app/config"
 	"github.com/kitsunium/sdk/pkg/v1/data/codec/yaml"
 	"github.com/kitsunium/sdk/pkg/v1/errs"
 )
-
-// TestItReadsItsFormatThroughTheRegistry decodes a YAML document through
-// config.FSSource — the path a framework reading its embedded configuration
-// takes — and is refused a BSON one, which nothing registered.
-//
-// config is the engine pkg/v1/app/config forwards to: the app module sits
-// above this one (ADR 0171), and the registry it reads is the same.
-func TestItReadsItsFormatThroughTheRegistry(t *testing.T) {
-	t.Parallel()
-	tree := fstest.MapFS{
-		"app.yaml": {Data: []byte("name: kit\nport: 4000\n")},
-		"app.bson": {Data: []byte{0x05, 0x00, 0x00, 0x00, 0x00}},
-	}
-	values, err := config.FSSource(tree, yaml.Format, "app.yaml").Load()
-	//: the format this package registers.
-	if err != nil {
-		t.Fatalf("FSSource(yaml).Load() error = %v", err)
-	}
-	//: the document's value, decoded.
-	if values["name"] != "kit" {
-		t.Errorf("FSSource(yaml).Load() = %v, want name=kit", values)
-	}
-	_, err = config.FSSource(tree, "bson", "app.bson").Load()
-	//: a format no import registered is refused as such.
-	if !errors.Is(err, coreconfig.ConfigSourceFailed) {
-		t.Fatalf("FSSource(bson).Load() error = %v, want SourceFailed", err)
-	}
-}
 
 // TestItRegistersItsFormatAlone reads the registry this test binary ends up
 // with: this package's format and nothing else, since nothing else imported a

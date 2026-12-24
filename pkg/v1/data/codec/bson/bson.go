@@ -13,15 +13,15 @@ const Format = "bson"
 // The sentinels, for errors.Is, and the nil ObjectID.
 var (
 	// MarshalFailed marks a value Marshal or Append cannot encode.
-	MarshalFailed = corebson.MarshalFailed
+	MarshalFailed error = corebson.MarshalFailed
 	// UnmarshalFailed marks input Unmarshal refuses.
-	UnmarshalFailed = corebson.UnmarshalFailed
+	UnmarshalFailed error = corebson.UnmarshalFailed
 	// SizeExceeded marks an Unmarshal input past 10 MiB.
-	SizeExceeded = corebson.SizeExceeded
+	SizeExceeded error = corebson.SizeExceeded
 	// DepthExceeded marks nesting past 100 levels.
-	DepthExceeded = corebson.DepthExceeded
+	DepthExceeded error = corebson.DepthExceeded
 	// ValueInvalid marks a value type's constructor or parser refusing its input.
-	ValueInvalid = corebson.ValueInvalid
+	ValueInvalid error = corebson.ValueInvalid
 	// NilObjectID is the zero ObjectID.
 	NilObjectID ObjectID
 )

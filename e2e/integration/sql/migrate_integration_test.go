@@ -134,7 +134,8 @@ func TestTheSQLiteRunHoldsTheFilesWriteLock(t *testing.T) {
 	//: on a pool with no busy timeout, so each attempt answers at once and the
 	//: budget is the runner's; with one, an attempt waits that long first.
 	second := migrator(t, &engine{db: impatient, name: "sqlite", dialect: sql.DialectSQLite}, versions, 300*time.Millisecond, holding)
-	if err := second.Up(t.Context()); !errs.HasCode(err, sql.MigrationLockTimeout.Code()) {
+	migrationLockTimeoutCode, ok := errs.CodeOf(sql.MigrationLockTimeout)
+	if err := second.Up(t.Context()); !ok || !errs.HasCode(err, migrationLockTimeoutCode) {
 		t.Errorf("a second runner beside the first = %v, want MIGRATION_LOCK_TIMEOUT", err)
 	}
 	letGo()
@@ -164,7 +165,8 @@ func TestASQLiteMigrationThatFailsKeepsTheOnesBeforeIt(t *testing.T) {
 		sql.Migration{Version: 3, Name: "never reached", Up: sql.Statements("CREATE TABLE never (n INT)"), Down: sql.Irreversible},
 	)
 	err := runner.Up(t.Context())
-	if !errs.HasCode(err, sql.MigrationFailed.Code()) {
+	migrationFailedCode, ok := errs.CodeOf(sql.MigrationFailed)
+	if !ok || !errs.HasCode(err, migrationFailedCode) {
 		t.Fatalf("Up() = %v, want MIGRATION_FAILED", err)
 	}
 	if n := countRows(t, e, "kept"); n != 0 {
@@ -228,7 +230,8 @@ func TestAThreeColumnVersionTableGainsItsChecksumColumn(t *testing.T) {
 		}
 		edited := applied
 		edited.Checksum = sql.ChecksumOf("CREATE TABLE " + accounts + " (id BIGINT NOT NULL, cents BIGINT)")
-		if err := migrator(t, e, versions, time.Minute, edited).Up(t.Context()); !errs.HasCode(err, sql.MigrationChanged.Code()) {
+		migrationChangedCode, ok := errs.CodeOf(sql.MigrationChanged)
+		if err := migrator(t, e, versions, time.Minute, edited).Up(t.Context()); !ok || !errs.HasCode(err, migrationChangedCode) {
 			t.Fatalf("Up() over an edited migration = %v, want MIGRATION_CHANGED", err)
 		}
 	})

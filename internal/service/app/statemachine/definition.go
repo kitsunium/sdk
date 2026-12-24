@@ -6,6 +6,9 @@ import (
 	"slices"
 	"time"
 
+	coretr "github.com/kitsunium/sdk/internal/core/transition"
+	svctr "github.com/kitsunium/sdk/internal/service/transition"
+
 	corestm "github.com/kitsunium/sdk/internal/core/app/statemachine"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
 )
@@ -73,44 +76,6 @@ type MachineSpec[E any, S comparable] struct {
 	hasInitial bool
 }
 
-// TransitionValue is one declared transition, as [MachineSpec.Transitions]
-// reads it back.
-type TransitionValue[S comparable] struct {
-	// Event is the transition's name.
-	Event string
-	// From is the state it leaves.
-	From S
-	// To is the state it enters.
-	To S
-	// Trigger says how it fires: an event, a delay, a deadline or a guard.
-	Trigger corestm.Trigger
-	// Delay is After's duration; zero for every other trigger.
-	Delay time.Duration
-}
-
-// ChangeValue describes one stored transition, as an OnTransition hook
-// receives it.
-type ChangeValue[E any, S comparable] struct {
-	// Entity is the entity as stored after the transition.
-	Entity E
-	// At is when the transition was stored.
-	At time.Time
-	// Key is the entity's key in the store.
-	Key string
-	// Event is the transition's name; core/app/statemachine.CreateEvent for a
-	// creation.
-	Event string
-	// Actor is who fired it, as Config.Actor read it from the caller's
-	// context; empty when the machine's loop fired it.
-	Actor string
-	// From is the state left: the zero S for a creation.
-	From S
-	// To is the state entered.
-	To S
-	// Trigger says what fired it.
-	Trigger corestm.Trigger
-}
-
 // NewMachineSpec starts the declaration of a machine over entities of type E.
 // state returns a pointer to the entity's state field: the engine reads the
 // state through it and writes the new state through it, so the store stays
@@ -139,7 +104,7 @@ func (d *MachineSpec[E, S]) Initial(state S) *MachineSpec[E, S] {
 // transition per event and state.
 func (d *MachineSpec[E, S]) On(event string, from, to S) *MachineSpec[E, S] {
 	//: nothing to check beyond what every transition needs.
-	return d.add(arrow[E, S]{event: event, from: from, to: to, trigger: corestm.TriggerEvent})
+	return d.add(arrow[E, S]{event: event, from: from, to: to, trigger: coretr.TriggerEvent})
 }
 
 // After declares a timer transition: an entity that has spent delay in state
@@ -152,7 +117,7 @@ func (d *MachineSpec[E, S]) After(event string, delay time.Duration, from, to S)
 		d.problem(corestm.DelayInvalid, errs.String("event", event))
 	}
 	//: kept even when refused, so a drawing of the declaration stays whole.
-	return d.add(arrow[E, S]{event: event, from: from, to: to, trigger: corestm.TriggerDelay, delay: delay})
+	return d.add(arrow[E, S]{event: event, from: from, to: to, trigger: coretr.TriggerDelay, delay: delay})
 }
 
 // At declares a timer transition at an instant the entity carries: an entity
@@ -165,7 +130,7 @@ func (d *MachineSpec[E, S]) At(event string, from, to S, instant func(E) (time.T
 		d.problem(corestm.FunctionMissing, errs.String("function", "instant"), errs.String("event", event))
 	}
 	//: kept even when refused, so a drawing of the declaration stays whole.
-	return d.add(arrow[E, S]{event: event, from: from, to: to, trigger: corestm.TriggerDeadline, instant: instant})
+	return d.add(arrow[E, S]{event: event, from: from, to: to, trigger: coretr.TriggerDeadline, instant: instant})
 }
 
 // When declares a guard transition: an entity in state from moves to state to
@@ -177,7 +142,7 @@ func (d *MachineSpec[E, S]) When(event string, from, to S, guard func(E) bool) *
 		d.problem(corestm.FunctionMissing, errs.String("function", "guard"), errs.String("event", event))
 	}
 	//: kept even when refused, so a drawing of the declaration stays whole.
-	return d.add(arrow[E, S]{event: event, from: from, to: to, trigger: corestm.TriggerGuard, guard: guard})
+	return d.add(arrow[E, S]{event: event, from: from, to: to, trigger: coretr.TriggerGuard, guard: guard})
 }
 
 // OnEnter adds a hook run when an entity enters state, before it is stored.
@@ -238,11 +203,11 @@ func (d *MachineSpec[E, S]) States() []S {
 }
 
 // Transitions returns the declared transitions in declaration order.
-func (d *MachineSpec[E, S]) Transitions() []TransitionValue[S] {
-	out := make([]TransitionValue[S], 0, len(d.arrows))
+func (d *MachineSpec[E, S]) Transitions() []svctr.StepValue[S] {
+	out := make([]svctr.StepValue[S], 0, len(d.arrows))
 	//: one read-back value per declared arrow.
 	for _, x := range d.arrows {
-		out = append(out, TransitionValue[S]{Event: x.event, From: x.from, To: x.to, Trigger: x.trigger, Delay: x.delay})
+		out = append(out, svctr.StepValue[S]{Event: x.event, From: x.from, To: x.to, Trigger: x.trigger, Delay: x.delay})
 	}
 	//: declaration order, which is also the order automatic ones are tried.
 	return out
@@ -268,7 +233,7 @@ func (d *MachineSpec[E, S]) Can(entity E, event string) bool {
 	//: event transitions only: timers and guards are the loop's.
 	return slices.ContainsFunc(d.arrows, func(x arrow[E, S]) bool {
 		//: the name, the state left, and the kind all have to agree.
-		return x.event == event && x.from == current && x.trigger == corestm.TriggerEvent
+		return x.event == event && x.from == current && x.trigger == coretr.TriggerEvent
 	})
 }
 

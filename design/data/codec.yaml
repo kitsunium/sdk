@@ -3,6 +3,36 @@ domain: data/codec
 packages:
   - codes:
       - const:
+          - doc: CodeUnknownFormat fires when a Format is not registered in the registry.
+            name: CodeUnknownFormat
+            note: "range: 1.2.0.0 - 1.2.0.255"
+            value: "0x01_02_00_01"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeCodecUnavailable fires when a codec entry exists but is unusable
+              (e.g., blank import missing or build tag not active).
+            name: CodeCodecUnavailable
+            value: "0x01_02_00_02"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodeStreamingUnsupported fires when NewEncoder / NewDecoder is called on
+              a codec that does not implement StreamingCodec, or NewBoundedDecoder on
+              one that does not implement BoundedStreamingCodec.
+            name: CodeStreamingUnsupported
+            value: "0x01_02_00_03"
+        type: errs.Code
+      - const:
+          - doc: |-
+              CodePromoteFailed fires when the facade's JSON-bridge promotion path
+              cannot serve the request (unknown Format with no promotion strategy,
+              a malformed container after the codec populated it, or
+              encoding/json failing on the bridge itself).
+            name: CodePromoteFailed
+            value: "0x01_02_00_04"
+        type: errs.Code
+      - const:
           - doc: |-
               CodeDuplicateRegistration identifies an init-time collision on the codec
               registry; two codecs tried to claim the same Name.
@@ -264,7 +294,7 @@ packages:
           CheckTarget refuses v as the target of an Unmarshal or a Decode unless it
           is a non-nil pointer: TargetInvalid, its "target" field naming v's type,
           "nil" for an untyped nil. Every codec calls it before reading a byte
-          (#1101) — bson also takes a non-nil map, flatbuffers a BytesAcceptor that
+          (#1101) — bson also takes a non-nil map, flatbuffers a BytesSetter that
           is not a pointer —, so a programmer's error is never reported as corrupt
           input. It allocates only when it refuses.
         in:
@@ -463,6 +493,43 @@ packages:
                 type: bool
         name: Decoder
     sentinels:
+      - var:
+          - code: CodeUnknownFormat
+            doc: |-
+              UnknownFormat is returned when Marshal / Unmarshal / NewEncoder /
+              NewDecoder receives a Format that no codec has registered.
+            name: UnknownFormat
+            private: "pkg/v1/data/codec: Lookup returned false for the requested Format"
+            public: codec format is not registered
+            reason: UNKNOWN_FORMAT
+          - code: CodeCodecUnavailable
+            doc: |-
+              CodecUnavailable is returned when the registry entry exists but the
+              codec itself cannot be used (reserved for future gating).
+            name: CodecUnavailable
+            private: "pkg/v1/data/codec: registered codec cannot serve the request"
+            public: codec is registered but unavailable
+            reason: CODEC_UNAVAILABLE
+          - code: CodeStreamingUnsupported
+            doc: |-
+              StreamingUnsupported is returned when NewEncoder / NewDecoder is
+              called on a codec that does not implement StreamingCodec.
+            name: StreamingUnsupported
+            private: "pkg/v1/data/codec: target codec is not a core/data/codec.StreamingCodec"
+            public: codec does not support streaming
+            reason: STREAMING_UNSUPPORTED
+          - code: CodePromoteFailed
+            doc: |-
+              PromoteFailed is returned when the facade's JSON-bridge promotion
+              cannot serve the request — the Format has no promotion strategy
+              registered, the codec populated a container whose shape no longer
+              matches what the wrap stage produced (an NDJSON stream of more than
+              one record included), or encoding/json refused the value or the
+              target on the bridge, its error kept as the cause.
+            name: PromoteFailed
+            private: "pkg/v1/data/codec: JSON-bridge promotion path could not serve the request"
+            public: codec promotion failed
+            reason: PROMOTE_FAILED
       - var:
           - code: CodeDuplicateRegistration
             doc: |-
@@ -800,38 +867,7 @@ packages:
               name: Index
               tag: json:"-"
               type: "[]int"
-  - codes:
-      - const:
-          - doc: CodeUnknownFormat fires when a Format is not registered in the registry.
-            name: CodeUnknownFormat
-            note: "range: 1.2.0.0 - 1.2.0.255"
-            value: "0x01_02_00_01"
-        type: v1errs.Code
-      - const:
-          - doc: |-
-              CodeCodecUnavailable fires when a codec entry exists but is unusable
-              (e.g., blank import missing or build tag not active).
-            name: CodeCodecUnavailable
-            value: "0x01_02_00_02"
-        type: v1errs.Code
-      - const:
-          - doc: |-
-              CodeStreamingUnsupported fires when NewEncoder / NewDecoder is called on
-              a codec that does not implement StreamingCodec, or NewBoundedDecoder on
-              one that does not implement BoundedStreamingCodec.
-            name: CodeStreamingUnsupported
-            value: "0x01_02_00_03"
-        type: v1errs.Code
-      - const:
-          - doc: |-
-              CodePromoteFailed fires when the facade's JSON-bridge promotion path
-              cannot serve the request (unknown Format with no promotion strategy,
-              a malformed container after the codec populated it, or
-              encoding/json failing on the bridge itself).
-            name: CodePromoteFailed
-            value: "0x01_02_00_04"
-        type: v1errs.Code
-    constants:
+  - constants:
       - blockDoc: |-
           Known format constants — string values are part of the public contract.
           Prefer the typed constants over string literals at call sites: the
@@ -1317,6 +1353,73 @@ packages:
       existing callers see zero overhead. See
       TestUniversalRoundtripAllCodecs for the contract pin.
     facade:
+      - const:
+          - doc: CodeUnknownFormat fires when a Format is not registered in the registry.
+            name: CodeUnknownFormat
+            reexport: corecodec.CodeUnknownFormat
+            type: v1errs.Code
+            typed: true
+            value: "0x01_02_00_01"
+          - doc: |-
+              CodeCodecUnavailable fires when a codec entry exists but is unusable
+              (e.g., blank import missing or build tag not active).
+            name: CodeCodecUnavailable
+            reexport: corecodec.CodeCodecUnavailable
+            type: v1errs.Code
+            typed: true
+            value: "0x01_02_00_02"
+          - doc: |-
+              CodeStreamingUnsupported fires when NewEncoder / NewDecoder is called on
+              a codec that does not implement StreamingCodec, or NewBoundedDecoder on
+              one that does not implement BoundedStreamingCodec.
+            name: CodeStreamingUnsupported
+            reexport: corecodec.CodeStreamingUnsupported
+            type: v1errs.Code
+            typed: true
+            value: "0x01_02_00_03"
+          - doc: |-
+              CodePromoteFailed fires when the facade's JSON-bridge promotion path
+              cannot serve the request (unknown Format with no promotion strategy,
+              a malformed container after the codec populated it, or
+              encoding/json failing on the bridge itself).
+            name: CodePromoteFailed
+            reexport: corecodec.CodePromoteFailed
+            type: v1errs.Code
+            typed: true
+            value: "0x01_02_00_04"
+      - var:
+          - doc: |-
+              UnknownFormat is returned when Marshal / Unmarshal / NewEncoder /
+              NewDecoder receives a Format that no codec has registered.
+            name: UnknownFormat
+            reexport: corecodec.UnknownFormat
+            type: error
+            typed: true
+          - doc: |-
+              CodecUnavailable is returned when the registry entry exists but the
+              codec itself cannot be used (reserved for future gating).
+            name: CodecUnavailable
+            reexport: corecodec.CodecUnavailable
+            type: error
+            typed: true
+          - doc: |-
+              StreamingUnsupported is returned when NewEncoder / NewDecoder is
+              called on a codec that does not implement StreamingCodec.
+            name: StreamingUnsupported
+            reexport: corecodec.StreamingUnsupported
+            type: error
+            typed: true
+          - doc: |-
+              PromoteFailed is returned when the facade's JSON-bridge promotion
+              cannot serve the request — the Format has no promotion strategy
+              registered, the codec populated a container whose shape no longer
+              matches what the wrap stage produced (an NDJSON stream of more than
+              one record included), or encoding/json refused the value or the
+              target on the bridge, its error kept as the cause.
+            name: PromoteFailed
+            reexport: corecodec.PromoteFailed
+            type: error
+            typed: true
       - alias:
           - doc: Format re-exports core/data/codec.Format so consumers only depend on pkg/v1.
             name: Format
@@ -1670,49 +1773,10 @@ packages:
           - type: error
     imports:
       corecodec: github.com/kitsunium/sdk/internal/core/data/codec
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       multipart: github.com/kitsunium/sdk/pkg/v1/data/codec/multipart
       transform: github.com/kitsunium/sdk/pkg/v1/data/transform
       v1errs: github.com/kitsunium/sdk/pkg/v1/errs
     path: github.com/kitsunium/sdk/pkg/v1/data/codec
-    sentinels:
-      - var:
-          - code: CodeUnknownFormat
-            doc: |-
-              UnknownFormat is returned when Marshal / Unmarshal / NewEncoder /
-              NewDecoder receives a Format that no codec has registered.
-            name: UnknownFormat
-            private: "pkg/v1/data/codec: Lookup returned false for the requested Format"
-            public: codec format is not registered
-            reason: UNKNOWN_FORMAT
-          - code: CodeCodecUnavailable
-            doc: |-
-              CodecUnavailable is returned when the registry entry exists but the
-              codec itself cannot be used (reserved for future gating).
-            name: CodecUnavailable
-            private: "pkg/v1/data/codec: registered codec cannot serve the request"
-            public: codec is registered but unavailable
-            reason: CODEC_UNAVAILABLE
-          - code: CodeStreamingUnsupported
-            doc: |-
-              StreamingUnsupported is returned when NewEncoder / NewDecoder is
-              called on a codec that does not implement StreamingCodec.
-            name: StreamingUnsupported
-            private: "pkg/v1/data/codec: target codec is not a core/data/codec.StreamingCodec"
-            public: codec does not support streaming
-            reason: STREAMING_UNSUPPORTED
-          - code: CodePromoteFailed
-            doc: |-
-              PromoteFailed is returned when the facade's JSON-bridge promotion
-              cannot serve the request — the Format has no promotion strategy
-              registered, the codec populated a container whose shape no longer
-              matches what the wrap stage produced (an NDJSON stream of more than
-              one record included), or encoding/json refused the value or the
-              target on the bridge, its error kept as the cause.
-            name: PromoteFailed
-            private: "pkg/v1/data/codec: JSON-bridge promotion path could not serve the request"
-            public: codec promotion failed
-            reason: PROMOTE_FAILED
   - doc: |-
       Package jsonshape describes how values of a Go type look on the wire under
       encoding/json — the JSON kind each value takes, the members an object has

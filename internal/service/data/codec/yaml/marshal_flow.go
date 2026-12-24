@@ -91,7 +91,7 @@ func (e *encoder) writeFlowString(s string) error {
 		//: written.
 		return nil
 	}
-	appendDoubleQuoted(e.buf, s)
+	e.buf.Write(appendDoubleQuoted(e.buf.AvailableBuffer(), s))
 	//: written.
 	return nil
 }

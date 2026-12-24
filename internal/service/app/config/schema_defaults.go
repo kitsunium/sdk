@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	coreconfig "github.com/kitsunium/sdk/internal/core/app/config"
-	corevalidation "github.com/kitsunium/sdk/internal/core/app/validation"
+	corevalidation "github.com/kitsunium/sdk/internal/core/validation"
 )
 
 // compiledKeys is what a declaration resolves to once every key has been

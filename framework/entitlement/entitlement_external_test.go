@@ -17,6 +17,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -317,7 +319,7 @@ func (refusingGetter) Get(url string) (resp *http.Response, err error) {
 // *errs.Error, which carries Code, Reason, Public, Private and ExitCode, and a
 // consumer holding the package variable had to type-assert to reach any of
 // them — through a type they cannot name, since internal/kernel/errs is
-// internal. pkg/v1/app/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs
+// internal. pkg/v1/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs
 // without the annotation; this package was the outlier.
 //
 // The assertions below ARE the pin, and they are not merely non-nil checks:
@@ -405,7 +407,7 @@ func TestTheSentinelsKeepTheirConcreteType(t *testing.T) {
 			if viaAccessor, _ := errs.CodeOf(tt.err); viaAccessor != code {
 				t.Errorf("errs.CodeOf = %v, method Code() = %v; the two must agree (%s)", viaAccessor, code, tt.reason)
 			}
-			if viaAccessor := errs.PublicOf(tt.err); viaAccessor != public {
+			if viaAccessor, _ := errs.PublicOf(tt.err); viaAccessor != public {
 				t.Errorf("errs.PublicOf = %q, method Public() = %q; the two must agree (%s)", viaAccessor, public, tt.reason)
 			}
 			if viaAccessor := errs.ExitCodeOf(tt.err); viaAccessor != exit {
@@ -605,6 +607,81 @@ func TestNewWithAnchorsAcceptsEitherAnchorDuringARotation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) { runCase(t, tt) })
+	}
+}
+
+// TestAConsumerCanHandOnTheRosterItCouldNotCache pins LastVerifiedBundle at the
+// surface a consumer holds: a parent whose cache cannot be written hands the
+// bytes to a verifier that has neither its cache nor its network, and that
+// verifier reaches its own verdict on them.
+//
+// Sequential, because it clears the runner's OIDC variables with t.Setenv, for
+// the reason TestNewWithAnchorsAcceptsEitherAnchorDuringARotation gives.
+func TestAConsumerCanHandOnTheRosterItCouldNotCache(t *testing.T) {
+	const subject string = "6ba7b810-9dad-41d1-80b4-00c04fd430c8"
+	const fingerprint string = "SHA256:handed-on"
+
+	tests := []struct {
+		name string
+		// childTrusts is whether the second verifier accepts the vendor's key.
+		childTrusts bool
+		wantErr     error
+	}{
+		{name: "a child that trusts the vendor is entitled", childTrusts: true},
+		{name: "a child that does not refuses the same bytes", wantErr: entitlement.ErrRosterUnsigned},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("ACTIONS_ID_TOKEN_REQUEST_URL", "")
+			t.Setenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "")
+
+			vendorPub, vendorPriv, err := ed25519.GenerateKey(nil)
+			if err != nil {
+				t.Fatalf("generating vendor key: %v", err)
+			}
+			childAnchor, _, err := ed25519.GenerateKey(nil)
+			if err != nil {
+				t.Fatalf("generating the other key: %v", err)
+			}
+			if tt.childTrusts {
+				childAnchor = vendorPub
+			}
+			//: A regular file where the cache's parent should be: no cache can
+			//: be created under it, for any user.
+			blocker := filepath.Join(t.TempDir(), "not-a-dir")
+			if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
+				t.Fatalf("writing the blocker: %v", err)
+			}
+
+			now := time.Now().Truncate(time.Second)
+			origins := []entitlement.Origin{{Name: "primary", BundleURL: "https://example.invalid/roster.signed.json"}}
+			identity := provingIdentity{subject: subject, fingerprint: fingerprint}
+			published := bundleGetter{bundle: signRoster(t, vendorPriv, entitlement.Roster{
+				IssuedAt:  now.Add(-time.Hour),
+				ExpiresAt: now.Add(time.Hour),
+				Subjects:  map[string]entitlement.Subject{subject: {Fingerprint: fingerprint}},
+			})}
+			parent := entitlement.NewWithGetter(published, identity, vendorPub, new(entitlement.Product)).
+				WithOrigins(origins).WithCache(filepath.Join(blocker, "cache"))
+
+			if raw, ok := parent.LastVerifiedBundle(); ok || raw != nil {
+				t.Fatalf("LastVerifiedBundle() before Verify = (%d bytes, %t), want (nil, false)", len(raw), ok)
+			}
+			if _, verifyErr := parent.Verify(now); verifyErr != nil {
+				t.Fatalf("Verify() error = %v, want nil: a cache that cannot be written refuses nobody", verifyErr)
+			}
+			raw, ok := parent.LastVerifiedBundle()
+			if !ok {
+				t.Fatal("LastVerifiedBundle() ok = false after a successful Verify, want the roster it accepted")
+			}
+
+			_, childErr := entitlement.NewWithGetter(bundleGetter{bundle: raw}, identity, childAnchor, new(entitlement.Product)).
+				WithOrigins(origins).Verify(now)
+			if !errors.Is(childErr, tt.wantErr) {
+				t.Errorf("the child's Verify() error = %v, want %v", childErr, tt.wantErr)
+			}
+		})
 	}
 }
 

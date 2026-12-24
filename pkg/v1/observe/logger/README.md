@@ -301,6 +301,8 @@ const CodeSinkConfigRequired errs.Code = 16842754
 
 CodeSinkConfigRequired identifies a NewWithSink call with SinkConfig.Sink == nil; the v1 façade refuses to default silently to a console sink so callers see the misconfiguration immediately. The identifier is qualified with "Config" so the AST audit can distinguish it from the service-layer sink/handler validation (0.3.1.4).
 
+Initialised with `github.com/kitsunium/sdk/internal/core/observe/logger.CodeSinkConfigRequired`.
+
 Code `1.1.0.2`
 
 <a name="CodeTopologyInvalid"></a>
@@ -309,6 +311,8 @@ const CodeTopologyInvalid errs.Code = 16842756
 ```
 
 CodeTopologyInvalid identifies a FromConfig call whose config blob is malformed, names an unregistered writer, or whose Factory/DecodeConfig rejected its options. The error path is redacted: it names only the writer and the failure kind, never any decoded credential or option value (ADR 0014).
+
+Initialised with `github.com/kitsunium/sdk/internal/core/observe/logger.CodeTopologyInvalid`.
 
 Code `1.1.0.4`
 
@@ -319,6 +323,8 @@ const CodeWriterRequired errs.Code = 16842753
 
 CodeWriterRequired identifies a NewText call with Config.Writer == nil; the v1 façade refuses to default silently to stderr.
 
+Initialised with `github.com/kitsunium/sdk/internal/core/observe/logger.CodeWriterRequired`.
+
 Code `1.1.0.1`
 
 <a name="CodeWriterSpecInvalid"></a>
@@ -327,6 +333,8 @@ const CodeWriterSpecInvalid errs.Code = 16842755
 ```
 
 CodeWriterSpecInvalid identifies a NewMulti call with no WriterSpec entries; the façade refuses to build a logger that fans out to nothing (ADR 0012).
+
+Initialised with `github.com/kitsunium/sdk/internal/core/observe/logger.CodeWriterSpecInvalid`.
 
 Code `1.1.0.3`
 
@@ -469,7 +477,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/observe/logger/writer.C
 
 <a name="LevelAmbiguous"></a>
 ```go
-var LevelAmbiguous *errs.Error
+var LevelAmbiguous error
 ```
 
 LevelAmbiguous is returned by NewWithSink when SinkConfig sets both a Level and a non-zero MinLevel (0.3.1.5): two floors, and neither can be said to win.
@@ -480,19 +488,23 @@ Code `0.3.1.5` · reason `LEVEL_AMBIGUOUS` · public "Logger configuration sets 
 
 <a name="SinkConfigRequired"></a>
 ```go
-var SinkConfigRequired *errs.Error
+var SinkConfigRequired error
 ```
 
 SinkConfigRequired is returned when NewWithSink is called with SinkConfig.Sink==nil. Callers that want a console sink use logger.ConsoleStderr / ConsoleStdout or stick to logger.Default() for the legacy text-on-stderr wiring.
+
+Initialised with `github.com/kitsunium/sdk/internal/core/observe/logger.SinkConfigRequired`.
 
 Code `1.1.0.2` · reason `SINK_CONFIG_REQUIRED` · public "Logger SinkConfig requires an explicit sink"
 
 <a name="TopologyInvalid"></a>
 ```go
-var TopologyInvalid *errs.Error
+var TopologyInvalid error
 ```
 
 TopologyInvalid is returned by FromConfig when the config blob cannot be decoded, names a writer no imported package has registered, or a writer's Factory/DecodeConfig rejected its options. The message is redacted: it names only the writer and the failure kind, never a decoded credential or option value (the SECRET GATE of ADR 0014 §D5).
+
+Initialised with `github.com/kitsunium/sdk/internal/core/observe/logger.TopologyInvalid`.
 
 Code `1.1.0.4` · reason `TOPOLOGY_INVALID` · public "Logger topology config is invalid"
 
@@ -511,19 +523,23 @@ Leave it as the zero value in local dev; FrameworkVersion returns "dev".
 
 <a name="WriterRequired"></a>
 ```go
-var WriterRequired *errs.Error
+var WriterRequired error
 ```
 
 WriterRequired is returned when NewText is called with Config.Writer==nil. Callers that want the "stderr convenience" use Default() instead.
+
+Initialised with `github.com/kitsunium/sdk/internal/core/observe/logger.WriterRequired`.
 
 Code `1.1.0.1` · reason `WRITER_REQUIRED` · public "Logger config requires an explicit writer"
 
 <a name="WriterSpecInvalid"></a>
 ```go
-var WriterSpecInvalid *errs.Error
+var WriterSpecInvalid error
 ```
 
 WriterSpecInvalid is returned when NewMulti is called with zero WriterSpec entries. Supply at least one named writer (and blank-import its package) so the fan-out has a destination.
+
+Initialised with `github.com/kitsunium/sdk/internal/core/observe/logger.WriterSpecInvalid`.
 
 Code `1.1.0.3` · reason `WRITER_SPEC_INVALID` · public "NewMulti requires at least one writer spec"
 
@@ -2043,7 +2059,7 @@ func (Sink) Write(ctx context.Context, r RecordEvent, p []byte) (n int, err erro
 Write delivers the formatted byte payload p plus the originating record to the underlying transport. Sinks MAY ignore p and re-serialise from r when their wire protocol differs from the encoder's output (e.g. a CloudWatch sink reads r.Time directly to populate the AWS request).
 
 <a name="SinkConfig"></a>
-## type [SinkConfig](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/observe/logger/sink.go>)
+## type [SinkConfig](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/observe/logger/gen_decls.go>)
 
 SinkConfig carries the construction parameters accepted by NewWithSink. A zero-valued SinkConfig{Sink: s} is enough to ship records through s at LevelInfo using the default text encoder bound to the real wall clock.
 

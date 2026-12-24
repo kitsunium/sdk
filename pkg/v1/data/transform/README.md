@@ -181,7 +181,7 @@ Zlib is the RFC 1950 envelope with an Adler-32 — what HTTP calls "deflate".
 
 <a name="CompressedFrameInvalid"></a>
 ```go
-var CompressedFrameInvalid *errs.Error
+var CompressedFrameInvalid error
 ```
 
 CompressedFrameInvalid is the sentinel of [CodeCompressedFrameInvalid](#CodeCompressedFrameInvalid).
@@ -192,7 +192,7 @@ Code `0.2.5.4` · reason `COMPRESSED_FRAME_INVALID` · public "Compressed frame 
 
 <a name="DecompressedTooLarge"></a>
 ```go
-var DecompressedTooLarge *errs.Error
+var DecompressedTooLarge error
 ```
 
 DecompressedTooLarge is the sentinel of [CodeDecompressedTooLarge](#CodeDecompressedTooLarge), returned as is.
@@ -203,7 +203,7 @@ Code `0.2.5.6` · reason `DECOMPRESSED_TOO_LARGE` · public "Decompressed payloa
 
 <a name="FlateFailed"></a>
 ```go
-var FlateFailed *errs.Error
+var FlateFailed error
 ```
 
 FlateFailed is the sentinel of [CodeFlateFailed](#CodeFlateFailed).
@@ -214,7 +214,7 @@ Code `0.3.26.2` · reason `FLATE_FAILED` · public "flate transform failed"
 
 <a name="GzipFailed"></a>
 ```go
-var GzipFailed *errs.Error
+var GzipFailed error
 ```
 
 GzipFailed is the sentinel of [CodeGzipFailed](#CodeGzipFailed); the stdlib's error is kept beneath it.
@@ -225,7 +225,7 @@ Code `0.3.26.1` · reason `GZIP_FAILED` · public "gzip transform failed"
 
 <a name="StreamingUnsupported"></a>
 ```go
-var StreamingUnsupported *errs.Error
+var StreamingUnsupported error
 ```
 
 StreamingUnsupported is the sentinel of [CodeStreamingUnsupported](#CodeStreamingUnsupported), returned as is.
@@ -236,7 +236,7 @@ Code `0.2.5.7` · reason `STREAMING_UNSUPPORTED` · public "The compressor has n
 
 <a name="UnknownCompressor"></a>
 ```go
-var UnknownCompressor *errs.Error
+var UnknownCompressor error
 ```
 
 UnknownCompressor is the sentinel of [CodeUnknownCompressor](#CodeUnknownCompressor), returned as is.
@@ -247,7 +247,7 @@ Code `0.2.5.1` · reason `UNKNOWN_COMPRESSOR` · public "No compressor is regist
 
 <a name="ZlibFailed"></a>
 ```go
-var ZlibFailed *errs.Error
+var ZlibFailed error
 ```
 
 ZlibFailed is the sentinel of [CodeZlibFailed](#CodeZlibFailed).

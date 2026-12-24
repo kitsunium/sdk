@@ -2053,7 +2053,7 @@ sequences:
         kind: internal
     steps:
       - bind: raw, ok
-        eval: pc.(rawConnProvider)
+        eval: pc.(syscall.Conn)
       - opt:
           do:
             - return: "&portableReader{pc: pc}"
@@ -2090,7 +2090,7 @@ sequences:
           name: pin
           type: "*pinWriter"
       - bind: raw, hasRaw
-        eval: pc.(rawConnProvider)
+        eval: pc.(syscall.Conn)
       - opt:
           do:
             - set: pin
@@ -2750,28 +2750,11 @@ sequences:
         kind: actor
       - id: (*Server).RegisterHealth
         kind: self
-      - id: errs
+      - id: svcprobe
         kind: package
-      - id: h.AddReadiness
-        kind: value
-      - id: h.AddLiveness
-        kind: value
     steps:
-      - opt:
-          do:
-            - return: errs.Wrap(corehealth.InvalidCheck, errs.WrapParams{}, errs.String("check", healthCheckName))
-              to: errs
-          when: h == nil
-      - opt:
-          do:
-            - return: err
-          init:
-            bind: err
-            eval: "h.AddReadiness(corehealth.ReadinessCheckValue{Name: healthCheckName, Check: s.readiness})"
-            to: h.AddReadiness
-          when: err != nil
-      - return: "h.AddLiveness(corehealth.LivenessCheckValue{Name: healthCheckName, Check: s.liveness})"
-        to: h.AddLiveness
+      - return: svcprobe.Register(h, healthCheckName, s.readiness, s.liveness)
+        to: svcprobe
   - of: (*Server).readiness
     participants:
       - id: caller
@@ -10149,7 +10132,7 @@ sequences:
       - id: newMultiReader
         kind: self
       - id: sc.SyscallConn
-        kind: internal
+        kind: value
     steps:
       - bind: raw, rerr
         eval: sc.SyscallConn()
@@ -10735,7 +10718,7 @@ sequences:
       - id: newMultiWriter
         kind: self
       - id: sc.SyscallConn
-        kind: internal
+        kind: value
       - id: raw.Control
         kind: value
       - id: w.gso.Store
@@ -13645,7 +13628,7 @@ sequences:
       - id: newPinWriter
         kind: self
       - id: sc.SyscallConn
-        kind: internal
+        kind: value
       - id: socketFamily
         kind: internal
       - id: sendmmsg

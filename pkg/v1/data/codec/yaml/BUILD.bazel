@@ -32,10 +32,8 @@ go_test(
     ],
     deps = [
         ":yaml",
-        "//internal/core/app/config",
         "//internal/core/data/codec",
         "//internal/kernel/errs",
-        "//internal/service/app/config",
         "//pkg/v1/errs",
     ],
 )

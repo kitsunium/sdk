@@ -323,7 +323,7 @@ packages:
           fields:
             - doc: |-
                 Key is the operator's key, in the dotted grammar
-                core/app/validation.JoinField produces — "database.max_conns", never
+                core/validation.JoinField produces — "database.max_conns", never
                 "MaxConns". A segment is one level of nesting in the merged map, so the
                 key an author declares here, the key an operator writes in a TOML table,
                 and the path a violation reports are the SAME string. That is the whole
@@ -689,7 +689,7 @@ packages:
     imports:
       codec: github.com/kitsunium/sdk/internal/core/data/codec
       coreconfig: github.com/kitsunium/sdk/internal/core/app/config
-      corevalidation: github.com/kitsunium/sdk/internal/core/app/validation
+      corevalidation: github.com/kitsunium/sdk/internal/core/validation
       fs: io/fs
     path: github.com/kitsunium/sdk/internal/service/app/config
     types:
@@ -825,7 +825,7 @@ packages:
                 express "all of these, but stop at the first" the way the real
                 combinators can. Pass validation.All(a, b) for several.
 
-                A rule reports at core/app/validation.RootPath when no single key is at
+                A rule reports at core/validation.RootPath when no single key is at
                 fault, which is exactly what the grammar reserves the root for.
               name: Rule
               type: corevalidation.Constraint[T]
@@ -953,7 +953,7 @@ packages:
       (and still refuses an unknown key).
 
       [SchemaSpec].Rule and [Schema].Check speak in the vocabulary of
-      pkg/v1/app/validation: a rule is a validation.Constraint and a report is a
+      pkg/v1/validation: a rule is a validation.Constraint and a report is a
       validation.Report. They are the same types, not converted ones — this domain
       composes that engine rather than reimplementing it, and a rule written for an
       HTTP body is the same value here. The schema describes the SHAPE (which keys,
@@ -1070,37 +1070,44 @@ packages:
           - doc: SourceFailed is returned when a source cannot be read.
             name: SourceFailed
             reexport: coreconfig.ConfigSourceFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DecodeFailed is returned when the merged config cannot decode into the target.
             name: DecodeFailed
             reexport: coreconfig.ConfigDecodeFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ValidationFailed is returned when the decoded config fails Validate().
             name: ValidationFailed
             reexport: coreconfig.ConfigValidationFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: WatchFailed is returned when the watcher cannot observe its source.
             name: WatchFailed
             reexport: coreconfig.ConfigWatchFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               SchemaInvalid is returned by NewSchema when the schema contradicts the
               type it describes, or itself. It is never a load outcome.
             name: SchemaInvalid
             reexport: coreconfig.ConfigSchemaInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               KeyMissing is returned by LoadSchema when the schema requires keys no
               source supplied. Its fields name every one of them.
             name: KeyMissing
             reexport: coreconfig.ConfigKeyMissing
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               UnknownKey is returned by LoadSchema when a source supplied keys the
               target type cannot address and the schema did not opt out.
             name: UnknownKey
             reexport: coreconfig.ConfigUnknownKey
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             Load merges sources into target (later overrides earlier), decodes, and
@@ -1280,7 +1287,6 @@ packages:
           - type: Source
     imports:
       coreconfig: github.com/kitsunium/sdk/internal/core/app/config
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       fs: io/fs
       svcconfig: github.com/kitsunium/sdk/internal/service/app/config
     path: github.com/kitsunium/sdk/pkg/v1/app/config

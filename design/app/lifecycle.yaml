@@ -1197,77 +1197,90 @@ packages:
               which.
             name: InvalidComponent
             reexport: corelc.InvalidComponent
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DuplicateComponent is returned by Add when the name is already taken.
             name: DuplicateComponent
             reexport: corelc.DuplicateComponent
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               LifecycleRunning is returned by Add, and by a second Start, while the
               Lifecycle is started. Add before Start, or after Stop returns.
             name: LifecycleRunning
             reexport: corelc.LifecycleRunning
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               ComponentPanicked is the failure of a component whose Start or Stop
               panicked. It was recovered; the panic value travels as a field.
             name: ComponentPanicked
             reexport: corelc.ComponentPanicked
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               StartFailed is joined with the component's own error when a Start
               aborts the sequence. The components already up were stopped first.
             name: StartFailed
             reexport: corelc.StartFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               StopFailed is joined with the component's own error when its Stop
               returns one. The shutdown continued with the remaining components.
             name: StopFailed
             reexport: corelc.StopFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               StopTimeout reports a component whose Stop had not returned when its
               budget expired. Its context was cancelled and it was abandoned — never
               killed, and nothing it owns was closed on its behalf.
             name: StopTimeout
             reexport: corelc.StopTimeout
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               UnwindFailed marks a failure DURING the cleanup of a partial start. It
               travels alongside the start failure, never instead of it.
             name: UnwindFailed
             reexport: corelc.UnwindFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               ReadinessFailed is returned when an opt-in sd_notify datagram could not
               be delivered.
             name: ReadinessFailed
             reexport: corelc.ReadinessFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               RunPanicked is the failure of a supervised run that panicked. It was
               recovered and the run restarted; the panic value and the stack travel
               as fields, never in the Public text.
             name: RunPanicked
             reexport: corelc.RunPanicked
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               SupervisorMisconfigured refuses a supervisor without a name or a
               function.
             name: SupervisorMisconfigured
             reexport: corelc.SupervisorMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: SupervisorRunning refuses a second Start while a supervision runs.
             name: SupervisorRunning
             reexport: corelc.SupervisorRunning
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               SupervisorGaveUp is what Supervisor.Check reports once a supervision
               gave up: its function ended early more often than GiveUpAfter allows.
             name: SupervisorGaveUp
             reexport: corelc.SupervisorGaveUp
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             New returns a Lifecycle. It cannot fail: a nil cfg.Clock falls back to the
@@ -1317,6 +1330,5 @@ packages:
     imports:
       corelc: github.com/kitsunium/sdk/internal/core/app/lifecycle
       coreproc: github.com/kitsunium/sdk/internal/core/proc
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       svclc: github.com/kitsunium/sdk/internal/service/app/lifecycle
     path: github.com/kitsunium/sdk/pkg/v1/app/lifecycle

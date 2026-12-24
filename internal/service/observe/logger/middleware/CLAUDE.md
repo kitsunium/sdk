@@ -107,8 +107,8 @@ Three findings a caller should know before wiring a chain:
 - Add I/O to a middleware — they wrap, never originate, except for `async`
   whose drainer goroutine *is* the I/O boundary by design.
 - Leak the concrete decorator type at the public API; constructors return
-  the `Sink` interface — all but `encwrite.NewEncWriter` (`*EncWriter`) and
-  `tee.NewTeeSink` (`*TeeSink`).
+  the `Sink` interface — all but `encwrite.New` (`*Writer`) and
+  `tee.New` (`*Sink`).
 
 ## Verification
 

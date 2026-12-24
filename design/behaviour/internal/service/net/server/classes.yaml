@@ -1930,9 +1930,6 @@ files:
       - rateMisconfigured
     name: ratelimit.go
   - decls:
-      - rawConnProvider
-    name: raw_conn_provider_linux.go
-  - decls:
       - queuedReply
       - queuedSink
       - newQueuedSink
@@ -3182,7 +3179,7 @@ functions:
     results: bool
   - doc: newMultiReader builds a batched reader over pc.
     name: newMultiReader
-    params: pc stdnet.PacketConn, sc rawConnProvider
+    params: pc stdnet.PacketConn, sc syscall.Conn
     results: reader *multiReader, err error
   - doc: |-
       rxqOverflow returns the SO_RXQ_OVFL count control carries, and whether it
@@ -3222,7 +3219,7 @@ functions:
       neither IPv4 nor IPv6 UDP — a Unix datagram socket has no GSO, and its peer
       no sockaddr this sink writes —, which the caller serves with portableSink.
     name: newMultiWriter
-    params: pc stdnet.PacketConn, sc rawConnProvider, counters *datagramCounters, onGSOOff func()
+    params: pc stdnet.PacketConn, sc syscall.Conn, counters *datagramCounters, onGSOOff func()
     results: "*multiWriter, error"
   - doc: |-
       sendmmsg is the sendmmsg(2) the sink drives: how many of headers left, or the
@@ -3461,7 +3458,7 @@ functions:
       reached or is of no family this writer addresses: a reply then leaves as
       before.
     name: newPinWriter
-    params: pc stdnet.PacketConn, sc rawConnProvider
+    params: pc stdnet.PacketConn, sc syscall.Conn
     results: "*pinWriter"
   - doc: socketFamily returns the socket's family, or zero when unreadable.
     name: socketFamily
@@ -3817,12 +3814,12 @@ imports:
   clock: github.com/kitsunium/sdk/internal/kernel/clock
   cmp: cmp
   context: context
-  corehealth: github.com/kitsunium/sdk/internal/core/app/health
   corehttp2: github.com/kitsunium/sdk/internal/core/net/http2
   corelogger: github.com/kitsunium/sdk/internal/core/observe/logger
   coremetrics: github.com/kitsunium/sdk/internal/core/observe/metrics
   corenet: github.com/kitsunium/sdk/internal/core/net
   coreotel: github.com/kitsunium/sdk/internal/core/observe/otel
+  coreprobe: github.com/kitsunium/sdk/internal/core/probe
   coreproc: github.com/kitsunium/sdk/internal/core/proc
   errors: errors
   errs: github.com/kitsunium/sdk/internal/kernel/errs
@@ -3846,6 +3843,7 @@ imports:
   stdnet: net
   strconv: strconv
   strings: strings
+  svcprobe: github.com/kitsunium/sdk/internal/service/probe
   sync: sync
   syscall: syscall
   time: time
@@ -7612,19 +7610,6 @@ types:
     kind: struct
     name: HTTPRateKeyValue
   - doc: |-
-      rawConnProvider is the part of *net.UDPConn the batched reader needs: access
-      to the raw descriptor under the runtime's netpoller.
-
-      Declaring the contract rather than asserting the concrete *net.UDPConn keeps
-      a wrapper or a test double able to opt in, and keeps the fallback honest for
-      anything that cannot.
-    kind: named
-    name: rawConnProvider
-    underlying: |-
-      interface {
-      	SyscallConn() (syscall.RawConn, error)
-      }
-  - doc: |-
       queuedReply is one reply queuedSink holds: where its bytes sit in the arena
       and the peer it goes to.
     fields:
@@ -8002,7 +7987,7 @@ types:
         recv: s *Server
         results: bool
       - name: RegisterHealth
-        params: h corehealth.Health
+        params: h coreprobe.Registry
         recv: s *Server
         results: error
       - doc: readiness is the readiness check, built from State.
@@ -9349,7 +9334,7 @@ vars:
           The connection a group with no bound hands out reaches its socket's
           RawConn as a datagram socket's does (#970).
         name: _
-        type: rawConnProvider
+        type: syscall.Conn
         value: (*rawView)(nil)
     name: _#3
   - doc: streamNetworks are the socket families the stream engine serves.

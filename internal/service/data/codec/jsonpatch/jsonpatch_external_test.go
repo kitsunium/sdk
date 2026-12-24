@@ -176,7 +176,9 @@ func TestDocumentsThatAreNotJSON(t *testing.T) {
 			if !errs.HasCode(err, corejsonpatch.CodeNotJSON) || edits != nil {
 				t.Fatalf("%s as %s: Diff = %v, %v, want NotJSON", name, which, edits, err)
 			}
-			text := err.Error() + errs.PublicOf(err) + errs.PrivateOf(err)
+			private, _ := errs.PrivateOf(err)
+			public, _ := errs.PublicOf(err)
+			text := err.Error() + public + private
 			for _, field := range errs.FieldsOf(err) {
 				text += " " + field.StringValue()
 			}

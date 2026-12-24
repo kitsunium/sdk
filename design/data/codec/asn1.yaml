@@ -171,15 +171,18 @@ packages:
           - doc: MarshalFailed is the sentinel of [CodeMarshalFailed].
             name: MarshalFailed
             reexport: coreasn1.MarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnmarshalFailed is the sentinel of [CodeUnmarshalFailed].
             name: UnmarshalFailed
             reexport: coreasn1.UnmarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: TrailingData is the sentinel of [CodeTrailingData].
             name: TrailingData
             reexport: coreasn1.TrailingData
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             NewStrict returns a fresh ASN.1 DER codec, not registered, whose Unmarshal

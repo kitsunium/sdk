@@ -4,6 +4,8 @@ import (
 	"slices"
 	"sync"
 
+	coreprobe "github.com/kitsunium/sdk/internal/core/probe"
+
 	corehealth "github.com/kitsunium/sdk/internal/core/app/health"
 	"github.com/kitsunium/sdk/internal/kernel/clock"
 	kerrs "github.com/kitsunium/sdk/internal/kernel/errs"
@@ -126,14 +128,14 @@ func (h *health) add(e *entry, bodyMissing bool) error {
 	//: indistinguishable from any other nameless check's.
 	if e.name == "" {
 		//: the field says which part is missing.
-		return kerrs.Wrap(corehealth.InvalidCheck, kerrs.WrapParams{},
+		return kerrs.Wrap(coreprobe.InvalidCheck, kerrs.WrapParams{},
 			kerrs.String("missing", "Name"), kerrs.String("probe", e.probe.String()))
 	}
 	//: a nil body would panic on the first probe — the one request whose
 	//: failure an operator is least able to rehearse.
 	if bodyMissing {
 		//: refuse at registration, where the caller can still fix it.
-		return kerrs.Wrap(corehealth.InvalidCheck, kerrs.WrapParams{},
+		return kerrs.Wrap(coreprobe.InvalidCheck, kerrs.WrapParams{},
 			kerrs.String("missing", "Check"), kerrs.String("check", e.name),
 			kerrs.String("probe", e.probe.String()))
 	}
@@ -153,7 +155,7 @@ func (h *health) register(e *entry) error {
 	//: a duplicate name would make every result and every error ambiguous.
 	if h.names[e.probe][e.name] {
 		//: refuse rather than shadowing the first registration.
-		return kerrs.Wrap(corehealth.DuplicateCheck, kerrs.WrapParams{},
+		return kerrs.Wrap(coreprobe.DuplicateCheck, kerrs.WrapParams{},
 			kerrs.String("check", e.name), kerrs.String("probe", e.probe.String()))
 	}
 	h.names[e.probe][e.name] = true

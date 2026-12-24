@@ -34,7 +34,7 @@ func (s *suite) onDatabase() bool {
 }
 
 // durable skips the case on a backend that keeps nothing past a stop.
-func durable(t *testing.T, s *suite) {
+func durable(t testing.TB, s *suite) {
 	t.Helper()
 	if s.backend() == "memory" {
 		t.Skip("memory keeps nothing past a stop")
@@ -152,7 +152,7 @@ func dataCopy(t *testing.T, s *suite) {
 }
 
 // expectCopied checks that the copied memos read back from the database.
-func expectCopied(t *testing.T, s *suite) {
+func expectCopied(t testing.TB, s *suite) {
 	t.Helper()
 	for _, id := range copiedMemos {
 		if got, err := s.memos.Get(t.Context(), id); err != nil || got.Text != "copied" {

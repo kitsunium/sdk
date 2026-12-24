@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	corehealth "github.com/kitsunium/sdk/internal/core/app/health"
 	corenet "github.com/kitsunium/sdk/internal/core/net"
+	coreprobe "github.com/kitsunium/sdk/internal/core/probe"
 	"github.com/kitsunium/sdk/internal/kernel/clock"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
 )
@@ -196,13 +196,12 @@ func TestServe_returnsLoopGroupStalled(t *testing.T) {
 // fakeHealth records the checks registered on it, refusing a second one of a
 // name as the registry does.
 type fakeHealth struct {
-	readiness []corehealth.ReadinessCheckValue
-	liveness  []corehealth.LivenessCheckValue
+	readiness []coreprobe.ReadinessCheckValue
+	liveness  []coreprobe.LivenessCheckValue
 	refuse    error
 }
 
-func (f *fakeHealth) AddStartup(corehealth.StartupCheckValue) error { return nil }
-func (f *fakeHealth) AddReadiness(c corehealth.ReadinessCheckValue) error {
+func (f *fakeHealth) AddReadiness(c coreprobe.ReadinessCheckValue) error {
 	if f.refuse != nil {
 		return f.refuse
 	}
@@ -210,15 +209,10 @@ func (f *fakeHealth) AddReadiness(c corehealth.ReadinessCheckValue) error {
 	return nil
 }
 
-func (f *fakeHealth) AddLiveness(c corehealth.LivenessCheckValue) error {
+func (f *fakeHealth) AddLiveness(c coreprobe.LivenessCheckValue) error {
 	f.liveness = append(f.liveness, c)
 	return nil
 }
-
-func (f *fakeHealth) Probe(context.Context, corehealth.Probe) corehealth.ReportValue {
-	return corehealth.ReportValue{}
-}
-func (f *fakeHealth) Drain() {}
 
 // TestRegisterHealth registers both checks under one name, readiness from
 // State through the phases, and refuses a nil registry and a refused
@@ -253,11 +247,11 @@ func TestRegisterHealth(t *testing.T) {
 	if err := ready(t.Context()); !errs.HasCode(err, corenet.CodeServerClosed) {
 		t.Fatalf("readiness after Shutdown = %v", err)
 	}
-	if err := srv.RegisterHealth(nil); !errs.HasCode(err, corehealth.CodeInvalidCheck) {
+	if err := srv.RegisterHealth(nil); !errs.HasCode(err, coreprobe.CodeInvalidCheck) {
 		t.Fatalf("RegisterHealth(nil) = %v", err)
 	}
-	refused := errs.Wrap(corehealth.DuplicateCheck, errs.WrapParams{})
-	if err := srv.RegisterHealth(&fakeHealth{refuse: refused}); !errs.HasCode(err, corehealth.CodeDuplicateCheck) {
+	refused := errs.Wrap(coreprobe.DuplicateCheck, errs.WrapParams{})
+	if err := srv.RegisterHealth(&fakeHealth{refuse: refused}); !errs.HasCode(err, coreprobe.CodeDuplicateCheck) {
 		t.Fatalf("a refused registration = %v", err)
 	}
 }

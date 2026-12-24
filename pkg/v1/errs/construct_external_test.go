@@ -51,7 +51,7 @@ func TestNewRoundTrip(t *testing.T) {
 		}},
 		{"PublicOf returns the wire-safe message verbatim", func(t *testing.T) {
 			t.Helper()
-			if got := errs.PublicOf(err); got != "user not found" {
+			if got, _ := errs.PublicOf(err); got != "user not found" {
 				t.Errorf("PublicOf = %q, want %q", got, "user not found")
 			}
 		}},
@@ -59,7 +59,7 @@ func TestNewRoundTrip(t *testing.T) {
 			t.Helper()
 			//: the whole point of the split: an operator's detail must not
 			//: reach a wire-safe message.
-			if got := errs.PublicOf(err); strings.Contains(got, "users table") {
+			if got, _ := errs.PublicOf(err); strings.Contains(got, "users table") {
 				t.Errorf("PublicOf leaked the private detail: %q", got)
 			}
 		}},
@@ -135,7 +135,7 @@ func TestWrapPreservesChain(t *testing.T) {
 			t.Helper()
 			//: "dial tcp: connection refused" names an upstream host shape a
 			//: wire-safe message must not carry.
-			if got := errs.PublicOf(wrapped); strings.Contains(got, "dial tcp") {
+			if got, _ := errs.PublicOf(wrapped); strings.Contains(got, "dial tcp") {
 				t.Errorf("PublicOf leaked the cause: %q", got)
 			}
 		}},
@@ -278,5 +278,40 @@ func TestAppMajorRangeIsCollisionFree(t *testing.T) {
 	//: the boundary itself is documented, so a silent widening is a defect.
 	if errs.MinAppMajor != 0x40 || errs.MaxMajor != 0x7F {
 		t.Errorf("range = [%#x,%#x], want [0x40,0x7F]", errs.MinAppMajor, errs.MaxMajor)
+	}
+}
+
+// TestDefine checks both the provider's statuses and the kernel's rejection path.
+func TestDefine(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name               string
+		code               errs.Code
+		http, exit         int
+		wantReason         string
+		wantHTTP, wantExit int
+	}{
+		{"product", appCode, 404, 66, "USER_MISSING", 404, 66},
+		{"framework", errs.Pack(errs.FrameworkMajor, 1, 1, 1), 0, 0, "USER_MISSING", 500, 70},
+		{"reserved", errs.Pack(62, 1, 1, 1), 404, 66, "INVALID_CODE", 500, 70},
+		{"high bit", errs.Pack(128, 1, 1, 1), 404, 66, "INVALID_CODE", 500, 70},
+		{"reserved layer", errs.Pack(errs.MinAppMajor, 0, 1, 1), 404, 66, "INVALID_CODE", 500, 70},
+		{"http status", appCode, 600, 66, "INVALID_WRAP_PARAMS", 500, 70},
+		{"exit status", appCode, 404, -1, "INVALID_WRAP_PARAMS", 500, 70},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			spec := errs.WrapParams{Code: tc.code, Reason: "USER_MISSING", Public: "user missing", Private: "lookup detail", ExitCode: tc.exit}
+			got := errs.Define(spec, tc.http)
+			if reason, ok := errs.ReasonOf(got); !ok || reason != tc.wantReason {
+				t.Errorf("reason = %q, want %q", reason, tc.wantReason)
+			}
+			if errs.HTTPStatusOf(got) != tc.wantHTTP || errs.ExitCodeOf(got) != tc.wantExit {
+				t.Errorf("unexpected statuses %d and %d", errs.HTTPStatusOf(got), errs.ExitCodeOf(got))
+			}
+			if strings.Contains(got.Error(), spec.Private) {
+				t.Error("exposed provider diagnostic")
+			}
+		})
 	}
 }

@@ -25,7 +25,8 @@ func TestSetChildSubreaperContractNonUnix(t *testing.T) {
 		t.Fatalf("non-Unix SetChildSubreaper = nil, want UnsupportedPlatform")
 	}
 	//: the only permitted error off Unix is the central platform sentinel.
-	if !errs.HasCode(err, reaper.UnsupportedPlatform.Code()) {
+	unsupportedPlatformCode, ok := errs.CodeOf(reaper.UnsupportedPlatform)
+	if !ok || !errs.HasCode(err, unsupportedPlatformCode) {
 		t.Fatalf("non-Unix SetChildSubreaper = %v, want UnsupportedPlatform", err)
 	}
 }

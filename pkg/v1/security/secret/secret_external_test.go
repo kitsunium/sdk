@@ -52,7 +52,8 @@ func TestKeyringAcrossRotationsThroughTheFacade(t *testing.T) {
 		t.Fatalf("Rotate: %v", err)
 	}
 	//: Keep 2: the version that sealed the box is gone.
-	if _, err := keyring.Open(t.Context(), box, nil); !errs.HasCode(err, secret.SealInvalid.Code()) {
+	sealInvalidCode, ok := errs.CodeOf(secret.SealInvalid)
+	if _, err := keyring.Open(t.Context(), box, nil); !ok || !errs.HasCode(err, sealInvalidCode) {
 		t.Fatalf("Open after the sealing version was pruned = %v, want SealInvalid", err)
 	}
 }
@@ -66,13 +67,16 @@ func TestStoresThroughTheFacade(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewEnv: %v", err)
 	}
-	if _, err := env.Put(t.Context(), "x", secret.FromString("y")); !errs.HasCode(err, secret.ReadOnly.Code()) {
+	readOnlyCode, ok := errs.CodeOf(secret.ReadOnly)
+	if _, err := env.Put(t.Context(), "x", secret.FromString("y")); !ok || !errs.HasCode(err, readOnlyCode) {
 		t.Errorf("env Put = %v, want ReadOnly", err)
 	}
-	if err := secret.ValidateName("Not_Valid"); !errs.HasCode(err, secret.InvalidName.Code()) {
+	invalidNameCode, ok := errs.CodeOf(secret.InvalidName)
+	if err := secret.ValidateName("Not_Valid"); !ok || !errs.HasCode(err, invalidNameCode) {
 		t.Errorf("ValidateName = %v, want InvalidName", err)
 	}
-	if _, err := secret.NewFile(secret.FileConfig{}); !errs.HasCode(err, secret.InvalidConfig.Code()) {
+	invalidConfigCode, ok := errs.CodeOf(secret.InvalidConfig)
+	if _, err := secret.NewFile(secret.FileConfig{}); !ok || !errs.HasCode(err, invalidConfigCode) {
 		t.Errorf("NewFile(zero) = %v, want InvalidConfig", err)
 	}
 	value := secret.New([]byte{0, 1, 2})
@@ -88,7 +92,11 @@ func TestKeyFileThroughTheFacade(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "keys", "store.key")
 	first, err := secret.KeyFile(path)
-	if errs.HasCode(err, proc.UnsupportedPlatform.Code()) {
+	unsupportedPlatformCode, ok := errs.CodeOf(proc.UnsupportedPlatform)
+	if !ok {
+		t.Fatal("missing proc.UnsupportedPlatform code")
+	}
+	if errs.HasCode(err, unsupportedPlatformCode) {
 		return
 	}
 	if err != nil {

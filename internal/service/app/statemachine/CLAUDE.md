@@ -24,10 +24,10 @@ declares none and raises the core's.
 |---|---|
 | `doc.go` | the package comment — kit writes it from the design (ADR 0167) |
 | `machine.go` | `StateMachine`, `NewStateMachine`, the opening reconciliation (`open`, `loadJournal`, `syncJournal`, `admit`); `Census`, `Record`, `Records` |
-| `definition.go` | `MachineSpec` + `NewMachineSpec`, `Initial`/`On`/`After`/`At`/`When`/`OnEnter`/`OnTransition`, `Problems`/`States`/`Transitions`/`InitialState`/`Can`; `TransitionValue`, `ChangeValue` |
+| `definition.go` | `MachineSpec` and `NewMachineSpec`, `Initial`/`On`/`After`/`At`/`When`/`OnEnter`/`OnTransition`, `Problems`/`States`/`Transitions`/`InitialState`/`Can` and the declared transition (`transition.StepValue`) |
 | `blueprint.go` | the frozen copy a machine runs: indexes by (event, state) and by state; `dueAt`, `evaluate` (the first-declared rule, a panicking guard recovered) |
 | `config.go` | `Config`, `FiringValue`, `DefaultMinGap`, `DefaultMaxHistory`; `settings` — the resolved config and the hooks' nil-safe calls, `finish` (the observer's end, its panic recovered apart) |
-| `transition.go` | `Start`, `Fire`; the shared path — `transition` → `locked` (flight, `commit`, `settle`, deferred release) → `replan` → `announce`; `landing` (change, `gone`, late failures); the hooks' panic recovery |
+| `transition.go` | `Start` and `Fire` share the path through `transition`, `locked` (flight, `commit`, `settle`, deferred release), `replan` and `announce`. A `landing` carries the stored transition (`ChangeValue`), `gone` and late failures. This file also handles hook panics. |
 | `notify.go` | `Changed`, `Deleted`, `refresh` (under a read flight), `landRead`, `replan` |
 | `book.go` | records, census and flights under one mutex, never held across the journal; the journal writes under a gate per key |
 | `agenda.go` | the indexed heap holding one entry per scheduled key, the dirty set, the per-key backoff, the wake token |

@@ -1160,10 +1160,15 @@ sequences:
         kind: actor
       - id: refuse
         kind: self
+      - id: errs
+        kind: package
       - id: http
         kind: stdlib
     steps:
-      - eval: http.Error(w, errs.PublicOf(err), errs.HTTPStatusOf(err))
+      - bind: public, _
+        eval: errs.PublicOf(err)
+        to: errs
+      - eval: http.Error(w, public, errs.HTTPStatusOf(err))
         to: http
   - of: intParam
     participants:

@@ -4,35 +4,6 @@ packages:
   - codes:
       - const:
           - doc: |-
-              CodeInvalidCheck identifies a registration refused because the check could
-              never run: an empty name or a nil body.
-            name: CodeInvalidCheck
-            note: "range: 0.2.29.0 - 0.2.29.255"
-            value: "0x00_02_1D_01"
-        type: errs.Code
-      - const:
-          - doc: |-
-              CodeDuplicateCheck identifies a registration refused because the name is
-              already taken on that probe.
-            name: CodeDuplicateCheck
-            value: "0x00_02_1D_02"
-        type: errs.Code
-      - const:
-          - doc: |-
-              CodeUnknownProbe identifies a Probe value this package never mints,
-              including the zero value.
-            name: CodeUnknownProbe
-            value: "0x00_02_1D_03"
-        type: errs.Code
-      - const:
-          - doc: |-
-              CodeCheckPanicked identifies a check whose body panicked; the engine
-              recovered it and turned it into that check's failure.
-            name: CodeCheckPanicked
-            value: "0x00_02_1D_04"
-        type: errs.Code
-      - const:
-          - doc: |-
               CodeCheckFailed identifies a check that returned an error. It is the code
               the registry wraps a PLAIN cause with; an *errs.Error cause keeps its own
               code, reason and Public through origin-wins, which is how a caller's own
@@ -46,7 +17,7 @@ packages:
               is declared here with the registration refusals so that every code of the
               domain is in one place (ADR 0160). A code keeps the value its allocation
               gave it whichever layer declares it, so the layer byte still reads 3.
-            value: "0x00_03_3B_01"
+            value: '0x00_03_3B_01'
         type: errs.Code
       - const:
           - doc: |-
@@ -54,35 +25,35 @@ packages:
               expired. Its context was cancelled and the registry stopped waiting; the
               goroutine was not killed and nothing it holds was closed on its behalf.
             name: CodeCheckTimeout
-            value: "0x00_03_3B_02"
+            value: '0x00_03_3B_02'
         type: errs.Code
       - const:
           - doc: |-
               CodeStaleCacheWindow identifies a readiness registration refused because its
               MaxAge exceeds the MaxCacheAge ceiling internal/service/app/health enforces.
             name: CodeStaleCacheWindow
-            value: "0x00_03_3B_03"
+            value: '0x00_03_3B_03'
         type: errs.Code
       - const:
           - doc: |-
               CodeStartupPending identifies a readiness probe answered while the process
               is still starting. No readiness check was run.
             name: CodeStartupPending
-            value: "0x00_03_3B_04"
+            value: '0x00_03_3B_04'
         type: errs.Code
       - const:
           - doc: |-
               CodeDraining identifies a readiness probe answered after Drain. No readiness
               check was run, and no later probe will report anything else.
             name: CodeDraining
-            value: "0x00_03_3B_05"
+            value: '0x00_03_3B_05'
         type: errs.Code
       - const:
           - doc: |-
               CodeNotifyFailed identifies an opt-in sd_notify datagram that could not be
               delivered.
             name: CodeNotifyFailed
-            value: "0x00_03_3B_06"
+            value: '0x00_03_3B_06'
         type: errs.Code
       - const:
           - doc: |-
@@ -90,7 +61,7 @@ packages:
               an address with no usable port, a path that is not absolute, a negative
               timeout (ADR 0131).
             name: CodeAskMisconfigured
-            value: "0x00_03_3B_07"
+            value: '0x00_03_3B_07'
         type: errs.Code
       - const:
           - doc: |-
@@ -98,21 +69,21 @@ packages:
               connection or the request failed: refused, reset, no route, a name that does
               not resolve.
             name: CodeAskUnreachable
-            value: "0x00_03_3B_08"
+            value: '0x00_03_3B_08'
         type: errs.Code
       - const:
           - doc: |-
               CodeAskTimeout identifies an Ask whose budget, or whose caller's context,
               ended before the process answered.
             name: CodeAskTimeout
-            value: "0x00_03_3B_09"
+            value: '0x00_03_3B_09'
         type: errs.Code
       - const:
           - doc: |-
               CodeAskNotReady identifies an Ask the process answered with a status other
               than 200 — a redirect included, since none is followed.
             name: CodeAskNotReady
-            value: "0x00_03_3B_0A"
+            value: '0x00_03_3B_0A'
         type: errs.Code
     constants:
       - doc: |-
@@ -268,6 +239,7 @@ packages:
           - type: Status
     imports:
       errs: github.com/kitsunium/sdk/internal/kernel/errs
+      coreprobe: github.com/kitsunium/sdk/internal/core/probe
     path: github.com/kitsunium/sdk/internal/core/app/health
     ports:
       - doc: |-
@@ -281,8 +253,8 @@ packages:
         methods:
           - doc: |-
               AddStartup registers a check that gates the startup probe. It is
-              refused on an empty name or a nil body ([InvalidCheck]), and on a name
-              already registered for the startup probe ([DuplicateCheck]).
+              refused on an empty name or a nil body ([coreprobe.InvalidCheck]), and on a name
+              already registered for the startup probe ([coreprobe.DuplicateCheck]).
             in:
               - name: check
                 type: StartupCheckValue
@@ -311,7 +283,7 @@ packages:
               Probe answers one probe. It never returns an error: a probe that could
               not be answered IS an answer, and the answer is the report's Status
               (see [ReportValue]). A Probe value this package never mints reports
-              StatusUnhealthy carrying one [UnknownProbe] result, rather than
+              StatusUnhealthy carrying one [coreprobe.UnknownProbe] result, rather than
               defaulting to a verdict nobody asked for.
             in:
               - name: ctx
@@ -334,56 +306,6 @@ packages:
         name: Health
     sentinels:
       - var:
-          - code: CodeInvalidCheck
-            doc: |-
-              InvalidCheck is returned by every Add for a check that could never run.
-              The "missing" field names which half is absent.
-            exit: CONFIG
-            name: InvalidCheck
-            private: "core/app/health: check has an empty name or a nil body; the field names which"
-            public: The health check is not runnable and was refused
-            reason: INVALID_CHECK
-          - code: CodeDuplicateCheck
-            doc: |-
-              DuplicateCheck is returned by an Add whose name is already registered
-              on that probe. Names are how a result and an error identify a check, so
-              two checks sharing one would make every report ambiguous.
-
-              The namespace is PER PROBE: the same name may appear once on readiness
-              and once on liveness, because they are different questions about
-              different evidence and an operator reading "cache" on both is reading
-              two answers, not a collision.
-            exit: CONFIG
-            name: DuplicateCheck
-            private: "core/app/health: check names are unique per probe; the fields carry the name and the probe"
-            public: A health check is already registered under that name
-            reason: DUPLICATE_CHECK
-          - code: CodeUnknownProbe
-            doc: |-
-              UnknownProbe is the result carried by a report for a Probe value this
-              package never mints. The probe answers StatusUnhealthy rather than
-              guessing: picking liveness for a caller who did not say what they
-              wanted is how a dependency outage becomes a restart loop.
-            exit: CONFIG
-            name: UnknownProbe
-            private: "core/app/health: probe must be ProbeStartup, ProbeReadiness or ProbeLiveness; the field carries the value"
-            public: The requested health probe does not exist
-            reason: UNKNOWN_PROBE
-          - code: CodeCheckPanicked
-            doc: |-
-              CheckPanicked is the failure of a check whose body panicked. The engine
-              recovers it rather than letting it reach the runtime, because a panic
-              escaping a probe would take the whole process down over a health
-              question — the health endpoint becoming the outage.
-
-              The recovered value travels as a FIELD, never as the wrap origin, so a
-              panic carrying an *errs.Error cannot hijack this code, and the panic
-              text — which routinely carries an address or a query — cannot reach an
-              HTTP body through the Public of an error it did not write.
-            name: CheckPanicked
-            private: "core/app/health: check panicked; the fields carry its name, its probe, and the panic value"
-            public: The health check panicked and was recovered
-            reason: CHECK_PANICKED
           - code: CodeCheckFailed
             doc: |-
               CheckFailed is the code a PLAIN error from a check is wrapped with. An
@@ -397,7 +319,7 @@ packages:
               probe, drains, notifies and asks. They are declared here, with the
               registration refusals, so that the domain's codes and sentinels are in one
               place (ADR 0160).
-            private: "service/app/health: check returned a non-nil error; the fields carry its name and probe"
+            private: 'service/app/health: check returned a non-nil error; the fields carry its name and probe'
             public: A health check reported a failure
             reason: CHECK_FAILED
           - code: CodeCheckTimeout
@@ -416,7 +338,7 @@ packages:
               no" from "the dependency said nothing".
             exit: UNAVAILABLE
             name: CheckTimeout
-            private: "service/app/health: check exceeded its timeout; the fields carry its name, probe and budget"
+            private: 'service/app/health: check exceeded its timeout; the fields carry its name, probe and budget'
             public: A health check did not answer within its budget
             reason: CHECK_TIMEOUT
           - code: CodeStaleCacheWindow
@@ -426,7 +348,7 @@ packages:
               than clamped: see MaxCacheAge there.
             exit: CONFIG
             name: StaleCacheWindow
-            private: "service/app/health: MaxAge exceeds MaxCacheAge; the fields carry both"
+            private: 'service/app/health: MaxAge exceeds MaxCacheAge; the fields carry both'
             public: The health check cache window is longer than the SDK will vouch for
             reason: STALE_CACHE_WINDOW
           - code: CodeStartupPending
@@ -437,7 +359,7 @@ packages:
               dialling a dependency to reconfirm it would only add load.
             exit: UNAVAILABLE
             name: StartupPending
-            private: "service/app/health: readiness short-circuited; a startup check has not passed"
+            private: 'service/app/health: readiness short-circuited; a startup check has not passed'
             public: The process is still starting and is not accepting traffic yet
             reason: STARTUP_PENDING
           - code: CodeDraining
@@ -451,7 +373,7 @@ packages:
               the in-flight work the drain existed to finish.
             exit: UNAVAILABLE
             name: Draining
-            private: "service/app/health: readiness short-circuited; Drain has been called and is one-way"
+            private: 'service/app/health: readiness short-circuited; Drain has been called and is one-way'
             public: The process is shutting down and is no longer accepting traffic
             reason: DRAINING
           - code: CodeNotifyFailed
@@ -461,7 +383,7 @@ packages:
               is a no-op that succeeds, so this means a socket was configured and did
               not take the message.
             name: NotifyFailed
-            private: "service/app/health: sd_notify send failed; the field carries the state that was being sent"
+            private: 'service/app/health: sd_notify send failed; the field carries the state that was being sent'
             public: The readiness notification could not be delivered
             reason: NOTIFY_FAILED
           - code: CodeAskMisconfigured
@@ -472,7 +394,7 @@ packages:
               field names which.
             exit: CONFIG
             name: AskMisconfigured
-            private: "service/app/health: Ask refused its configuration before dialling; the argument field names what"
+            private: 'service/app/health: Ask refused its configuration before dialling; the argument field names what'
             public: The readiness probe was given an address, path or timeout it cannot use
             reason: ASK_MISCONFIGURED
           - code: CodeAskUnreachable
@@ -481,7 +403,7 @@ packages:
               or the request failed. The transport's own error is the cause.
             exit: UNAVAILABLE
             name: AskUnreachable
-            private: "service/app/health: the connection or the request failed before any answer; the cause is the transport's"
+            private: 'service/app/health: the connection or the request failed before any answer; the cause is the transport''s'
             public: The process could not be reached
             reason: ASK_UNREACHABLE
           - code: CodeAskTimeout
@@ -492,7 +414,7 @@ packages:
               departed caller.
             exit: UNAVAILABLE
             name: AskTimeout
-            private: "service/app/health: the budget or the caller's context ended before an answer arrived"
+            private: 'service/app/health: the budget or the caller''s context ended before an answer arrived'
             public: The process did not answer the readiness probe in time
             reason: ASK_TIMEOUT
           - code: CodeAskNotReady
@@ -502,42 +424,10 @@ packages:
               no byte of it is in the error.
             exit: UNAVAILABLE
             name: AskNotReady
-            private: "service/app/health: the process answered a status other than 200; the status field carries it"
+            private: 'service/app/health: the process answered a status other than 200; the status field carries it'
             public: The process answered that it is not ready
             reason: ASK_NOT_READY
     types:
-      - doc: |-
-          Check is the body of a startup or readiness check: work that may reach
-          outside the process, bounded by the context it is given.
-
-          It MUST honour ctx. The engine cancels it when the check's own budget
-          expires, and a check that ignores that cancellation turns a probe endpoint
-          into a place the process can hang — the failure a health domain exists to
-          prevent, not to cause.
-
-          A nil error means the check passed. Any non-nil error means it failed; the
-          error travels verbatim into the report, and only its errs Public half is
-          ever rendered into an HTTP body.
-        name: Check
-        underlying: func(ctx context.Context) error
-      - doc: |-
-          SelfCheck is the body of a LIVENESS check: process-local evidence that this
-          process can still do its job.
-
-          It takes no context ON PURPOSE. Every API that talks to something outside
-          this process wants one, so a SelfCheck cannot hold a dependency call without
-          a closure that visibly throws the deadline away — which is a decision
-          somebody has to write down, not a slip.
-
-          What belongs here: a supervised goroutine that stopped reporting, a queue
-          that has not drained in an hour, a deadlock detector, a broken in-memory
-          invariant. What does NOT belong here, ever: a database, a cache, a broker,
-          an HTTP dependency, a DNS lookup, or a mutex whose holder is waiting on one
-          of those.
-
-          A nil error means the process is alive.
-        name: SelfCheck
-        underlying: func() error
       - doc: |-
           StartupCheckValue registers a check that gates the startup probe: a
           migration that must have run, a warm cache that must have filled, a
@@ -548,7 +438,7 @@ packages:
           cheaper sibling was still failing.
 
           The zero value is not registrable and is refused by AddStartup
-          ([InvalidCheck]) rather than accepted and silently skipped.
+          ([coreprobe.InvalidCheck]) rather than accepted and silently skipped.
         name: StartupCheckValue
         struct:
           fields:
@@ -572,106 +462,6 @@ packages:
                 is allowed to take a minute, and the startup probe is precisely the
                 signal that tells the orchestrator to keep waiting.
               name: Timeout
-              type: time.Duration
-      - doc: |-
-          LivenessCheckValue registers PROCESS-LOCAL evidence that this process is not
-          irrecoverable. A liveness failure restarts the replica.
-
-          Its body is a [SelfCheck] — a func() error, with no context — and that is
-          the whole mechanism by which a dependency check cannot land here: every API
-          that talks to something outside this process takes a context, and a
-          SelfCheck has none to give it. `LivenessCheckValue{Check: db.PingContext}`
-          does not compile, and neither does any assignment or conversion between the
-          two function types.
-
-          What a closure can still do, the type cannot prevent — but wrapping a
-          dependency call in `func() error { return db.Ping() }`, inside a literal
-          spelled Liveness, is a decision in the diff rather than a slip.
-
-          The zero value is not registrable and is refused by AddLiveness
-          ([InvalidCheck]).
-        name: LivenessCheckValue
-        struct:
-          fields:
-            - doc: |-
-                Name identifies the check in the report and in every error field. It
-                must be non-empty and unique among liveness checks.
-              name: Name
-              type: string
-            - doc: "Check is the body: process-local evidence only."
-              name: Check
-              type: SelfCheck
-            - doc: |-
-                Timeout is this check's budget, clamped exactly as
-                [StartupCheckValue.Timeout] is.
-
-                A SelfCheck cannot be cancelled — it has no context to cancel — so the
-                budget bounds the WAIT and not the work: the engine stops waiting,
-                reports the check as timed out, and does not start it again until the
-                abandoned run finally returns. A liveness check that can outlive a
-                budget is itself evidence worth reporting.
-              name: Timeout
-              type: time.Duration
-      - doc: |-
-          ReadinessCheckValue registers a check that gates ROUTING: the datastore, the
-          broker, the cache, the downstream API. This is where every dependency check
-          belongs, and the only registration that can express one.
-
-          A readiness failure removes the replica from routing. It never restarts it,
-          which is what stops a slow dependency from becoming a restart loop.
-
-          The zero value is not registrable and is refused by AddReadiness
-          ([InvalidCheck]).
-        name: ReadinessCheckValue
-        struct:
-          fields:
-            - doc: |-
-                Name identifies the check in the report and in every error field. It
-                must be non-empty and unique among readiness checks.
-              name: Name
-              type: string
-            - doc: |-
-                Check is the body. It is given a context carrying its own budget and
-                MUST honour it: a readiness endpoint that blocks is a second outage on
-                top of the one it was trying to report.
-              name: Check
-              type: Check
-            - doc: |-
-                Timeout is this check's budget, clamped exactly as
-                [StartupCheckValue.Timeout] is.
-              name: Timeout
-              type: time.Duration
-            - doc: |-
-                NonCritical downgrades this check's failure from unhealthy to degraded,
-                so the replica KEEPS taking traffic while the check fails.
-
-                The field is negative — NonCritical rather than Critical — so that its
-                zero value is the strict reading. A `Critical bool` would have made
-                every check somebody forgot to mark into one that can never take a
-                replica out of rotation, which is the failure worth making impossible.
-
-                Use it for a dependency whose absence degrades the response rather than
-                preventing it: a recommendation service, a metrics sink, a warm cache
-                in front of a datastore that also answers directly.
-              name: NonCritical
-              type: bool
-            - doc: |-
-                MaxAge caches this check's LAST SUCCESSFUL result for up to that long,
-                so an expensive check is not paid for on every poll.
-
-                Zero means no cache — every probe runs the check — because a probe that
-                silently reports a measurement nobody asked it to keep is the more
-                surprising of the two behaviours.
-
-                A value above the registry's ceiling is REFUSED at registration
-                (the service's StaleCacheWindow) rather than clamped: the caller asked for a
-                staleness the SDK will not vouch for, and quietly serving a different
-                number is the same lie in a smaller size.
-
-                Only SUCCESSES are cached. A failure is re-measured on every probe,
-                because the answer an operator needs promptly is the one that says the
-                outage ended.
-              name: MaxAge
               type: time.Duration
       - doc: |-
           Probe names which of the three questions is being asked. It is a closed set
@@ -790,7 +580,7 @@ packages:
                 order — never in completion order, which would make two identical
                 probes render differently and a diff of two responses unreadable.
               name: Results
-              type: "[]ResultValue"
+              type: '[]ResultValue'
       - doc: |-
           Status is the verdict of one check or of a whole probe. It is a CLOSED set
           of three, ordered worst-first so that aggregating a set is `min` and the
@@ -828,6 +618,19 @@ packages:
             recv: value
         name: Status
         underlying: uint8
+    aliases:
+      - name: Check
+        target: coreprobe.Check
+        doc: Check is the shared Check contract.
+      - name: SelfCheck
+        target: coreprobe.SelfCheck
+        doc: SelfCheck is the shared SelfCheck contract.
+      - name: ReadinessCheckValue
+        target: coreprobe.ReadinessCheckValue
+        doc: ReadinessCheckValue is the shared ReadinessCheckValue contract.
+      - name: LivenessCheckValue
+        target: coreprobe.LivenessCheckValue
+        doc: LivenessCheckValue is the shared LivenessCheckValue contract.
   - constants:
       - doc: |-
           DefaultAskTimeout is the budget an Ask gets when [AskConfig.Timeout] is zero.
@@ -1370,7 +1173,7 @@ packages:
             reexport: corehealth.StatusUnhealthy
             type: Status
             typed: true
-            value: "0"
+            value: '0'
           - doc: |-
               StatusDegraded is a failing NON-critical check. It is a serving state:
               the handler returns 200.
@@ -1378,7 +1181,7 @@ packages:
             reexport: corehealth.StatusDegraded
             type: Status
             typed: true
-            value: "1"
+            value: '1'
           - doc: |-
               StatusHealthy is every check passing — including a probe with no checks
               registered at all.
@@ -1386,25 +1189,25 @@ packages:
             reexport: corehealth.StatusHealthy
             type: Status
             typed: true
-            value: "2"
+            value: '2'
           - doc: ProbeStartup asks "is this process still coming up?".
             name: ProbeStartup
             reexport: corehealth.ProbeStartup
             type: Probe
             typed: true
-            value: "1"
+            value: '1'
           - doc: ProbeReadiness asks "can this replica take traffic right now?".
             name: ProbeReadiness
             reexport: corehealth.ProbeReadiness
             type: Probe
             typed: true
-            value: "2"
+            value: '2'
           - doc: ProbeLiveness asks "is this process irrecoverable?".
             name: ProbeLiveness
             reexport: corehealth.ProbeLiveness
             type: Probe
             typed: true
-            value: "3"
+            value: '3'
           - doc: |-
               DefaultCheckTimeout is the per-check budget a non-positive Timeout
               clamps to.
@@ -1412,7 +1215,7 @@ packages:
             reexport: svchealth.DefaultCheckTimeout
             type: time.Duration
             typed: true
-            value: "1000000000"
+            value: '1000000000'
           - doc: |-
               MaxCacheAge is the ceiling on ReadinessCheck.MaxAge. Above it, a
               registration is refused rather than clamped.
@@ -1420,7 +1223,7 @@ packages:
             reexport: svchealth.MaxCacheAge
             type: time.Duration
             typed: true
-            value: "30000000000"
+            value: '30000000000'
           - doc: |-
               DefaultAskTimeout is the budget an Ask gets when AskConfig.Timeout is
               zero: three seconds, an order of magnitude under Docker's own
@@ -1429,7 +1232,7 @@ packages:
             reexport: svchealth.DefaultAskTimeout
             type: time.Duration
             typed: true
-            value: "3000000000"
+            value: '3000000000'
           - doc: |-
               MaxAskDrainBytes is how much of a response body Ask reads before it
               closes the connection: enough for any readiness answer to end politely,
@@ -1444,14 +1247,14 @@ packages:
               Check is the public alias for the ctx-aware body of a startup or readiness
               check. It is the shape a dependency call has.
             name: Check
-            target: corehealth.Check
+            target: coreprobe.Check
       - alias:
           - doc: |-
               SelfCheck is the public alias for the body of a LIVENESS check. It takes no
               context, which is what keeps a dependency call out of the probe that
               restarts the process.
             name: SelfCheck
-            target: corehealth.SelfCheck
+            target: coreprobe.SelfCheck
       - alias:
           - doc: Health is the public alias for the registry contract.
             name: Health
@@ -1473,13 +1276,13 @@ packages:
               ReadinessCheck is the public alias for a check that gates routing. Every
               dependency check belongs here.
             name: ReadinessCheck
-            target: corehealth.ReadinessCheckValue
+            target: coreprobe.ReadinessCheckValue
       - alias:
           - doc: |-
               LivenessCheck is the public alias for process-local evidence that the
               process is not irrecoverable.
             name: LivenessCheck
-            target: corehealth.LivenessCheckValue
+            target: coreprobe.LivenessCheckValue
       - alias:
           - doc: Result is the public alias for one check's answer.
             name: Result
@@ -1508,92 +1311,106 @@ packages:
               InvalidCheck is returned by every Add for a check that could never run
               — an empty Name or a nil Check. The "missing" field names which.
             name: InvalidCheck
-            reexport: corehealth.InvalidCheck
-            type: "*errs.Error"
+            reexport: coreprobe.InvalidCheck
+            type: error
+            typed: true
           - doc: |-
               DuplicateCheck is returned by an Add whose name is already registered
               on that probe. The namespace is per probe, so the same name may appear
               once on readiness and once on liveness.
             name: DuplicateCheck
-            reexport: corehealth.DuplicateCheck
-            type: "*errs.Error"
+            reexport: coreprobe.DuplicateCheck
+            type: error
+            typed: true
           - doc: |-
               UnknownProbe is carried by a report for a Probe value the SDK never
               mints, including the zero value.
             name: UnknownProbe
-            reexport: corehealth.UnknownProbe
-            type: "*errs.Error"
+            reexport: coreprobe.UnknownProbe
+            type: error
+            typed: true
           - doc: |-
               CheckPanicked is the failure of a check whose body panicked. It was
               recovered; the panic value travels as a field and never reaches a body.
             name: CheckPanicked
-            reexport: corehealth.CheckPanicked
-            type: "*errs.Error"
+            reexport: coreprobe.CheckPanicked
+            type: error
+            typed: true
           - doc: |-
               CheckFailed is the identity a PLAIN error from a check is given. An
               error that already carries an SDK Code keeps its own.
             name: CheckFailed
             reexport: corehealth.CheckFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               CheckTimeout reports a check that had not answered when its budget
               expired. A failure, not an unknown — Result.TimedOut is what
               distinguishes it.
             name: CheckTimeout
             reexport: corehealth.CheckTimeout
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               StaleCacheWindow is returned by AddReadiness for a MaxAge above
               MaxCacheAge.
             name: StaleCacheWindow
             reexport: corehealth.StaleCacheWindow
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               StartupPending is the synthetic result of a readiness probe answered
               while the process is still starting. No readiness check was run.
             name: StartupPending
             reexport: corehealth.StartupPending
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               Draining is the synthetic result of a readiness probe answered after
               Drain. No readiness check was run, and no later probe will say anything
               else.
             name: Draining
             reexport: corehealth.Draining
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               NotifyFailed reaches Config.OnNotifyError when an opt-in sd_notify
               datagram could not be delivered.
             name: NotifyFailed
             reexport: corehealth.NotifyFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               AskMisconfigured refuses an Ask no answer could satisfy — an address
               with no usable port, a path that is not absolute, a negative timeout —
               before anything is dialled. The "argument" field names which.
             name: AskMisconfigured
             reexport: corehealth.AskMisconfigured
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               AskUnreachable reports an Ask the process never answered because the
               connection or the request failed; the transport's error is the cause.
             name: AskUnreachable
             reexport: corehealth.AskUnreachable
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               AskTimeout reports an Ask with no answer when its budget, or the
               caller's context, ended. A caller's own context error stays in the
               chain, so errors.Is answers context.Canceled or DeadlineExceeded too.
             name: AskTimeout
             reexport: corehealth.AskTimeout
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               AskNotReady reports an Ask the process answered with a status other
               than 200 — a redirect included, since none is followed. The "status"
               field carries it; the body never does.
             name: AskNotReady
             reexport: corehealth.AskNotReady
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             New returns a Health. It cannot fail: a nil cfg.Clock falls back to the wall
@@ -1700,7 +1517,7 @@ packages:
     imports:
       corehealth: github.com/kitsunium/sdk/internal/core/app/health
       corelc: github.com/kitsunium/sdk/internal/core/app/lifecycle
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       http: net/http
       svchealth: github.com/kitsunium/sdk/internal/service/app/health
+      coreprobe: github.com/kitsunium/sdk/internal/core/probe
     path: github.com/kitsunium/sdk/pkg/v1/app/health

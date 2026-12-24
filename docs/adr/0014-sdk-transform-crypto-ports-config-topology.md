@@ -3,7 +3,7 @@
 - **Status**: Accepted
 - **Date**: 2026-05-30
 - **Deciders**: SDK maintainers
-- **Amended by**: [ADR 0216](0216-a-pool-bounds-workers-a-semaphore-bounds-weight-and-the-ring-takes-many-producers.md) — `batcher`'s lifetime context, its bounded `Close` and `FlushBackground`; [ADR 0155](0155-every-layer-groups-its-packages-by-family-and-a-path-may-move-while-v0.md) — the scheme facades become children of `crypto` in a tree grouped by family
+- **Amended by**: [ADR 0269](0269-rs256-has-a-verifier-and-an-issuer-each-with-one-key-type.md) — RS256 tokens are verified and signed; RSA enters no `crypto/sign` scheme; [ADR 0216](0216-a-pool-bounds-workers-a-semaphore-bounds-weight-and-the-ring-takes-many-producers.md) — `batcher`'s lifetime context, its bounded `Close` and `FlushBackground`; [ADR 0155](0155-every-layer-groups-its-packages-by-family-and-a-path-may-move-while-v0.md) — the scheme facades become children of `crypto` in a tree grouped by family
 - **Related**: ADR 0001 (multi-module layout), ADR 0003 (codec registry — the pattern mirrored), ADR 0005 (dotted-quad codes), ADR 0010 (recycler), ADR 0011 (snapshot.Value), ADR 0012 (writer registry), ADR 0013 (crypto domain — the ports extended here)
 - **Amends**:
   - the `internal/core` purpose statement — admits a **fifth** sibling, `transform`, beside `codec` / `writer` / `crypto` / `logger`;
@@ -412,7 +412,7 @@ are silently unaudited.
 | `kernel/backoff` + retrofits | **CUT** | Fails the ≥2-real-consumers bar honestly; revisit with durable retry. |
 | NATS/JetStream writer | **DEFER** | Ship as a standalone PR off `main` after the batcher proves out. |
 | AES-GCM-SIV (algID `0x03`) | **CONDITIONAL / likely CUT** | `x/crypto` does not ship it; keep only if re-scoped to SIV-over-vendored-chacha20poly1305, else defer until a vetted dep + RFC 8452 KATs are in hand. Strictly additive last commit or cut. |
-| RSA / PS256 / P-384 / P-521 / Ed448 signing | **OUT OF SCOPE** | EC-only signature domain stays EC-only until JWT-interop demand is concrete. |
+| RSA / PS256 / P-384 / P-521 / Ed448 signing | **OUT OF SCOPE** | EC-only signature domain stays EC-only until JWT-interop demand is concrete. RS256 tokens are no longer out of scope, in `security/token` alone (ADR 0269). |
 
 ## References
 

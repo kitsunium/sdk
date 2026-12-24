@@ -227,7 +227,8 @@ func (a *App) stopOTLP(ctx context.Context) error {
 	err := r.err
 	r.mu.Unlock()
 	if err != nil && !errors.Is(err, context.Canceled) {
-		logger.Warn(ctx, a.log, "the OTLP export stopped with an error", logger.String("error", errs.PublicOf(err)))
+		public, _ := errs.PublicOf(err)
+		logger.Warn(ctx, a.log, "the OTLP export stopped with an error", logger.String("error", public))
 	}
 	return nil
 }
@@ -253,7 +254,8 @@ func (a *App) otlpConfig(ctx context.Context) (*plug.OTLPConfig, error) {
 		SendTimeout: resolvedSetting(a, e.sendTimeout), Interval: resolvedSetting(a, e.interval),
 		DrainTimeout: resolvedSetting(a, e.drain), SettleTimeout: resolvedSetting(a, e.settle),
 		OnError: func(err error) {
-			logger.Warn(context.Background(), a.log, "the OTLP export could not keep or close what it holds", logger.String("error", errs.PublicOf(err)))
+			public, _ := errs.PublicOf(err)
+			logger.Warn(context.Background(), a.log, "the OTLP export could not keep or close what it holds", logger.String("error", public))
 		},
 	}
 	if a.dataDir != "" && !a.opts.memory {
@@ -418,7 +420,8 @@ func (a *App) otlpReady(_ context.Context) error {
 	case <-r.done:
 		reason := "its loop ended"
 		if r.err != nil {
-			reason += ": " + errs.PublicOf(r.err)
+			public, _ := errs.PublicOf(r.err)
+			reason += ": " + public
 		}
 		return Unavailable("the OTLP export stopped sending until the next start: " + reason)
 	default:
@@ -482,7 +485,8 @@ func (a *App) describeOTLP() *model.Export {
 		out.State, out.Problem = model.ExportStopped, "the OTLP export stopped sending until the next start"
 		r.mu.Lock()
 		if r.err != nil {
-			out.Problem += ": " + errs.PublicOf(r.err)
+			public, _ := errs.PublicOf(r.err)
+			out.Problem += ": " + public
 		}
 		r.mu.Unlock()
 	default:

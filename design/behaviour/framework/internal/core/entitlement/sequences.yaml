@@ -1,6 +1,135 @@
 # Derived from the code by kit design derive. DO NOT EDIT.
 apiVersion: design/behaviour/v1
 sequences:
+  - of: CIAccountValue.Key
+    participants:
+      - id: caller
+        kind: actor
+      - id: CIAccountValue.Key
+        kind: self
+      - id: hostName
+        kind: internal
+    steps:
+      - switch:
+          cases:
+            - case: CIProviderGitHub
+              do:
+                - opt:
+                    do:
+                      - return: "\"\""
+                    when: a.ID == "" || strings.Contains(a.ID, ciKeySeparator)
+                - return: githubKeyPrefix + a.ID
+            - case: CIProviderGitLab
+              do:
+                - bind: host, usable
+                  eval: hostName(a.Host)
+                  to: hostName
+                - opt:
+                    do:
+                      - return: "\"\""
+                    when: "!usable || !isDecimal(a.ID, maxIDDigits)"
+                - return: gitlabKeyPrefix + host + ciKeySeparator + a.ID
+            - default: true
+              do:
+                - return: "\"\""
+          "on": a.Provider
+  - of: GitLabHost
+    participants:
+      - id: caller
+        kind: actor
+      - id: GitLabHost
+        kind: self
+      - id: strings
+        kind: stdlib
+      - id: hostName
+        kind: internal
+    steps:
+      - bind: authority, secure
+        eval: strings.CutPrefix(issuer, httpsScheme)
+        to: strings
+      - opt:
+          do:
+            - return: "\"\", false"
+          when: "!secure"
+      - return: hostName(authority)
+        to: hostName
+  - of: hostName
+    participants:
+      - id: caller
+        kind: actor
+      - id: hostName
+        kind: self
+      - id: strings
+        kind: stdlib
+    steps:
+      - bind: host, port, hasPort
+        eval: strings.Cut(authority, ciKeySeparator)
+        to: strings
+      - opt:
+          do:
+            - return: "\"\", false"
+          when: "!isHost(host)"
+      - set: host
+        to: strings
+        value: strings.ToLower(host)
+      - opt:
+          do:
+            - return: host, true
+          when: "!hasPort"
+      - opt:
+          do:
+            - return: "\"\", false"
+          when: "!isPort(port)"
+      - opt:
+          do:
+            - return: host, true
+          when: port == httpsPort
+      - return: host + ciKeySeparator + port, true
+  - of: notHostRune
+    participants:
+      - id: caller
+        kind: actor
+      - id: notHostRune
+        kind: self
+      - id: strings
+        kind: stdlib
+    steps:
+      - return: "!strings.ContainsRune(hostLabelBytes, r)"
+        to: strings
+  - of: isPort
+    steps:
+      - opt:
+          do:
+            - return: "false"
+          when: "!isDecimal(port, len(\"65535\"))"
+      - bind: value
+        eval: "0"
+      - loop:
+          do:
+            - set: value
+              value: value*decimalBase + int(digit-'0')
+          key: _
+          range: "[]byte(port)"
+          value: digit
+      - return: value <= maxPort
+  - of: isDecimal
+    participants:
+      - id: caller
+        kind: actor
+      - id: isDecimal
+        kind: self
+      - id: strings
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - return: "false"
+          when: text == "" || len(text) > maxDigits || text[0] == '0'
+      - return: "!strings.ContainsFunc(text, notDigit)"
+        to: strings
+  - of: notDigit
+    steps:
+      - return: r < '0' || r > '9'
   - of: GrantDeadline
     participants:
       - id: caller
@@ -51,6 +180,13 @@ sequences:
       - return: now.After(g.Deadline())
         to: now.After
   - of: (*RosterValue).CIEntitlementFor
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*RosterValue).CIEntitlementFor
+        kind: self
+      - id: r.ciEntry
+        kind: internal
     steps:
       - opt:
           do:
@@ -67,7 +203,8 @@ sequences:
                 			errs.String("condition", "no account id to match"))
           when: accountID == ""
       - bind: recorded, listed
-        eval: r.CIAccounts[accountID]
+        eval: r.ciEntry(accountID)
+        to: r.ciEntry
       - opt:
           do:
             - return: |-
@@ -86,6 +223,47 @@ sequences:
                 			errs.String("expired_at", recorded.ExpiresAt.UTC().Format(time.RFC3339)))
           when: "!recorded.ExpiresAt.IsZero() && now.After(recorded.ExpiresAt)"
       - return: recorded, nil
+  - of: (*RosterValue).ciEntry
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*RosterValue).ciEntry
+        kind: self
+      - id: strings
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - set: entry, listed
+              value: r.CIAccounts[accountID]
+            - return: entry, listed
+          when: strings.HasPrefix(accountID, gitlabKeyPrefix)
+      - bind: id
+        eval: strings.TrimPrefix(accountID, githubKeyPrefix)
+        to: strings
+      - opt:
+          do:
+            - return: CIEntitlementValue{}, false
+          when: id == "" || strings.Contains(id, ciKeySeparator)
+      - bind: prefixed, hasPrefixed
+        eval: r.CIAccounts[githubKeyPrefix+id]
+      - bind: legacy, hasLegacy
+        eval: r.CIAccounts[id]
+      - opt:
+          do:
+            - opt:
+                do:
+                  - return: legacy, true
+                when: hasLegacy
+            - return: prefixed, hasPrefixed
+          when: "!hasPrefixed || !hasLegacy"
+      - opt:
+          do:
+            - return: legacy, true
+          when: |-
+            prefixed.ExpiresAt.IsZero() ||
+            		(!legacy.ExpiresAt.IsZero() && legacy.ExpiresAt.Before(prefixed.ExpiresAt))
+      - return: prefixed, true
   - of: (*RosterValue).SubjectFor
     steps:
       - opt:

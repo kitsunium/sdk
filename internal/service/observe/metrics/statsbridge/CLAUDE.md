@@ -4,9 +4,10 @@
 ## Purpose
 
 The numbers the SDK's engines already count, on a dashboard (#871). Each
-adapter wraps an engine's Stats METHOD VALUE as a
-`core/observe/metrics.Observer`; `metrics.RegisterObservers` creates the
-observable instruments once and reads the Stats once per collection.
+adapter exposes a snapshot through a `core/observe/metrics.Observer`.
+`metrics.RegisterObservers` creates the instruments once and reads each
+source once per collection. Forward takes a callback that returns the
+two gauges and six counters in `ForwardStatsValue`.
 
 ## What is covered — every engine with a stable Stats value on main
 
@@ -14,7 +15,7 @@ observable instruments once and reads the Stats once per collection.
 |---|---|---|
 | `Cache(name, stats)` | `internal/kernel/collections/cache` — `Cache.Stats`, `Striped.Stats`; the `data/cache` memory engines are built on it | `kitsunium.cache.hits`, `.misses` (counters, `{lookup}`), `.evictions` (counter, `{entry}`), `.weight` (gauge, `{weight}`) |
 | `Docstore(name, stats)` | `internal/service/data/docstore` — `Store.Stats` | `kitsunium.docstore.documents` (gauge, `{document}`), `.pending` (gauge, `{entry}`), `.folds` (counter, `{fold}`), `.versions.former` (gauge, `{version}`), `.versions.trashed` (gauge, `{document}`), `.versions.bytes` (gauge, `By`) |
-| `Forward(name, stats)` | `internal/service/app/forward` — `Forwarder.Stats` | `kitsunium.forward.pending` (gauge, `{batch}`), `.pending_bytes` (gauge, `By`), `.enqueued`, `.sent`, `.retries`, `.dropped`, `.expired`, `.dead_lettered` (counters, `{batch}`) |
+| `Forward(name, stats)` | caller projection into `ForwardStatsValue` | `kitsunium.forward.pending` (gauge, `{batch}`), `.pending_bytes` (gauge, `By`), `.enqueued`, `.sent`, `.retries`, `.dropped`, `.expired`, `.dead_lettered` (counters, `{batch}`) |
 | `Queue(name, counter, timeout)` | `internal/core/data/queue.Counter` — the memory, file and SQL brokers | `kitsunium.queue.queued`, `.leased`, `.dead` (gauges, `{message}`), `.oldest_age` (gauge, `ms`) |
 
 **Not covered, and why.** The issue's first wave also named resilience (breaker
@@ -27,7 +28,7 @@ cache's `Policy` (an enum) are not numbers and are left out.
 
 ## Why-this-shape
 
-- **A method value, not the engine.** The kernel cache may import nothing of
+- **Bound methods for Cache and Docstore.** The kernel cache may import nothing of
   the core (rule 1), and the docstore is generic over its document type: a
   `func() StatsValue` covers both without a type parameter, and no engine
   learns that metrics exist.
@@ -47,12 +48,14 @@ cache's `Policy` (an enum) are not numbers and are left out.
 |---|---|
 | `doc.go` | the package comment — kit writes it from `design/observe/metrics.yaml` |
 | `statsbridge.go` | `InstanceKey`, `Cache`, `Docstore`, `Forward`, `Queue` and their observers; `instance` (the attribute set built once), `clampUint` |
-| `statsbridge_external_test.go` | the four engines moved, registered, collected — values, kinds, units and instance — and read through the Prometheus exporter (underscored names); an observer read once at registration and once per collection, a kind-less statistic dropped |
-| `statsbridge_alloc_test.go` | race-off lane (`tools/alloc-lane-targets.txt`): each adapter's `Observe` allocates nothing |
+| `forward_stats.go` | `ForwardStatsValue` defines the observer's input |
+| `statsbridge_external_test.go` | one read at registration and once per collection, a kind-less statistic dropped |
+| `../../../app/forward/metrics_external_test.go` | four engines through the meter and Prometheus exporter, with values, kinds, units and instance labels |
+| `../../../app/forward/metrics_alloc_test.go` | each adapter's `Observe` allocates nothing outside race mode |
 
 ## Verification
 
 ```
-cd internal && go test -race ./service/observe/metrics/statsbridge/
-cd internal && go test -run AllocationFree ./service/observe/metrics/statsbridge/
+(cd internal && go test -race ./service/observe/metrics/statsbridge/ ./service/app/forward/)
+(cd internal && go test -run AllocationFree ./service/app/forward/)
 ```

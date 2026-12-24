@@ -559,9 +559,12 @@ sequences:
       - set: attrs
         to: appendReason
         value: appendReason(attrs, err)
+      - bind: public, _
+        eval: kerrs.PublicOf(err)
+        to: kerrs
       - set: attrs
         to: appendOptional
-        value: appendOptional(attrs, errorPublicKey, kerrs.PublicOf(err))
+        value: appendOptional(attrs, errorPublicKey, public)
       - set: attrs
         to: appendTrail
         value: appendTrail(attrs, kerrs.TrailOf(err))

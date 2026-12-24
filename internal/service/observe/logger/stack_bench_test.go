@@ -403,17 +403,17 @@ func BenchmarkMW_Multi_8(b *testing.B) {
 
 // BenchmarkMW_Tee_1 measures tee fan-out to one primary.
 func BenchmarkMW_Tee_1(b *testing.B) {
-	runSinkWrite(b, tee.NewTeeSink(tee.Config{Primaries: []corelogger.Sink{discardSink{}}}))
+	runSinkWrite(b, tee.New(tee.Config{Primaries: []corelogger.Sink{discardSink{}}}))
 }
 
 // BenchmarkMW_Tee_2 measures tee fan-out to two primaries.
 func BenchmarkMW_Tee_2(b *testing.B) {
-	runSinkWrite(b, tee.NewTeeSink(tee.Config{Primaries: []corelogger.Sink{discardSink{}, discardSink{}}}))
+	runSinkWrite(b, tee.New(tee.Config{Primaries: []corelogger.Sink{discardSink{}, discardSink{}}}))
 }
 
 // BenchmarkMW_Tee_4 measures tee fan-out to four primaries.
 func BenchmarkMW_Tee_4(b *testing.B) {
-	runSinkWrite(b, tee.NewTeeSink(tee.Config{Primaries: []corelogger.Sink{
+	runSinkWrite(b, tee.New(tee.Config{Primaries: []corelogger.Sink{
 		discardSink{}, discardSink{}, discardSink{}, discardSink{},
 	}}))
 }
@@ -542,9 +542,9 @@ func benchEncWriteKey(b *testing.B) corecrypto.Key {
 // BenchmarkMW_EncWrite measures the encrypting middleware: an AES-256-GCM seal
 // of the record's bytes plus the 4-byte length frame, under its own mutex.
 func BenchmarkMW_EncWrite(b *testing.B) {
-	w, err := encwrite.NewEncWriter(encwrite.Config{Sink: discardSink{}, Key: benchEncWriteKey(b)})
+	w, err := encwrite.New(encwrite.Config{Sink: discardSink{}, Key: benchEncWriteKey(b)})
 	if err != nil {
-		b.Fatalf("encwrite.NewEncWriter err = %v", err)
+		b.Fatalf("encwrite.New err = %v", err)
 	}
 	runSinkWrite(b, w)
 }
@@ -698,7 +698,7 @@ func benchFanOut(b *testing.B, width int) corelogger.Sink {
 // guard: if they ever diverge again, the difference is in a middleware and not
 // in the depth.
 func BenchmarkEmit_Depth4_AllocFree(b *testing.B) {
-	fan := tee.NewTeeSink(tee.Config{Primaries: []corelogger.Sink{discardSink{}}})
+	fan := tee.New(tee.Config{Primaries: []corelogger.Sink{discardSink{}}})
 	sampled, err := sample.New(fan, 1)
 	if err != nil {
 		b.Fatalf("sample.New err = %v", err)

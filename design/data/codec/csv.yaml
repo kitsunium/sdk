@@ -285,27 +285,33 @@ packages:
           - doc: MarshalFailed is the sentinel of [CodeMarshalFailed].
             name: MarshalFailed
             reexport: corecsv.MarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnmarshalFailed is the sentinel of [CodeUnmarshalFailed].
             name: UnmarshalFailed
             reexport: corecsv.UnmarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ValueInvalid is the sentinel of [CodeValueInvalid].
             name: ValueInvalid
             reexport: corecsv.ValueInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: HeaderMismatch is the sentinel of [CodeHeaderMismatch].
             name: HeaderMismatch
             reexport: corecsv.HeaderMismatch
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: CellInvalid is the sentinel of [CodeCellInvalid].
             name: CellInvalid
             reexport: corecsv.CellInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: OptionsInvalid is the sentinel of [CodeOptionsInvalid].
             name: OptionsInvalid
             reexport: corecsv.OptionsInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
     imports:
       corecsv: github.com/kitsunium/sdk/internal/core/data/codec/csv
       errs: github.com/kitsunium/sdk/internal/kernel/errs

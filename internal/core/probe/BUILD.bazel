@@ -1,0 +1,42 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+package(default_visibility = ["//internal/core:core_consumers"])
+
+# The kernel audits every sentinel and allocated code in this package.
+filegroup(
+    name = "audit_srcs",
+    srcs = glob(["*.go"]),
+    visibility = ["//:__pkg__"],
+)
+
+go_library(
+    name = "probe",
+    srcs = [
+        "doc.go",
+        "gen_codes.go",
+        "gen_ports.go",
+        "probe.go",
+        "probe_check_liveness.go",
+        "probe_check_readiness.go",
+    ],
+    importpath = "github.com/kitsunium/sdk/internal/core/probe",
+    deps = ["//internal/kernel/errs"],
+)
+
+alias(
+    name = "go_default_library",
+    actual = ":probe",
+    visibility = [
+        "//:__subpackages__",
+        "//internal/core:core_consumers",
+    ],
+)
+
+go_test(
+    name = "probe_test",
+    srcs = ["gen_api_test.go"],
+    deps = [
+        ":probe",
+        "//internal/kernel/errs",
+    ],
+)

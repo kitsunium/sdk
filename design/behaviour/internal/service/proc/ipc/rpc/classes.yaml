@@ -883,10 +883,10 @@ types:
         recv: s *Server
         results: error
       - doc: |-
-          serveAccepted serves one accepted connection, then tells Serve, which waits
-          for it; its verdict was the peer's to read.
+          serveAccepted serves one accepted connection, then calls done, which tells
+          Serve, waiting for it; its verdict was the peer's to read.
         name: serveAccepted
-        params: conns *sync.WaitGroup, c *coreipc.Conn
+        params: done func(), c *coreipc.Conn
         recv: s *Server
       - doc: |-
           acceptErr is nil when the server was closed, the listener's error

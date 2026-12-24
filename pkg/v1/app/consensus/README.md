@@ -880,7 +880,7 @@ Initialised with `github.com/kitsunium/sdk/internal/service/app/consensus.WipeAn
 
 <a name="AdminPreconditionFailed"></a>
 ```go
-var AdminPreconditionFailed *errs.Error
+var AdminPreconditionFailed error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -891,7 +891,7 @@ Code `0.2.57.25` · reason `ADMIN_PRECONDITION_FAILED` · public "The administra
 
 <a name="BootstrapRefused"></a>
 ```go
-var BootstrapRefused *errs.Error
+var BootstrapRefused error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -902,7 +902,7 @@ Code `0.3.92.11` · reason `BOOTSTRAP_REFUSED` · public "The cluster cannot be 
 
 <a name="ClusterMismatch"></a>
 ```go
-var ClusterMismatch *errs.Error
+var ClusterMismatch error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -913,7 +913,7 @@ Code `0.3.92.8` · reason `CLUSTER_MISMATCH` · public "The peer belongs to anot
 
 <a name="Compacted"></a>
 ```go
-var Compacted *errs.Error
+var Compacted error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -924,7 +924,7 @@ Code `0.2.57.9` · reason `COMPACTED` · public "The requested log position has 
 
 <a name="ConsensusMisconfigured"></a>
 ```go
-var ConsensusMisconfigured *errs.Error
+var ConsensusMisconfigured error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -935,7 +935,7 @@ Code `0.2.57.1` · reason `CONSENSUS_MISCONFIGURED` · public "The consensus nod
 
 <a name="DataDirInUse"></a>
 ```go
-var DataDirInUse *errs.Error
+var DataDirInUse error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -946,7 +946,7 @@ Code `0.3.92.16` · reason `DATA_DIR_IN_USE` · public "The data directory is in
 
 <a name="DataDirLocked"></a>
 ```go
-var DataDirLocked *errs.Error
+var DataDirLocked error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -957,7 +957,7 @@ Code `0.3.92.5` · reason `DATA_DIR_LOCKED` · public "The data directory is hel
 
 <a name="DataDirMismatch"></a>
 ```go
-var DataDirMismatch *errs.Error
+var DataDirMismatch error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -968,7 +968,7 @@ Code `0.3.92.6` · reason `DATA_DIR_MISMATCH` · public "The data directory belo
 
 <a name="EntrySuperseded"></a>
 ```go
-var EntrySuperseded *errs.Error
+var EntrySuperseded error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -979,7 +979,7 @@ Code `0.2.57.12` · reason `ENTRY_SUPERSEDED` · public "Another entry was commi
 
 <a name="EntryTooLarge"></a>
 ```go
-var EntryTooLarge *errs.Error
+var EntryTooLarge error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -990,7 +990,7 @@ Code `0.2.57.8` · reason `ENTRY_TOO_LARGE` · public "The proposed entry is too
 
 <a name="FrameInvalid"></a>
 ```go
-var FrameInvalid *errs.Error
+var FrameInvalid error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1001,7 +1001,7 @@ Code `0.3.92.9` · reason `FRAME_INVALID` · public "A malformed frame was recei
 
 <a name="HardStateCorrupt"></a>
 ```go
-var HardStateCorrupt *errs.Error
+var HardStateCorrupt error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1012,7 +1012,7 @@ Code `0.3.92.2` · reason `HARD_STATE_CORRUPT` · public "The consensus hard sta
 
 <a name="JoinRefused"></a>
 ```go
-var JoinRefused *errs.Error
+var JoinRefused error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1023,7 +1023,7 @@ Code `0.3.92.17` · reason `JOIN_REFUSED` · public "The join request was refuse
 
 <a name="LeadershipUnconfirmed"></a>
 ```go
-var LeadershipUnconfirmed *errs.Error
+var LeadershipUnconfirmed error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1034,7 +1034,7 @@ Code `0.2.57.4` · reason `LEADERSHIP_UNCONFIRMED` · public "The leader could n
 
 <a name="LineageMismatch"></a>
 ```go
-var LineageMismatch *errs.Error
+var LineageMismatch error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1045,7 +1045,7 @@ Code `0.2.57.20` · reason `LINEAGE_MISMATCH` · public "The position belongs to
 
 <a name="LogCorrupt"></a>
 ```go
-var LogCorrupt *errs.Error
+var LogCorrupt error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1056,7 +1056,7 @@ Code `0.3.92.1` · reason `LOG_CORRUPT` · public "The consensus log is corrupt"
 
 <a name="LogQuarantined"></a>
 ```go
-var LogQuarantined *errs.Error
+var LogQuarantined error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1067,7 +1067,7 @@ Code `0.3.92.14` · reason `LOG_QUARANTINED` · public "The consensus log is qua
 
 <a name="MembershipChangePending"></a>
 ```go
-var MembershipChangePending *errs.Error
+var MembershipChangePending error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1078,7 +1078,7 @@ Code `0.2.57.5` · reason `MEMBERSHIP_CHANGE_PENDING` · public "Another members
 
 <a name="MembershipInvalid"></a>
 ```go
-var MembershipInvalid *errs.Error
+var MembershipInvalid error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1089,7 +1089,7 @@ Code `0.2.57.6` · reason `MEMBERSHIP_INVALID` · public "The membership change 
 
 <a name="NoSpace"></a>
 ```go
-var NoSpace *errs.Error
+var NoSpace error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1100,7 +1100,7 @@ Code `0.2.57.17` · reason `NO_SPACE` · public "Writes are refused until the no
 
 <a name="NodeIDRetired"></a>
 ```go
-var NodeIDRetired *errs.Error
+var NodeIDRetired error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1111,7 +1111,7 @@ Code `0.2.57.16` · reason `NODE_ID_RETIRED` · public "The node ID has been ret
 
 <a name="NodeStopped"></a>
 ```go
-var NodeStopped *errs.Error
+var NodeStopped error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1122,7 +1122,7 @@ Code `0.2.57.11` · reason `NODE_STOPPED` · public "The consensus node is stopp
 
 <a name="NotLeader"></a>
 ```go
-var NotLeader *errs.Error
+var NotLeader error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1133,7 +1133,7 @@ Code `0.2.57.2` · reason `NOT_LEADER` · public "This node is not the leader; t
 
 <a name="OutcomeUnknown"></a>
 ```go
-var OutcomeUnknown *errs.Error
+var OutcomeUnknown error
 ```
 
 OutcomeUnknown is returned when a proposal may or may not have been committed: it was appended, or possibly delivered, and its answer was lost. Never retry a Propose blindly, read the state through Barrier first; retry a ProposeSession with the same arguments, which applies it once (ADR 0241). A proposal made on a follower, which forwards it to the leader, also meets it when the node the forward went to declines a frame it may have handled already (#1482): a copy that arrives after the forward window, a forward its connection delivered behind a later one when that connection was replaced, and any forward still sent to a leader that restarted, until the next election. So does a copy of a forward whose answer the leader forgot at its bound of 2^20 answers, the oldest first, before the window ended (a load above 47 662 forwards a second under the defaults), and, past 65 536 marks of the current term (runs per lane: about 32 768 restarts when each run forwards on both lanes), the least recent mark of the node holding the most goes, and that node's new runs wait for the next term, which the leader opens by handing its leadership over to a voter that holds the commit and was heard, once a term at most (#1540); a leader alone, with no such voter, or whose transfer failed, leaves them fenced until the next election, restarts spread over several nodes fencing each of them in turn. No forward is dropped for room. The bound of 2^20 answers, about 152 MiB and 280 MiB at most under churn, holds per Raft group: a multi node with several groups adds them. None of them is a refusal, true or false. Once every member runs this version, no forward is applied twice.
@@ -1144,7 +1144,7 @@ Code `0.2.57.3` · reason `OUTCOME_UNKNOWN` · public "The proposal may or may n
 
 <a name="Overloaded"></a>
 ```go
-var Overloaded *errs.Error
+var Overloaded error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1155,7 +1155,7 @@ Code `0.2.57.13` · reason `OVERLOADED` · public "The cluster is overloaded; th
 
 <a name="PayloadVersionRefused"></a>
 ```go
-var PayloadVersionRefused *errs.Error
+var PayloadVersionRefused error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1166,7 +1166,7 @@ Code `0.2.57.19` · reason `PAYLOAD_VERSION_REFUSED` · public "The payload vers
 
 <a name="PeerRejected"></a>
 ```go
-var PeerRejected *errs.Error
+var PeerRejected error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1177,7 +1177,7 @@ Code `0.3.92.7` · reason `PEER_REJECTED` · public "The peer was rejected"
 
 <a name="RecoverRefused"></a>
 ```go
-var RecoverRefused *errs.Error
+var RecoverRefused error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1188,7 +1188,7 @@ Code `0.3.92.13` · reason `RECOVER_REFUSED` · public "The recovery was refused
 
 <a name="RestoreRefused"></a>
 ```go
-var RestoreRefused *errs.Error
+var RestoreRefused error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1199,7 +1199,7 @@ Code `0.3.92.15` · reason `RESTORE_REFUSED` · public "The snapshot restore was
 
 <a name="ResultTypeMismatch"></a>
 ```go
-var ResultTypeMismatch *errs.Error
+var ResultTypeMismatch error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1210,7 +1210,7 @@ Code `0.2.57.18` · reason `RESULT_TYPE_MISMATCH` · public "The entry was commi
 
 <a name="SessionDigestMismatch"></a>
 ```go
-var SessionDigestMismatch *errs.Error
+var SessionDigestMismatch error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1221,7 +1221,7 @@ Code `0.2.57.26` · reason `SESSION_DIGEST_MISMATCH` · public "This session seq
 
 <a name="SessionExpired"></a>
 ```go
-var SessionExpired *errs.Error
+var SessionExpired error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1232,7 +1232,7 @@ Code `0.2.57.27` · reason `SESSION_EXPIRED` · public "The client session is no
 
 <a name="SnapshotCorrupt"></a>
 ```go
-var SnapshotCorrupt *errs.Error
+var SnapshotCorrupt error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1243,7 +1243,7 @@ Code `0.3.92.3` · reason `SNAPSHOT_CORRUPT` · public "The snapshot is corrupt"
 
 <a name="SnapshotTooLarge"></a>
 ```go
-var SnapshotTooLarge *errs.Error
+var SnapshotTooLarge error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1254,7 +1254,7 @@ Code `0.3.92.10` · reason `SNAPSHOT_TOO_LARGE` · public "The snapshot is large
 
 <a name="StateMachineFailed"></a>
 ```go
-var StateMachineFailed *errs.Error
+var StateMachineFailed error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1265,7 +1265,7 @@ Code `0.2.57.10` · reason `STATE_MACHINE_FAILED` · public "The replicated stat
 
 <a name="StopMarkerPresent"></a>
 ```go
-var StopMarkerPresent *errs.Error
+var StopMarkerPresent error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1276,7 +1276,7 @@ Code `0.3.92.18` · reason `STOP_MARKER_PRESENT` · public "The node refuses to 
 
 <a name="StorageFailed"></a>
 ```go
-var StorageFailed *errs.Error
+var StorageFailed error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1287,7 +1287,7 @@ Code `0.3.92.4` · reason `STORAGE_FAILED` · public "The consensus storage fail
 
 <a name="TransferFailed"></a>
 ```go
-var TransferFailed *errs.Error
+var TransferFailed error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1298,7 +1298,7 @@ Code `0.2.57.7` · reason `TRANSFER_FAILED` · public "The leadership transfer d
 
 <a name="TransportMisconfigured"></a>
 ```go
-var TransportMisconfigured *errs.Error
+var TransportMisconfigured error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.
@@ -1309,7 +1309,7 @@ Code `0.3.92.12` · reason `TRANSPORT_MISCONFIGURED` · public "The consensus tr
 
 <a name="VersionUnsupported"></a>
 ```go
-var VersionUnsupported *errs.Error
+var VersionUnsupported error
 ```
 
 The sentinels a caller matches with errors.Is or errs.HasCode.

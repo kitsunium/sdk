@@ -508,11 +508,13 @@ packages:
           - doc: DocumentInvalid refuses a document that is not one JSON value.
             name: DocumentInvalid
             reexport: coreredact.DocumentInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ValueUnencodable refuses a value encoding/json will not encode.
             name: ValueUnencodable
             reexport: coreredact.ValueUnencodable
-            type: "*errs.Error"
+            type: error
+            typed: true
       - alias:
           - doc: |-
               Config says what a Redactor treats as secret: the name Words, the struct

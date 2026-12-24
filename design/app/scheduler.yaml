@@ -7,78 +7,29 @@ packages:
               CodeInvalidEntry identifies an Add refused because the entry could never
               run: an empty name, a nil Job, or a nil Schedule.
             name: CodeInvalidEntry
-            note: "range: 0.2.12.0 - 0.2.12.255"
-            value: "0x00_02_0C_01"
+            note: 'range: 0.2.12.0 - 0.2.12.255'
+            value: '0x00_02_0C_01'
         type: errs.Code
       - const:
           - doc: |-
               CodeDuplicateJob identifies an Add refused because the entry's name is
               already registered on this Scheduler.
             name: CodeDuplicateJob
-            value: "0x00_02_0C_02"
+            value: '0x00_02_0C_02'
         type: errs.Code
       - const:
           - doc: |-
               CodeSchedulerRunning identifies an Add or a second Run refused because the
               Scheduler is already running.
             name: CodeSchedulerRunning
-            value: "0x00_02_0C_03"
+            value: '0x00_02_0C_03'
         type: errs.Code
       - const:
           - doc: |-
               CodeJobPanicked identifies a Job that panicked; the scheduler recovered,
               reported it as this entry's result, and kept running.
             name: CodeJobPanicked
-            value: "0x00_02_0C_04"
-        type: errs.Code
-      - const:
-          - doc: |-
-              CodeInvalidExpression identifies a cron expression this parser understands
-              the shape of but cannot accept: a malformed field, a value outside its
-              field's range, an inverted range, a non-positive step.
-            name: CodeInvalidExpression
-            note: |-
-              range: 0.3.43.0 - 0.3.43.255
-
-              The parser's refusals of a schedule. The range was allocated to
-              internal/service/app/scheduler, which raises these codes while it parses a
-              cron expression or an interval, and it is declared here with the
-              registration refusals so that every code of the domain is in one place
-              (ADR 0160). A code keeps the value its allocation gave it whichever layer
-              declares it, so the layer byte still reads 3.
-            value: "0x00_03_2B_01"
-        type: errs.Code
-      - const:
-          - doc: |-
-              CodeUnsupportedSyntax identifies a cron construct that exists in some other
-              dialect and that this parser refuses BY NAME rather than by guessing: a
-              six-field (seconds) expression, @reboot, @every, and the Quartz L / W / # /
-              ? operators.
-            name: CodeUnsupportedSyntax
-            value: "0x00_03_2B_02"
-        type: errs.Code
-      - const:
-          - doc: |-
-              CodeUnreachableSchedule identifies a syntactically valid expression that
-              matches no instant on the calendar — "31 April", "30 February" — and is
-              therefore refused at construction rather than registered as a job that would
-              never run.
-            name: CodeUnreachableSchedule
-            value: "0x00_03_2B_03"
-        type: errs.Code
-      - const:
-          - doc: |-
-              CodeInvalidLocation identifies a nil *time.Location handed to
-              ParseInLocation, which is what an unchecked time.LoadLocation looks like.
-            name: CodeInvalidLocation
-            value: "0x00_03_2B_04"
-        type: errs.Code
-      - const:
-          - doc: |-
-              CodeInvalidInterval identifies a non-positive duration handed to Every,
-              which would be a schedule due infinitely often.
-            name: CodeInvalidInterval
-            value: "0x00_03_2B_05"
+            value: '0x00_02_0C_04'
         type: errs.Code
     constants:
       - blockDoc: |-
@@ -150,6 +101,7 @@ packages:
       previous run of its entry is still running.
     imports:
       errs: github.com/kitsunium/sdk/internal/kernel/errs
+      corecal: github.com/kitsunium/sdk/internal/core/schedule
     path: github.com/kitsunium/sdk/internal/core/app/scheduler
     ports:
       - doc: |-
@@ -194,14 +146,14 @@ packages:
               package does not define.
             exit: CONFIG
             name: InvalidEntry
-            private: "core/app/scheduler: entry has an empty name, a nil Job or a nil Schedule, or an overlap policy it cannot honour; the field names which"
+            private: 'core/app/scheduler: entry has an empty name, a nil Job or a nil Schedule, or an overlap policy it cannot honour; the field names which'
             public: The scheduler entry is not runnable and was refused
             reason: INVALID_ENTRY
           - code: CodeDuplicateJob
             doc: DuplicateJob is returned by Add when the entry's name is already taken.
             exit: CONFIG
             name: DuplicateJob
-            private: "core/app/scheduler: entry names are unique per Scheduler; the field carries the name"
+            private: 'core/app/scheduler: entry names are unique per Scheduler; the field carries the name'
             public: A job is already registered under that name
             reason: DUPLICATE_JOB
           - code: CodeSchedulerRunning
@@ -212,7 +164,7 @@ packages:
               between runs is allowed.
             exit: CONFIG
             name: SchedulerRunning
-            private: "core/app/scheduler: the entry set is frozen for the duration of a Run; add before Run, or after it returns"
+            private: 'core/app/scheduler: the entry set is frozen for the duration of a Run; add before Run, or after it returns'
             public: The scheduler is already running
             reason: SCHEDULER_RUNNING
           - code: CodeJobPanicked
@@ -223,57 +175,9 @@ packages:
               recovered value travels as a field; it is never the wrap origin, so a
               panicking job cannot hijack this code.
             name: JobPanicked
-            private: "core/app/scheduler: job panicked; the scheduler recovered and kept running — the fields carry the job name and the panic value"
+            private: 'core/app/scheduler: job panicked; the scheduler recovered and kept running — the fields carry the job name and the panic value'
             public: The scheduled job panicked and was recovered
             reason: JOB_PANICKED
-          - code: CodeInvalidExpression
-            doc: |-
-              InvalidExpression is returned by Parse for a malformed or out-of-range
-              cron field.
-            exit: CONFIG
-            name: InvalidExpression
-            note: |-
-              The parser's refusals of a schedule the caller wrote down, raised by
-              internal/service/app/scheduler. They are declared here, with the
-              registration refusals, so that the domain's codes and sentinels are in one
-              place (ADR 0160).
-            private: "service/app/scheduler: cron field malformed or out of range; the fields name the field, the item and the accepted range"
-            public: The cron expression is not valid
-            reason: INVALID_EXPRESSION
-          - code: CodeUnsupportedSyntax
-            doc: |-
-              UnsupportedSyntax is returned by Parse for a construct this subset
-              refuses by name instead of interpreting. Refusing loudly is the whole
-              point: a parser that silently ignores a Quartz "L" would run a job on
-              the wrong day and report success.
-            exit: CONFIG
-            name: UnsupportedSyntax
-            private: "service/app/scheduler: five-field POSIX cron plus @yearly/@monthly/@weekly/@daily/@hourly only; the fields name what was rejected"
-            public: That cron syntax is outside the accepted subset
-            reason: UNSUPPORTED_SYNTAX
-          - code: CodeUnreachableSchedule
-            doc: |-
-              UnreachableSchedule is returned by Parse for a valid expression that
-              matches no instant within the search horizon.
-            exit: CONFIG
-            name: UnreachableSchedule
-            private: "service/app/scheduler: expression parsed but no instant matches within the horizon — e.g. day 31 of a 30-day month"
-            public: The cron expression matches no date on the calendar
-            reason: UNREACHABLE_SCHEDULE
-          - code: CodeInvalidLocation
-            doc: InvalidLocation is returned by ParseInLocation for a nil location.
-            exit: CONFIG
-            name: InvalidLocation
-            private: "service/app/scheduler: ParseInLocation needs a non-nil *time.Location; use Parse for UTC"
-            public: A time zone is required and none was given
-            reason: INVALID_LOCATION
-          - code: CodeInvalidInterval
-            doc: InvalidInterval is returned by Every for a non-positive duration.
-            exit: CONFIG
-            name: InvalidInterval
-            private: "service/app/scheduler: Every needs a positive period; a non-positive one is due infinitely often"
-            public: The interval must be greater than zero
-            reason: INVALID_INTERVAL
     types:
       - doc: |-
           Job is the unit of work a [Scheduler] fires. It MUST honour ctx: the
@@ -287,19 +191,6 @@ packages:
           failing job never stops the scheduler and never affects another entry.
         name: Job
         underlying: func(ctx context.Context) error
-      - doc: |-
-          Schedule reports the first instant STRICTLY after `after` at which a job is
-          due, and whether such an instant exists at all. A false second return means
-          the schedule will never fire again; the scheduler disarms that entry and
-          keeps running the others.
-
-          Implementations MUST be pure — the same `after` always yields the same
-          answer — and MUST be safe for concurrent use. The scheduler calls Next
-          repeatedly, including several times in one pass when fires were missed, and
-          a Schedule returning a value that is not strictly after its argument would
-          make that loop spin forever.
-        name: Schedule
-        underlying: func(after time.Time) (next time.Time, ok bool)
       - doc: |-
           EntryValue is one registered pairing of a [Schedule] with a [Job], under a
           name that identifies it in every [ResultValue] and every error field.
@@ -437,6 +328,10 @@ packages:
             recv: value
         name: OverlapPolicy
         underlying: uint8
+    aliases:
+      - name: Schedule
+        target: corecal.Schedule
+        doc: Schedule selects the next due instant for a job.
   - doc: |-
       Package scheduler — hosts Config, the engine's construction parameters.
 
@@ -468,94 +363,6 @@ packages:
 
       Package scheduler — hosts the engine: registration, and the state Run needs.
     functions:
-      - doc: |-
-          Parse compiles a five-field POSIX cron expression, evaluated in UTC.
-
-          UTC is the default rather than time.Local because time.Local depends on TZ
-          and on the host: the same expression would mean different instants on two
-          machines in one fleet, and the difference would surface as a job that ran an
-          hour early on one node. A caller who wants local time says so, with
-          ParseInLocation(expr, time.Local).
-
-          Accepted: five space-separated fields — minute (0-59), hour (0-23),
-          day-of-month (1-31), month (1-12 or JAN-DEC), day-of-week (0-6 or SUN-SAT,
-          Sunday = 0) — each of which may be "*", a value, an "a-b" range, a
-          comma-separated list, or a "*/n" / "a-b/n" step. Names are
-          case-insensitive. The macros @yearly, @annually, @monthly, @weekly, @daily,
-          @midnight and @hourly expand to the expressions above.
-
-          Refused, by name rather than by guessing: six- and seven-field expressions
-          (seconds / year), @reboot, @every, the Quartz operators L, W, # and ?, a
-          step written over a single value, an inverted range, 7 for Sunday, and a
-          valid expression that matches no date on the calendar.
-
-          When both day fields are restricted, POSIX makes them an OR: "0 0 13 * FRI"
-          fires on every 13th AND on every Friday, not only on Friday the 13th.
-        in:
-          - name: expr
-            type: string
-        name: Parse
-        out:
-          - name: schedule
-            type: coresched.Schedule
-          - name: err
-            type: error
-      - doc: |-
-          ParseInLocation compiles a cron expression evaluated in loc.
-
-          A nil loc is REFUSED, not read as UTC: nil is what an unchecked
-          time.LoadLocation returns on failure, so accepting it would turn a missing
-          tzdata into a schedule that silently runs on a different clock. Parse is the
-          way to ask for UTC.
-
-          Around a DST transition in loc the semantics are exact and are not
-          negotiable per caller:
-
-            - Spring forward. A wall-clock time that does not exist that day does not
-              fire. "0 2 * * *" in a zone that skips 02:00-03:00 skips that day
-              entirely; it is not shifted to 01:00 or 03:00, because both of those are
-              instants the expression does not name.
-            - Fall back. A wall-clock time that happens twice fires ONCE, at the first
-              occurrence. The schedule is strictly increasing by contract, and the
-              second occurrence is behind the instant already returned.
-        in:
-          - name: expr
-            type: string
-          - name: loc
-            type: "*time.Location"
-        name: ParseInLocation
-        out:
-          - name: parsed
-            type: coresched.Schedule
-          - name: err
-            type: error
-      - doc: |-
-          Every returns a [coresched.Schedule] due one period after each previous due
-          instant. It exists because @every is refused by the cron parser: an interval
-          is not a calendar expression, and pretending it is confuses two different
-          ideas — "every 30 seconds" has no month, no weekday and no DST question,
-          while "0 2 * * *" has all three.
-
-          The period is measured from the previous DUE instant, not from the previous
-          completion, so a slow job does not shift the cadence. When a run overruns
-          its period the next fire is already late; the scheduler then applies the
-          domain's missed-deadline rule (skip and count) rather than queueing.
-
-          A non-positive period is refused ([coresched.InvalidInterval]) rather than clamped: a
-          schedule due infinitely often is not a slow schedule, it is a busy loop, and
-          no substitute value would be anything but a guess at the caller's intent
-          (ADR 0031). Sub-minute periods are accepted here — unlike cron, which stops
-          at the minute — but the timing guarantee is the domain's: not early, and
-          late by however much the platform's timers and the machine's load impose.
-        in:
-          - name: period
-            type: time.Duration
-        name: Every
-        out:
-          - name: schedule
-            type: coresched.Schedule
-          - name: err
-            type: error
       - doc: |-
           New returns a Scheduler built from cfg. It cannot fail: a nil Clock falls
           back to clock.System and a nil OnResult to no observation, both of which are
@@ -705,7 +512,7 @@ packages:
       - alias:
           - doc: Schedule is the public alias for the "when is this next due" port.
             name: Schedule
-            target: coresched.Schedule
+            target: corecal.Schedule
       - alias:
           - doc: Scheduler is the public alias for the engine contract.
             name: Scheduler
@@ -734,13 +541,13 @@ packages:
             reexport: coresched.OverlapSkip
             type: OverlapPolicy
             typed: true
-            value: "0"
+            value: '0'
           - doc: OverlapAllow runs a fire beside its previous run.
             name: OverlapAllow
             reexport: coresched.OverlapAllow
             type: OverlapPolicy
             typed: true
-            value: "1"
+            value: '1'
           - doc: |-
               OverlapReplace cancels the previous run and runs the fire once that run
               has returned.
@@ -748,7 +555,7 @@ packages:
             reexport: coresched.OverlapReplace
             type: OverlapPolicy
             typed: true
-            value: "2"
+            value: '2'
       - var:
           - doc: |-
               InvalidEntry is returned by Add for an entry that could never run — an
@@ -756,50 +563,59 @@ packages:
               or whose overlap policy it cannot honour, named by the "field" field.
             name: InvalidEntry
             reexport: coresched.InvalidEntry
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: DuplicateJob is returned by Add when the name is already registered.
             name: DuplicateJob
             reexport: coresched.DuplicateJob
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               SchedulerRunning is returned by Add, and by a second Run, while a Run is
               in progress. The entry set is frozen for the duration of a Run; add
               before it starts or after it returns.
             name: SchedulerRunning
             reexport: coresched.SchedulerRunning
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               JobPanicked is the Result.Err of a job that panicked. The scheduler
               recovered it and kept running; the panic value travels as a field.
             name: JobPanicked
             reexport: coresched.JobPanicked
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidExpression is returned by Parse for a malformed or out-of-range
               cron field.
             name: InvalidExpression
-            reexport: coresched.InvalidExpression
-            type: "*errs.Error"
+            reexport: corecal.InvalidExpression
+            type: error
+            typed: true
           - doc: |-
               UnsupportedSyntax is returned by Parse for a construct from another cron
               dialect — a seconds field, @reboot, @every, L / W / # / ?.
             name: UnsupportedSyntax
-            reexport: coresched.UnsupportedSyntax
-            type: "*errs.Error"
+            reexport: corecal.UnsupportedSyntax
+            type: error
+            typed: true
           - doc: |-
               UnreachableSchedule is returned by Parse for a valid expression that
               matches no date on the calendar, such as "0 0 30 2 *".
             name: UnreachableSchedule
-            reexport: coresched.UnreachableSchedule
-            type: "*errs.Error"
+            reexport: corecal.UnreachableSchedule
+            type: error
+            typed: true
           - doc: InvalidLocation is returned by ParseInLocation for a nil location.
             name: InvalidLocation
-            reexport: coresched.InvalidLocation
-            type: "*errs.Error"
+            reexport: corecal.InvalidLocation
+            type: error
+            typed: true
           - doc: InvalidInterval is returned by Every for a non-positive period.
             name: InvalidInterval
-            reexport: coresched.InvalidInterval
-            type: "*errs.Error"
+            reexport: corecal.InvalidInterval
+            type: error
+            typed: true
       - func:
           doc: |-
             New returns a Scheduler. It cannot fail: a nil cfg.Clock falls back to the
@@ -816,7 +632,7 @@ packages:
           doc: |-
             Parse compiles a five-field POSIX cron expression, evaluated in UTC. See the
             package documentation for the accepted subset and for what is refused.
-          forward: svcsched.Parse
+          forward: svccal.Parse
           in:
             - name: expr
               type: string
@@ -830,12 +646,12 @@ packages:
           doc: |-
             ParseInLocation compiles a cron expression evaluated in loc. A nil loc is
             refused rather than read as UTC; use Parse to ask for UTC.
-          forward: svcsched.ParseInLocation
+          forward: svccal.ParseInLocation
           in:
             - name: expr
               type: string
             - name: loc
-              type: "*time.Location"
+              type: '*time.Location'
           name: ParseInLocation
           out:
             - name: schedule
@@ -847,7 +663,7 @@ packages:
             Every returns a Schedule due one period after each previous due instant. A
             non-positive period is refused. It is deliberately not spelled "@every":
             an interval is not a calendar expression.
-          forward: svcsched.Every
+          forward: svccal.Every
           in:
             - name: period
               type: time.Duration
@@ -859,6 +675,7 @@ packages:
               type: error
     imports:
       coresched: github.com/kitsunium/sdk/internal/core/app/scheduler
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       svcsched: github.com/kitsunium/sdk/internal/service/app/scheduler
+      corecal: github.com/kitsunium/sdk/internal/core/schedule
+      svccal: github.com/kitsunium/sdk/internal/service/schedule
     path: github.com/kitsunium/sdk/pkg/v1/app/scheduler

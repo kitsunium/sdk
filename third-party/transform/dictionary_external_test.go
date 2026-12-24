@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/kitsunium/sdk/third-party/transform/testdata/benchcorpus"
+
 	"github.com/klauspost/compress/zstd"
 
 	"github.com/kitsunium/sdk/internal/kernel/errs"
@@ -23,7 +25,7 @@ const (
 // the small homogeneous payloads a dictionary is for.
 func dictionaryRecords(tb testing.TB, n int) [][]byte {
 	tb.Helper()
-	lines := bytes.SplitAfter(buildJSONCorpus(256<<10), []byte("\n"))
+	lines := bytes.SplitAfter(benchcorpus.JSON(256<<10), []byte("\n"))
 	if len(lines) < n {
 		tb.Fatalf("the corpus holds %d records, want %d", len(lines), n)
 	}

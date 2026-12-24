@@ -1,0 +1,316 @@
+{
+  "format": "sdk.api/v1",
+  "module": "github.com/kitsunium/sdk/pkg/v1/events",
+  "dir": "pkg/v1/events",
+  "cells": [
+    "linux/amd64",
+    "linux/arm64",
+    "linux/386",
+    "linux/arm",
+    "darwin/arm64",
+    "windows/amd64",
+    "freebsd/amd64",
+    "openbsd/amd64",
+    "netbsd/amd64",
+    "dragonfly/amd64",
+    "illumos/amd64",
+    "solaris/amd64"
+  ],
+  "packages": [
+    {
+      "path": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "events",
+      "dir": ".",
+      "layer": "public",
+      "family": "root",
+      "doc": "Package events is the public facade for the SDK's IN-PROCESS event bus: one\nfact is published, and every listener registered for that fact's type reacts\nto it, in an order you choose, on your goroutine, before Publish returns.\n\n\tbus := events.New()\n\n\t_ = events.On(bus, events.Handler[OrderPlaced]{\n\t\tName:     \"audit\",\n\t\tPriority: -10, // runs before the default-priority listeners\n\t\tHandle:   func(ctx context.Context, e OrderPlaced) error { return audit.Write(ctx, e) },\n\t})\n\t_ = events.On(bus, events.Handler[OrderPlaced]{\n\t\tName:   \"cache\",\n\t\tHandle: func(ctx context.Context, e OrderPlaced) error { return cache.InvalidateTag(ctx, e.CustomerID) },\n\t})\n\n\treport, err := bus.Publish(ctx, OrderPlaced{ID: 42, CustomerID: \"c-7\"})\n\n# This is not a queue, and the difference is the whole design\n\nRead this before anything else in the package. The two are confused\nconstantly, and a bus that tries to be both guarantees neither.\n\n\t                | events (this package)      | a queue\n\t----------------|----------------------------|---------------------------\n\tScope           | one process                | many processes\n\tTiming          | synchronous                | asynchronous\n\tGoroutine       | the publisher's            | a consumer's\n\tTransaction     | the publisher's            | its own\n\tDurability      | none                       | the point of it\n\tRetries / DLQ   | none                       | the point of it\n\tIf the process  | the event never happened   | the event is still there\n\tdies mid-flight |                            |\n\nIf you need \"return now, finish later, and do not lose it\", you need a\nqueue. This package will not give you a worse version of one: there is no\noption to dispatch on another goroutine, because that would buy you\nasynchrony while quietly removing durability — work that can vanish with no\nrecord that it existed. Publish an event AND enqueue a job; they are\ndifferent statements about different guarantees.\n\nWhat this package is for is the other case, which is far more common: one\nfact with several INDEPENDENT consequences that all belong to the caller's\ntransaction. Writing the audit row, invalidating the cache and stamping the\nmetric have nothing to say to each other, and the code that placed the order\nshould not have to import all three.\n\n# Ordering\n\nListeners for one event type run in ascending [Handler].Priority — lower\nfirst, as with every stdlib comparator — and listeners at the SAME priority\nrun in registration order. Both halves are promises. A bus whose ties\nresolved by map iteration would run the same program in a different order\nevery time, and a listener set that works today would be the same code that\nfails tomorrow.\n\n# Stopping the dispatch\n\nA listener stops the remaining listeners by returning [Halt]. Only a\nlistener whose registration set [Handler].MayHalt may do so; from any other\nlistener the attempt is refused as [HaltNotPermitted], the dispatch\nCONTINUES, and the refusal is reported.\n\nThe permission is a field at the registration site rather than a power every\nlistener has, because a veto is an authority and an authority nobody wrote\ndown is one nobody reviews. `MayHalt: true` is in the diff, in the review\nand in grep, next to the name of the listener that holds it.\n\nA halt is not a failure. [Bus].Publish returns a nil error for a dispatch\nwhose only remarkable event was a halt, and reports it through\n[Dispatch].Halted, [Dispatch].HaltedBy and [Dispatch].Skipped.\n\n# Typing\n\nGo has no covariance and its methods cannot take type parameters, so a\ntyped listener registers on a multi-type bus through the package-level\ngeneric [On] rather than through a method:\n\n\tevents.On(bus, events.Handler[OrderPlaced]{…})\n\n[On] derives the routing key from E and wraps your typed function in the\nerased one the bus dispatches. Your listener never sees an `any`. The event\ntype must be CONCRETE: an interface is refused at registration\n([InvalidEventType]), because Publish routes on a value's dynamic type and a\nlistener keyed on an interface would be registered and never called.\n\n# Errors and panics\n\nA listener error does NOT stop the dispatch. The listeners are independent\nconsequences of one fact, and making the third one's delivery depend on the\nsecond one's disk being full is the coupling a bus exists to remove.\nEverything that failed is aggregated with errors.Join, carrying\n[ListenerFailed] and the listener's own error side by side — so\nerrs.HasCode(err, CodeListenerFailed) and your own errors.Is both answer on\nthe same value.\n\nA listener that PANICS does not take the publisher down and does not\nsilence the listeners after it. The panic is recovered, reported as\n[ListenerPanicked] with the listener's name, the panic value and the\noriginating stack in fields, and the dispatch continues.\n\n# Cancellation\n\nThe bus passes ctx to every listener and never inspects it. An event is a\nfact that has already happened; abandoning half of its consequences because\nthe publisher's deadline expired produces exactly the partial state the\nsynchronous contract exists to prevent. A listener that must honour\ncancellation holds the context and can.\n"
+    }
+  ],
+  "symbols": [
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/events.Bus",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "Bus",
+      "spelled": "corev.Bus",
+      "canonical": "github.com/kitsunium/sdk/internal/core/events.Bus",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/events.Bus",
+      "doc": "Bus is the public alias for the in-process dispatch contract.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/events.Dispatch",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "Dispatch",
+      "spelled": "corev.DispatchValue",
+      "canonical": "github.com/kitsunium/sdk/internal/core/events.DispatchValue",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/events.DispatchValue",
+      "doc": "Dispatch is the public alias for the report one Publish returns.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/events.DuplicateListener",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "DuplicateListener",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/events.DuplicateListener",
+      "code": {
+        "value": "0.2.22.2",
+        "reason": "DUPLICATE_LISTENER",
+        "public": "A listener is already registered under that name for this event"
+      },
+      "doc": "DuplicateListener refuses a name already registered for that type.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/events.EventType",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "EventType",
+      "spelled": "corev.EventType",
+      "canonical": "github.com/kitsunium/sdk/internal/core/events.EventType",
+      "owner": "go:reflect.Type",
+      "doc": "EventType is the public alias for the concrete Go type a subscription is\nkeyed on. It is reflect.Type; [On] and [Off] derive it for you.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/events.Halt",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "Halt",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/events.Halt",
+      "code": {
+        "value": "0.2.22.6",
+        "reason": "HALT",
+        "public": "A listener stopped the event dispatch"
+      },
+      "doc": "Halt is the control sentinel a listener returns to stop the dispatch.\nOnly a listener registered with MayHalt may use it.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/events.HaltNotPermitted",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "HaltNotPermitted",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/events.HaltNotPermitted",
+      "code": {
+        "value": "0.3.52.2",
+        "reason": "HALT_NOT_PERMITTED",
+        "public": "A listener tried to stop the dispatch without the authority to"
+      },
+      "doc": "HaltNotPermitted reports a Halt from a listener without MayHalt. The\ndispatch continued.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/events.Handler",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "Handler",
+      "spelled": "[E any] svcev.Handler[E]",
+      "canonical": "[E any] github.com/kitsunium/sdk/internal/service/events.Handler[E]",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/events.Handler",
+      "doc": "Handler is the public alias for one TYPED listener's registration.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/events.InvalidEventType",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "InvalidEventType",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/events.InvalidEventType",
+      "code": {
+        "value": "0.2.22.4",
+        "reason": "INVALID_EVENT_TYPE",
+        "public": "The event type is not a concrete type and could never be dispatched"
+      },
+      "doc": "InvalidEventType refuses a type no dispatch could ever match.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/events.InvalidSubscription",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "InvalidSubscription",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/events.InvalidSubscription",
+      "code": {
+        "value": "0.2.22.1",
+        "reason": "INVALID_SUBSCRIPTION",
+        "public": "The event subscription is not runnable and was refused"
+      },
+      "doc": "InvalidSubscription refuses a registration with no name or no listener.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/events.Listener",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "Listener",
+      "spelled": "corev.Listener",
+      "canonical": "github.com/kitsunium/sdk/internal/core/events.Listener",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/events.Listener",
+      "doc": "Listener is the public alias for the ERASED reaction the bus dispatches.\nMost code never names it — [On] builds one from a typed function.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/events.ListenerFailed",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "ListenerFailed",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/events.ListenerFailed",
+      "code": {
+        "value": "0.3.52.1",
+        "reason": "LISTENER_FAILED",
+        "public": "An event listener reported an error"
+      },
+      "doc": "ListenerFailed is the bus's verdict on a listener that returned an\nerror; it travels beside that error, never around it.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/events.ListenerPanicked",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "ListenerPanicked",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/events.ListenerPanicked",
+      "code": {
+        "value": "0.2.22.5",
+        "reason": "LISTENER_PANICKED",
+        "public": "The event listener panicked and was recovered"
+      },
+      "doc": "ListenerPanicked reports a recovered listener panic.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/events.New",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "New",
+      "spelled": "func() Bus",
+      "canonical": "func() github.com/kitsunium/sdk/pkg/v1/events.Bus",
+      "doc": "New returns an empty in-process event bus. It cannot fail and takes no\nconfiguration: every knob considered was a contract rather than a setting,\nand a bus whose semantics vary by construction cannot be read at the call\nsite.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/events.Off[...]",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "Off",
+      "spelled": "func[E any](bus Bus, name string) error",
+      "canonical": "func[E any](bus github.com/kitsunium/sdk/pkg/v1/events.Bus, name string) error",
+      "doc": "Off removes the listener registered under name for the event type E. A name\nthat is not registered is [UnknownListener], never a silent success.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/events.On[...]",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "On",
+      "spelled": "func[E any](bus Bus, handler Handler[E]) error",
+      "canonical": "func[E any](bus github.com/kitsunium/sdk/pkg/v1/events.Bus, handler github.com/kitsunium/sdk/pkg/v1/events.Handler[E]) error",
+      "doc": "On registers a typed listener for the event type E.\n\nIt is a function rather than a method because Go methods cannot take type\nparameters — and a Bus[E] would carry exactly one event type, which is a\nchannel and not a bus.\n\nE must be a concrete type; an interface is refused with [InvalidEventType].\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/events.Priority",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "Priority",
+      "spelled": "corev.Priority",
+      "canonical": "github.com/kitsunium/sdk/internal/core/events.Priority",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/events.Priority",
+      "doc": "Priority is the public alias for a listener's position in the dispatch\norder. Lower runs first.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/events.PriorityNormal",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "PriorityNormal",
+      "spelled": "Priority",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/events.Priority",
+      "value": "0",
+      "init": "go:github.com/kitsunium/sdk/internal/core/events.PriorityNormal",
+      "doc": "PriorityNormal is the zero Priority: negative values run before it,\npositive values after.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/events.Subscription",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "Subscription",
+      "spelled": "corev.SubscriptionValue",
+      "canonical": "github.com/kitsunium/sdk/internal/core/events.SubscriptionValue",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/events.SubscriptionValue",
+      "doc": "Subscription is the public alias for one ERASED registration. Prefer\n[Handler] with [On]; this is the shape a caller who has already erased the\ntype themselves registers.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/events.UnknownListener",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/events",
+      "name": "UnknownListener",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/events.UnknownListener",
+      "code": {
+        "value": "0.2.22.3",
+        "reason": "UNKNOWN_LISTENER",
+        "public": "No listener is registered under that name for this event"
+      },
+      "doc": "UnknownListener reports an Unsubscribe naming nobody.\n",
+      "file": "gen_facade.go",
+      "layer": "public",
+      "family": "root"
+    }
+  ]
+}

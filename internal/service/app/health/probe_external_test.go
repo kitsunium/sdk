@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	coreprobe "github.com/kitsunium/sdk/internal/core/probe"
+
 	corehealth "github.com/kitsunium/sdk/internal/core/app/health"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
 	svchealth "github.com/kitsunium/sdk/internal/service/app/health"
@@ -259,7 +261,7 @@ func TestAnUnknownProbeIsRefusedRatherThanGuessed(t *testing.T) {
 	if report.Status.Serving() {
 		t.Errorf("an unknown probe = %v, want not serving", report.Status)
 	}
-	if !errs.HasCode(resultFor(t, report, "unknown").Err, corehealth.CodeUnknownProbe) {
+	if !errs.HasCode(resultFor(t, report, "unknown").Err, coreprobe.CodeUnknownProbe) {
 		t.Error("an unknown probe does not carry UNKNOWN_PROBE")
 	}
 }
@@ -277,16 +279,16 @@ func TestRegistrationRefusals(t *testing.T) {
 	tests := []tc{
 		{"a nameless check", func() error {
 			return registry.AddReadiness(corehealth.ReadinessCheckValue{Check: passing(nil)})
-		}, corehealth.CodeInvalidCheck},
+		}, coreprobe.CodeInvalidCheck},
 		{"a bodiless readiness check", func() error {
 			return registry.AddReadiness(corehealth.ReadinessCheckValue{Name: "x"})
-		}, corehealth.CodeInvalidCheck},
+		}, coreprobe.CodeInvalidCheck},
 		{"a bodiless liveness check", func() error {
 			return registry.AddLiveness(corehealth.LivenessCheckValue{Name: "y"})
-		}, corehealth.CodeInvalidCheck},
+		}, coreprobe.CodeInvalidCheck},
 		{"a bodiless startup check", func() error {
 			return registry.AddStartup(corehealth.StartupCheckValue{Name: "z"})
-		}, corehealth.CodeInvalidCheck},
+		}, coreprobe.CodeInvalidCheck},
 		{"a cache window past the ceiling", func() error {
 			return registry.AddReadiness(corehealth.ReadinessCheckValue{
 				Name: "slow", Check: func(context.Context) error { return nil },
@@ -313,7 +315,7 @@ func TestNamesAreUniquePerProbeAndNotGlobally(t *testing.T) {
 	var calls atomic.Int64
 	mustAddReadiness(t, registry, corehealth.ReadinessCheckValue{Name: "cache", Check: passing(&calls)})
 	err := registry.AddReadiness(corehealth.ReadinessCheckValue{Name: "cache", Check: passing(&calls)})
-	if !errs.HasCode(err, corehealth.CodeDuplicateCheck) {
+	if !errs.HasCode(err, coreprobe.CodeDuplicateCheck) {
 		t.Errorf("a duplicate readiness name = %v, want DUPLICATE_CHECK", err)
 	}
 	//: the same word, a different question.

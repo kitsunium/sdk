@@ -14,6 +14,6 @@ import (
 // that stopped satisfying it would quietly fall back to the unbound proof and
 // nothing would say so. This line is what turns that into a compile error.
 var (
-	_ entitlement.Identity    = (*SSHIdentity)(nil)
-	_ entitlement.BoundProver = (*SSHIdentity)(nil)
+	_ entitlement.Identity    = (*Identity)(nil)
+	_ entitlement.BoundProver = (*Identity)(nil)
 )

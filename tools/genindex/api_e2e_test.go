@@ -137,7 +137,7 @@ func Test_writeAPI_fixture(t *testing.T) {
 	if got := byID(fixtureModule + "/pkg/v1/lock.Acquirer").Owner; got != "go:"+core+".Acquirer" {
 		t.Fatalf("the facade alias's owner = %q", got)
 	}
-	if s := byID(core + ".(*LeaseConfig).Fence"); s.Layer != "core" || s.Family != "lock" || s.File != "internal/core/lock/lock.go" {
+	if s := byID(core + ".(*LeaseConfig).Fence"); s.Layer != "core" || s.Family != familyRoot || s.File != "internal/core/lock/lock.go" {
 		t.Fatalf("the method's place and file = %q %q %q", s.Layer, s.Family, s.File)
 	}
 	if status := runWriteAPI(apiOptions{root: root, cells: cells}, &bytes.Buffer{}); status != 0 {

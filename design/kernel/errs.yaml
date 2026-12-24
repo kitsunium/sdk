@@ -124,6 +124,15 @@ packages:
       Package errs — hosts WrapParams in its own file so error.go keeps a
       single exported struct (one-struct-per-file convention).
     functions:
+      - doc: |-
+          Origin returns the deepest SDK error on the first branch matched by
+          errors.AsType, or nil when no SDK error is present.
+        in:
+          - name: err
+            type: error
+        name: Origin
+        out:
+          - type: "*Error"
       - doc: CodeOf walks the chain and returns the deepest *Error's typed Code.
         in:
           - name: err
@@ -146,16 +155,23 @@ packages:
             type: bool
       - doc: |-
           PublicOf walks the Unwrap chain and returns the deepest *Error.Public,
-          or "" when no *Error is present in the chain.
+          or ("", false) when no *Error is present in the chain. A present
+          *Error always carries a non-empty Public, so ok is true exactly when
+          public is not empty.
         in:
           - name: err
             type: error
         name: PublicOf
         out:
-          - type: string
+          - name: public
+            type: string
+          - name: ok
+            type: bool
       - doc: |-
           PrivateOf walks the chain and returns the deepest *Error.Private,
-          or "" when no *Error is present in the chain.
+          or ("", false) when no *Error is present in the chain. A present
+          *Error always carries a non-empty Private, so ok is true exactly when
+          private is not empty.
           DIAGNOSTIC-ONLY: never expose in HTTP/gRPC responses or any user-facing
           surface. Intended for operator tooling and log correlation.
         in:
@@ -163,7 +179,10 @@ packages:
             type: error
         name: PrivateOf
         out:
-          - type: string
+          - name: private
+            type: string
+          - name: ok
+            type: bool
       - doc: |-
           FieldsOf collects the FieldValues attached to every *Error along the
           chain and returns them ordered inner-to-outer (oldest cause first,
@@ -645,6 +664,13 @@ packages:
             out:
               - type: WrapParams
             recv: pointer
+          - doc: |-
+              GoString keeps Go-syntax formatting on the same public surface as Error.
+              Private diagnostics, fields and underlying causes stay out of the text.
+            name: GoString
+            out:
+              - type: string
+            recv: pointer
         name: Error
         struct:
           unexported: true
@@ -739,8 +765,14 @@ packages:
               type: int
   - constants:
       - doc: |-
+          FrameworkMajor is reserved for new Framework codes. Standalone providers
+          and products allocate codes starting at MinAppMajor.
+        name: FrameworkMajor
+        type: Major
+        value: "0x3F"
+      - doc: |-
           MinAppMajor is the lowest Major octet reserved for third-party / application
-          error codes. The SDK only ever allocates Major < MinAppMajor (0 = internal,
+          error codes. The SDK only ever allocates Major < FrameworkMajor (0 = internal,
           1.. = the public semver major). A consumer that builds every Code with a
           Major in [MinAppMajor, MaxMajor] is guaranteed never to collide with an SDK
           code, now or in any future SDK release. See ADR 0019.
@@ -756,20 +788,12 @@ packages:
         type: Major
         value: "0x7F"
     doc: |-
-      Package errs is the public facade for SDK errors — both introspection
-      (the Of-family accessors and the matchers, re-exported in gen_facade.go,
-      beside HasAnyCode and HasAnyReason in accessors.go) and construction
-      ([New], [Wrap] and the application Code range in construct.go, the Field
-      helpers re-exported in gen_facade.go).
-
-      Consumers receive [error] values from the SDK and query them via the
-      Of-family accessors below, and — since ADR 0019 — mint their own typed
-      errors in the same model with [New] / [Wrap]. The concrete error type
-      stays internal (callers see [error], never *errs.Error), so it cannot be
-      forged by struct literal; construction goes through the validated
-      constructors, which return a typed validation error on malformed input
-      rather than panicking. Dashboards, retries, and structured logs branch on
-      Code / Reason / HTTPStatus / ExitCode regardless of who built the error.
+      Package errs provides public constructors, accessors and matchers for
+      SDK errors. Use [Define] for a provider sentinel, [New] to construct an
+      error at runtime and [Wrap] to preserve a cause. Each constructor returns
+      an [error] and reports invalid input as a typed validation error.
+      Use [CodeOf], [ReasonOf], [HTTPStatusOf] and [ExitCodeOf] to route errors
+      without depending on the concrete kernel type.
 
       # Goals
 
@@ -795,18 +819,19 @@ packages:
 
       Seven accessors, four predicates, two code helpers, four mask presets, one
       matcher constructor, and the two methods that read a [Field]. Each function
-      forwards to internal/kernel/errs — a function, never a variable a consumer
-      could reassign for the whole process — and HasAnyCode and HasAnyReason are
-      composed here from HasCode and HasReason. One exception: [ReasonOf] is still
-      a variable bound to the kernel accessor, because its forwarder measured
-      slower; never assign to it.
+      forwards to internal/kernel/errs or combines its accessors. ReasonOf,
+      PublicOf and PrivateOf are fixed functions. Callers cannot replace the
+      diagnostic policy of another application by assigning a package variable.
+      Public sentinels have type error. Match with errors.Is and inspect with
+      the accessors here. Do not send PrivateOf, FieldsOf or a cause over a public
+      channel. A foreign wrapper may include its own sensitive text.
 
       	| Symbol                                | Kind       | Returns / role                                            |
       	|---------------------------------------|------------|------------------------------------------------------------|
       	| errs.CodeOf(err)                      | accessor   | (Code, bool) — typed dotted-quad, 0/false if none          |
       	| errs.ReasonOf(err)                    | accessor   | (string, bool) — SCREAMING_SNAKE reason                    |
-      	| errs.PublicOf(err)                    | accessor   | string — wire-safe message (≤120 runes)                    |
-      	| errs.PrivateOf(err)                   | accessor   | string — DIAGNOSTIC ONLY, never surface                    |
+      	| errs.PublicOf(err)                    | accessor   | (string, bool) — wire-safe message (≤120 runes)            |
+      	| errs.PrivateOf(err)                   | accessor   | (string, bool) — DIAGNOSTIC ONLY, never surface            |
       	| errs.HTTPStatusOf(err)                | accessor   | int — HTTP status, default 500                             |
       	| errs.ExitCodeOf(err)                  | accessor   | int — POSIX exit code, default 70 (EX_SOFTWARE)            |
       	| errs.FieldsOf(err)                    | accessor   | []Field — the chain's fields, oldest first; nil if none    |
@@ -834,8 +859,8 @@ packages:
 
       	func CodeOf(err error)       (Code, bool)    // 0 / false if none — typed dotted-quad
       	func ReasonOf(err error)     (string, bool)  // "" / false if none
-      	func PublicOf(err error)     string          // "" if none
-      	func PrivateOf(err error)    string          // "" if none — DIAGNOSTIC ONLY
+      	func PublicOf(err error)     (string, bool)  // "" / false if none
+      	func PrivateOf(err error)    (string, bool)  // "" / false if none — DIAGNOSTIC ONLY
       	func HTTPStatusOf(err error) int             // 500 default
       	func ExitCodeOf(err error)   int             // 70 (EX_SOFTWARE) default
       	func FieldsOf(err error)     []Field         // nil if none — oldest cause first
@@ -859,7 +884,9 @@ packages:
       	if errs.HasCode(err, 0x01_01_00_01) {
       	    // configuration problem on our side
       	}
-      	fmt.Println("wire-safe message:", errs.PublicOf(err))
+      	if public, ok := errs.PublicOf(err); ok {
+      	    fmt.Println("wire-safe message:", public)
+      	}
       	if code, ok := errs.CodeOf(err); ok {
       	    fmt.Println("layer:", code.Layer())
       	}
@@ -876,6 +903,11 @@ packages:
       can see. It exists so observability tooling can correlate a request
       ID with a detailed server-side explanation in the log backend
       without re-logging the entire chain.
+
+      Both return the text and whether an SDK error was found, as [ReasonOf]
+      does: ("", false) when the chain holds no SDK error. An SDK error always
+      carries both texts — construction refuses an empty one — so ok is false
+      exactly when the text is empty. Import only pkg/v1/errs to read either.
 
       # Reading the fields an error carries
 
@@ -913,8 +945,8 @@ packages:
       explicit override. That default is deliberate for internal failures
       but it is a leak-by-default anti-pattern for domain errors that are
       really 4xx (validation, not-found, conflict, authorisation). Such
-      errors MUST pass errs.WithHTTPStatus(4xx) at Define time so the
-      accessor surfaces the correct status.
+      errors should pass the appropriate status to [Define]. The status
+      travels with the origin through subsequent wraps.
 
       # Semantics reminders
 
@@ -925,8 +957,8 @@ packages:
           the explicit [HasCode] / [HasReason] helpers; errors.Is(err,
           context.Canceled) still walks the chain through errs.Wrap.
         - Default HTTP / exit codes are global (500 / 70). Per-error
-          overrides come from errs.WithHTTPStatus / WithExitCode inside the
-          emitter package.
+          overrides come from the HTTP status and WrapParams.ExitCode supplied
+          to [Define].
 
       # PrefixMatcher routing
 
@@ -949,11 +981,10 @@ packages:
 
       # Construction vs. Define
 
-      SDK-internal packages mint sentinels with internal/kernel/errs.Define, which
-      panics at init on a malformed sentinel — safe because a build-time AST audit
-      proves every Define call well-formed before the binary ships. External
-      consumers get no such audit, so [New] and [Wrap] follow a runtime policy
-      instead: a structural failure (bad code, non-SCREAMING_SNAKE reason,
+      The SDK validates generated sentinels against the design before shipping.
+      External providers use [Define] for a sentinel, [New] for a new error
+      and [Wrap] to preserve a cause. All three validate their inputs at runtime.
+      A structural failure (bad code, non-SCREAMING_SNAKE reason,
       empty/over-long/multiline public, empty private) returns a typed validation
       error (CodeInvalidCode / Reason / Public / Private) — the result is always a
       usable, introspectable SDK error, never nil and never a panic.
@@ -961,10 +992,12 @@ packages:
       # Code space for third-party modules
 
       The dotted-quad MM.LL.PP.SS taxonomy (ADR 0005) assumes a coordinated Major
-      (MM) octet. The SDK only ever allocates Major in the range [0, MinAppMajor)
-      — 0 for internal codes, then the public semver major (1 for pkg/v1, 2 for a
-      future pkg/v2, …). To stay collision-free with the SDK now and across every
-      future SDK release, a consumer assigns its own codes a Major in
+      (MM) octet. Reserve 0 through 62 for SDK declarations, including historical
+      allocations retained during migration. Major 63 belongs to new Framework
+      declarations. Owners must allocate distinct codes in their manifests.
+      There is no process-global registration. [Define] uses the Framework or
+      application range and accepts HTTP and exit overrides. [New] and [Wrap]
+      also reconstruct existing identities. A provider assigns its own codes in
       [MinAppMajor, MaxMajor] (0x40–0x7F). Declare them as hex literals exactly as
       the SDK does internally:
 
@@ -1055,48 +1088,6 @@ packages:
               type: Code
             - name: ok
               type: bool
-      - block: true
-        doc: The one function this package still holds in a variable.
-        func:
-          doc: |-
-            ReasonOf returns the deepest *errs.Error reason in err's chain, or ("", false).
-
-            It is a variable bound to the kernel accessor rather than a forwarder like
-            its siblings: the forwarder cannot inline — the accessor it would inline
-            already costs 75 of the inliner's 80 — and in two of four measured runs it
-            was slower than the indirect call through this variable by more than the
-            3 % a forwarder may cost (BENCH.md). Assigning to it would change it for
-            every caller in the process: never do.
-          forward: kerrs.ReasonOf
-          in:
-            - name: err
-              type: error
-          name: ReasonOf
-          out:
-            - name: reason
-              type: string
-            - name: ok
-              type: bool
-      - func:
-          doc: |-
-            PublicOf returns the deepest *errs.Error Public message, or "" when no
-            *errs.Error is in the chain.
-          forward: kerrs.PublicOf
-          in:
-            - name: err
-              type: error
-          name: PublicOf
-          out:
-            - type: string
-      - func:
-          doc: PrivateOf returns the deepest *errs.Error Private message. DIAGNOSTIC-ONLY.
-          forward: kerrs.PrivateOf
-          in:
-            - name: err
-              type: error
-          name: PrivateOf
-          out:
-            - type: string
       - func:
           doc: |-
             HTTPStatusOf returns the HTTP status mapped from the deepest *errs.Error,
@@ -1289,6 +1280,56 @@ packages:
           out:
             - type: Field
     functions:
+      - doc: |-
+          Define returns an error sentinel for a Framework or application code.
+          Use Major 63 for Framework and 64 through 127 for products. Reserve the
+          code in the owner's manifest before use. HTTP status 0 and exit status 0
+          select the defaults 500 and 70. Explicit ranges are 100–599 and 1–255.
+          An invalid declaration returns a typed validation error without panicking.
+        in:
+          - name: params
+            type: WrapParams
+          - name: httpStatus
+            type: int
+        name: Define
+        out:
+          - type: error
+      - doc: |-
+          ReasonOf returns the deepest SDK error's stable reason.
+          It returns an empty string and false when no SDK error is present.
+        in:
+          - name: err
+            type: error
+        name: ReasonOf
+        out:
+          - name: reason
+            type: string
+          - name: ok
+            type: bool
+      - doc: |-
+          PublicOf returns the deepest SDK error's wire-safe message.
+          It returns an empty string and false when no SDK error is present.
+        in:
+          - name: err
+            type: error
+        name: PublicOf
+        out:
+          - name: public
+            type: string
+          - name: ok
+            type: bool
+      - doc: |-
+          PrivateOf returns the deepest SDK error's operator-only diagnostic. Never return it to a client.
+          It returns an empty string and false when no SDK error is present.
+        in:
+          - name: err
+            type: error
+        name: PrivateOf
+        out:
+          - name: private
+            type: string
+          - name: ok
+            type: bool
       - doc: |-
           HasAnyCode walks err's chain and reports whether any *errs.Error
           carries a Code matching ANY of the supplied codes. Convenience

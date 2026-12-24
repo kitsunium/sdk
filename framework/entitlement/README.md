@@ -62,6 +62,10 @@ Verify computes a Grant, hands it back and keeps no reference to it. There is no
 
 So a grant expiring a second after a check keeps authorising until you look again, and how long that is, is your tick rather than a property of this package. What the package owes you is a deadline you can act on WITHOUT polling, and that is Grant.Deadline(): the EFFECTIVE instant, with the zero-NotAfter fallback already resolved. Schedule on it — a timer, a context deadline — and the question gets asked when the answer changes instead of on a cadence. Grant.Expired(now) is the same rule asked the other way round.
 
+### A CI seat is GitHub's or GitLab's
+
+A GitHub Actions run granted \`id-token: write\` proves itself with no configuration but CIAudience. A GitLab job does once Product.GitLabTokenVariable names the variable its \`id\_tokens:\` block declares, and the roster's GitLabIssuers lists its instance: anyone can run one, so which instances count is signed by the vendor. Grant.CI says which account was proven, and no login, email or path of a GitLab token is ever read. A GitLab token may claim up to 3 hours, and its instance must run GitLab 18.4 or later.
+
 ### A CI seat cannot outlive its token
 
 BEHAVIOUR CHANGE. A grant issued for a proven GitHub Actions run is now bounded by the Actions token's own expiry as well as by the roster's window and the account's term. The effective bound on a CI seat therefore drops from up to 24 h to at most 30 minutes — maxTokenLifetime, and in practice the few minutes a real token carries. A long-running process on a runner that aged against a CI grant for hours must now re-verify inside that window.
@@ -81,6 +85,8 @@ No clock skew is added to the bound. The two-minute allowance exists to ADMIT a 
 - [type BoundProver](<#BoundProver>)
   - [func \(BoundProver\) ProvePossessionFor\(subject string, authorised string\) error](<#BoundProver.ProvePossessionFor>)
 - [type Bundle](<#Bundle>)
+- [type CIAccount](<#CIAccount>)
+  - [func \(CIAccount\) Key\(\) string](<#CIAccount.Key>)
 - [type CIEntitlement](<#CIEntitlement>)
 - [type Getter](<#Getter>)
   - [func \(Getter\) Get\(url string\) \(\*http.Response, error\)](<#Getter.Get>)
@@ -102,6 +108,7 @@ No clock skew is added to the bound. The two-minute allowance exists to ADMIT a 
   - [func \(\*Roster\) SubjectFor\(uuid string\) \(subject SubjectValue, err error\)](<#Roster.SubjectFor>)
 - [type RoughtimeServer](<#RoughtimeServer>)
 - [type Service](<#Service>)
+  - [func \(\*Service\) LastVerifiedBundle\(\) \(raw \[\]byte, ok bool\)](<#Service.LastVerifiedBundle>)
   - [func \(\*Service\) Verify\(now time.Time\) \(grant coreent.GrantValue, err error\)](<#Service.Verify>)
   - [func \(\*Service\) WithAnchors\(anchors \[\]\[\]byte\) \*Service](<#Service.WithAnchors>)
   - [func \(\*Service\) WithBearerFetch\(fetch BearerFetch\) \*Service](<#Service.WithBearerFetch>)
@@ -115,6 +122,24 @@ No clock skew is added to the bound. The two-minute allowance exists to ADMIT a 
   - [func \(\*UpdateRequiredError\) Unwrap\(\) error](<#UpdateRequiredError.Unwrap>)
 
 ## Constants
+
+<a name="CIProviderGitHub"></a>
+```go
+const CIProviderGitHub string = "github"
+```
+
+CIProviderGitHub is the CIAccount provider of a GitHub Actions run.
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/core/entitlement.CIProviderGitHub`.
+
+<a name="CIProviderGitLab"></a>
+```go
+const CIProviderGitLab string = "gitlab"
+```
+
+CIProviderGitLab is the CIAccount provider of a GitLab job.
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/core/entitlement.CIProviderGitLab`.
 
 <a name="CodeAmbiguousLicence"></a>
 ```go
@@ -604,6 +629,43 @@ type Bundle struct {
 }
 ```
 
+<a name="CIAccount"></a>
+## type [CIAccount](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
+
+CIAccount is the account a CI seat was granted to, in Grant.CI: which forge, which host and which id. Its Key is the roster key that covers it.
+
+```go
+type CIAccount = coreent.CIAccountValue
+```
+
+CIAccount is an alias of `github.com/kitsunium/sdk/framework/internal/core/entitlement.CIAccountValue`, declared as:
+
+```go
+type CIAccount struct {
+	// Provider is CIProviderGitHub or CIProviderGitLab, and empty when no CI run
+	// was proven.
+	Provider string
+	// Host is the forge's host: "github.com", or the GitLab instance's as
+	// GitLabHost names it.
+	Host     string
+	// ID is the account's immutable id: GitHub's repository_owner_id, or
+	// GitLab's namespace_id. Never a path or a login, which can be renamed and
+	// then claimed by somebody else.
+	ID       string
+}
+```
+
+<a name="CIAccount.Key"></a>
+### func \(CIAccount\) [Key](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/ciaccount.go>)
+
+```go
+func (CIAccount) Key() string
+```
+
+Key returns the roster key of this account: "github:\<id>" or "gitlab:\<host>:\<id>".
+
+It returns the empty string for an account that has no unambiguous key — an unknown provider, a missing part, an id that carries a separator, a GitLab id that is not a decimal number. CIEntitlementFor refuses the empty string.
+
 <a name="CIEntitlement"></a>
 ## type [CIEntitlement](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
 
@@ -676,7 +738,7 @@ type Grant struct {
 	// NotAfter is the instant this grant stops authorising anything: the
 	// EARLIEST of the verification's own lifetime and every document the
 	// verification rested on — the roster's expiry, the subject's term, and
-	// for a CI seat the expiry of the Actions token that proved the run.
+	// for a CI seat the expiry of the CI token that proved the run.
 	// Each bounds something different, so the tightest is the only correct
 	// answer — a grant may not outlive the document that authorised it.
 	//
@@ -702,6 +764,11 @@ type Grant struct {
 	// longer fetch is the one state where "it worked" and "it is still true"
 	// come apart, and the operator is the only party who can act on that.
 	Offline    bool
+	// CI is the account a CI seat was granted to, and the zero value for a
+	// device. It is what the forge's signed token asserted and the roster
+	// covers, so a caller can say which forge and which account authorised the
+	// run without reading the token.
+	CI         CIAccountValue
 }
 ```
 
@@ -853,17 +920,22 @@ Product is an alias of `github.com/kitsunium/sdk/framework/internal/service/enti
 type Product struct {
 	// Name is the product's binary name. It scopes the cache directory and
 	// labels generated key material.
-	Name       string
+	Name                string
 	// Origins are the roster publication locations, tried in order. The first
 	// that answers with an authentic bundle wins.
-	Origins    []coreent.OriginValue
+	Origins             []coreent.OriginValue
 	// CIAudience is the OIDC audience a CI provenance token must carry. It must
 	// be unique to this product: a token minted for one audience must not
 	// satisfy another's gate.
-	CIAudience string
+	CIAudience          string
 	// EnrolURL is where a new subject is directed to request enrolment. Empty
 	// means the product offers no self-service path.
-	EnrolURL   string
+	EnrolURL            string
+	// GitLabTokenVariable is the environment variable a GitLab job's ID token
+	// arrives in: the name the job declares under `id_tokens:`, with CIAudience
+	// as its `aud`. Empty, the default, switches the GitLab CI seat off. A
+	// process that has it set is a CI run, and is held to the CI seat as one.
+	GitLabTokenVariable string
 }
 ```
 
@@ -887,7 +959,7 @@ func (*Product) Label() string
 
 Label is the name this product is known by, falling back to the package name when no product was configured.
 
-The receiver is a pointer on every method here because ProductValue is 72 bytes — four strings and a slice header — and copying all of it to read one field is what KTN-VAR-BIGSTRUCT exists to catch. Hold the product in a variable and call on that.
+The receiver is a pointer on every method here because ProductValue is 88 bytes — five strings and a slice header — and copying all of it to read one field is what KTN-VAR-BIGSTRUCT exists to catch. Hold the product in a variable and call on that.
 
 It tolerates a nil receiver, as every method here does: the one code path that runs when nothing else is working must not be the one that panics.
 
@@ -962,9 +1034,16 @@ type Roster struct {
 	// signature is checked first). A version read from an unauthenticated
 	// API would be defeated by one line in /etc/hosts.
 	RequiredVersion string                        `json:"minv,omitempty"`
-	// CIAccounts maps a GitHub account's NUMERIC id to what the roster grants
-	// its CI runs. A run inside that account's Actions may be authorised
-	// without spending one of the licence's device seats.
+	// CIAccounts maps a CI account's key to what the roster grants its runs. A
+	// run proven to be that account's may be authorised without spending one of
+	// the licence's device seats.
+	//
+	// The key is "github:<id>" or "gitlab:<host>:<id>", as CIAccountValue.Key
+	// spells it: one number under two forges is two accounts. A key with no
+	// prefix is GitHub's, which is how every roster published before the prefix
+	// existed reads. When both spellings of one GitHub account are present, the
+	// earliest recorded term wins. Revoking an account by removing it means
+	// removing both: the spelling left behind still grants the seat.
 	//
 	// Keyed by id and never by login: a login can be renamed, and a released
 	// one can be claimed by somebody else, so matching on the name would turn
@@ -974,7 +1053,7 @@ type Roster struct {
 	// every roster published before this field existed behaves — absence must
 	// not be read as anything but "no CI seat".
 	CIAccounts      map[string]CIEntitlementValue `json:"ci,omitempty"`
-	// CIRelaxed restores the historical fall-through: inside GitHub Actions a
+	// CIRelaxed restores the historical fall-through: inside a CI run a
 	// failed CI seat stops being a refusal and the device path answers next.
 	//
 	// The DEFAULT is the strict direction, which is the inversion this field
@@ -984,7 +1063,7 @@ type Roster struct {
 	// open. Requiring the seat is now what happens unless this says otherwise.
 	//
 	// It lives in the signed roster, and that placement is the whole design.
-	// "A run in Actions need not prove it is one" is a statement only the
+	// "A CI run need not prove it is one" is a statement only the
 	// vendor is entitled to make, and it has to travel somewhere the party
 	// being checked cannot rewrite — a flag or an environment variable would
 	// be set by that very party. Note the direction: this field can only
@@ -992,10 +1071,26 @@ type Roster struct {
 	// thing the signature prevents; absence, which is what any tampering
 	// produces, is the strict reading.
 	//
-	// The strictness applies only when InCI reports both runner variables
-	// present. A laptop never had a seat to prove, and refusing one would be a
+	// The strictness applies only where a seat could be proven: both GitHub
+	// Actions runner variables are present, or the GitLab token variable the
+	// product names. A laptop never had a seat to prove, and refusing one would be a
 	// far worse defect than the hole this closes.
 	CIRelaxed       bool                          `json:"cilax,omitempty"`
+	// GitLabIssuers lists the GitLab instances whose job tokens may prove a CI
+	// run, each as the exact `iss` its tokens carry: "https://gitlab.com".
+	//
+	// Anyone can run a GitLab instance and mint tokens naming any namespace, so
+	// which instances count is the vendor's to say, in the document it signs. A
+	// token's issuer is compared byte for byte, and the keys are fetched from the
+	// listed entry. An entry GitLabHost does not accept is never used.
+	//
+	// Listing an instance trusts the whole of it, since a forge's administrators
+	// issue its tokens. A roster anyone can read also publishes the host of each
+	// instance it lists.
+	//
+	// Absent or empty accepts no GitLab token, which is how every roster
+	// published before this field existed behaves.
+	GitLabIssuers   []string                      `json:"gitlab_issuers,omitempty"`
 }
 ```
 
@@ -1007,6 +1102,8 @@ func (*Roster) CIEntitlementFor(accountID string, now time.Time) (entitlement CI
 ```
 
 CIEntitlementFor returns what the roster grants an account's CI runs.
+
+accountID is the key CIAccountValue.Key spells; a bare id is GitHub's. An account of one forge never matches an entry of another.
 
 Absence is not an error worth distinguishing from a refusal here: either way the caller falls back to the device path, which is what an unentitled CI run should do.
 
@@ -1064,6 +1161,19 @@ Service is an alias of `github.com/kitsunium/sdk/framework/internal/service/enti
 ```go
 type Service struct{}
 ```
+
+<a name="Service.LastVerifiedBundle"></a>
+### func \(Service\) [LastVerifiedBundle](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/verified_bundle.go>)
+
+```go
+func (*Service) LastVerifiedBundle() (raw []byte, ok bool)
+```
+
+LastVerifiedBundle returns the signed roster bundle this Service last accepted, byte for byte as it was published, so a caller can hand it to a process that verifies it for itself. ok is false, and raw nil, until one has been accepted.
+
+Accepted means authenticated under an accepted anchor, inside its window at the instant Verify was given, and not refused as older than one already known. It says nothing about the grant: a roster that refuses this machine is kept too, because it is the one a second verifier must read. The bytes come from an origin or, when none answers, from the cache; a cache that cannot be written does not empty them.
+
+They never go back to an earlier roster, and the window is not checked again here: whoever receives them runs the whole verification. The slice is a copy the caller owns. Safe for concurrent use, beside Verify included.
 
 <a name="Service.Verify"></a>
 ### func \(Service\) [Verify](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/service.go>)

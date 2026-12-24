@@ -154,7 +154,7 @@ Initialised with `github.com/kitsunium/sdk/internal/service/data/codec/strictjso
 
 <a name="DecodeMisconfigured"></a>
 ```go
-var DecodeMisconfigured *errs.Error
+var DecodeMisconfigured error
 ```
 
 DecodeMisconfigured refuses a call no input can satisfy.
@@ -165,7 +165,7 @@ Code `0.3.72.8` · reason `DECODE_MISCONFIGURED` · public "The JSON decoder was
 
 <a name="DocumentEmpty"></a>
 ```go
-var DocumentEmpty *errs.Error
+var DocumentEmpty error
 ```
 
 DocumentEmpty reports a document of zero bytes.
@@ -176,7 +176,7 @@ Code `0.3.72.2` · reason `DOCUMENT_EMPTY` · public "The JSON document is empty
 
 <a name="DocumentMalformed"></a>
 ```go
-var DocumentMalformed *errs.Error
+var DocumentMalformed error
 ```
 
 DocumentMalformed refuses a document that is not one well-formed value.
@@ -187,7 +187,7 @@ Code `0.3.72.3` · reason `DOCUMENT_MALFORMED` · public "The JSON document is n
 
 <a name="DocumentTooLarge"></a>
 ```go
-var DocumentTooLarge *errs.Error
+var DocumentTooLarge error
 ```
 
 DocumentTooLarge refuses a document longer than the bound.
@@ -198,7 +198,7 @@ Code `0.3.72.1` · reason `DOCUMENT_TOO_LARGE` · public "The JSON document is l
 
 <a name="DocumentUnreadable"></a>
 ```go
-var DocumentUnreadable *errs.Error
+var DocumentUnreadable error
 ```
 
 DocumentUnreadable wraps a reader that failed before the document ended.
@@ -209,7 +209,7 @@ Code `0.3.72.7` · reason `DOCUMENT_UNREADABLE` · public "The JSON document cou
 
 <a name="MediaTypeUnsupported"></a>
 ```go
-var MediaTypeUnsupported *errs.Error
+var MediaTypeUnsupported error
 ```
 
 MediaTypeUnsupported refuses a request body that does not declare JSON.
@@ -220,7 +220,7 @@ Code `0.3.72.6` · reason `MEDIA_TYPE_UNSUPPORTED` · public "The request body m
 
 <a name="MemberUnknown"></a>
 ```go
-var MemberUnknown *errs.Error
+var MemberUnknown error
 ```
 
 MemberUnknown refuses a member the target does not declare.
@@ -231,7 +231,7 @@ Code `0.3.72.4` · reason `MEMBER_UNKNOWN` · public "The JSON document has a me
 
 <a name="ValueMismatched"></a>
 ```go
-var ValueMismatched *errs.Error
+var ValueMismatched error
 ```
 
 ValueMismatched refuses a value the target cannot hold.

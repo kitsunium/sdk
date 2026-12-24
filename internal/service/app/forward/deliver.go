@@ -5,6 +5,8 @@ import (
 	"math"
 	"time"
 
+	corebackoff "github.com/kitsunium/sdk/internal/core/backoff"
+
 	coreres "github.com/kitsunium/sdk/internal/core/app/resilience"
 	corequeue "github.com/kitsunium/sdk/internal/core/data/queue"
 	svcres "github.com/kitsunium/sdk/internal/service/app/resilience"
@@ -81,7 +83,7 @@ func (f *Forwarder) retry(expiry time.Time) coreres.Runner {
 func (f *Forwarder) delay(attempt int, failed error, expiry time.Time) time.Duration {
 	left := max(expiry.Sub(f.cfg.Clock.Now()), 0)
 	//: the collector said how long.
-	if imposed, ok := svcres.RetryAfter(failed); ok {
+	if imposed, ok := corebackoff.RetryAfter(failed); ok {
 		f.mu.Lock()
 		f.stats.LastRetryAfter = imposed
 		f.stats.LastRetryAfterAt = f.cfg.Clock.Now()

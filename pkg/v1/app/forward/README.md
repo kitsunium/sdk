@@ -162,7 +162,7 @@ Initialised with `github.com/kitsunium/sdk/internal/service/app/forward.Encoding
 
 <a name="BatchTooLarge"></a>
 ```go
-var BatchTooLarge *errs.Error
+var BatchTooLarge error
 ```
 
 BatchTooLarge refuses a batch larger than Config.MaxBytes on its own.
@@ -173,7 +173,7 @@ Code `0.3.93.3` · reason `BATCH_TOO_LARGE` · public "The export batch is large
 
 <a name="Full"></a>
 ```go
-var Full *errs.Error
+var Full error
 ```
 
 Full refuses a batch the queue had no room for.
@@ -184,7 +184,7 @@ Code `0.3.93.2` · reason `FORWARD_FULL` · public "The export queue is full"
 
 <a name="Misconfigured"></a>
 ```go
-var Misconfigured *errs.Error
+var Misconfigured error
 ```
 
 Misconfigured refuses a forwarder that could never forward, and an adapter over no forwarder.

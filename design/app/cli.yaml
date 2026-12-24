@@ -805,50 +805,58 @@ packages:
               child with no summary, or neither an Action nor sub-commands.
             name: InvalidCommand
             reexport: corecli.InvalidCommand
-            type: "*kerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               AmbiguousCommand refuses a command carrying BOTH an Action and
               sub-commands, where adding a child would silently change what an
               existing command line means.
             name: AmbiguousCommand
             reexport: corecli.AmbiguousCommand
-            type: "*kerrs.Error"
+            type: error
+            typed: true
           - doc: DuplicateCommand refuses two sub-commands of one group sharing a name.
             name: DuplicateCommand
             reexport: corecli.DuplicateCommand
-            type: "*kerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               ReservedFlag refuses a Binder that bound -h or -help, the two names the
               SDK answers itself.
             name: ReservedFlag
             reexport: corecli.ReservedFlag
-            type: "*kerrs.Error"
+            type: error
+            typed: true
           - blank: true
             doc: |-
               UnknownCommand is returned when a token names no sub-command of the
               group it was typed under. EX_USAGE (64).
             name: UnknownCommand
             reexport: corecli.UnknownCommand
-            type: "*kerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               MissingCommand is returned when a group is invoked with no sub-command.
               EX_USAGE (64).
             name: MissingCommand
             reexport: corecli.MissingCommand
-            type: "*kerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidFlags is returned when package flag refused the vector. EX_USAGE
               (64).
             name: InvalidFlags
             reexport: corecli.InvalidFlags
-            type: "*kerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               CommandPanicked is returned when an [Action] panicked. The recovered
               value and the originating stack travel as fields; the status stays
               EX_SOFTWARE (70).
             name: CommandPanicked
             reexport: corecli.CommandPanicked
-            type: "*kerrs.Error"
+            type: error
+            typed: true
           - doc: |-
               HelpWriteFailed is returned when -h asked for the help and the stream it
               goes to did not take the page — a closed pipe, a full disk. The
@@ -858,7 +866,8 @@ packages:
               not be written.
             name: HelpWriteFailed
             reexport: corecli.HelpWriteFailed
-            type: "*kerrs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             New validates a whole command tree and returns the [Executor] that runs it.
@@ -940,6 +949,5 @@ packages:
           - type: error
     imports:
       corecli: github.com/kitsunium/sdk/internal/core/app/cli
-      kerrs: github.com/kitsunium/sdk/internal/kernel/errs
       svccli: github.com/kitsunium/sdk/internal/service/app/cli
     path: github.com/kitsunium/sdk/pkg/v1/app/cli

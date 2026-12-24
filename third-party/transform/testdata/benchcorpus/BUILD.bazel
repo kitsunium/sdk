@@ -1,0 +1,15 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+package(default_visibility = ["//visibility:public"])
+
+go_library(
+    name = "benchcorpus",
+    srcs = ["corpus.go"],
+    importpath = "github.com/kitsunium/sdk/third-party/transform/testdata/benchcorpus",
+)
+
+alias(
+    name = "go_default_library",
+    actual = ":benchcorpus",
+    visibility = ["//visibility:public"],
+)

@@ -1833,101 +1833,118 @@ packages:
               than the value.
             name: HeaderInjection
             reexport: coremail.HeaderInjection
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidAddress is returned for an addr-spec outside the dot-atom subset
               of RFC 5322 §3.4.1 this domain accepts, or outside the RFC 5321 §4.5.3.1
               length limits.
             name: InvalidAddress
             reexport: coremail.InvalidAddress
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               UnsupportedAddress is returned for a non-ASCII addr-spec (RFC 6531
               SMTPUTF8) or a quoted local part — both legal mail, both refused by name
               rather than transliterated into a deliverable but different address.
             name: UnsupportedAddress
             reexport: coremail.UnsupportedAddress
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: MissingSender is returned for a message with no From mailbox.
             name: MissingSender
             reexport: coremail.MissingSender
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               NoRecipients is returned when To, Cc and Bcc are all empty, before any
               socket is opened.
             name: NoRecipients
             reexport: coremail.NoRecipients
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               EmptyBody is returned for a message with no text, no HTML and no
               attachment.
             name: EmptyBody
             reexport: coremail.EmptyBody
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               ReservedHeader is returned when Headers names a field the composer owns —
               including Bcc, which is the injection arriving through the front door.
             name: ReservedHeader
             reexport: coremail.ReservedHeader
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidAttachment is returned for an attachment with no filename, an
               unparseable media type, a malformed Content-ID, or an inline part in a
               message with no body to reference it.
             name: InvalidAttachment
             reexport: coremail.InvalidAttachment
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               HeaderTooLong is returned when a header line exceeds the RFC 5322 §2.1.1
               limit of 998 octets and offers no whitespace to fold at. It is refused
               rather than truncated.
             name: HeaderTooLong
             reexport: coremail.HeaderTooLong
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ComposeFailed is returned when the MIME body could not be assembled.
             name: ComposeFailed
             reexport: coremail.ComposeFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidConfig is returned by [NewSMTP] for a configuration that cannot be
               honoured as written — including a [TLSUnset] mode.
             name: InvalidConfig
             reexport: coremail.InvalidConfig
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               DialFailed is returned when the server could not be reached, or the
               context ended before the greeting.
             name: DialFailed
             reexport: coremail.DialFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               GreetingFailed is returned when the connection opened and the SMTP
               conversation did not.
             name: GreetingFailed
             reexport: coremail.GreetingFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               TLSRequired is returned when STARTTLS was required and the server never
               offered it. The session is ended, never downgraded.
             name: TLSRequired
             reexport: coremail.TLSRequired
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: TLSFailed is returned when the handshake or the STARTTLS command failed.
             name: TLSFailed
             reexport: coremail.TLSFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               AuthInsecure is returned when credentials would have travelled over an
               unencrypted session — at construction, and again before AUTH.
             name: AuthInsecure
             reexport: coremail.AuthInsecure
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               AuthFailed is returned when the server rejected the credentials or
               advertised no AUTH mechanism.
             name: AuthFailed
             reexport: coremail.AuthFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               SendRefused is returned when MAIL, RCPT or DATA was answered with a
               failure reply. The server's own text travels as a log-only field, and
@@ -1935,13 +1952,15 @@ packages:
               *net/textproto.Error: its Code tells a permanent 5xx from a 4xx.
             name: SendRefused
             reexport: coremail.SendRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               InvalidURL is returned by [ParseURL] for a URL it cannot read. It names
               the clause and never the URL, which carries the password.
             name: InvalidURL
             reexport: coremail.InvalidURL
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             NewCapture returns NewMemory's double keeping only the last keep deliveries
@@ -2066,6 +2085,5 @@ packages:
             type: error
     imports:
       coremail: github.com/kitsunium/sdk/internal/core/app/mail
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       svcmail: github.com/kitsunium/sdk/internal/service/app/mail
     path: github.com/kitsunium/sdk/pkg/v1/app/mail

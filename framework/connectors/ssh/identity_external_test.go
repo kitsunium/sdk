@@ -6,7 +6,7 @@ import coreent "github.com/kitsunium/sdk/framework/internal/core/entitlement"
 
 // stubIdentity is an Identity whose three answers the case sets directly.
 //
-// Even here, where a real SSHIdentity is available, most cases are about the
+// Even here, where a real Identity is available, most cases are about the
 // roster, the cache or the CI seat — and driving those through real key files
 // couples them to a format they are not testing.
 type stubIdentity struct {

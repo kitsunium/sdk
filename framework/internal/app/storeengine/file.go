@@ -83,16 +83,12 @@ func openFile(cfg *plug.StoreConfig) (*fileEngine, error) {
 func (e *fileEngine) keep() int { return e.docs.cfg.Versions }
 
 // Get reads the document key.
-//
-//ktn:allow-unused-param: the StoreEngine interface passes a context the local document store does not take
 func (e *fileEngine) Get(_ context.Context, key string) (plug.DocumentValue, error) {
 	r, err := e.ds.Get(key)
 	return r.value(), said(err)
 }
 
 // List reads every document.
-//
-//ktn:allow-unused-param: the StoreEngine interface passes a context the local document store does not take
 func (e *fileEngine) List(_ context.Context) ([]plug.DocumentValue, error) {
 	rs, err := e.ds.List()
 	if err != nil {
@@ -111,16 +107,12 @@ func (e *fileEngine) Filter(ctx context.Context, keep func(d plug.DocumentValue)
 }
 
 // Lookup reads the document a unique index names by key.
-//
-//ktn:allow-unused-param: the StoreEngine interface passes a context the local document store does not take
 func (e *fileEngine) Lookup(_ context.Context, index, key string) (plug.DocumentValue, error) {
 	r, err := e.ds.Lookup(index, key)
 	return r.value(), said(err)
 }
 
 // Find reads every document an index names by key.
-//
-//ktn:allow-unused-param: the StoreEngine interface passes a context the local document store does not take
 func (e *fileEngine) Find(_ context.Context, index, key string) ([]plug.DocumentValue, error) {
 	rs, err := e.ds.Find(index, key)
 	if err != nil {
@@ -130,14 +122,10 @@ func (e *fileEngine) Find(_ context.Context, index, key string) ([]plug.Document
 }
 
 // Count is how many documents the store holds.
-//
-//ktn:allow-unused-param: the StoreEngine interface passes a context the local document store does not take
 func (e *fileEngine) Count(_ context.Context) (int, error) { return e.ds.Stats().Documents, nil }
 
 // KeyedEntries are up to limit records as the store keeps them, with
 // their keys: what a sealing store reads its records by.
-//
-//ktn:allow-unused-param: the EntrySource interface passes a context the local document store does not take
 func (e *fileEngine) KeyedEntries(_ context.Context, limit int) ([]plug.EntryValue, error) {
 	entries, err := e.ds.Entries(limit)
 	if err != nil {
@@ -310,21 +298,15 @@ func (e *fileEngine) tell(key string, deleted bool, err error) {
 func (e *fileEngine) Close() error { return said(e.ds.Close()) }
 
 // Fold rewrites the store's log with only what it holds now.
-//
-//ktn:allow-unused-param: the Folder interface passes a context the local document store does not take
 func (e *fileEngine) Fold(_ context.Context) error { return said(e.ds.Fold()) }
 
 // Keys lists the document store's keys above after: in memory, without a
 // document copied.
-//
-//ktn:allow-unused-param: the Keyser interface passes a context the local document store does not take
 func (e *fileEngine) Keys(_ context.Context, after string) iter.Seq2[string, error] {
 	return saidKeys(e.ds.Keys(after))
 }
 
 // StoredVersions are the versions of the record under key as they rest.
-//
-//ktn:allow-unused-param: the VersionKeeper interface passes a context the local document store does not take
 func (e *fileEngine) StoredVersions(_ context.Context, key string) ([]plug.VersionValue, error) {
 	vs, err := e.ds.Versions(key)
 	return pluggedVersions(vs), said(err)
@@ -332,8 +314,6 @@ func (e *fileEngine) StoredVersions(_ context.Context, key string) ([]plug.Versi
 
 // RewriteVersions rewrites the former versions of the record under key
 // with fn, under the writers' lock.
-//
-//ktn:allow-unused-param: the VersionKeeper interface passes a context the local document store does not take
 func (e *fileEngine) RewriteVersions(_ context.Context, key string, fn func(vs []plug.VersionValue) ([]plug.VersionValue, error)) error {
 	return said(e.ds.RewriteVersions(key, rewritingSDK(fn)))
 }
@@ -381,8 +361,6 @@ func (e *fileEngine) forget(key string, head uint64, prev docRecord) error {
 
 // VersionWeight is what the document store's versions weigh, from the
 // counter its writes move.
-//
-//ktn:allow-unused-param: the VersionWeighter interface passes a context the local document store does not take
 func (e *fileEngine) VersionWeight(_ context.Context) (plug.VersionWeightValue, error) {
 	return pluggedWeight(e.ds.VersionWeight())
 }
@@ -412,13 +390,9 @@ func (e *fileEngine) Untrash(ctx context.Context, key string) error {
 }
 
 // Purge empties the trash of the document key: no rollback brings it back.
-//
-//ktn:allow-unused-param: the Trasher interface passes a context the local document store does not take
 func (e *fileEngine) Purge(_ context.Context, key string) error { return said(e.ds.Purge(key)) }
 
 // Tombstones are the documents in the trash.
-//
-//ktn:allow-unused-param: the Trasher interface passes a context the local document store does not take
 func (e *fileEngine) Tombstones(_ context.Context) ([]plug.TombstoneValue, error) {
 	stones, err := e.ds.Tombstones()
 	return pluggedTombstones(stones), said(err)
@@ -464,8 +438,6 @@ func (e *fileEngine) VersionList(ctx context.Context, key string) ([]plug.Versio
 }
 
 // Current is the document key as the file store keeps it.
-//
-//ktn:allow-unused-param: the Documents interface passes a context the local document store does not take
 func (e *fileEngine) Current(_ context.Context, key string) (json.RawMessage, error) {
 	r, err := e.ds.Get(key)
 	if err != nil {
@@ -479,16 +451,12 @@ func (e *fileEngine) KeepsVersions() bool { return e.keep() > 0 }
 
 // PutDocument writes the document key into the file store with its
 // versions and its trash as they are given.
-//
-//ktn:allow-unused-param: the DocumentSink interface passes a context the local document store does not take
 func (e *fileEngine) PutDocument(_ context.Context, key string, versions []plug.VersionValue, trashedAt time.Time) error {
 	return said(e.ds.PutDocument(key, sdkVersions(versions), trashedAt))
 }
 
 // InsertRaw writes a document, as it rests, into a file store that keeps no
 // versions, keyed and indexed as the store keys and indexes it.
-//
-//ktn:allow-unused-param: the DocumentSink interface passes a context the local document store does not take
 func (e *fileEngine) InsertRaw(_ context.Context, raw json.RawMessage) error {
 	return said(e.ds.Insert(rawRecord(raw)))
 }

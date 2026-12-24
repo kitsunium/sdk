@@ -24,17 +24,17 @@ type MailSpool interface {
 	Close() error
 }
 
-// MailSink is what a mailer hands a mail to: the SDK's SMTP transport,
+// MailSender is what a mailer hands a mail to: the SDK's SMTP transport,
 // or its capture transport, which delivers nothing. It grows by the sibling
 // below.
-type MailSink interface {
+type MailSender interface {
 	// Send delivers msg.
 	Send(ctx context.Context, msg MailValue) error
 }
 
 // MailCaptureSource is a transport that keeps what it composed: the capture
 // transport, whose last message the Studio's mailbox shows. A sibling of
-// [MailSink].
+// [MailSender].
 type MailCaptureSource interface {
 	// Composed is the last message the transport composed, nil for none.
 	Composed() []byte

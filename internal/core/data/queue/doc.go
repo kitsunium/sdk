@@ -47,7 +47,7 @@
 //	flight               |                          | there
 //
 // A caller who wants "several things happen right now, on my goroutine,
-// inside my transaction" wants internal/core/app/events. This package will not
+// inside my transaction" wants internal/core/events. This package will not
 // give them a faster version of it: [Broker.Publish] costs a disk flush,
 // because that flush IS the guarantee.
 //

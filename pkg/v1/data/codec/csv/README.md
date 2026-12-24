@@ -115,7 +115,7 @@ Format is the name CSV is registered under. It is an untyped constant, so it goe
 
 <a name="CellInvalid"></a>
 ```go
-var CellInvalid *errs.Error
+var CellInvalid error
 ```
 
 CellInvalid is the sentinel of [CodeCellInvalid](#CodeCellInvalid).
@@ -126,7 +126,7 @@ Code `0.3.8.5` · reason `CELL_INVALID` · public "CSV cell does not convert to 
 
 <a name="HeaderMismatch"></a>
 ```go
-var HeaderMismatch *errs.Error
+var HeaderMismatch error
 ```
 
 HeaderMismatch is the sentinel of [CodeHeaderMismatch](#CodeHeaderMismatch).
@@ -137,7 +137,7 @@ Code `0.3.8.4` · reason `HEADER_MISMATCH` · public "CSV header does not match 
 
 <a name="MarshalFailed"></a>
 ```go
-var MarshalFailed *errs.Error
+var MarshalFailed error
 ```
 
 MarshalFailed is the sentinel of [CodeMarshalFailed](#CodeMarshalFailed).
@@ -148,7 +148,7 @@ Code `0.3.8.1` · reason `MARSHAL_FAILED` · public "CSV encoding failed"
 
 <a name="OptionsInvalid"></a>
 ```go
-var OptionsInvalid *errs.Error
+var OptionsInvalid error
 ```
 
 OptionsInvalid is the sentinel of [CodeOptionsInvalid](#CodeOptionsInvalid).
@@ -159,7 +159,7 @@ Code `0.3.8.6` · reason `OPTIONS_INVALID` · public "CSV options are invalid"
 
 <a name="UnmarshalFailed"></a>
 ```go
-var UnmarshalFailed *errs.Error
+var UnmarshalFailed error
 ```
 
 UnmarshalFailed is the sentinel of [CodeUnmarshalFailed](#CodeUnmarshalFailed).
@@ -170,7 +170,7 @@ Code `0.3.8.2` · reason `UNMARSHAL_FAILED` · public "CSV decoding failed"
 
 <a name="ValueInvalid"></a>
 ```go
-var ValueInvalid *errs.Error
+var ValueInvalid error
 ```
 
 ValueInvalid is the sentinel of [CodeValueInvalid](#CodeValueInvalid).

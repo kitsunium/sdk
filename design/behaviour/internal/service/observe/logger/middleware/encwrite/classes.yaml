@@ -42,21 +42,21 @@ files:
   - decls:
       - aeadAlgorithm
       - keyBytes
-      - EncWriter
-      - NewEncWriter
+      - Writer
+      - New
       - deriveSubkey
-      - (*EncWriter).Write
-      - (*EncWriter).WantsAttrs
-      - (*EncWriter).sealFramed
-      - (*EncWriter).sealTo
-      - (*EncWriter).Flush
-      - (*EncWriter).Close
+      - (*Writer).Write
+      - (*Writer).WantsAttrs
+      - (*Writer).sealFramed
+      - (*Writer).sealTo
+      - (*Writer).Flush
+      - (*Writer).Close
       - stampLength
     name: encwrite.go
 functions:
-  - name: NewEncWriter
+  - name: New
     params: cfg Config
-    results: writer *EncWriter, err error
+    results: writer *Writer, err error
   - doc: |-
       deriveSubkey derives the per-sink subkey from master via HKDF-SHA256 under the
       info label and returns it as a zeroizable Key. It zeroizes both intermediate
@@ -86,7 +86,7 @@ package:
   docFile: doc.go
   importPath: github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite
   name: encwrite
-  purpose: Package encwrite — declares the Config value type consumed by NewEncWriter.
+  purpose: Package encwrite — declares the Config value type consumed by New.
 types:
   - fields:
       - doc: Sink is the downstream destination for framed sealed boxes.
@@ -126,10 +126,10 @@ types:
     methods:
       - name: Write
         params: ctx context.Context, r corelogger.RecordEvent, p []byte
-        recv: s *EncWriter
+        recv: s *Writer
         results: n int, err error
       - name: WantsAttrs
-        recv: s *EncWriter
+        recv: s *Writer
         results: bool
       - doc: |-
           sealFramed appends to dst the 4-byte length prefix and the box of p sealed
@@ -137,23 +137,23 @@ types:
           length into the prefix.
         name: sealFramed
         params: dst, p []byte
-        recv: s *EncWriter
+        recv: s *Writer
         results: framed []byte, err error
       - doc: |-
           sealTo appends the box of p to dst: through the sealer bound at
           construction, or crypto.Seal when there is none.
         name: sealTo
         params: dst, p []byte
-        recv: s *EncWriter
+        recv: s *Writer
         results: sealed []byte, err error
       - name: Flush
         params: ctx context.Context
-        recv: s *EncWriter
+        recv: s *Writer
         results: error
       - name: Close
-        recv: s *EncWriter
+        recv: s *Writer
         results: error
-    name: EncWriter
+    name: Writer
 vars:
   - doc: |-
       keyBytes is the seam through which deriveSubkey obtains a fresh copy of the

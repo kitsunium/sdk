@@ -5,6 +5,7 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -196,7 +197,10 @@ func Test_placeOf(t *testing.T) {
 	}{
 		{dir: "internal/kernel/errs", want: pkgPlace{layer: "kernel", family: familyRoot}},
 		{dir: "internal/kernel/concur/group", want: pkgPlace{layer: "kernel", family: "concur"}},
-		{dir: "internal/core/app/lock", want: pkgPlace{layer: "core", family: "app"}},
+		{dir: "internal/core/lock", want: pkgPlace{layer: "core", family: familyRoot}},
+		{dir: "internal/core/app/health", want: pkgPlace{layer: "core", family: "app"}},
+		{dir: "internal/service/schedule", want: pkgPlace{layer: "service", family: familyRoot}},
+		{dir: "pkg/v1/transition", want: pkgPlace{layer: "public", family: familyRoot}},
 		{dir: "internal/core/net", want: pkgPlace{layer: "core", family: "net"}},
 		{dir: "internal/service/observe/internal/otlp", want: pkgPlace{layer: "service", family: "observe"}},
 		{dir: "pkg/v1/errs", want: pkgPlace{layer: "public", family: familyRoot}},
@@ -224,6 +228,46 @@ func Test_dottedQuad(t *testing.T) {
 	for v, want := range tests {
 		if got := dottedQuad(v); got != want {
 			t.Fatalf("dottedQuad(%#x) = %q, want %q", v, got, want)
+		}
+	}
+}
+
+// Test_readSymbols_privateError exercises aliases that disappear when only
+// the canonical signature of a public declaration is inspected.
+func Test_readSymbols_privateError(t *testing.T) {
+	t.Parallel()
+	const common = `package public
+import kerrs "github.com/kitsunium/sdk/internal/kernel/errs"
+type hidden = kerrs.Error
+type pointer = *hidden
+type box[T any] struct{ Item T }
+`
+	for _, tc := range []struct {
+		decl   string
+		reject bool
+	}{
+		{"func F() *hidden", true},
+		{"func F(f func([]map[string]pointer))", true},
+		{"type X struct { Err box[pointer] }", true},
+		{"type X interface { Read() pointer }", true},
+		{"type X = pointer", true},
+		{"func F[T interface { pointer | int }]() {}", true},
+		{"type X[T interface { Get() *hidden }] struct{}", true},
+		{"type X struct { Next *X }", false},
+		{"type X struct { inner pointer }", false},
+		{"func F() error", false},
+		{"func F() kerrs.Code", false},
+	} {
+		_, err := readCheckedUniverse(t, []vectorPackage{
+			{Path: errsPath, Files: map[string]string{"errs.go": fakeErrs}},
+			{Path: facadeErrsPath, Files: map[string]string{"public.go": common + tc.decl}},
+		})
+		if tc.reject {
+			if err == nil || !strings.Contains(err.Error(), "private concrete error") {
+				t.Errorf("%s: want private error rejection, got %v", tc.decl, err)
+			}
+		} else if err != nil {
+			t.Errorf("%s: %v", tc.decl, err)
 		}
 	}
 }

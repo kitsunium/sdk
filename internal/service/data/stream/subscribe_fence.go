@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	corelock "github.com/kitsunium/sdk/internal/core/app/lock"
+	corelock "github.com/kitsunium/sdk/internal/core/lock"
 )
 
 // renewShare is the part of a lease's life after which it is renewed: a

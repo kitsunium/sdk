@@ -57,7 +57,7 @@ func runWriteCase(t *testing.T, in []*fakeSink, spill *fakeSink, wantErr errs.Co
 	if spill != nil {
 		cfg.Spill = spill
 	}
-	ts := tee.NewTeeSink(cfg)
+	ts := tee.New(cfg)
 	_, err := ts.Write(t.Context(), corelogger.RecordEvent{}, []byte("rec"))
 	assertWriteErr(t, err, wantErr)
 	//: the spill double must reflect whether the record was dead-lettered.
@@ -82,7 +82,7 @@ func assertWriteErr(t *testing.T, err error, want errs.Code) {
 	}
 }
 
-func Test_TeeSink_Write(t *testing.T) {
+func Test_Sink_Write(t *testing.T) {
 	t.Parallel()
 	//: table of spill semantics over the primary + spill outcomes.
 	tests := []writeCase{
@@ -120,7 +120,7 @@ func Test_TeeSink_Write(t *testing.T) {
 	}
 }
 
-// newCase drives a single NewTeeSink / fan-out delivery scenario.
+// newCase drives a single New / fan-out delivery scenario.
 type newCase struct {
 	name    string
 	payload string
@@ -130,7 +130,7 @@ func runNewCase(t *testing.T, payload string) {
 	t.Helper()
 	a := &fakeSink{}
 	b := &fakeSink{}
-	ts := tee.NewTeeSink(tee.Config{Primaries: []corelogger.Sink{a, b}})
+	ts := tee.New(tee.Config{Primaries: []corelogger.Sink{a, b}})
 	_, err := ts.Write(t.Context(), corelogger.RecordEvent{}, []byte(payload))
 	//: a successful fan-out must not error.
 	if err != nil {
@@ -142,8 +142,8 @@ func runNewCase(t *testing.T, payload string) {
 	}
 }
 
-// Test_NewTeeSink checks a record reaches every accepting primary.
-func Test_NewTeeSink(t *testing.T) {
+// Test_New checks a record reaches every accepting primary.
+func Test_New(t *testing.T) {
 	t.Parallel()
 	//: table of payloads fanned out to every primary.
 	tests := []newCase{
@@ -170,14 +170,14 @@ func runFlushCase(t *testing.T, primErr, spillErr error, wantError bool) {
 	t.Helper()
 	p := &fakeSink{flushErr: primErr}
 	s := &fakeSink{flushErr: spillErr}
-	ts := tee.NewTeeSink(tee.Config{Primaries: []corelogger.Sink{p}, Spill: s})
+	ts := tee.New(tee.Config{Primaries: []corelogger.Sink{p}, Spill: s})
 	//: the aggregated error presence must match expectation.
 	if (ts.Flush(t.Context()) != nil) != wantError {
 		t.Fatalf("Flush wantError=%v", wantError)
 	}
 }
 
-func Test_TeeSink_Flush(t *testing.T) {
+func Test_Sink_Flush(t *testing.T) {
 	t.Parallel()
 	//: table of flush aggregation scenarios.
 	tests := []lifecycleCase{
@@ -197,14 +197,14 @@ func runCloseCase(t *testing.T, primErr, spillErr error, wantError bool) {
 	t.Helper()
 	p := &fakeSink{closeErr: primErr}
 	s := &fakeSink{closeErr: spillErr}
-	ts := tee.NewTeeSink(tee.Config{Primaries: []corelogger.Sink{p}, Spill: s})
+	ts := tee.New(tee.Config{Primaries: []corelogger.Sink{p}, Spill: s})
 	//: the aggregated error presence must match expectation.
 	if (ts.Close() != nil) != wantError {
 		t.Fatalf("Close wantError=%v", wantError)
 	}
 }
 
-func Test_TeeSink_Close(t *testing.T) {
+func Test_Sink_Close(t *testing.T) {
 	t.Parallel()
 	//: table of close aggregation scenarios.
 	tests := []lifecycleCase{

@@ -415,12 +415,12 @@ func verifySignature(signingInput string, signature []byte, key *rsa.PublicKey) 
 }
 
 // checkTokenWindow refuses a window that is not one: inverted, or wider than
-// GitHub ever issues.
+// limit, the ceiling of the forge that issued it.
 //
 // The width bound is what keeps the clock-skew allowance from becoming an
 // unbounded replay window, and the inversion check has to come first — a
 // negative duration sails straight past a "greater than" comparison.
-func checkTokenWindow(issued, expires time.Time) error {
+func checkTokenWindow(issued, expires time.Time, limit time.Duration) error {
 	//: A token that expires before it was issued is not one.
 	if expires.Before(issued) {
 		//: Refuse an inverted window.
@@ -428,32 +428,49 @@ func checkTokenWindow(issued, expires time.Time) error {
 			errs.String("stage", "check_window"),
 			errs.String("condition", "expires before it was issued"))
 	}
-	//: A window wider than GitHub ever issues is either not from Actions or
-	//: is being replayed, whoever signed it.
-	if expires.Sub(issued) > maxTokenLifetime {
+	//: A window wider than the forge ever issues is either not its own or is
+	//: being replayed, whoever signed it.
+	if expires.Sub(issued) > limit {
 		//: Refuse an over-wide window.
 		return refuse(coreent.ErrCIUnverifiable,
 			errs.String("stage", "check_window"),
-			errs.String("condition", "a window wider than Actions ever issues"),
-			errs.String("limit", maxTokenLifetime.String()),
+			errs.String("condition", "a window wider than this forge may claim"),
+			errs.String("limit", limit.String()),
 			errs.String("window", expires.Sub(issued).String()))
 	}
 	//: A window of a plausible width.
 	return nil
 }
 
-// checkTiming refuses a token outside its own validity window.
+// checkTiming refuses an Actions token outside its own validity window.
 func checkTiming(claims *ActionsClaimsValue, now time.Time) error {
-	//: A token with no expiry would be valid forever; GitHub always sets one,
+	times := tokenTimes{expiresAt: claims.ExpiresAt, issuedAt: claims.IssuedAt, notBefore: claims.NotBefore}
+	//: Under GitHub's own ceiling.
+	return times.check(maxTokenLifetime, now)
+}
+
+// tokenTimes are the three NumericDate claims that bound a token, in seconds.
+type tokenTimes struct {
+	// expiresAt is `exp`.
+	expiresAt int64
+	// issuedAt is `iat`.
+	issuedAt int64
+	// notBefore is `nbf`, zero when absent.
+	notBefore int64
+}
+
+// check refuses a token outside its window, or whose window is wider than limit.
+func (t tokenTimes) check(limit time.Duration, now time.Time) error {
+	//: A token with no expiry would be valid forever; a forge always sets one,
 	//: so its absence means this is not the document we think it is.
-	if claims.ExpiresAt == 0 || claims.IssuedAt == 0 {
+	if t.expiresAt == 0 || t.issuedAt == 0 {
 		//: Refuse a token that does not bound itself.
 		return refuse(coreent.ErrCIUnverifiable,
 			errs.String("stage", "check_timing"),
 			errs.String("condition", "the token does not bound itself"))
 	}
-	expires := time.Unix(claims.ExpiresAt, 0)
-	issued := time.Unix(claims.IssuedAt, 0)
+	expires := time.Unix(t.expiresAt, 0)
+	issued := time.Unix(t.issuedAt, 0)
 	//: Past its expiry, with a small allowance for clock disagreement.
 	if now.After(expires.Add(clockSkew)) {
 		//: Refuse an expired token.
@@ -472,16 +489,40 @@ func checkTiming(claims *ActionsClaimsValue, now time.Time) error {
 			errs.String("issued_at", issued.UTC().Format(time.RFC3339)))
 	}
 	//: nbf is optional, but binding when present.
-	if claims.NotBefore != 0 && time.Unix(claims.NotBefore, 0).After(now.Add(clockSkew)) {
+	if t.notBefore != 0 && time.Unix(t.notBefore, 0).After(now.Add(clockSkew)) {
 		//: Refuse a token that is not usable yet.
 		return refuse(coreent.ErrCIUnverifiable,
 			errs.String("stage", "check_timing"),
 			errs.String("condition", "not-before is still ahead, allowance included"),
-			errs.String("not_before", time.Unix(claims.NotBefore, 0).UTC().Format(time.RFC3339)))
+			errs.String("not_before", time.Unix(t.notBefore, 0).UTC().Format(time.RFC3339)))
 	}
 	//: The window's own shape is checked last, and separately: it is a
 	//: property of the token rather than of the moment it is read at.
-	return checkTokenWindow(issued, expires)
+	return checkTokenWindow(issued, expires, limit)
+}
+
+// checkAudience refuses a token that was not minted for audience.
+func checkAudience(claimed *audienceClaim, audience string) error {
+	//: An empty expected audience would match a token carrying an empty one,
+	//: turning the check off exactly where it matters. A caller with nothing
+	//: to ask for is a programming error, not a permissive default.
+	if audience == "" {
+		//: Refuse rather than verify against nothing.
+		return refuse(coreent.ErrCIUnverifiable,
+			errs.String("stage", "check_claims"),
+			errs.String("condition", "the caller named no audience, which would match a token carrying none"))
+	}
+	//: A token minted for a cloud provider or a registry must not be
+	//: replayable here.
+	if !claimed.contains(audience) {
+		//: Refuse a token minted for something else.
+		return refuse(coreent.ErrCIUnverifiable,
+			errs.String("stage", "check_claims"),
+			errs.String("condition", "minted for another service"),
+			errs.String("want_audience", audience))
+	}
+	//: Minted for us.
+	return nil
 }
 
 // checkClaims refuses a token that is authentic but not addressed to us.
@@ -497,23 +538,11 @@ func checkClaims(claims *ActionsClaimsValue, audience string, now time.Time) err
 			errs.String("issuer", claims.Issuer),
 			errs.String("want_issuer", ActionsIssuer))
 	}
-	//: An empty expected audience would match a token carrying an empty one,
-	//: turning the check off exactly where it matters. A caller with nothing
-	//: to ask for is a programming error, not a permissive default.
-	if audience == "" {
-		//: Refuse rather than verify against nothing.
-		return refuse(coreent.ErrCIUnverifiable,
-			errs.String("stage", "check_claims"),
-			errs.String("condition", "the caller named no audience, which would match a token carrying none"))
-	}
 	//: A token minted for a cloud provider or a registry must not be
 	//: replayable here.
-	if !claims.Audience.contains(audience) {
-		//: Refuse a token minted for something else.
-		return refuse(coreent.ErrCIUnverifiable,
-			errs.String("stage", "check_claims"),
-			errs.String("condition", "minted for another service"),
-			errs.String("want_audience", audience))
+	if audienceErr := checkAudience(&claims.Audience, audience); audienceErr != nil {
+		//: Propagate the refusal.
+		return audienceErr
 	}
 	//: The subject is not parsed for ownership, but its absence means the
 	//: token is not the shape Actions produces.
@@ -536,19 +565,9 @@ func checkClaims(claims *ActionsClaimsValue, audience string, now time.Time) err
 	return checkTiming(claims, now)
 }
 
-// VerifyActionsToken authenticates a GitHub Actions OIDC token and returns what
-// it asserts.
-//
-// keys are the JWKS entries fetched from GitHub. Passing them in rather than
-// fetching here keeps this function offline and total: every refusal below is
-// a property of the token, so a test can cover them without a network, and the
-// fetch's own failure modes stay where the other network code lives.
-//
-// The order is deliberate: structure, then algorithm, then signature, then
-// claims. Nothing about the payload is trusted until the signature over it has
-// verified — reading a claim first and acting on it is how a forged token gets
-// to choose what it is checked against.
-func VerifyActionsToken(raw string, keys map[string]*rsa.PublicKey, audience string, now time.Time) (claims *ActionsClaimsValue, err error) {
+// authenticatedPayload returns a token's payload once its signature verified
+// against the key its kid selects, for whichever forge the keys belong to.
+func authenticatedPayload(raw string, keys map[string]*rsa.PublicKey) (payload []byte, err error) {
 	signingInput, header, payload, signature, splitErr := jwtSegments(raw)
 	//: A token we cannot split cannot be authenticated.
 	if splitErr != nil {
@@ -588,6 +607,29 @@ func VerifyActionsToken(raw string, keys map[string]*rsa.PublicKey, audience str
 	if sigErr := verifySignature(signingInput, signature, key); sigErr != nil {
 		//: Propagate the authentication failure.
 		return nil, sigErr
+	}
+	//: The bytes the issuer signed.
+	return payload, nil
+}
+
+// VerifyActionsToken authenticates a GitHub Actions OIDC token and returns what
+// it asserts.
+//
+// keys are the JWKS entries fetched from GitHub. Passing them in rather than
+// fetching here keeps this function offline and total: every refusal below is
+// a property of the token, so a test can cover them without a network, and the
+// fetch's own failure modes stay where the other network code lives.
+//
+// The order is deliberate: structure, then algorithm, then signature, then
+// claims. Nothing about the payload is trusted until the signature over it has
+// verified — reading a claim first and acting on it is how a forged token gets
+// to choose what it is checked against.
+func VerifyActionsToken(raw string, keys map[string]*rsa.PublicKey, audience string, now time.Time) (claims *ActionsClaimsValue, err error) {
+	payload, authErr := authenticatedPayload(raw, keys)
+	//: A forged token must not reach the claims at all.
+	if authErr != nil {
+		//: Propagate the authentication failure.
+		return nil, authErr
 	}
 
 	//: Only now is the payload worth reading.

@@ -1,0 +1,8 @@
+# run.mjs pairs measure.go with one client at a time in example.org/s02.
+# These inputs cannot be linked independently or as a package of the SDK.
+# gazelle:exclude testdata
+
+filegroup(
+    name = "client_sources",
+    srcs = glob(["testdata/**/*.go"]),
+)

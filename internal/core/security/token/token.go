@@ -26,6 +26,9 @@ const (
 	// It is a distinct Algorithm from AlgorithmEdDSA even though both use
 	// Ed25519, because the bytes that get signed are not the same bytes.
 	AlgorithmPasetoV4Public
+	// AlgorithmRS256 is JOSE "RS256": RSASSA-PKCS1-v1_5 with SHA-256
+	// (RFC 7518 §3.3), for parties that offer nothing else (ADR 0269).
+	AlgorithmRS256
 )
 
 // String reports the wire name of a — the JOSE "alg" header value for the JWS
@@ -52,6 +55,10 @@ func (a Algorithm) String() string {
 	case AlgorithmPasetoV4Public:
 		//: the PASETO header, without its trailing separator.
 		return "v4.public"
+	//: RFC 7518 §3.3.
+	case AlgorithmRS256:
+		//: the JOSE registry name.
+		return "RS256"
 	//: AlgorithmUnknown and any out-of-range value.
 	default:
 		//: a name no wire format uses, so it never equals a real header.
@@ -64,5 +71,5 @@ func (a Algorithm) String() string {
 // is refused at construction rather than at the first verification.
 func (a Algorithm) Known() bool {
 	//: the enum is contiguous; anything past the last constant is not ours.
-	return a >= AlgorithmHS256 && a <= AlgorithmPasetoV4Public
+	return a >= AlgorithmHS256 && a <= AlgorithmRS256
 }

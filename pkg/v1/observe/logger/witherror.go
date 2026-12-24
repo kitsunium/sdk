@@ -53,7 +53,8 @@ func WithError(err error) []Attr {
 	attrs := make([]Attr, 0, errorAttrCap)
 	attrs = append(attrs, String(errorCodeKey, code.String()))
 	attrs = appendReason(attrs, err)
-	attrs = appendOptional(attrs, errorPublicKey, kerrs.PublicOf(err))
+	public, _ := kerrs.PublicOf(err)
+	attrs = appendOptional(attrs, errorPublicKey, public)
 	attrs = appendTrail(attrs, kerrs.TrailOf(err))
 
 	//: hand back the fully decomposed SDK-error record.

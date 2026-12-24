@@ -50,12 +50,12 @@ packages:
             reason: FRAMING_FAILED
   - doc: |-
       Package encwrite — declares the Config value type consumed by
-      NewEncWriter. Kept in its own file per the one-exported-struct rule.
+      New. Kept in its own file per the one-exported-struct rule.
 
       Package encwrite encrypts each log record's bytes before delivery to a
       downstream sink — the transform-the-bytes middleware category (ADR 0014 D5).
 
-      EncWriter wraps a core/observe/logger.Sink. At construction it derives a per-sink
+      Writer wraps a core/observe/logger.Sink. At construction it derives a per-sink
       subkey from the configured master key via HKDF-SHA256 (crypto.Subkey), so the
       raw key never seals directly. For every record it seals the record bytes under
       that subkey with AES-256-GCM (crypto.Seal, nonce hidden in the box), then
@@ -70,20 +70,20 @@ packages:
       		_ "github.com/kitsunium/sdk/internal/service/crypto/kdf/hkdfsha256"
       	)
 
-      Package encwrite — the EncWriter decorator that seals each record's bytes
+      Package encwrite — the Writer decorator that seals each record's bytes
       under a per-sink subkey and frames the box for a downstream byte sink.
     functions:
       - doc: |-
-          NewEncWriter builds an EncWriter from cfg, deriving the per-sink subkey
+          New builds a Writer from cfg, deriving the per-sink subkey
           via HKDF-SHA256. It returns an error wrapping EncWriteSealFailed when the
           subkey cannot be derived from cfg.Key.
         in:
           - name: cfg
             type: Config
-        name: NewEncWriter
+        name: New
         out:
           - name: writer
-            type: "*EncWriter"
+            type: "*Writer"
           - name: err
             type: error
     imports:
@@ -92,7 +92,7 @@ packages:
     path: github.com/kitsunium/sdk/internal/service/observe/logger/middleware/encwrite
     types:
       - doc: |-
-          Config configures an EncWriter: the downstream sink, the master key the
+          Config configures a Writer: the downstream sink, the master key the
           per-sink subkey is derived from, and the HKDF info label that binds that
           subkey to a purpose.
         name: Config
@@ -110,7 +110,7 @@ packages:
               name: Info
               type: string
       - doc: |-
-          EncWriter seals each record's bytes under a per-sink subkey and writes the
+          Writer seals each record's bytes under a per-sink subkey and writes the
           length-prefixed sealed box to the downstream sink. Safe for concurrent use.
         methods:
           - doc: |-
@@ -154,6 +154,6 @@ packages:
             out:
               - type: bool
             recv: pointer
-        name: EncWriter
+        name: Writer
         struct:
           unexported: true

@@ -1,6 +1,6 @@
 module github.com/kitsunium/sdk/e2e
 
-go 1.27.4
+go 1.27.5
 
 replace github.com/kitsunium/sdk/third-party/db/writer/clickhouse => ../third-party/db/writer/clickhouse
 
@@ -29,6 +29,7 @@ require (
 	github.com/kitsunium/sdk/third-party/db/writer/mysql v0.1.16
 	github.com/kitsunium/sdk/third-party/db/writer/redis v0.1.16
 	github.com/kitsunium/sdk/third-party/nats v0.0.0-00010101000000-000000000000
+	github.com/kitsunium/sdk/third-party/transform v0.0.0-00010101000000-000000000000
 	github.com/moby/moby/api v1.55.0
 	github.com/nats-io/nats.go v1.55.0
 	github.com/redis/go-redis/v9 v9.22.0
@@ -134,3 +135,11 @@ replace github.com/kitsunium/sdk/pkg/v1/observe => ../pkg/v1/observe
 replace github.com/kitsunium/sdk/pkg/v1/proc => ../pkg/v1/proc
 
 replace github.com/kitsunium/sdk/pkg/v1/security => ../pkg/v1/security
+
+replace github.com/kitsunium/sdk/pkg/v1/id => ../pkg/v1/id
+
+replace github.com/kitsunium/sdk/pkg/v1/lock => ../pkg/v1/lock
+
+replace github.com/kitsunium/sdk/pkg/v1/validation => ../pkg/v1/validation
+
+replace github.com/kitsunium/sdk/third-party/transform => ../third-party/transform

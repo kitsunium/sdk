@@ -1,0 +1,19 @@
+# Derived from the code by kit design derive. DO NOT EDIT.
+apiVersion: design/behaviour/v1
+files:
+  - decls: []
+    name: doc.go
+  - decls:
+      - Schedule
+    name: schedule.go
+imports:
+  time: time
+package:
+  docFile: doc.go
+  importPath: github.com/kitsunium/sdk/internal/core/schedule
+  name: schedule
+  purpose: Package schedule defines how a calendar selects its next due instant.
+types:
+  - kind: named
+    name: Schedule
+    underlying: func(after time.Time) (next time.Time, ok bool)

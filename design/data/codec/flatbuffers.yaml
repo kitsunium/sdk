@@ -13,7 +13,7 @@ packages:
       - const:
           - doc: |-
               CodeFlatbuffersBadTarget identifies an Unmarshal call whose target is
-              neither *[]byte nor an implementation of BytesAcceptor.
+              neither *[]byte nor an implementation of BytesSetter.
             name: CodeFlatbuffersBadTarget
             value: "0x00_03_17_02"
         type: errs.Code
@@ -57,10 +57,10 @@ packages:
           - code: CodeFlatbuffersBadTarget
             doc: |-
               FlatbuffersBadTarget fires when Unmarshal cannot publish the payload
-              through the target (not *[]byte, not a BytesAcceptor).
+              through the target (not *[]byte, not a BytesSetter).
             name: FlatbuffersBadTarget
-            private: "service/data/codec/flatbuffers: Unmarshal target is not *[]byte and does not implement BytesAcceptor"
-            public: FlatBuffers codec requires a *[]byte or BytesAcceptor target
+            private: "service/data/codec/flatbuffers: Unmarshal target is not *[]byte and does not implement BytesSetter"
+            public: FlatBuffers codec requires a *[]byte or BytesSetter target
             reason: FLATBUFFERS_BAD_TARGET
           - code: CodeFlatbuffersTruncated
             doc: |-
@@ -116,10 +116,6 @@ packages:
           satisfy to hand the codec its already-encoded FlatBuffer payload. The
           returned slice MUST remain valid for the lifetime of the codec call;
           the codec performs no copy and treats the buffer as read-only.
-
-          `Provider`/`Acceptor` suffixes are registered as legitimate adapter-role
-          vocabulary in `/workspace/.ktn-linter.yaml` (per kodflow/ktn-linter#337),
-          so `KTN-INTERFACE-ERNAME` does not fire here.
         interface:
           methods:
             - name: Bytes
@@ -127,7 +123,7 @@ packages:
                 - type: "[]byte"
         name: BytesProvider
       - doc: |-
-          BytesAcceptor is the optional sink interface an Unmarshal target may
+          BytesSetter is the optional sink interface an Unmarshal target may
           satisfy to receive the decoded FlatBuffer payload. The codec passes the
           caller's data slice by reference; implementations that need ownership
           MUST copy the slice themselves.
@@ -137,7 +133,7 @@ packages:
                 - name: data
                   type: "[]byte"
               name: SetBytes
-        name: BytesAcceptor
+        name: BytesSetter
     variables:
       - blockDoc: |-
           The registered singleton. Its aliases are literals in MIMETypes and
@@ -163,7 +159,7 @@ packages:
 
       The codec is a passthrough for payloads flatc-generated code already
       encoded: Marshal takes a []byte or a [BytesProvider] and hands the bytes
-      back, Unmarshal fills a *[]byte or a [BytesAcceptor]. Reading the fields of
+      back, Unmarshal fills a *[]byte or a [BytesSetter]. Reading the fields of
       a buffer stays in the generated accessors; the codec checks only that the
       buffer is long enough to hold a root offset and short enough to be read.
 
@@ -182,7 +178,7 @@ packages:
       sentinels with errors.Is:
 
       	CodeBadType    0.3.23.1  Marshal was given neither a []byte nor a BytesProvider
-      	CodeBadTarget  0.3.23.2  Unmarshal was given neither a *[]byte nor a BytesAcceptor
+      	CodeBadTarget  0.3.23.2  Unmarshal was given neither a *[]byte nor a BytesSetter
       	CodeTruncated  0.3.23.3  the buffer is shorter than its root offset, or past 64 MiB
 
       No error message quotes the input.
@@ -198,7 +194,7 @@ packages:
             value: "0x00_03_17_01"
           - doc: |-
               CodeBadTarget is 0.3.23.2: Unmarshal was given neither a *[]byte nor a
-              BytesAcceptor.
+              BytesSetter.
             name: CodeBadTarget
             reexport: coreflatbuffers.CodeFlatbuffersBadTarget
             type: errs.Code
@@ -218,15 +214,18 @@ packages:
           - doc: BadType is the sentinel of [CodeBadType].
             name: BadType
             reexport: coreflatbuffers.FlatbuffersBadType
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: BadTarget is the sentinel of [CodeBadTarget].
             name: BadTarget
             reexport: coreflatbuffers.FlatbuffersBadTarget
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: Truncated is the sentinel of [CodeTruncated].
             name: Truncated
             reexport: coreflatbuffers.FlatbuffersTruncated
-            type: "*errs.Error"
+            type: error
+            typed: true
       - alias:
           - doc: |-
               BytesProvider is what a Marshal argument may implement to hand the codec
@@ -236,11 +235,11 @@ packages:
             target: svcflatbuffers.BytesProvider
       - alias:
           - doc: |-
-              BytesAcceptor is what an Unmarshal target may implement to receive the
+              BytesSetter is what an Unmarshal target may implement to receive the
               buffer. The slice is the caller's input, passed by reference: an
               implementation that keeps it copies it.
-            name: BytesAcceptor
-            target: svcflatbuffers.BytesAcceptor
+            name: BytesSetter
+            target: svcflatbuffers.BytesSetter
     imports:
       coreflatbuffers: github.com/kitsunium/sdk/internal/core/data/codec/flatbuffers
       errs: github.com/kitsunium/sdk/internal/kernel/errs

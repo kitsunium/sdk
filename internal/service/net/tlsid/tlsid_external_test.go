@@ -174,8 +174,9 @@ func TestLoad(t *testing.T) {
 				t.Errorf("the field annotation is %q, want %q", fieldValue(err, "field"), c.wantField)
 			}
 			//: the file's CONTENTS must never reach the error, whatever it is.
-			if strings.Contains(errs.PublicOf(err), "PRIVATE KEY") {
-				t.Errorf("the public message quotes file contents: %q", errs.PublicOf(err))
+			publicText, _ := errs.PublicOf(err)
+			if strings.Contains(publicText, "PRIVATE KEY") {
+				t.Errorf("the public message quotes file contents: %q", publicText)
 			}
 			return
 		}

@@ -82,7 +82,7 @@ Initialised with `github.com/kitsunium/sdk/internal/kernel/concur/batcher.FlushC
 
 <a name="BatcherCloseTimedOut"></a>
 ```go
-var BatcherCloseTimedOut *errs.Error
+var BatcherCloseTimedOut error
 ```
 
 BatcherCloseTimedOut is returned by Close when its context ended before the batcher's goroutine stopped — the delivery it was in has its context cancelled — or before the final batch reached the deliver function. The context's error stays reachable through errors.Is, and the field "undelivered" counts the items left behind.
@@ -93,7 +93,7 @@ Code `0.1.5.3` · reason `BATCHER_CLOSE_TIMED_OUT` · public "Batcher close time
 
 <a name="BatcherClosed"></a>
 ```go
-var BatcherClosed *errs.Error
+var BatcherClosed error
 ```
 
 BatcherClosed is returned by Add and Flush once Close has run: the batcher accepts no more items, and its ticker, if any, has been joined.
@@ -104,7 +104,7 @@ Code `0.1.5.1` · reason `BATCHER_CLOSED` · public "Batcher is closed"
 
 <a name="BatcherDeliverFailed"></a>
 ```go
-var BatcherDeliverFailed *errs.Error
+var BatcherDeliverFailed error
 ```
 
 BatcherDeliverFailed wraps the error a deliver function returned, so a caller routes on one code while the original cause stays reachable through errors.Is and errors.As.

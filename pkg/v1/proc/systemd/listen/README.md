@@ -75,7 +75,7 @@ Code `0.2.6.35`
 
 <a name="InvalidFDName"></a>
 ```go
-var InvalidFDName *errs.Error
+var InvalidFDName error
 ```
 
 InvalidFDName is returned for a descriptor name LISTEN\_FDNAMES cannot carry.

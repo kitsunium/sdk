@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	corebackoff "github.com/kitsunium/sdk/internal/core/backoff"
+
 	coreres "github.com/kitsunium/sdk/internal/core/app/resilience"
 	"github.com/kitsunium/sdk/internal/kernel/clock"
 	kerrs "github.com/kitsunium/sdk/internal/kernel/errs"
@@ -62,7 +64,7 @@ func TestRateLimiterRejectsATokenDueBeyondMaxWait(t *testing.T) {
 	if !kerrs.HasCode(err, coreres.CodeRateLimited) {
 		t.Fatalf("third call = %v, want RATE_LIMITED", err)
 	}
-	if wait, ok := svcres.RetryAfter(err); !ok || wait != 2*time.Second {
+	if wait, ok := corebackoff.RetryAfter(err); !ok || wait != 2*time.Second {
 		t.Fatalf("RetryAfter = %v, %v, want 2s behind the reservation", wait, ok)
 	}
 	manual.Advance(time.Second)

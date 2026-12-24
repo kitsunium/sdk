@@ -1369,7 +1369,7 @@ files:
       - Mermaid
       - groupNodes
       - edgeLabel
-      - writeServices
+      - servicesChart
       - fallbackBinding
       - shape
       - endpointShape
@@ -1802,10 +1802,11 @@ functions:
     params: e *EdgeMessage
     results: string
   - doc: |-
-      writeServices draws each service as a subgraph around its nodes — a
+      servicesChart draws each service as a subgraph around its nodes — a
       module's inside the module's own.
-    name: writeServices
-    params: b *strings.Builder, g *GraphMessage, services []NodeEntity, byService map[string][]NodeEntity, mid func(string) string
+    name: servicesChart
+    params: g *GraphMessage, services []NodeEntity, byService map[string][]NodeEntity, mid func(string) string
+    results: string
   - doc: fallbackBinding reports whether e is a port's binding to its own fallback.
     name: fallbackBinding
     params: g *GraphMessage, e *EdgeMessage

@@ -530,27 +530,33 @@ packages:
           - doc: MarshalFailed is the sentinel of [CodeMarshalFailed].
             name: MarshalFailed
             reexport: coremultipart.MarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnmarshalFailed is the sentinel of [CodeUnmarshalFailed].
             name: UnmarshalFailed
             reexport: coremultipart.UnmarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ValueInvalid is the sentinel of [CodeValueInvalid].
             name: ValueInvalid
             reexport: coremultipart.ValueInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: BoundaryInvalid is the sentinel of [CodeBoundaryInvalid].
             name: BoundaryInvalid
             reexport: coremultipart.BoundaryInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: LimitExceeded is the sentinel of [CodeLimitExceeded].
             name: LimitExceeded
             reexport: coremultipart.LimitExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: LimitsInvalid is the sentinel of [CodeLimitsInvalid].
             name: LimitsInvalid
             reexport: coremultipart.LimitsInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
       - alias:
           - doc: |-
               Form is the native value of the multipart/form-data Format: a whole body —

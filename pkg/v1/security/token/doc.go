@@ -64,12 +64,13 @@
 //	NewHS256Verifier(secret crypto.Key,      cfg VerifierConfig)
 //	NewES256Verifier(pub *ecdsa.PublicKey,   cfg VerifierConfig)
 //	NewEdDSAVerifier(pub ed25519.PublicKey,  cfg VerifierConfig)
+//	NewRS256Verifier(pub *rsa.PublicKey,     cfg VerifierConfig)
 //
 // The textbook attack — take the RSA or EC public key the server publishes,
 // use it as an HMAC shared secret, mint tokens with it, and let a verifier
 // that trusts the header do the rest — needs a call that hands a public key to
 // the HMAC path. Here that call does not compile: crypto.Key is a struct with
-// an unexported field, and no *ecdsa.PublicKey converts to it. Verification
+// an unexported field, and no *ecdsa.PublicKey or *rsa.PublicKey converts to it. Verification
 // then COMPARES the header against the binding and refuses a mismatch with
 // AlgorithmMismatch, before any key reaches any primitive.
 //
@@ -97,8 +98,22 @@
 // exactly the declared public key — is not a step a caller can skip by
 // decoding some other way. [NewJWKSet] assembles a set from keys already
 // parsed. A refusal carries one of the CodeJWK* codes, matchable with
-// errs.HasCode; a set is accepted whole or not at all, so one RSA member —
-// the SDK verifies nothing with RSA — refuses the document.
+// errs.HasCode; a set is accepted whole or not at all, so one member of a
+// family the SDK does not model refuses the document.
+//
+// An RSA key is accepted in its public form, from 2048 to 8192 bits, and binds
+// RS256: that is what the identity providers a relying party cannot choose for
+// publish.
+//
+// [NewRS256Issuer] signs for a recipient that accepts nothing else. A GitHub App
+// is the case: its token lives ten minutes at most, and an "iat" a minute in the
+// past absorbs a clock that is ahead.
+//
+//	app, err := token.NewRS256Issuer(privateKeyPEM, token.IssuerConfig{ // a secret.Value
+//	    Issuer:   clientID,
+//	    Lifetime: 9 * time.Minute,
+//	})
+//	jwt, err := app.Issue(token.NewClaims().WithIssuedAt(time.Now().Add(-time.Minute)))
 //
 // # What is always refused
 //

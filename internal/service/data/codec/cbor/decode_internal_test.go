@@ -44,8 +44,9 @@ func Test_decodeState_corrupt(t *testing.T) {
 		target := tc.target()
 		plan := decodePlanFor(target.Type())
 		err = plan.kind.decode(&d, target, plan)
-		if !errs.HasReason(err, "UNMARSHAL_FAILED") || !strings.Contains(errs.PrivateOf(err), "validation should have refused") {
-			t.Errorf("%s: err = %v (%s), want the corrupt-input refusal", tc.name, err, errs.PrivateOf(err))
+		private, _ := errs.PrivateOf(err)
+		if !errs.HasReason(err, "UNMARSHAL_FAILED") || !strings.Contains(private, "validation should have refused") {
+			t.Errorf("%s: err = %v (%s), want the corrupt-input refusal", tc.name, err, private)
 		}
 	}
 	for _, tc := range tests {

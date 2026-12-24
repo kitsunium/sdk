@@ -304,7 +304,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/proc/bpf.TransportUDP`.
 
 <a name="AttachFailed"></a>
 ```go
-var AttachFailed *errs.Error
+var AttachFailed error
 ```
 
 AttachFailed wraps a control group that did not take a program.
@@ -315,7 +315,7 @@ Code `0.3.107.4` · reason `ATTACH_FAILED` · public "The BPF program could not 
 
 <a name="LoadRefused"></a>
 ```go
-var LoadRefused *errs.Error
+var LoadRefused error
 ```
 
 LoadRefused wraps the kernel's refusal to create a program or a map.
@@ -326,7 +326,7 @@ Code `0.3.107.3` · reason `LOAD_REFUSED` · public "The kernel refused to load 
 
 <a name="NotLinked"></a>
 ```go
-var NotLinked *errs.Error
+var NotLinked error
 ```
 
 NotLinked refuses a call no backend can serve: the program does not import third-party/ebpf/cgroup.
@@ -337,7 +337,7 @@ Code `0.3.107.2` · reason `NOT_LINKED` · public "No BPF backend is linked into
 
 <a name="PolicyInvalid"></a>
 ```go
-var PolicyInvalid *errs.Error
+var PolicyInvalid error
 ```
 
 PolicyInvalid refuses a policy or a control-group path before anything is loaded; the fields name the rule and the field.
@@ -348,7 +348,7 @@ Code `0.3.107.1` · reason `POLICY_INVALID` · public "The BPF policy is invalid
 
 <a name="ProgramFailed"></a>
 ```go
-var ProgramFailed *errs.Error
+var ProgramFailed error
 ```
 
 ProgramFailed wraps a detach or a counter read that failed.
@@ -359,7 +359,7 @@ Code `0.3.107.5` · reason `PROGRAM_FAILED` · public "The attached BPF program 
 
 <a name="UnsupportedPlatform"></a>
 ```go
-var UnsupportedPlatform *errs.Error
+var UnsupportedPlatform error
 ```
 
 UnsupportedPlatform is the backend's answer off Linux on amd64 and arm64.

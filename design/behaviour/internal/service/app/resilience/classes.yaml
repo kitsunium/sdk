@@ -138,22 +138,6 @@ constants:
         value: "1"
     name: minAttempts
   - doc: |-
-      retryAfterField is the errs field a failure carries to say how many seconds
-      to wait before the next attempt. The OTLP sender and the guarded HTTP client
-      write the same key, each spelled in its own package; their suites pin that
-      RetryAfter reads what they write.
-    items:
-      - name: retryAfterField
-        type: string
-        value: "\"retry_after_seconds\""
-    name: retryAfterField
-  - doc: floatBits is the width strconv parses a field's rendering at.
-    items:
-      - name: floatBits
-        type: int
-        value: "64"
-    name: floatBits
-  - doc: |-
       milliPerToken is the fixed-point scale of the budget's counts: gRPC reads
       TokenRatio to three decimals, so a thousandth of a token is the unit and
       every update is one integer compare-and-swap.
@@ -177,6 +161,12 @@ constants:
         type: string
         value: "\"retrybudget\""
     name: budgetPolicy
+  - doc: retryAfterField is the delay in seconds consumed by core/backoff.
+    items:
+      - name: retryAfterField
+        type: string
+        value: "\"retry_after_seconds\""
+    name: retryAfterField
   - doc: |-
       The adaptive throttle's defaults, each the SRE book's own ("Handling
       Overload", client-side throttling): K = 2 and a two-minute history. The ten
@@ -384,12 +374,6 @@ files:
       - timedOrSystem
     name: retry.go
   - decls:
-      - retryAfterField
-      - floatBits
-      - RetryAfter
-      - secondsToDuration
-    name: retry_after.go
-  - decls:
       - milliPerToken
       - maxBudgetTokens
       - budgetPolicy
@@ -410,6 +394,9 @@ files:
   - decls:
       - RetryConfig
     name: retry_config.go
+  - decls:
+      - retryAfterField
+    name: retry_field.go
   - decls:
       - isRetryable
     name: retryable.go
@@ -581,16 +568,6 @@ functions:
     name: timedOrSystem
     params: clk clock.Timed
     results: clock.Timed
-  - name: RetryAfter
-    params: err error
-    results: time.Duration, bool
-  - doc: |-
-      secondsToDuration parses a field's rendering as a number of seconds and
-      converts it to a Duration, reporting false for anything that is not a
-      finite positive number.
-    name: secondsToDuration
-    params: rendered string
-    results: time.Duration, bool
   - name: NewRetryBudget
     params: cfg RetryBudgetConfig
     results: coreres.RetryBudget
@@ -662,8 +639,6 @@ imports:
   kerrs: github.com/kitsunium/sdk/internal/kernel/errs
   math: math
   rand: math/rand/v2
-  slices: slices
-  strconv: strconv
   sync: sync
   time: time
 package:

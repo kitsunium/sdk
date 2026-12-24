@@ -62,9 +62,9 @@ go_test(
     ],
     embed = [":client"],
     deps = [
+        "//internal/core/backoff",
         "//internal/core/net",
         "//internal/kernel/clock",
         "//internal/kernel/errs",
-        "//internal/service/app/resilience",
     ],
 )

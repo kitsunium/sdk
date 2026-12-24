@@ -1,0 +1,199 @@
+apiVersion: kit.kitsunium/design/v2
+domain: transition
+packages:
+  - doc: Package transition names transition triggers independently of any storage engine.
+    path: github.com/kitsunium/sdk/internal/core/transition
+    constants:
+      - doc: |-
+          TriggerStart is the creation of an entity: the step into its initial
+          state.
+        name: TriggerStart
+        type: Trigger
+        value: '1'
+      - doc: TriggerEvent is an event transition, fired by a caller.
+        name: TriggerEvent
+        type: Trigger
+        value: '2'
+      - doc: |-
+          TriggerDelay is a timer transition due once an entity has spent a
+          declared duration in its state.
+        name: TriggerDelay
+        type: Trigger
+        value: '3'
+      - doc: |-
+          TriggerDeadline is a timer transition due at an instant the entity
+          itself carries — a due date, an expiry.
+        name: TriggerDeadline
+        type: Trigger
+        value: '4'
+      - doc: |-
+          TriggerGuard is a transition due as soon as a condition on the entity
+          holds.
+        name: TriggerGuard
+        type: Trigger
+        value: '5'
+    functions:
+      - doc: |-
+          ParseTrigger reads a trigger's name, as String writes it. Anything else —
+          an empty name included — is refused with [TriggerUnknown], which does not
+          repeat the name.
+        in:
+          - name: name
+            type: string
+        name: ParseTrigger
+        out:
+          - type: Trigger
+          - type: error
+    imports:
+      errs: github.com/kitsunium/sdk/internal/kernel/errs
+    types:
+      - doc: |-
+          Trigger says what fired a transition. The set is closed: every transition a
+          machine can take is declared one of these ways, and a history names which.
+
+          The values are STABLE — a journal may store them as numbers, and none is
+          ever renumbered — and the zero value is not a trigger, so a step read from
+          a journal that lost the field names no trigger rather than some default.
+          String and ParseTrigger give the text form.
+        methods:
+          - doc: |-
+              String returns the trigger's name — "start", "event", "delay", "deadline"
+              or "guard" — or "" for a value outside the set, which is how a caller tells
+              a trigger from one that is not.
+            name: String
+            out:
+              - type: string
+            recv: value
+        name: Trigger
+        underlying: uint8
+    codes:
+      - const:
+          - doc: CodeTriggerUnknown identifies a name ParseTrigger does not know.
+            name: CodeTriggerUnknown
+            note: 'range: 0.2.56.0 - 0.2.56.255'
+            value: '0x00_02_38_01'
+        type: errs.Code
+    sentinels:
+      - var:
+          - code: CodeTriggerUnknown
+            doc: |-
+              TriggerUnknown refuses a name that is not one of the five triggers: a
+              journal written by something else, or damaged. The refused name is never
+              repeated — a journal is the caller's data.
+            name: TriggerUnknown
+            private: 'core/transition: a trigger is start, event, delay, deadline or guard; the name given is none of them'
+            public: That is not a state-machine trigger
+            reason: TRIGGER_UNKNOWN
+  - doc: Package transition describes a transition without a machine, timers or persistent state.
+    path: github.com/kitsunium/sdk/internal/service/transition
+    types:
+      - doc: |-
+          StepValue describes a declared change of state and the trigger that fires it.
+          The caller owns the current state and decides when to apply the change.
+        name: StepValue
+        struct:
+          fields:
+            - doc: Event is the transition's name.
+              name: Event
+              type: string
+            - doc: From is the state it leaves.
+              name: From
+              type: S
+            - doc: To is the state it enters.
+              name: To
+              type: S
+            - doc: 'Trigger says how it fires: an event, a delay, a deadline or a guard.'
+              name: Trigger
+              type: corestm.Trigger
+            - doc: Delay is After's duration; zero for every other trigger.
+              name: Delay
+              type: time.Duration
+        typeParams:
+          - constraint: comparable
+            name: S
+    imports:
+      corestm: github.com/kitsunium/sdk/internal/core/transition
+  - doc: Package transition provides typed state transitions and their trigger vocabulary.
+    path: github.com/kitsunium/sdk/pkg/v1/transition
+    imports:
+      corestm: github.com/kitsunium/sdk/internal/core/transition
+      svcstm: github.com/kitsunium/sdk/internal/service/transition
+      errs: github.com/kitsunium/sdk/internal/kernel/errs
+    facade:
+      - const:
+          - doc: 'TriggerStart is a Start: the entity entered its initial state.'
+            name: TriggerStart
+            reexport: corestm.TriggerStart
+            type: Trigger
+            typed: true
+            value: '1'
+      - const:
+          - doc: TriggerEvent is an event a caller fired.
+            name: TriggerEvent
+            reexport: corestm.TriggerEvent
+            type: Trigger
+            typed: true
+            value: '2'
+      - const:
+          - doc: TriggerDelay is a duration the entity spent in its state (Definition.After).
+            name: TriggerDelay
+            reexport: corestm.TriggerDelay
+            type: Trigger
+            typed: true
+            value: '3'
+      - const:
+          - doc: |-
+              TriggerDeadline is the arrival of an instant the entity carries
+              (Definition.At).
+            name: TriggerDeadline
+            reexport: corestm.TriggerDeadline
+            type: Trigger
+            typed: true
+            value: '4'
+      - const:
+          - doc: |-
+              TriggerGuard is a guard on the entity that held after a write
+              (Definition.When).
+            name: TriggerGuard
+            reexport: corestm.TriggerGuard
+            type: Trigger
+            typed: true
+            value: '5'
+      - const:
+          - doc: CodeTriggerUnknown identifies a name ParseTrigger does not know (0.2.56.1).
+            name: CodeTriggerUnknown
+            reexport: corestm.CodeTriggerUnknown
+            type: errs.Code
+            typed: true
+            value: '0x00_02_38_01'
+      - var:
+          - doc: TriggerUnknown refuses a trigger name outside the five.
+            name: TriggerUnknown
+            reexport: corestm.TriggerUnknown
+            type: error
+            typed: true
+      - alias:
+          - doc: |-
+              Trigger says what fired a transition: a start, an event, a delay, a
+              deadline or a guard.
+            name: Trigger
+            target: corestm.Trigger
+      - alias:
+          - doc: Step describes a declared change of state.
+            name: Step
+            target: svcstm.StepValue[S]
+            typeParams:
+              - constraint: comparable
+                name: S
+      - func:
+          doc: |-
+            ParseTrigger reads a trigger's name — "start", "event", "delay", "deadline"
+            or "guard" — as Trigger.String writes it.
+          forward: corestm.ParseTrigger
+          in:
+            - name: name
+              type: string
+          name: ParseTrigger
+          out:
+            - type: Trigger
+            - type: error

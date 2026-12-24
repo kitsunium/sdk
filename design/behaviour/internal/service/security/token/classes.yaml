@@ -215,12 +215,16 @@ constants:
         type: int
         value: "2"
       - doc: |-
-          maxSignatureLen bounds a decoded signature. The widest algorithm here
-          produces 64 octets; the slack costs nothing and the bound is what stops
-          a megabyte "signature" from being decoded before it is rejected.
+          maxSignatureLen bounds a decoded signature: the length of one under the
+          widest RSA modulus a key may have. The bound is what stops a megabyte
+          "signature" from being decoded before it is rejected.
         name: maxSignatureLen
         type: int
-        value: "256"
+        value: jwk.MaxRSAModulusBits / bitsPerOctet
+      - doc: bitsPerOctet converts a modulus size into the octets of its signature.
+        name: bitsPerOctet
+        type: int
+        value: "8"
       - doc: |-
           maxHeaderDepth bounds the JOSE header's JSON nesting. A header is a flat
           object of scalars plus at most the "crit" array.
@@ -320,6 +324,29 @@ constants:
         type: int
         value: 1 << 10
     name: pasetoV4PublicHeader
+  - grouped: true
+    items:
+      - doc: |-
+          pemPKCS1 is the PEM label of a PKCS #1 private key (RFC 8017 §A.1.2),
+          which is the form GitHub hands an application its key in.
+        name: pemPKCS1
+        type: string
+        value: "\"RSA PRIVATE KEY\""
+      - doc: "pemPKCS8 is the PEM label of an unencrypted PKCS #8 key (RFC 7468 §10)."
+        name: pemPKCS8
+        type: string
+        value: "\"PRIVATE KEY\""
+      - doc: pemBegin opens a PEM block (RFC 7468 §2).
+        name: pemBegin
+        type: string
+        value: "\"-----BEGIN \""
+      - doc: |-
+          rsaPrimes is how many primes a key has: crypto/rsa checks the consistency
+          of a key of two, and does not check one of more.
+        name: rsaPrimes
+        type: int
+        value: "2"
+    name: pemPKCS1
   - grouped: true
     items:
       - doc: |-
@@ -567,9 +594,11 @@ files:
       - (*setVerifier).tryCandidates
       - (*setVerifier).candidates
       - bindJWK
+      - asVerifyingKey
       - bindOctJWK
       - bindECJWK
       - bindOKPJWK
+      - bindRSAJWK
       - checkJWKUsage
       - impliedAlg
     name: jwkbridge.go
@@ -613,8 +642,10 @@ files:
       - NewHS256Issuer
       - NewES256Issuer
       - NewEdDSAIssuer
+      - NewRS256Issuer
       - NewHS256Verifier
       - NewES256Verifier
+      - NewRS256Verifier
       - NewEdDSAVerifier
     name: jwt.go
   - decls:
@@ -625,6 +656,7 @@ files:
       - bindSecret
       - bindP256Public
       - bindP256Private
+      - bindRSAPublic
       - bindEd25519Public
       - bindEd25519Private
     name: keys.go
@@ -669,6 +701,19 @@ files:
       - misconfigured
       - resolveClock
     name: policy.go
+  - decls:
+      - rs256Signing
+      - rs256Signing.algorithm
+      - rs256Signing.sign
+      - rs256Verifying
+      - rs256Verifying.algorithm
+      - rs256Verifying.verify
+    name: rs256.go
+  - decls:
+      - pemPKCS1
+      - bindRSAPrivate
+      - parseRSAPrivate
+    name: rsa_private.go
   - decls:
       - DefaultMaxTokenLen
       - MaxLeeway
@@ -1129,9 +1174,8 @@ functions:
       entry. Dropping it would silently widen MaxKeyCandidates: the bound counts
       the keys published under one kid, so a set whose kid names six keys — three
       of them P-384 — must still be refused as ambiguous rather than quietly
-      resolved down to three. (Not RSA: a set carrying an RSA member never exists,
-      because jwk.ParseSet refuses the whole document.) The per-token loop skips an unusable entry exactly
-      as it used to skip a bind failure.
+      resolved down to three. The per-token loop skips an unusable entry exactly as
+      it used to skip a bind failure.
     name: indexByKid
     params: set jwk.Set
     results: map[string][]boundKeyValue
@@ -1139,18 +1183,29 @@ functions:
     name: bindJWK
     params: key jwk.KeyValue
     results: binding verifyingKey, err error
+  - doc: |-
+      asVerifyingKey hands a binding to bindJWK's callers under the interface the
+      four families share. A refusal becomes a nil interface: the zero binding it
+      comes with would otherwise be a non-nil verifyingKey over a nil key.
+    name: asVerifyingKey
+    params: bound verifyingKey, refusal error
+    results: binding verifyingKey, err error
   - doc: bindOctJWK binds a symmetric JWK to HS256.
     name: bindOctJWK
     params: key jwk.KeyValue
-    results: binding verifyingKey, err error
+    results: binding hs256Binding, err error
   - doc: bindECJWK binds a P-256 JWK to ES256.
     name: bindECJWK
     params: key jwk.KeyValue
-    results: binding verifyingKey, err error
+    results: binding es256Verifying, err error
   - doc: bindOKPJWK binds an Ed25519 JWK to EdDSA.
     name: bindOKPJWK
     params: key jwk.KeyValue
-    results: binding verifyingKey, err error
+    results: binding ed25519Verifying, err error
+  - doc: bindRSAJWK binds an RSA JWK to RS256.
+    name: bindRSAJWK
+    params: key jwk.KeyValue
+    results: binding rs256Verifying, err error
   - doc: |-
       checkJWKUsage honours the key's own advisory members: "use", "key_ops" and
       "alg". They are the publisher's statement about their key, and a relying
@@ -1250,11 +1305,17 @@ functions:
   - name: NewEdDSAIssuer
     params: priv ed25519.PrivateKey, cfg IssuerConfig
     results: issuer coretoken.Issuer, err error
+  - name: NewRS256Issuer
+    params: key secret.Value, cfg IssuerConfig
+    results: issuer coretoken.Issuer, err error
   - name: NewHS256Verifier
     params: secret corecrypto.Key, cfg VerifierConfig
     results: verifier coretoken.Verifier, err error
   - name: NewES256Verifier
     params: pub *ecdsa.PublicKey, cfg VerifierConfig
+    results: verifier coretoken.Verifier, err error
+  - name: NewRS256Verifier
+    params: pub *rsa.PublicKey, cfg VerifierConfig
     results: verifier coretoken.Verifier, err error
   - name: NewEdDSAVerifier
     params: pub ed25519.PublicKey, cfg VerifierConfig
@@ -1306,6 +1367,15 @@ functions:
     name: bindP256Private
     params: priv *ecdsa.PrivateKey
     results: binding es256Signing, err error
+  - doc: |-
+      bindRSAPublic validates an RSA public key for RS256.
+
+      The bounds are the ones a published key is parsed under (jwk.FromRSAPublic
+      states them once), and the binding keeps a copy: *rsa.PublicKey is mutable,
+      and a verifier's key is not the caller's to change afterwards.
+    name: bindRSAPublic
+    params: pub *rsa.PublicKey
+    results: binding rs256Verifying, err error
   - doc: bindEd25519Public validates an Ed25519 public key for alg.
     name: bindEd25519Public
     params: pub ed25519.PublicKey, alg coretoken.Algorithm
@@ -1358,6 +1428,23 @@ functions:
     params: configured clock.Clock
     results: clock.Clock
   - doc: |-
+      bindRSAPrivate reads a PEM private key and returns the RS256 signing binding.
+
+      The key arrives in a secret.Value and leaves in the binding: at no point does
+      the caller hold an *rsa.PrivateKey, which prints its own exponent. The errors
+      of encoding/pem and crypto/x509 are dropped, not wrapped, so no byte of the
+      input reaches one of this package's.
+    name: bindRSAPrivate
+    params: key secret.Value
+    results: binding rs256Signing, err error
+  - doc: |-
+      parseRSAPrivate reads the DER of a labelled block. crypto/x509 checks that the
+      primes, the exponents and the modulus are one key when there are two primes;
+      the caller refuses any other number of them.
+    name: parseRSAPrivate
+    params: block *pem.Block
+    results: key *rsa.PrivateKey, ok bool
+  - doc: |-
       validateIssuerConfig refuses an IssuerConfig that cannot be honoured, before
       it becomes an issuer whose every call fails (ADR 0031).
     name: validateIssuerConfig
@@ -1388,6 +1475,7 @@ imports:
   clock: github.com/kitsunium/sdk/internal/kernel/clock
   corecrypto: github.com/kitsunium/sdk/internal/core/crypto
   coretoken: github.com/kitsunium/sdk/internal/core/security/token
+  crypto: crypto
   ecdsa: crypto/ecdsa
   ed25519: crypto/ed25519
   ed25519sig: github.com/kitsunium/sdk/internal/service/crypto/sign/ed25519sig
@@ -1398,7 +1486,10 @@ imports:
   jsonenc: github.com/kitsunium/sdk/internal/kernel/jsonenc
   jwk: github.com/kitsunium/sdk/internal/service/crypto/key/jwk
   math: math
+  pem: encoding/pem
   rand: crypto/rand
+  rsa: crypto/rsa
+  secret: github.com/kitsunium/sdk/internal/core/security/secret
   sha256: crypto/sha256
   slices: slices
   strconv: strconv
@@ -1426,19 +1517,9 @@ types:
       - doc: |-
           usable reports whether bindJWK accepted this member.
 
-          It is a BOOLEAN and not a nil check on binding, and that is load-bearing:
-          bindJWK's refusals do not all arrive as a nil interface. bindECJWK ends
-          in `return bindP256Public(public)`, whose first result is the VALUE type
-          es256Verifying, so a refusal there reaches this struct as a NON-nil
-          verifyingKey wrapping a zero es256Verifying — whose verify would
-          dereference a nil *ecdsa.PublicKey. bindOctJWK and bindOKPJWK have the
-          same shape through hs256Binding and ed25519Verifying.
-
-          Those three inner refusals are unreachable today, because jwk validates
-          length, curve and point before any of them can fire — this field is
-          defence against an edit that makes one reachable, not a fix for a panic
-          anything can currently produce. TestABindRefusalIsNotANilInterface pins
-          the shape so the claim stays checkable.
+          A refused member keeps its place, because the bound on the candidates of
+          one kid counts what the publisher listed. Its binding is a nil interface:
+          asVerifyingKey sees to it, and TestABindRefusalIsANilInterface pins it.
         name: usable
         type: bool
     kind: struct
@@ -2501,6 +2582,46 @@ types:
         results: error
     name: policyValue
   - doc: |-
+      rs256Signing is RSASSA-PKCS1-v1_5 signing with SHA-256, for a recipient that
+      accepts nothing else (ADR 0269).
+    fields:
+      - doc: |-
+          key is the private key, parsed and bounded at construction. It has no
+          other reference: nobody can change or print it.
+        name: key
+        type: "*rsa.PrivateKey"
+    kind: struct
+    methods:
+      - doc: algorithm reports RS256.
+        name: algorithm
+        recv: rs256Signing
+        results: coretoken.Algorithm
+      - doc: sign hashes input with SHA-256 and emits a signature as long as the modulus.
+        name: sign
+        params: input []byte
+        recv: b rs256Signing
+        results: sig []byte, err error
+    name: rs256Signing
+  - doc: rs256Verifying is RSASSA-PKCS1-v1_5 verification with SHA-256.
+    fields:
+      - doc: |-
+          key is the public key; its modulus and exponent are bounded at
+          construction.
+        name: key
+        type: "*rsa.PublicKey"
+    kind: struct
+    methods:
+      - doc: algorithm reports RS256.
+        name: algorithm
+        recv: rs256Verifying
+        results: coretoken.Algorithm
+      - doc: verify reports whether sig is a valid RS256 signature over input.
+        name: verify
+        params: input, sig []byte
+        recv: b rs256Verifying
+        results: bool
+    name: rs256Verifying
+  - doc: |-
       claimFacts is what the policy judges, whichever reader produced it: the
       three instants, and whether the issuer and the audience matched what the
       recipient configured.
@@ -2649,6 +2770,9 @@ vars:
       - name: _
         type: verifyingKey
         value: es256Verifying{}
+      - name: _
+        type: verifyingKey
+        value: rs256Verifying{}
       - name: _
         type: signingKey
         value: ed25519Signing{}

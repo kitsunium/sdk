@@ -1,0 +1,31 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+package(default_visibility = ["//visibility:public"])
+
+go_library(
+    name = "backoff",
+    srcs = [
+        "doc.go",
+        "gen_facade.go",
+    ],
+    importpath = "github.com/kitsunium/sdk/pkg/v1/backoff",
+    deps = [
+        "//internal/core/backoff",
+        "//internal/kernel/backoff",
+    ],
+)
+
+alias(
+    name = "go_default_library",
+    actual = ":backoff",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "backoff_test",
+    srcs = ["gen_api_test.go"],
+    deps = [
+        ":backoff",
+        "//internal/kernel/backoff",
+    ],
+)

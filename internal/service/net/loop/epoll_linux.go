@@ -143,8 +143,7 @@ func startEpoll(g *Group, cfg *Config) error {
 		}
 		runner.loops = append(runner.loops, el)
 		g.loops = append(g.loops, lp)
-		runner.wg.Add(1)
-		go el.run(&runner.wg, ready)
+		runner.wg.Go(func() { el.run(ready) })
 	}
 	var first error
 	//: every loop says whether it came up.
@@ -343,8 +342,7 @@ func (el *epollLoop) disarmListeners() {
 }
 
 // run is the loop's thread.
-func (el *epollLoop) run(wg *sync.WaitGroup, ready chan<- error) {
-	defer wg.Done()
+func (el *epollLoop) run(ready chan<- error) {
 	runtime.LockOSThread()
 	el.tid = syscall.Gettid()
 	el.lp.threadOK = threadCheck(el.tid)

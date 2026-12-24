@@ -79,8 +79,8 @@ func TestDecoder_stream(t *testing.T) {
 			if err != io.EOF {
 				t.Fatalf("%s: end = %v, want io.EOF unwrapped", tc.name, err)
 			}
-		} else if !errs.HasReason(err, "UNMARSHAL_FAILED") || !strings.Contains(errs.PrivateOf(err), tc.wantErr) {
-			t.Fatalf("%s: end = %v (%s), want %q", tc.name, err, errs.PrivateOf(err), tc.wantErr)
+		} else if private, _ := errs.PrivateOf(err); !errs.HasReason(err, "UNMARSHAL_FAILED") || !strings.Contains(private, tc.wantErr) {
+			t.Fatalf("%s: end = %v (%s), want %q", tc.name, err, private, tc.wantErr)
 		}
 		if tc.cause != nil && !errors.Is(err, tc.cause) {
 			t.Errorf("%s: the cause %v is not in the chain of %v", tc.name, tc.cause, err)

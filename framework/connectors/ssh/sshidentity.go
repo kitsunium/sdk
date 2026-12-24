@@ -8,7 +8,7 @@ import (
 	"github.com/kitsunium/sdk/framework/entitlement"
 )
 
-// SSHIdentity proves a machine's identity from the ssh key material already in
+// Identity proves a machine's identity from the ssh key material already in
 // a user's key directory.
 //
 // It is a module of its own, framework/connectors/ssh, because
@@ -23,33 +23,33 @@ import (
 // already protects. A file this package invented would need a lifecycle — where
 // it lives, who may read it, what happens on rotation — that the user's own key
 // directory already has.
-type SSHIdentity struct {
+type Identity struct {
 	// dir is the key directory, conventionally ~/.ssh.
 	dir string
 }
 
-// NewSSHIdentity returns an Identity reading from dir. An empty dir resolves to
+// NewIdentity returns an Identity reading from dir. An empty dir resolves to
 // the user's conventional key directory.
-func NewSSHIdentity(dir string) *SSHIdentity {
+func NewIdentity(dir string) *Identity {
 	//: an unset directory means "wherever this user's keys normally live".
 	if dir == "" {
 		dir = DefaultSSHDir()
 	}
 
 	//: the identity the verifier will question.
-	return &SSHIdentity{dir: dir}
+	return &Identity{dir: dir}
 }
 
 // Discover returns the subject this machine is enrolled as, refusing rather
 // than choosing when several identities are present.
-func (s *SSHIdentity) Discover() (subject string, err error) {
+func (s *Identity) Discover() (subject string, err error) {
 	//: delegate to the directory scan, which owns the naming convention.
 	return DiscoverSubject(s.dir)
 }
 
 // Fingerprint returns the published fingerprint of the subject's public half,
 // in the spelling the roster uses.
-func (s *SSHIdentity) Fingerprint(subject string) (fingerprint string, err error) {
+func (s *Identity) Fingerprint(subject string) (fingerprint string, err error) {
 	pub, loadErr := LoadPublicKey(s.dir, subject)
 	//: A subject with no readable published half has no fingerprint.
 	if loadErr != nil {
@@ -71,7 +71,7 @@ func (s *SSHIdentity) Fingerprint(subject string) (fingerprint string, err error
 // ProvePossessionFor is the stronger one and is what the framework's engine
 // reaches for; this method stays because the port is frozen at three methods
 // and a caller holding a entitlement.Identity must keep working.
-func (s *SSHIdentity) ProvePossession(subject string) error {
+func (s *Identity) ProvePossession(subject string) error {
 	pub, loadErr := LoadPublicKey(s.dir, subject)
 	//: The positive branch first, because cmp.Or is not usable on this pair:
 	//: it evaluates both arguments, so a failed load would still reach answer
@@ -102,7 +102,7 @@ func (s *SSHIdentity) ProvePossession(subject string) error {
 // compares the identical rendering to the identical value. A refusal is
 // ErrKeyMismatch — "a local key that does not match the published fingerprint",
 // which is exactly what happened — so the taxonomy does not grow by one entry.
-func (s *SSHIdentity) ProvePossessionFor(subject, authorised string) error {
+func (s *Identity) ProvePossessionFor(subject, authorised string) error {
 	pub, loadErr := LoadPublicKey(s.dir, subject)
 	//: Without the published half there is nothing to prove possession OF, and
 	//: absence must not be reported as the wrong key: one sends an operator to
@@ -133,7 +133,7 @@ func (s *SSHIdentity) ProvePossessionFor(subject, authorised string) error {
 // Shared by both proof methods rather than copied into each, because the
 // challenge is the part that must not differ between them: the bound method adds
 // a comparison BEFORE the proof and changes nothing about the proof itself.
-func (s *SSHIdentity) answer(subject string, pub ssh.PublicKey) error {
+func (s *Identity) answer(subject string, pub ssh.PublicKey) error {
 	//: cmp.Or is not usable here: it evaluates both arguments, so a failed
 	//: load would still reach ProvePossession with a nil signer.
 	signer, signerErr := SignerFromFile(s.dir, subject)

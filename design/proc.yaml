@@ -5443,8 +5443,6 @@ packages:
             type: Capability
         name: MustSupport
         variadic: true
-    imports:
-      kernelerrs: github.com/kitsunium/sdk/internal/kernel/errs
     path: github.com/kitsunium/sdk/pkg/v1/proc
     types:
       - doc: |-
@@ -5465,7 +5463,7 @@ packages:
           UnsupportedPlatform is the central sentinel a missing capability surfaces. A
           recover() of a [MustSupport] panic yields an error carrying this error's code.
         name: UnsupportedPlatform
-        type: "*kernelerrs.Error"
+        type: error
   - doc: |-
       Package buildinfo is what the running binary was built from: the toolchain,
       the main package, the main module with its version-control stamp, and every
@@ -6760,7 +6758,8 @@ packages:
               protocol, which such a key would override. errors.Is matches it.
             name: ReservedEnv
             reexport: coreproc.ReservedEnv
-            type: "*errs.Error"
+            type: error
+            typed: true
       - const:
           - doc: CodePIDFileRefused is the code of PIDFileRefused.
             name: CodePIDFileRefused
@@ -6786,19 +6785,22 @@ packages:
               safely: relative, a symbolic link, not regular, or not one PID.
             name: PIDFileRefused
             reexport: coreproc.PIDFileRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               AdoptionRefused is returned by Attach and AttachPIDFile for a process they
               may not adopt.
             name: AdoptionRefused
             reexport: coreproc.AdoptionRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               StatusUnknown is what an attached process's Wait returns once it has ended:
               its exit status is not this process's to read.
             name: StatusUnknown
             reexport: coreproc.StatusUnknown
-            type: "*errs.Error"
+            type: error
+            typed: true
       - alias:
           - doc: |-
               Sandbox is the isolation a child is spawned under (Spec.Sandbox): namespaces,
@@ -7095,14 +7097,16 @@ packages:
               child before its program ran; the step and errno fields say which and why.
             name: SandboxFailed
             reexport: coreproc.SandboxFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               SandboxUnavailable is returned by Start, before any fork, for a part of
               Spec.Sandbox the running kernel lacks, and by LandlockABI without Landlock;
               the feature field names it.
             name: SandboxUnavailable
             reexport: coreproc.SandboxUnavailable
-            type: "*errs.Error"
+            type: error
+            typed: true
     functions:
       - doc: |-
           MustStart is like [Start] but panics with the typed error when the spawn fails
@@ -7208,19 +7212,22 @@ packages:
               than the benign ECHILD ("no children") condition.
             name: ReapFailed
             reexport: coreproc.ReapFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               SubreaperFailed is returned by [SetChildSubreaper] when
               prctl(PR_SET_CHILD_SUBREAPER) fails to arm subreaper mode.
             name: SubreaperFailed
             reexport: coreproc.SubreaperFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: |-
               UnsupportedPlatform is returned by [SetChildSubreaper] on platforms
               without a prctl(PR_SET_CHILD_SUBREAPER) equivalent (e.g. Windows).
             name: UnsupportedPlatform
             reexport: coreproc.UnsupportedPlatform
-            type: "*errs.Error"
+            type: error
+            typed: true
       - func:
           doc: |-
             WithOnReap registers fn as a post-sweep observer receiving the number of
@@ -7283,7 +7290,6 @@ packages:
             - type: bool
     imports:
       coreproc: github.com/kitsunium/sdk/internal/core/proc
-      errs: github.com/kitsunium/sdk/internal/kernel/errs
       svc: github.com/kitsunium/sdk/internal/service/proc/reaper
     path: github.com/kitsunium/sdk/pkg/v1/proc/reaper
   - doc: |-
@@ -7851,7 +7857,8 @@ packages:
               InvalidFDName is returned for a descriptor name LISTEN_FDNAMES cannot carry.
             name: InvalidFDName
             reexport: coreproc.InvalidFDName
-            type: "*errs.Error"
+            type: error
+            typed: true
     imports:
       coreproc: github.com/kitsunium/sdk/internal/core/proc
       errs: github.com/kitsunium/sdk/internal/kernel/errs

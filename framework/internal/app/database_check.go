@@ -236,7 +236,8 @@ func (a *App) urlProblem(d *database, at *model.Source) *model.Diagnostic {
 	case errors.Is(err, secret.NotFound):
 		p = diagnosticOf("error", "", at, say("database.url-missing", "database", d.name, "variable", variable, "app", a.name, "secret", d.urlSecret()))
 	case err != nil:
-		p = diagnosticOf("error", "", at, say("database.url-unreadable", "database", d.name, "detail", errs.PublicOf(err)))
+		public, _ := errs.PublicOf(err)
+		p = diagnosticOf("error", "", at, say("database.url-unreadable", "database", d.name, "detail", public))
 	default:
 		refused := a.urlRefusal(d, u, variable)
 		if refused.empty() {

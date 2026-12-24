@@ -186,7 +186,7 @@ type multiWriter struct {
 // newMultiWriter builds a batched sink over pc. It fails on a socket that is
 // neither IPv4 nor IPv6 UDP — a Unix datagram socket has no GSO, and its peer
 // no sockaddr this sink writes —, which the caller serves with portableSink.
-func newMultiWriter(pc stdnet.PacketConn, sc rawConnProvider, counters *datagramCounters, onGSOOff func()) (*multiWriter, error) {
+func newMultiWriter(pc stdnet.PacketConn, sc syscall.Conn, counters *datagramCounters, onGSOOff func()) (*multiWriter, error) {
 	raw, rerr := sc.SyscallConn()
 	//: without the raw descriptor there is nothing to batch on.
 	if rerr != nil {

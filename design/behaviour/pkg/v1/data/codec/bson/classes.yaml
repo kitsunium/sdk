@@ -44,18 +44,23 @@ vars:
     items:
       - doc: MarshalFailed marks a value Marshal or Append cannot encode.
         name: MarshalFailed
+        type: error
         value: corebson.MarshalFailed
       - doc: UnmarshalFailed marks input Unmarshal refuses.
         name: UnmarshalFailed
+        type: error
         value: corebson.UnmarshalFailed
       - doc: SizeExceeded marks an Unmarshal input past 10 MiB.
         name: SizeExceeded
+        type: error
         value: corebson.SizeExceeded
       - doc: DepthExceeded marks nesting past 100 levels.
         name: DepthExceeded
+        type: error
         value: corebson.DepthExceeded
       - doc: ValueInvalid marks a value type's constructor or parser refusing its input.
         name: ValueInvalid
+        type: error
         value: corebson.ValueInvalid
       - doc: NilObjectID is the zero ObjectID.
         name: NilObjectID

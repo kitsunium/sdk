@@ -226,7 +226,9 @@ func TestADocumentTheTypeNoLongerFits(t *testing.T) {
 	must(t, older.Close())
 	_, openErr := docstore.Open(docstore.Config[readAs]{Key: func(v readAs) string { return v.ID }, FS: fsys, Path: "shop/items.json"})
 	requireCode(t, openErr, coredocstore.CodeDocumentUndecodable, "an open over a document the type no longer fits")
-	if quotes(errs.PublicOf(openErr)+errs.PrivateOf(openErr)+openErr.Error()+fieldsText(openErr), "s3cr3t-quantity") {
+	private, _ := errs.PrivateOf(openErr)
+	public, _ := errs.PublicOf(openErr)
+	if quotes(public+private+openErr.Error()+fieldsText(openErr), "s3cr3t-quantity") {
 		t.Fatalf("the refusal quotes the stored value: %v %v", openErr, errs.FieldsOf(openErr))
 	}
 }

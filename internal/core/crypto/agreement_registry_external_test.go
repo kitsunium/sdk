@@ -280,7 +280,7 @@ func TestAgreementSharedRelabelsSchemeError(t *testing.T) {
 			"scheme Public does not leak",
 			func(t *testing.T) {
 				//: the boundary Public is the facade's withheld message.
-				if pub := errs.PublicOf(err); pub != "Key agreement failed to derive a shared secret" {
+				if pub, _ := errs.PublicOf(err); pub != "Key agreement failed to derive a shared secret" {
 					t.Errorf("AgreementShared leaked scheme Public %q", pub)
 				}
 			},
@@ -289,7 +289,7 @@ func TestAgreementSharedRelabelsSchemeError(t *testing.T) {
 			"scheme Private does not leak",
 			func(t *testing.T) {
 				//: the scheme's diagnostic Private must never surface.
-				if priv := errs.PrivateOf(err); priv == "scheme-leaked private detail with key=0xdeadbeef" {
+				if priv, _ := errs.PrivateOf(err); priv == "scheme-leaked private detail with key=0xdeadbeef" {
 					t.Errorf("AgreementShared leaked scheme Private %q", priv)
 				}
 			},

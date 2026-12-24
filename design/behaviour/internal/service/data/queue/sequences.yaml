@@ -7485,8 +7485,11 @@ sequences:
           do:
             - return: "causeValue{reason: reasonUnreported}"
           when: cause == nil
+      - bind: public, _
+        eval: kerrs.PublicOf(cause)
+        to: kerrs
       - bind: described
-        eval: "causeValue{public: kerrs.PublicOf(cause)}"
+        eval: "causeValue{public: public}"
       - bind: reason, named
         eval: kerrs.ReasonOf(cause)
         to: kerrs

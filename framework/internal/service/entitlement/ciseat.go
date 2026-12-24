@@ -9,6 +9,45 @@ import (
 	coreent "github.com/kitsunium/sdk/framework/internal/core/entitlement"
 )
 
+// ciProvider names which forge could prove this run.
+type ciProvider uint8
+
+const (
+	// ciNone is a process no forge offers a token to.
+	ciNone ciProvider = iota
+	// ciGitHub is a GitHub Actions run granted `id-token: write`.
+	ciGitHub
+	// ciGitLab is a GitLab job that declares the token the product names.
+	ciGitLab
+)
+
+// ciProof is what a verified CI token established, whichever forge signed it.
+type ciProof struct {
+	// account is the roster's entitlement key.
+	account coreent.CIAccountValue
+	// subject names the run in the grant, after "ci:".
+	subject string
+	// expiresAt is the token's own expiry, which the grant may not outlive.
+	expiresAt time.Time
+}
+
+// provider reports which forge this process could be proven by. Like InCI it is
+// no proof: anyone can set a variable.
+func (s *Service) provider() ciProvider {
+	//: GitHub Actions first, so adding GitLab changes nothing there.
+	if InCI() {
+		//: Both runner variables are present.
+		return ciGitHub
+	}
+	//: The variable the product names, when it names one.
+	if s.gitLabToken() != "" {
+		//: A GitLab job that declares its token.
+		return ciGitLab
+	}
+	//: A laptop, or a job that declares nothing.
+	return ciNone
+}
+
 // ciSeat authorises a proven CI run, or explains why it cannot.
 //
 // Every failure is silent to the caller by design: not being in CI, not having
@@ -16,12 +55,13 @@ import (
 // answers next. Only a device failure is ever reported to a human, because
 // only a device failure is something they can act on.
 func (s *Service) ciSeat(roster *coreent.RosterValue, now time.Time) (grant coreent.GrantValue, err error) {
-	//: Nothing to try outside Actions, and no reason to fetch a key set.
-	if !InCI() {
+	provider := s.provider()
+	//: Nothing to try outside CI, and no reason to fetch a key set.
+	if provider == ciNone {
 		//: Report it as unprovable; the caller falls through.
 		return coreent.GrantValue{}, refuse(coreent.ErrCIUnverifiable,
 			errs.String("stage", "ci_seat"),
-			errs.String("condition", "neither runner token variable is set"))
+			errs.String("condition", "no forge offered this process a token"))
 	}
 	//: A roster with no CI block entitles nobody, so the round trips below
 	//: would be spent to reach a refusal that is already known.
@@ -32,27 +72,21 @@ func (s *Service) ciSeat(roster *coreent.RosterValue, now time.Time) (grant core
 			errs.String("condition", "the roster carries no CI block at all"))
 	}
 
-	keys, keysErr := s.publishedJWKS()
-	//: A key set we cannot obtain leaves the token unverifiable. Refusing is
-	//: the only safe direction: granting a seat because the check could not
-	//: run would make blocking one endpoint an entitlement.
-	if keysErr != nil {
-		//: Propagate the unverifiable case.
-		return coreent.GrantValue{}, keysErr
+	prove := s.githubProof
+	//: The two forges differ in how a run is proven and in nothing after it.
+	if provider == ciGitLab {
+		prove = s.gitLabProof
 	}
-
-	claims, verifyErr := VerifyCI(s.bearerFetch, keys, roster, s.product.audience(), now)
-	//: Propagate whatever refused: unverifiable token, or an account the
+	proof, proofErr := prove(roster, now)
+	//: Propagate whatever refused: an unverifiable token, or an account the
 	//: roster does not cover.
-	if verifyErr != nil {
+	if proofErr != nil {
 		//: Report the refusal.
-		return coreent.GrantValue{}, verifyErr
+		return coreent.GrantValue{}, proofErr
 	}
 
-	entitlement, entitlementErr := roster.CIEntitlementFor(claims.RepositoryOwnerID, now)
-	//: VerifyCI already established this, so a failure here would mean the
-	//: roster changed underfoot between two reads of the same value. Refuse
-	//: rather than grant a seat whose deadline could not be computed.
+	entitlement, entitlementErr := roster.CIEntitlementFor(proof.account.Key(), now)
+	//: Authentic is not entitled: the roster decides which accounts are.
 	if entitlementErr != nil {
 		//: Propagate the refusal.
 		return coreent.GrantValue{}, entitlementErr
@@ -62,14 +96,13 @@ func (s *Service) ciSeat(roster *coreent.RosterValue, now time.Time) (grant core
 	//:
 	//: THREE bounds and not two. The roster's window and the account's term are
 	//: the two a device grant rests on; a CI seat rests on a third document, the
-	//: Actions token, and core/grant.go's invariant is that "a grant may not
+	//: CI token, and core/grant.go's invariant is that "a grant may not
 	//: outlive the document that authorised it". It did: the token is minted for
-	//: at most maxTokenLifetime and the seat outlived it by up to a day, so an
+	//: at most its forge's ceiling and the seat outlived it by up to a day, so an
 	//: exfiltrated token bought a grant lasting far longer than the token. The
 	//: claim is taken as written, with no clockSkew added — checkTiming allows
 	//: skew to ADMIT a token, which is permissive and correct there, while the
 	//: same allowance on a BOUND would extend the grant past the proof.
-	tokenExpiry := time.Unix(claims.ExpiresAt, 0)
 	//: A grant that is expired the instant it is returned is not an answer.
 	//:
 	//: checkTiming admits a token until exp + clockSkew, which is permissive
@@ -91,19 +124,46 @@ func (s *Service) ciSeat(roster *coreent.RosterValue, now time.Time) (grant core
 	//: that every consumer would then try to use. My own row for this read
 	//: "expired at this very instant" and planted -1s, which is not the
 	//: instant; the tokenWindow: 0 row below is.
-	if !tokenExpiry.After(now) {
+	if !proof.expiresAt.After(now) {
 		//: Named as the token's problem, not the roster's or the account's.
 		return coreent.GrantValue{}, refuse(coreent.ErrCIUnverifiable,
 			errs.String("stage", "ci_seat"),
-			errs.String("condition", "the Actions token expired before this verification, so any grant built on it would be expired the instant it was returned"),
-			errs.String("token_exp", tokenExpiry.UTC().Format(time.RFC3339)),
+			errs.String("condition", "the CI token expired before this verification, so any grant built on it would be expired the instant it was returned"),
+			errs.String("token_exp", proof.expiresAt.UTC().Format(time.RFC3339)),
 			errs.String("now", now.UTC().Format(time.RFC3339)))
 	}
 
 	return coreent.GrantValue{
-		Subject:    "ci:" + claims.Repository,
+		Subject:    "ci:" + proof.subject,
 		VerifiedAt: now,
-		NotAfter:   coreent.GrantDeadline(now, roster.ExpiresAt, entitlement.ExpiresAt, tokenExpiry),
+		NotAfter:   coreent.GrantDeadline(now, roster.ExpiresAt, entitlement.ExpiresAt, proof.expiresAt),
+		CI:         proof.account,
+	}, nil
+}
+
+// githubProof mints and verifies this run's GitHub Actions token.
+func (s *Service) githubProof(roster *coreent.RosterValue, now time.Time) (proof ciProof, err error) {
+	keys, keysErr := s.publishedJWKS()
+	//: A key set we cannot obtain leaves the token unverifiable. Refusing is
+	//: the only safe direction: granting a seat because the check could not
+	//: run would make blocking one endpoint an entitlement.
+	if keysErr != nil {
+		//: Propagate the unverifiable case.
+		return ciProof{}, keysErr
+	}
+
+	claims, verifyErr := VerifyCI(s.bearerFetch, keys, roster, s.product.audience(), now)
+	//: Propagate whatever refused: unverifiable token, or an account the
+	//: roster does not cover.
+	if verifyErr != nil {
+		//: Report the refusal.
+		return ciProof{}, verifyErr
+	}
+	//: The repository names the run; the owner's id is what is entitled.
+	return ciProof{
+		account:   githubAccount(claims),
+		subject:   claims.Repository,
+		expiresAt: time.Unix(claims.ExpiresAt, 0),
 	}, nil
 }
 
@@ -154,7 +214,14 @@ func (s *Service) ciSeat(roster *coreent.RosterValue, now time.Time) (grant core
 // "cannot reach the licence roster" and sent its operator to check a network
 // path that was working. The cause is kept as a FIELD and the chain stops here.
 func (s *Service) publishedJWKS() (keys map[string]*rsa.PublicKey, err error) {
-	raw, fetchErr := s.fetch(ActionsJWKSURL)
+	//: One fixed address, through the roster's client.
+	return s.publishedKeys(s.client, ActionsJWKSURL)
+}
+
+// publishedKeys fetches a forge's key set from url, reporting an outage as a CI
+// failure and never as a roster one — publishedJWKS says why.
+func (s *Service) publishedKeys(client Getter, url string) (keys map[string]*rsa.PublicKey, err error) {
+	raw, fetchErr := fetchWith(client, url)
 	//: Unreachable keys mean the token cannot be checked at all.
 	if fetchErr != nil {
 		//: Report it as unverifiable rather than as a refusal, and as a CI
@@ -179,13 +246,13 @@ func (s *Service) publishedJWKS() (keys map[string]*rsa.PublicKey, err error) {
 // ciRefusalIsFinal reports whether a ciSeat failure must be REPORTED rather
 // than fallen through.
 //
-// Inside GitHub Actions it is final by DEFAULT, which is the inversion this
+// Inside a CI run it is final by DEFAULT, which is the inversion this
 // function carries. Falling through used to be unconditional: a runner that
 // also held a device key could use it, so a single copied key bought unlimited
 // CI without any CI entitlement. For a scheme whose whole point is to meter CI,
 // that is the hole, and it was open by construction rather than by oversight.
 //
-// Two conditions still gate it, both load-bearing. InCI, because a laptop never
+// Two conditions still gate it, both load-bearing. inCI, because a laptop never
 // had a seat to prove and refusing one would be a far worse defect than the
 // hole being closed. And the roster's CIRelaxed, because a self-hosted runner
 // legitimately carrying a device key is a real deployment the vendor may want
@@ -200,7 +267,7 @@ func (s *Service) publishedJWKS() (keys map[string]*rsa.PublicKey, err error) {
 // than a malformed value, it fails loudly with an error naming the account, and
 // one re-signature undoes it. It is also the deployment step that has to happen
 // before the next release ships.
-func ciRefusalIsFinal(roster *coreent.RosterValue) bool {
+func ciRefusalIsFinal(roster *coreent.RosterValue, inCI bool) bool {
 	//: A nil roster cannot have relaxed anything, and this path must never do
 	//: worse than fall back to the device check — taking the process down over
 	//: a CI seat is very much worse.
@@ -209,7 +276,7 @@ func ciRefusalIsFinal(roster *coreent.RosterValue) bool {
 		return false
 	}
 	//: Strict wherever a seat was provable, unless the vendor said otherwise.
-	return InCI() && !roster.CIRelaxed
+	return inCI && !roster.CIRelaxed
 }
 
 // ciContext annotates a device refusal with the CI failure that preceded it.
@@ -247,11 +314,11 @@ func ciRefusalIsFinal(roster *coreent.RosterValue) bool {
 // refusals that have no table entry. Making an advice table CI-aware is a
 // change to that table, not to this function.
 //
-// Outside Actions there is nothing to add: the seat was never attempted, and
-// "not running in GitHub Actions" is noise on a laptop.
-func ciContext(deviceErr, ciErr error) error {
+// Outside CI there is nothing to add: the seat was never attempted, and "not
+// running in CI" is noise on a laptop.
+func ciContext(deviceErr, ciErr error, inCI bool) error {
 	//: Nothing to annotate, or nobody to annotate it for.
-	if ciErr == nil || !InCI() {
+	if ciErr == nil || !inCI {
 		//: Report the device refusal unchanged.
 		return deviceErr
 	}

@@ -13,6 +13,12 @@ import (
 // replayed — the same bound, read from either side.
 const RosterLifetime time.Duration = coreent.RosterLifetime
 
+// CIProviderGitHub is the CIAccount provider of a GitHub Actions run.
+const CIProviderGitHub string = coreent.CIProviderGitHub
+
+// CIProviderGitLab is the CIAccount provider of a GitLab job.
+const CIProviderGitLab string = coreent.CIProviderGitLab
+
 // CodeNoLicence identifies a machine with no entitlement key at all.
 const CodeNoLicence errs.Code = coreent.CodeNoLicence
 
@@ -76,7 +82,7 @@ const CodeProductInvalid errs.Code = coreent.CodeProductInvalid
 // of which a consumer reads directly off the sentinel to render a message or
 // exit a process. Without it they are reachable only through a type assertion
 // to a type a consumer cannot name, since internal/kernel/errs is internal.
-// pkg/v1/app/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
+// pkg/v1/lock, pkg/v1/data/cache and pkg/v1/security/authz all declare theirs this way;
 // this package shipped as the outlier, when it was pkg/v1/entitlement.
 // TestTheSentinelsKeepTheirConcreteType
 // fails the BUILD if the annotation comes back.
@@ -163,6 +169,10 @@ type Subject = coreent.SubjectValue
 
 // CIEntitlement is a roster's seat for a continuous-integration account.
 type CIEntitlement = coreent.CIEntitlementValue
+
+// CIAccount is the account a CI seat was granted to, in Grant.CI: which forge,
+// which host and which id. Its Key is the roster key that covers it.
+type CIAccount = coreent.CIAccountValue
 
 // Grant is a verified entitlement, with the deadline past which it must be
 // re-verified and whether it was decided offline.

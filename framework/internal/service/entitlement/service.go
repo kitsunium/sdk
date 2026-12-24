@@ -11,7 +11,7 @@ import (
 	"github.com/kitsunium/sdk/internal/kernel/errs"
 
 	coreent "github.com/kitsunium/sdk/framework/internal/core/entitlement"
-	"github.com/kitsunium/sdk/pkg/v1/app/lock"
+	"github.com/kitsunium/sdk/pkg/v1/lock"
 )
 
 // maxArtefactBytes caps each roster artefact. The endpoint is untrusted by
@@ -115,6 +115,16 @@ type Service struct {
 	// only refuse a document that is strictly older — leaving the case the
 	// disk comparison already refuses unrefused here.
 	markFloor markRecord
+	// verifiedMu guards verifiedRaw and verifiedMark, which a reader may ask
+	// for while a verification replaces them.
+	verifiedMu sync.Mutex
+	// verifiedRaw is the bundle LastVerifiedBundle hands out, or nil before the
+	// first accepted roster. Kept apart from the cache file, which a directory
+	// that cannot be written or a guard held elsewhere leaves absent or stale.
+	verifiedRaw []byte
+	// verifiedMark is what verifiedRaw proves about time, so neither an older
+	// roster nor another statement signed at the same instant replaces it.
+	verifiedMark markRecord
 	// timeServers are the Roughtime servers consulted to corroborate the
 	// local clock. Empty disables the check, which is what committed source
 	// ships and what every test constructor gets: a Service must not reach
@@ -283,7 +293,7 @@ func (s *Service) Verify(now time.Time) (grant coreent.GrantValue, err error) {
 	//: if that path does not work out either.
 	subject, discoverErr := s.identity.Discover()
 	//: Refuse early only when there is no CI path to try.
-	if discoverErr != nil && !InCI() {
+	if discoverErr != nil && s.provider() == ciNone {
 		//: Propagate the absent-licence case.
 		return coreent.GrantValue{}, discoverErr
 	}
@@ -349,7 +359,8 @@ func (s *Service) authorise(roster *coreent.RosterValue, subject string, discove
 	//: exception is a roster that says otherwise, which is the only place
 	//: "this run must be authorised as CI" can be stated without letting the
 	//: party being checked state it.
-	if ciRefusalIsFinal(roster) {
+	inCI := s.provider() != ciNone
+	if ciRefusalIsFinal(roster, inCI) {
 		//: The vendor required a seat and there is none.
 		return coreent.GrantValue{}, ciErr
 	}
@@ -360,7 +371,7 @@ func (s *Service) authorise(roster *coreent.RosterValue, subject string, discove
 		//: there was one: on a runner, "no licence key found" on its own
 		//: sends an operator to `license create` on a machine that will never
 		//: hold a key.
-		return coreent.GrantValue{}, ciContext(discoverErr, ciErr)
+		return coreent.GrantValue{}, ciContext(discoverErr, ciErr, inCI)
 	}
 
 	//: Matching then proving is what turns a published key into an identity.
@@ -368,7 +379,7 @@ func (s *Service) authorise(roster *coreent.RosterValue, subject string, discove
 	//: Propagate the revocation, mismatch or possession failure.
 	if matchErr != nil {
 		//: Refused; same reasoning as above for the CI annotation.
-		return coreent.GrantValue{}, ciContext(matchErr, ciErr)
+		return coreent.GrantValue{}, ciContext(matchErr, ciErr, inCI)
 	}
 
 	//: Carry the deadline, not just the instant: a daemon aging against
@@ -508,6 +519,8 @@ func (s *Service) rosterFrom(origin coreent.OriginValue, now time.Time) (roster 
 		//: Propagate the replay refusal; the origin loop continues past it.
 		return nil, markErr
 	}
+	//: Past the last refusal, so these bytes may be handed on.
+	s.keepVerifiedBundle(raw)
 	//: Authenticated, fresh, not superseded, and remembered.
 	return parsed, nil
 }
@@ -632,7 +645,14 @@ func closeBestEffort(c io.Closer, what string) {
 // coreent.ErrRosterUnreachable so callers can distinguish "cannot decide" from
 // "decided no".
 func (s *Service) fetch(url string) (body []byte, err error) {
-	resp, getErr := s.client.Get(url)
+	//: The client every roster origin is fetched through.
+	return fetchWith(s.client, url)
+}
+
+// fetchWith is fetch over a given client, which the GitLab key set needs: its
+// address must answer for itself.
+func fetchWith(client Getter, url string) (body []byte, err error) {
+	resp, getErr := client.Get(url)
 	//: A transport failure means no decision is possible.
 	if getErr != nil {
 		//: Report the unreachable roster.

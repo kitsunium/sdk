@@ -24,10 +24,12 @@ go_library(
     ],
     deps = [
         "//internal/core/app/statemachine",
+        "//internal/core/transition",
         "//internal/kernel/backoff",
         "//internal/kernel/clock",
         "//internal/kernel/collections/heap",
         "//internal/kernel/errs",
+        "//internal/service/transition",
     ],
 )
 
@@ -57,8 +59,10 @@ go_test(
     embed = [":statemachine"],
     deps = [
         "//internal/core/app/statemachine",
+        "//internal/core/transition",
         "//internal/kernel/backoff",
         "//internal/kernel/clock",
         "//internal/kernel/errs",
+        "//internal/service/transition",
     ],
 )

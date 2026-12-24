@@ -165,7 +165,7 @@ CapUmaskNice is the spawn-time umask and nice knobs (Spec.Umask, Spec.Nice), nat
 
 <a name="UnsupportedPlatform"></a>
 ```go
-var UnsupportedPlatform *errs.Error
+var UnsupportedPlatform error
 ```
 
 UnsupportedPlatform is the central sentinel a missing capability surfaces. A recover() of a [MustSupport](#MustSupport) panic yields an error carrying this error's code.

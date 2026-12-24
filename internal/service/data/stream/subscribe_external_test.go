@@ -15,8 +15,8 @@ import (
 	"github.com/kitsunium/sdk/internal/kernel/backoff"
 	"github.com/kitsunium/sdk/internal/kernel/clock"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
-	svclock "github.com/kitsunium/sdk/internal/service/app/lock"
 	svcqueue "github.com/kitsunium/sdk/internal/service/data/queue"
+	svclock "github.com/kitsunium/sdk/internal/service/lock"
 
 	corestream "github.com/kitsunium/sdk/internal/core/data/stream"
 	svcstream "github.com/kitsunium/sdk/internal/service/data/stream"

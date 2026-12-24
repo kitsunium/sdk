@@ -16,6 +16,7 @@ go_library(
         "crypto.go",
         "doc.go",
         "gen_codes.go",
+        "gitlab.go",
         "jsonnames.go",
         "jwks.go",
         "oidc.go",
@@ -25,6 +26,7 @@ go_library(
         "roughtime_verify.go",
         "roughtime_wire.go",
         "service.go",
+        "verified_bundle.go",
         "version.go",
         "wrap.go",
     ],
@@ -36,10 +38,10 @@ go_library(
     deps = [
         "//framework/internal/core/entitlement",
         "//internal/kernel/errs",
-        "//pkg/v1/app/lock",
         "//pkg/v1/crypto/hash",
         "//pkg/v1/crypto/sign",
         "//pkg/v1/data/semver",
+        "//pkg/v1/lock",
     ],
 )
 
@@ -71,6 +73,7 @@ go_test(
         "fifo_mknod_internal_test.go",
         "fixtures_external_test.go",
         "gen_api_test.go",
+        "gitlab_internal_test.go",
         "identity_external_test.go",
         "identity_internal_test.go",
         "jsonnames_internal_test.go",
@@ -88,6 +91,7 @@ go_test(
         "roughtime_wire_fuzz_internal_test.go",
         "roughtime_wire_internal_test.go",
         "service_internal_test.go",
+        "verified_bundle_internal_test.go",
         "version_internal_test.go",
         "wrap_internal_test.go",
     ],
@@ -95,7 +99,7 @@ go_test(
     deps = [
         "//framework/internal/core/entitlement",
         "//internal/kernel/errs",
-        "//pkg/v1/app/lock",
+        "//pkg/v1/lock",
         "//pkg/v1/proc",
     ],
 )

@@ -15,7 +15,7 @@ Each family directory here is a Go module of its own (ADR 0171), `github.com/kit
 
 - **Stable identifiers.** Every exported name / type / const in `pkg/v1/*` is frozen until `pkg/v2` cuts. New helpers can be added; existing signatures cannot move.
 - **Aliases, not new types.** Public types are `type X = internalPkg.X` so consumers and SDK code share the type identity (a `pkg/v1/observe/logger.Attr` passes anywhere `corelogger.AttrValue` is expected).
-- **Forwarders, not function variables.** A public function is `func F(…) … { return internalPkg.F(…) }`, never `var F = internalPkg.F`. A variable can be reassigned for the whole process by any consumer, and a call through it is indirect, which hides the callee from the inliner, escape analysis and constant folding; a forwarder small enough to inline costs nothing at all, the call compiling to the callee's own body or a direct call to it. Values — sentinels, constants, `clock.System` — are still re-exported as values. Of the 22 function variables `pkg/v1` published (18 in `errs`, 4 in `observe/trace`), 21 became forwarders in one v0 change, each decided by measurement (`pkg/v1/errs/CLAUDE.md`, both `BENCH.md` files); `errs.ReasonOf` stayed a variable, its forwarder measured slower than the 3 % the rule allows, so a go/types scan of the 87 packages finds exactly one exported variable of function type, and it is that one.
+- **Forwarders, not function variables.** A public function is `func F(…) … { return internalPkg.F(…) }`, never `var F = internalPkg.F`. A variable can be reassigned for the whole process by any consumer, and a call through it is indirect, which hides the callee from the inliner, escape analysis and constant folding; a forwarder small enough to inline costs nothing at all, the call compiling to the callee's own body or a direct call to it. Values — sentinels, constants, `clock.System` — are still re-exported as values. Of the 22 function variables `pkg/v1` published (18 in `errs`, 4 in `observe/trace`), 21 became forwarders in one v0 change, each decided by measurement (`pkg/v1/errs/CLAUDE.md`, both `BENCH.md` files); `errs.ReasonOf` stayed a variable, its forwarder measured slower than the 3 % the rule allows. `errs.PublicOf` and `errs.PrivateOf` became variables again when they took `ReasonOf`'s `(string, bool)` form (their forwarders cost 88, like `ReasonOf`'s; `pkg/v1/errs/CLAUDE.md`), so a go/types scan of the 87 packages finds exactly three exported variables of function type, and they are those three.
 - **Error model is constructable; other internal types are not.** Since ADR 0019, `pkg/v1/errs` exposes `New` / `Wrap` (+ `WrapParams`) and the `Field` helpers alongside the `Of`-accessors. Consumers receive `error`, introspect it, AND mint their own typed errors in the same model — but the concrete `*errs.Error` stays unexported, so they cannot forge one by struct literal; construction routes through the runtime-validated constructors (which return a typed `CodeInvalid*` error, never panic). The kernel `errs.Define` (panic-at-init, AST-audited) stays internal; the public path is the non-panicking `New`/`Wrap`. This exception is `errs`-only — logger/codec internals keep their constructors private.
 - **`FieldValue` is passed through** (as the `Field` alias) since ADR 0019, so consumers attach structured metadata at construction, and **`FieldsOf` is re-exported** so they read it back: a `Field` answers `Key()` and `StringValue()`. The re-export is verbatim, like every other accessor; the `FieldsOfAsMap(err) map[string]string` shape is still not offered: a key can appear at several depths of a chain, and a map would pick one silently.
 
@@ -83,8 +83,8 @@ for m in pkg/v1/*/go.mod; do (cd "${m%/go.mod}" && GOWORK=off go test -race -cov
 - `data/codec/` — see `pkg/v1/data/codec/CLAUDE.md`
 - `data/transform/` — see `pkg/v1/data/transform/CLAUDE.md`
 - `errs/` — see `pkg/v1/errs/CLAUDE.md`
-- `app/events/` — see `pkg/v1/app/events/CLAUDE.md`
-- `app/id/` — see `pkg/v1/app/id/CLAUDE.md`
+- `events/` — see `pkg/v1/events/CLAUDE.md`
+- `id/` — see `pkg/v1/id/CLAUDE.md`
 - `app/i18n/` — see `pkg/v1/app/i18n/CLAUDE.md`
 - `data/cache/` — see `pkg/v1/data/cache/CLAUDE.md`
 - `clock/` — see `pkg/v1/clock/CLAUDE.md`
@@ -106,10 +106,11 @@ for m in pkg/v1/*/go.mod; do (cd "${m%/go.mod}" && GOWORK=off go test -race -cov
 - `app/scheduler/` — see `pkg/v1/app/scheduler/CLAUDE.md`
 - `app/lifecycle/` — see `pkg/v1/app/lifecycle/CLAUDE.md`
 - `security/token/` — see `pkg/v1/security/token/CLAUDE.md`
-- `app/validation/` — see `pkg/v1/app/validation/CLAUDE.md`
+- `validation/` — see `pkg/v1/validation/CLAUDE.md`
 - `data/vfs/` — see `pkg/v1/data/vfs/CLAUDE.md`
 - `app/view/` — see `pkg/v1/app/view/CLAUDE.md`
 - `security/secret/` — see `pkg/v1/security/secret/CLAUDE.md`
+- `security/oidc/` — see `pkg/v1/security/oidc/CLAUDE.md`
 - `security/session/` — see `pkg/v1/security/session/CLAUDE.md`
 - `data/sql/` — see `pkg/v1/data/sql/CLAUDE.md`
 - `data/docstore/` — see `pkg/v1/data/docstore/CLAUDE.md`
@@ -133,7 +134,7 @@ for m in pkg/v1/*/go.mod; do (cd "${m%/go.mod}" && GOWORK=off go test -race -cov
 - `crypto/mac/` — see `pkg/v1/crypto/mac/CLAUDE.md`
 - `crypto/password/` — see `pkg/v1/crypto/password/CLAUDE.md`
 - `crypto/sign/` — see `pkg/v1/crypto/sign/CLAUDE.md`
-- `security/` — see `pkg/v1/security/CLAUDE.md` (the security family — `authz`, `redact`, `secret`, `session`, `token` — and the rule that put them together; a directory with no Go code, so there is no `pkg/v1/security` to import)
+- `security/` — see `pkg/v1/security/CLAUDE.md` (the security family — `authz`, `oidc`, `redact`, `secret`, `session`, `token` — and the rule that put them together; a directory with no Go code, so there is no `pkg/v1/security` to import)
 - `net/` — see `pkg/v1/net/CLAUDE.md` (the net family — `server`, `client`, `tlsid`, `sse`, `websocket`, `static` — and the rule that put them together; a directory with no Go code, so there is no `pkg/v1/net` to import)
 - `net/client/` — see `pkg/v1/net/client/CLAUDE.md`
 - `net/tlsid/` — see `pkg/v1/net/tlsid/CLAUDE.md`
@@ -153,7 +154,7 @@ for m in pkg/v1/*/go.mod; do (cd "${m%/go.mod}" && GOWORK=off go test -race -cov
 - `proc/ipc/` — see `pkg/v1/proc/ipc/CLAUDE.md`
 - `proc/ipc/rpc/` — see `pkg/v1/proc/ipc/rpc/CLAUDE.md`
 - `app/health/` — see `pkg/v1/app/health/CLAUDE.md`
-- `app/lock/` — see `pkg/v1/app/lock/CLAUDE.md`
+- `lock/` — see `pkg/v1/lock/CLAUDE.md`
 
 ## Before v1 — the shapes this layer publishes
 

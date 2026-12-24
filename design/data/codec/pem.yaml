@@ -180,19 +180,23 @@ packages:
           - doc: MarshalFailed is the sentinel of [CodeMarshalFailed].
             name: MarshalFailed
             reexport: corepem.MarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: UnmarshalFailed is the sentinel of [CodeUnmarshalFailed].
             name: UnmarshalFailed
             reexport: corepem.UnmarshalFailed
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ValueInvalid is the sentinel of [CodeValueInvalid].
             name: ValueInvalid
             reexport: corepem.ValueInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: SizeExceeded is the sentinel of [CodeSizeExceeded].
             name: SizeExceeded
             reexport: corepem.SizeExceeded
-            type: "*errs.Error"
+            type: error
+            typed: true
     imports:
       corepem: github.com/kitsunium/sdk/internal/core/data/codec/pem
       errs: github.com/kitsunium/sdk/internal/kernel/errs

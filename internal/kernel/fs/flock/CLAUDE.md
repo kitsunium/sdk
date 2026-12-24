@@ -9,7 +9,7 @@ kernels, `LockFileEx` over every byte on Windows — and `Unlock` gives it back
 (ADR 0081, ADR 0159 §3). `Native` says whether this GOOS has either.
 
 It exists because the same non-blocking `flock` was written twice — in
-`internal/service/app/lock` (the file locker, ADR 0052, with the `LockFileEx`
+`internal/service/lock` (the file locker, ADR 0052, with the `LockFileEx`
 half ADR 0081 added) and in `internal/service/security/session` (the file
 store's store-wide lock, ADR 0073) — line for line, the `EWOULDBLOCK`/`EAGAIN`
 pair and all. Both now call this package and keep everything that is theirs:
@@ -30,7 +30,7 @@ session its gate, its abandonable waits and its own platform gate.
 ## The two kernels, measured (ADR 0081)
 
 Taken on `windows-latest` and on linux/amd64 before the first backend over
-either was written; `internal/service/app/lock`'s suite still carries the raw
+either was written; `internal/service/lock`'s suite still carries the raw
 `LockFileEx` measurements, with bindings of its own.
 
 | Case | `flock(2)` | `LockFileEx` |
@@ -76,7 +76,7 @@ the row through this package's own calls.
 
 | Consumer | Calls | Keeps for itself |
 |---|---|---|
-| `internal/service/app/lock` | `Native`, `TryLock`, `Unlock` — one description per acquisition | the in-process `nameGate` (taken first, released last), the fencing ledger inside the locked range, the `hardenedOpen` pairing (`platformNative = flock.Native && hardenedOpen`, pinned by `TestTheLockAndItsHardeningShareAPlatform`), `LOCK_BACKEND_FAILED` |
+| `internal/service/lock` | `Native`, `TryLock`, `Unlock` — one description per acquisition | the in-process `nameGate` (taken first, released last), the fencing ledger inside the locked range, the `hardenedOpen` pairing (`platformNative = flock.Native && hardenedOpen`, pinned by `TestTheLockAndItsHardeningShareAPlatform`), `LOCK_BACKEND_FAILED` |
 | `internal/service/security/session` | `TryLock`, `Unlock` — one description for the store's lifetime | its own `platformNative` (Unix only: the store also needs owner-only modes and a directory flush, which Windows lacks — `TestTheStoreIsBuiltOnlyWhereTheKernelCanLock` pins that it never exceeds `Native`), the one-slot gate, both abandonable waits (ADR 0073), `LOCK_FAILED` |
 
 `internal/service/security/secret` locks through the lock domain's file
@@ -93,7 +93,7 @@ locker, not through this package.
   illumos have `fcntl` record locks, which are per PROCESS rather than per
   description and released by ANY close of the file — a different contract.
   A new platform arrives with its own measured row, as Windows did (ADR 0081),
-  and `internal/service/app/lock`'s `nofollow_*.go` must gain it in the same
+  and `internal/service/lock`'s `nofollow_*.go` must gain it in the same
   change (ADR 0082; the pairing test fails otherwise).
 - **Read `ERROR_IO_PENDING` as contention**, or any errno but the documented
   ones.

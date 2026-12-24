@@ -543,7 +543,7 @@ imports:
   time: time
   url: net/url
   utf8: unicode/utf8
-  validation: github.com/kitsunium/sdk/internal/core/app/validation
+  validation: github.com/kitsunium/sdk/internal/core/validation
 package:
   docFile: doc.go
   importPath: github.com/kitsunium/sdk/internal/service/data/codec/jsonschema

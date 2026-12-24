@@ -33,6 +33,7 @@ ADR 0029).
 | `authz/` | the RBAC evaluator over an inverted grant table, the ABAC evaluator over conditions, `DenyOverrides` and `Check` — the one closure where "nobody said Allow" becomes a refusal (ADR 0057) | `core/security/authz` | `0.3.56.*` (construction refusals; every verdict is the core's `0.2.26.*`) | `pkg/v1/security/authz` |
 | `redact/` | display redaction of values, JSON documents, texts and log attributes — names, declared fields, URL credentials — within an exact byte bound, never mutating its input (ADR 0101) | `core/security/redact` — the `Redactor` port, since ADR 0160 §1 | `0.3.73.*` | `pkg/v1/security/redact` |
 | `secret/` | memory, environment and sealed file stores, the `Keyring` over one secret's versions, the `Rotator` (ADR 0096); `SubjectKeys`, one data key per subject under a rotating root, destroyed to erase (ADR 0142) | `core/security/secret` | `0.3.68.*` | `pkg/v1/security/secret` |
+| `oidc/` | the OpenID Connect client: discovery, code flow with PKCE S256, ID token verification, key cache, one-use sign-ins (ADR 0270) | `core/security/oidc` | `0.2.39.*` | `pkg/v1/security/oidc` |
 | `session/` | the memory store, the file store — its directory audited with `kernel/fs/pathchain`, then held as an `os.Root` — and the AEAD cookie sealer (ADR 0045) | `core/security/session` | `0.3.46.*` | `pkg/v1/security/session` |
 | `token/` | JWT over JWS Compact Serialization and PASETO v4.public, one constructor per algorithm, `kid` selection from a JWK Set (ADR 0042) | `core/security/token` | `0.3.44.*` | `pkg/v1/security/token` |
 

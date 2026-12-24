@@ -146,7 +146,7 @@ packages:
           - type: "*Validator"
           - type: error
     imports:
-      validation: github.com/kitsunium/sdk/internal/core/app/validation
+      validation: github.com/kitsunium/sdk/internal/core/validation
     path: github.com/kitsunium/sdk/internal/service/data/codec/jsonschema
     types:
       - doc: |-
@@ -253,27 +253,33 @@ packages:
           - doc: SchemaInvalid refuses a schema NewValidator cannot compile.
             name: SchemaInvalid
             reexport: corejsonschema.SchemaInvalid
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: KeywordRefused refuses a keyword out of scope, or another draft.
             name: KeywordRefused
             reexport: corejsonschema.KeywordRefused
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: RefUnresolved refuses a "$ref" naming nothing compiled or registered.
             name: RefUnresolved
             reexport: corejsonschema.RefUnresolved
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: FormatUnknown refuses a format to assert without a checker.
             name: FormatUnknown
             reexport: corejsonschema.FormatUnknown
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: Violation is the sentinel of [CodeViolation].
             name: Violation
             reexport: corejsonschema.Violation
-            type: "*errs.Error"
+            type: error
+            typed: true
           - doc: ReferenceLoop refuses a "$ref" cycle that consumes nothing.
             name: ReferenceLoop
             reexport: corejsonschema.ReferenceLoop
-            type: "*errs.Error"
+            type: error
+            typed: true
       - alias:
           - doc: Config configures NewValidator — the resources a "$ref" may name, the formats asserted.
             name: Config

@@ -30,12 +30,12 @@ go_library(
     ],
     deps = [
         "//internal/core/app/config",
-        "//internal/core/app/validation",
         "//internal/core/data/codec",
         "//internal/core/security/secret",
+        "//internal/core/validation",
         "//internal/kernel/clock",
         "//internal/kernel/errs",
-        "//internal/service/app/validation",
+        "//internal/service/validation",
     ],
 )
 
@@ -74,9 +74,9 @@ go_test(
     embed = [":config"],
     deps = [
         "//internal/core/app/config",
-        "//internal/core/app/validation",
         "//internal/core/data/codec",
         "//internal/core/security/secret",
+        "//internal/core/validation",
         "//internal/kernel/clock",
         "//internal/kernel/errs",
         "//internal/service/data/codec/json",

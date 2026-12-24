@@ -53,9 +53,10 @@ There is no NewVerifier(algorithm, key), and no verifier reads the token's "alg"
 NewHS256Verifier(secret crypto.Key,      cfg VerifierConfig)
 NewES256Verifier(pub *ecdsa.PublicKey,   cfg VerifierConfig)
 NewEdDSAVerifier(pub ed25519.PublicKey,  cfg VerifierConfig)
+NewRS256Verifier(pub *rsa.PublicKey,     cfg VerifierConfig)
 ```
 
-The textbook attack — take the RSA or EC public key the server publishes, use it as an HMAC shared secret, mint tokens with it, and let a verifier that trusts the header do the rest — needs a call that hands a public key to the HMAC path. Here that call does not compile: crypto.Key is a struct with an unexported field, and no \*ecdsa.PublicKey converts to it. Verification then COMPARES the header against the binding and refuses a mismatch with AlgorithmMismatch, before any key reaches any primitive.
+The textbook attack — take the RSA or EC public key the server publishes, use it as an HMAC shared secret, mint tokens with it, and let a verifier that trusts the header do the rest — needs a call that hands a public key to the HMAC path. Here that call does not compile: crypto.Key is a struct with an unexported field, and no \*ecdsa.PublicKey or \*rsa.PublicKey converts to it. Verification then COMPARES the header against the binding and refuses a mismatch with AlgorithmMismatch, before any key reaches any primitive.
 
 [NewVerifierFromJWK](#NewVerifierFromJWK) and [NewSetVerifier](#NewSetVerifier) are the only places an algorithm is selected at run time, and they select it from the KEY's kty/crv — the material a relying party fetched from a publisher it trusts — never from the token.
 
@@ -71,7 +72,19 @@ ver, err := token.NewSetVerifier(set, token.VerifierConfig{
 })
 ```
 
-Parsing is the only way to obtain a [JWK](#JWK): the type has no exported field and no UnmarshalJSON, so its validation — strict base64url, coordinates at the curve's fixed length, the point on its curve, a private "d" deriving exactly the declared public key — is not a step a caller can skip by decoding some other way. [NewJWKSet](#NewJWKSet) assembles a set from keys already parsed. A refusal carries one of the CodeJWK\* codes, matchable with errs.HasCode; a set is accepted whole or not at all, so one RSA member — the SDK verifies nothing with RSA — refuses the document.
+Parsing is the only way to obtain a [JWK](#JWK): the type has no exported field and no UnmarshalJSON, so its validation — strict base64url, coordinates at the curve's fixed length, the point on its curve, a private "d" deriving exactly the declared public key — is not a step a caller can skip by decoding some other way. [NewJWKSet](#NewJWKSet) assembles a set from keys already parsed. A refusal carries one of the CodeJWK\* codes, matchable with errs.HasCode; a set is accepted whole or not at all, so one member of a family the SDK does not model refuses the document.
+
+An RSA key is accepted in its public form, from 2048 to 8192 bits, and binds RS256: that is what the identity providers a relying party cannot choose for publish.
+
+[NewRS256Issuer](#NewRS256Issuer) signs for a recipient that accepts nothing else. A GitHub App is the case: its token lives ten minutes at most, and an "iat" a minute in the past absorbs a clock that is ahead.
+
+```
+app, err := token.NewRS256Issuer(privateKeyPEM, token.IssuerConfig{ // a secret.Value
+    Issuer:   clientID,
+    Lifetime: 9 * time.Minute,
+})
+jwt, err := app.Issue(token.NewClaims().WithIssuedAt(time.Now().Add(-time.Minute)))
+```
 
 ### What is always refused
 
@@ -121,6 +134,8 @@ Move it between calls, or guard it with a mutex if a verifier reads it from anot
 - [func NewJWKSet\(keys ...JWK\) JWKSet](<#NewJWKSet>)
 - [func NewPasetoV4Issuer\(priv ed25519.PrivateKey, cfg PasetoIssuerConfig\) \(issuer Issuer, err error\)](<#NewPasetoV4Issuer>)
 - [func NewPasetoV4Verifier\(pub ed25519.PublicKey, cfg PasetoVerifierConfig\) \(verifier Verifier, err error\)](<#NewPasetoV4Verifier>)
+- [func NewRS256Issuer\(key secret.Value, cfg IssuerConfig\) \(issuer Issuer, err error\)](<#NewRS256Issuer>)
+- [func NewRS256Verifier\(pub \*rsa.PublicKey, cfg VerifierConfig\) \(verifier Verifier, err error\)](<#NewRS256Verifier>)
 - [func NewSetVerifier\(set JWKSet, cfg VerifierConfig\) \(verifier Verifier, err error\)](<#NewSetVerifier>)
 - [func NewVerifierFromJWK\(key JWK, cfg VerifierConfig\) \(verifier Verifier, err error\)](<#NewVerifierFromJWK>)
 - [func ParseJWK\(document \[\]byte\) \(key JWK, err error\)](<#ParseJWK>)
@@ -192,6 +207,7 @@ Move it between calls, or guard it with a mutex if a verifier reads it from anot
   - [func \(JWK\) MarshalPrivate\(\) \(document \[\]byte, err error\)](<#JWK.MarshalPrivate>)
   - [func \(JWK\) MarshalPublic\(\) \(document \[\]byte, err error\)](<#JWK.MarshalPublic>)
   - [func \(JWK\) Public\(\) \(pub KeyValue, err error\)](<#JWK.Public>)
+  - [func \(JWK\) RSAPublic\(\) \(pub \*rsa.PublicKey, err error\)](<#JWK.RSAPublic>)
   - [func \(JWK\) Secret\(\) \(secret corecrypto.Key, err error\)](<#JWK.Secret>)
   - [func \(JWK\) String\(\) string](<#JWK.String>)
   - [func \(JWK\) Thumbprint\(\) \(thumb string, err error\)](<#JWK.Thumbprint>)
@@ -272,6 +288,15 @@ const AlgorithmPasetoV4Public Algorithm = 4
 AlgorithmPasetoV4Public is PASETO v4.public — Ed25519 over the pre-authentication encoding of the header, payload and footer.
 
 Initialised with `github.com/kitsunium/sdk/internal/core/security/token.AlgorithmPasetoV4Public`.
+
+<a name="AlgorithmRS256"></a>
+```go
+const AlgorithmRS256 Algorithm = 5
+```
+
+AlgorithmRS256 is JOSE "RS256" — RSASSA-PKCS1-v1\_5 with SHA-256 (RFC 7518 §3.3), for parties that offer nothing else.
+
+Initialised with `github.com/kitsunium/sdk/internal/core/security/token.AlgorithmRS256`.
 
 <a name="ClaimAbsent"></a>
 ```go
@@ -575,6 +600,17 @@ Initialised with `github.com/kitsunium/sdk/internal/core/crypto/key/jwk.CodeJWKM
 
 Code `0.3.42.2`
 
+<a name="CodeJWKOutOfBounds"></a>
+```go
+const CodeJWKOutOfBounds errs.Code = 207372
+```
+
+CodeJWKOutOfBounds identifies an RSA key whose modulus is not an odd integer of 2048 to 8192 bits, or whose exponent is not an odd integer from 3 to 2^31-1 (0.3.42.12).
+
+Initialised with `github.com/kitsunium/sdk/internal/core/crypto/key/jwk.CodeJWKOutOfBounds`.
+
+Code `0.3.42.12`
+
 <a name="CodeJWKUnsupportedCurve"></a>
 ```go
 const CodeJWKUnsupportedCurve errs.Code = 207364
@@ -591,7 +627,7 @@ Code `0.3.42.4`
 const CodeJWKUnsupportedKeyType errs.Code = 207363
 ```
 
-CodeJWKUnsupportedKeyType identifies a "kty" other than EC, OKP or oct — RSA included, since the SDK verifies nothing with RSA (0.3.42.3).
+CodeJWKUnsupportedKeyType identifies a "kty" other than EC, OKP, RSA or oct, and an RSA key carrying a private member (0.3.42.3).
 
 Initialised with `github.com/kitsunium/sdk/internal/core/crypto/key/jwk.CodeJWKUnsupportedKeyType`.
 
@@ -814,6 +850,15 @@ KeyTypeOct is the JWK "kty" of a symmetric key carried whole in "k" (RFC 7518 §
 
 Initialised with `github.com/kitsunium/sdk/internal/service/crypto/key/jwk.TypeOct`.
 
+<a name="KeyTypeRSA"></a>
+```go
+const KeyTypeRSA KeyType = "RSA"
+```
+
+KeyTypeRSA is the JWK "kty" of an RSA public key (RFC 7518 §6.3.1): members "n" and "e". A key carrying a private member is refused.
+
+Initialised with `github.com/kitsunium/sdk/internal/service/crypto/key/jwk.TypeRSA`.
+
 <a name="TextID"></a>
 ```go
 const TextID TextClaim = 2
@@ -872,7 +917,7 @@ Initialised with `github.com/kitsunium/sdk/internal/core/security/token.TimeNotB
 
 <a name="AlgorithmMismatch"></a>
 ```go
-var AlgorithmMismatch *errs.Error
+var AlgorithmMismatch error
 ```
 
 AlgorithmMismatch is returned when the token's algorithm header is not the algorithm the verifier is bound to. It is the verdict an algorithm-confusion attempt produces, reached before any key is used.
@@ -883,7 +928,7 @@ Code `0.2.13.3` · reason `ALGORITHM_MISMATCH` · public "The token algorithm is
 
 <a name="AlgorithmNone"></a>
 ```go
-var AlgorithmNone *errs.Error
+var AlgorithmNone error
 ```
 
 AlgorithmNone is returned for a token declaring the unsecured "none" algorithm. It is unconditional — no configuration accepts one.
@@ -894,7 +939,7 @@ Code `0.2.13.2` · reason `ALGORITHM_NONE` · public "The token declares the uns
 
 <a name="AudienceMismatch"></a>
 ```go
-var AudienceMismatch *errs.Error
+var AudienceMismatch error
 ```
 
 AudienceMismatch is returned when the configured audience is absent from an authenticated token's aud (RFC 8725 §3.9).
@@ -905,7 +950,7 @@ Code `0.2.13.8` · reason `AUDIENCE_MISMATCH` · public "The token is not addres
 
 <a name="ClaimNameInvalid"></a>
 ```go
-var ClaimNameInvalid *errs.Error
+var ClaimNameInvalid error
 ```
 
 ClaimNameInvalid is returned for a private claim name that is empty or shadows a registered one.
@@ -916,7 +961,7 @@ Code `0.2.13.15` · reason `CLAIM_NAME_INVALID` · public "The claim name is emp
 
 <a name="ClaimsBufOverflow"></a>
 ```go
-var ClaimsBufOverflow *errs.Error
+var ClaimsBufOverflow error
 ```
 
 ClaimsBufOverflow is returned when a claim does not fit a [ClaimsBuf](#ClaimsBuf). The claim is refused, never truncated.
@@ -927,7 +972,7 @@ Code `0.2.13.19` · reason `CLAIMS_BUF_OVERFLOW` · public "The token carries a 
 
 <a name="DuplicateMember"></a>
 ```go
-var DuplicateMember *errs.Error
+var DuplicateMember error
 ```
 
 DuplicateMember is returned when a header or claims object repeats a member name (RFC 8725 §2.6).
@@ -938,7 +983,7 @@ Code `0.3.44.7` · reason `DUPLICATE_MEMBER` · public "The token repeats a memb
 
 <a name="Expired"></a>
 ```go
-var Expired *errs.Error
+var Expired error
 ```
 
 Expired is returned when an AUTHENTICATED token's exp is past.
@@ -949,7 +994,7 @@ Code `0.2.13.5` · reason `EXPIRED` · public "The token has expired"
 
 <a name="ExpiryRequired"></a>
 ```go
-var ExpiryRequired *errs.Error
+var ExpiryRequired error
 ```
 
 ExpiryRequired is returned when a token carries no exp and the profile requires one — the default on both the issuing and verifying side.
@@ -960,7 +1005,7 @@ Code `0.2.13.7` · reason `EXPIRY_REQUIRED` · public "The token carries no expi
 
 <a name="FooterMismatch"></a>
 ```go
-var FooterMismatch *errs.Error
+var FooterMismatch error
 ```
 
 FooterMismatch is returned for a PASETO footer that is not the expected one, including a footer present where none was configured.
@@ -971,7 +1016,7 @@ Code `0.3.44.5` · reason `FOOTER_MISMATCH` · public "The token footer is not t
 
 <a name="HeaderUnsupported"></a>
 ```go
-var HeaderUnsupported *errs.Error
+var HeaderUnsupported error
 ```
 
 HeaderUnsupported is returned for a header carrying a non-empty "crit", or a "typ" other than VerifierConfig.RequireType.
@@ -982,7 +1027,7 @@ Code `0.3.44.1` · reason `HEADER_UNSUPPORTED` · public "The token header carri
 
 <a name="IssueFailed"></a>
 ```go
-var IssueFailed *errs.Error
+var IssueFailed error
 ```
 
 IssueFailed is returned when an issuer cannot render the given claims — a claim the target format cannot express, or a signing fault.
@@ -993,7 +1038,7 @@ Code `0.2.13.14` · reason `ISSUE_FAILED` · public "The token could not be issu
 
 <a name="IssuerMismatch"></a>
 ```go
-var IssuerMismatch *errs.Error
+var IssuerMismatch error
 ```
 
 IssuerMismatch is returned when an authenticated token's iss is not the configured issuer (RFC 8725 §3.8).
@@ -1004,7 +1049,7 @@ Code `0.2.13.9` · reason `ISSUER_MISMATCH` · public "The token issuer is not t
 
 <a name="JWKInvalidEncoding"></a>
 ```go
-var JWKInvalidEncoding *errs.Error
+var JWKInvalidEncoding error
 ```
 
 JWKInvalidEncoding is returned for a member that is not unpadded base64url, or not the fixed length its curve mandates.
@@ -1015,7 +1060,7 @@ Code `0.3.42.5` · reason `INVALID_ENCODING` · public "JWK member is not valid 
 
 <a name="JWKKeyMismatch"></a>
 ```go
-var JWKKeyMismatch *errs.Error
+var JWKKeyMismatch error
 ```
 
 JWKKeyMismatch is returned for well-encoded material that is not a key on the declared curve: an off-curve point, an out-of-range scalar, or a "d" that does not derive the declared public key.
@@ -1026,7 +1071,7 @@ Code `0.3.42.6` · reason `KEY_MISMATCH` · public "JWK material does not match 
 
 <a name="JWKMalformed"></a>
 ```go
-var JWKMalformed *errs.Error
+var JWKMalformed error
 ```
 
 JWKMalformed is returned by ParseJWK / ParseJWKSet for a document that is not the JSON shape RFC 7517 describes — invalid JSON, a key that is not an object, or a set whose "keys" is not an array.
@@ -1037,18 +1082,29 @@ Code `0.3.42.1` · reason `MALFORMED` · public "JWK document is malformed"
 
 <a name="JWKMissingMember"></a>
 ```go
-var JWKMissingMember *errs.Error
+var JWKMissingMember error
 ```
 
-JWKMissingMember is returned for a key missing a member its declared type requires ("kty", "crv", "x", "y" or "k"), or a set missing "keys".
+JWKMissingMember is returned for a key missing a member its declared type requires ("kty", "crv", "x", "y", "n", "e" or "k"), or a set missing "keys".
 
 Initialised with `github.com/kitsunium/sdk/internal/core/crypto/key/jwk.MissingMember`.
 
 Code `0.3.42.2` · reason `MISSING_MEMBER` · public "JWK is missing a required member"
 
+<a name="JWKOutOfBounds"></a>
+```go
+var JWKOutOfBounds error
+```
+
+JWKOutOfBounds is returned for an RSA key whose modulus or exponent is outside the sizes a signing key has.
+
+Initialised with `github.com/kitsunium/sdk/internal/core/crypto/key/jwk.OutOfBounds`.
+
+Code `0.3.42.12` · reason `OUT_OF_BOUNDS` · public "JWK RSA key is outside the accepted sizes"
+
 <a name="JWKUnsupportedCurve"></a>
 ```go
-var JWKUnsupportedCurve *errs.Error
+var JWKUnsupportedCurve error
 ```
 
 JWKUnsupportedCurve is returned for an unknown "crv", or a known one paired with the wrong "kty" (P-256 under OKP, Ed25519 under EC).
@@ -1059,10 +1115,10 @@ Code `0.3.42.4` · reason `UNSUPPORTED_CURVE` · public "JWK curve is not suppor
 
 <a name="JWKUnsupportedKeyType"></a>
 ```go
-var JWKUnsupportedKeyType *errs.Error
+var JWKUnsupportedKeyType error
 ```
 
-JWKUnsupportedKeyType is returned for a "kty" other than EC, OKP or oct. RSA is refused here on purpose: the SDK verifies nothing with RSA.
+JWKUnsupportedKeyType is returned for a "kty" other than EC, OKP, RSA or oct, and for an RSA key carrying a private member.
 
 Initialised with `github.com/kitsunium/sdk/internal/core/crypto/key/jwk.UnsupportedKeyType`.
 
@@ -1070,7 +1126,7 @@ Code `0.3.42.3` · reason `UNSUPPORTED_KEY_TYPE` · public "JWK key type is not 
 
 <a name="KeyIDAmbiguous"></a>
 ```go
-var KeyIDAmbiguous *errs.Error
+var KeyIDAmbiguous error
 ```
 
 KeyIDAmbiguous is returned when more keys share a kid than VerifierConfig.MaxKeyCandidates allows the verifier to try.
@@ -1081,7 +1137,7 @@ Code `0.3.44.4` · reason `KEY_ID_AMBIGUOUS` · public "Too many keys share this
 
 <a name="KeyIDMissing"></a>
 ```go
-var KeyIDMissing *errs.Error
+var KeyIDMissing error
 ```
 
 KeyIDMissing is returned when a set verifier is handed a token with no kid header.
@@ -1092,7 +1148,7 @@ Code `0.3.44.3` · reason `KEY_ID_MISSING` · public "The token carries no key i
 
 <a name="KeyNotFound"></a>
 ```go
-var KeyNotFound *errs.Error
+var KeyNotFound error
 ```
 
 KeyNotFound is returned when a token's kid names no key in the set.
@@ -1103,7 +1159,7 @@ Code `0.3.44.2` · reason `KEY_NOT_FOUND` · public "No key in the key set match
 
 <a name="KeyUnsuitable"></a>
 ```go
-var KeyUnsuitable *errs.Error
+var KeyUnsuitable error
 ```
 
 KeyUnsuitable is returned when a key cannot serve the algorithm it was handed to — the wrong length, curve, or key type.
@@ -1114,7 +1170,7 @@ Code `0.2.13.12` · reason `KEY_UNSUITABLE` · public "The key cannot be used fo
 
 <a name="LifetimeTooLong"></a>
 ```go
-var LifetimeTooLong *errs.Error
+var LifetimeTooLong error
 ```
 
 LifetimeTooLong is returned when an authenticated token's exp-iat span exceeds VerifierConfig.MaxLifetime.
@@ -1125,7 +1181,7 @@ Code `0.2.13.16` · reason `LIFETIME_TOO_LONG` · public "The token lifetime exc
 
 <a name="Malformed"></a>
 ```go
-var Malformed *errs.Error
+var Malformed error
 ```
 
 Malformed is returned when the input cannot be read as a token.
@@ -1136,7 +1192,7 @@ Code `0.2.13.1` · reason `MALFORMED` · public "The token is malformed"
 
 <a name="NotYetValid"></a>
 ```go
-var NotYetValid *errs.Error
+var NotYetValid error
 ```
 
 NotYetValid is returned when an authenticated token's nbf is future.
@@ -1147,7 +1203,7 @@ Code `0.2.13.6` · reason `NOT_YET_VALID` · public "The token is not valid yet"
 
 <a name="PolicyMisconfigured"></a>
 ```go
-var PolicyMisconfigured *errs.Error
+var PolicyMisconfigured error
 ```
 
 PolicyMisconfigured is returned by a constructor given a configuration it cannot honour. Permanent, not transient: the fix is at the construction site, never a retry (ADR 0031).
@@ -1158,7 +1214,7 @@ Code `0.2.13.13` · reason `POLICY_MISCONFIGURED` · public "The token policy is
 
 <a name="SchemeUnsupported"></a>
 ```go
-var SchemeUnsupported *errs.Error
+var SchemeUnsupported error
 ```
 
 SchemeUnsupported is returned for a PASETO version+purpose this package does not implement — every local purpose, and every version but v4.
@@ -1169,7 +1225,7 @@ Code `0.3.44.6` · reason `SCHEME_UNSUPPORTED` · public "This token version and
 
 <a name="ScratchBusy"></a>
 ```go
-var ScratchBusy *errs.Error
+var ScratchBusy error
 ```
 
 ScratchBusy is returned by [VerifierInto](#VerifierInto) when the scratch it was given is held by another verification — one scratch shared across threads. No MAC was computed.
@@ -1180,7 +1236,7 @@ Code `0.2.13.17` · reason `SCRATCH_BUSY` · public "The token could not be veri
 
 <a name="ScratchForeign"></a>
 ```go
-var ScratchForeign *errs.Error
+var ScratchForeign error
 ```
 
 ScratchForeign is returned by [VerifierInto](#VerifierInto) for a scratch the verifier did not make: nil, the zero scratch, or another verifier's.
@@ -1191,7 +1247,7 @@ Code `0.2.13.18` · reason `SCRATCH_FOREIGN` · public "The token could not be v
 
 <a name="SignatureInvalid"></a>
 ```go
-var SignatureInvalid *errs.Error
+var SignatureInvalid error
 ```
 
 SignatureInvalid is returned when the signature or MAC tag did not authenticate under the bound key — the same verdict for a wrong key and for tampered bytes, because they are the same event.
@@ -1202,7 +1258,7 @@ Code `0.2.13.4` · reason `SIGNATURE_INVALID` · public "The token signature is 
 
 <a name="TooDeep"></a>
 ```go
-var TooDeep *errs.Error
+var TooDeep error
 ```
 
 TooDeep is returned for claims nested past MaxClaimDepth.
@@ -1213,7 +1269,7 @@ Code `0.2.13.11` · reason `TOO_DEEP` · public "The token claims are nested too
 
 <a name="TooLarge"></a>
 ```go
-var TooLarge *errs.Error
+var TooLarge error
 ```
 
 TooLarge is returned for an input past a declared size bound, checked before any parsing happens.
@@ -1323,6 +1379,49 @@ func NewPasetoV4Verifier(pub ed25519.PublicKey, cfg PasetoVerifierConfig) (verif
 
 NewPasetoV4Verifier returns a PASETO v4.public verifier bound to pub. A token of any other PASETO version or purpose — including v4.local — is refused with [SchemeUnsupported](#SchemeUnsupported).
 
+<a name="NewRS256Issuer"></a>
+## func [NewRS256Issuer](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/security/token/gen_facade.go>)
+
+```go
+func NewRS256Issuer(key secret.Value, cfg IssuerConfig) (issuer Issuer, err error)
+```
+
+NewRS256Issuer returns a JWT issuer signing with RSASSA-PKCS1-v1\_5 and SHA-256 under key, a PEM private key in PKCS #1 or PKCS #8 form.
+
+It exists for a recipient that accepts nothing else: a GitHub App proves who it is with an RS256 token under the key file GitHub gave it. Between two parties that can choose, reach for [NewEdDSAIssuer](#NewEdDSAIssuer) or [NewES256Issuer](#NewES256Issuer).
+
+The key is a value of pkg/v1/security/secret because an \*rsa.PrivateKey prints its own private exponent. It must be unencrypted, alone in the text, of two primes, and within the bounds of [NewRS256Verifier](#NewRS256Verifier); anything else is refused with [KeyUnsuitable](#KeyUnsuitable), which quotes nothing of it.
+
+<details><summary>Example</summary>
+<p>
+
+A key that is not one is refused by name, and the refusal quotes nothing.
+
+```go
+_, err := token.NewRS256Issuer(secret.FromString("/run/secrets/app.pem"), token.IssuerConfig{Lifetime: 9 * time.Minute})
+fmt.Println(errors.Is(err, token.KeyUnsuitable))
+```
+
+#### Output
+
+```
+true
+```
+
+</p>
+</details>
+
+<a name="NewRS256Verifier"></a>
+## func [NewRS256Verifier](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/security/token/gen_facade.go>)
+
+```go
+func NewRS256Verifier(pub *rsa.PublicKey, cfg VerifierConfig) (verifier Verifier, err error)
+```
+
+NewRS256Verifier returns a JWT verifier bound to RSASSA-PKCS1-v1\_5 with SHA-256 under pub, for issuers a relying party cannot choose the algorithm of.
+
+pub must have an odd modulus of 2048 to 8192 bits and an odd exponent from 3 to 2^31-1, or it is refused with [KeyUnsuitable](#KeyUnsuitable); it is copied.
+
 <a name="NewSetVerifier"></a>
 ## func [NewSetVerifier](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/security/token/gen_facade.go>)
 
@@ -1343,7 +1442,7 @@ A set no token could ever verify against is refused here, with [PolicyMisconfigu
 func NewVerifierFromJWK(key JWK, cfg VerifierConfig) (verifier Verifier, err error)
 ```
 
-NewVerifierFromJWK returns a JWT verifier bound to the algorithm key's own kty/crv imply: oct to HS256, EC P-256 to ES256, OKP Ed25519 to EdDSA. Every other key the SDK can represent — P-384, P-521 — is refused with [KeyUnsuitable](#KeyUnsuitable); an RSA key never gets this far, because [ParseJWK](#ParseJWK) refuses it with [CodeJWKUnsupportedKeyType](#CodeJWKUnsupportedKeyType).
+NewVerifierFromJWK returns a JWT verifier bound to the algorithm key's own kty/crv imply: oct to HS256, EC P-256 to ES256, OKP Ed25519 to EdDSA, RSA to RS256. Every other key the SDK can represent — P-384, P-521 — is refused with [KeyUnsuitable](#KeyUnsuitable).
 
 The key's advisory members are enforced: a "use" other than "sig", a "key\_ops" without "verify", or an "alg" contradicting the key type all refuse the key.
 
@@ -1358,7 +1457,7 @@ ParseJWK decodes one JSON Web Key document (RFC 7517 §4) into the [JWK](#JWK) t
 
 It is the only way to turn bytes into a JWK, and it validates before it returns one: every member the key type requires present, every member unpadded base64url (RFC 7515 §2), coordinates at the curve's fixed length, the point on the declared curve, and — when a private "d" is present — the scalar deriving exactly the declared public key. Members it does not model are ignored (RFC 7517 §4).
 
-A refusal returns the zero JWK and an error carrying one of [CodeJWKMalformed](#CodeJWKMalformed), [CodeJWKMissingMember](#CodeJWKMissingMember), [CodeJWKUnsupportedKeyType](#CodeJWKUnsupportedKeyType), [CodeJWKUnsupportedCurve](#CodeJWKUnsupportedCurve), [CodeJWKInvalidEncoding](#CodeJWKInvalidEncoding) or [CodeJWKKeyMismatch](#CodeJWKKeyMismatch); its message names the rule that failed and never a member's value. An RSA key is refused here, with [CodeJWKUnsupportedKeyType](#CodeJWKUnsupportedKeyType), because the SDK verifies nothing with RSA.
+A refusal returns the zero JWK and an error carrying one of [CodeJWKMalformed](#CodeJWKMalformed), [CodeJWKMissingMember](#CodeJWKMissingMember), [CodeJWKUnsupportedKeyType](#CodeJWKUnsupportedKeyType), [CodeJWKUnsupportedCurve](#CodeJWKUnsupportedCurve), [CodeJWKInvalidEncoding](#CodeJWKInvalidEncoding) or [CodeJWKKeyMismatch](#CodeJWKKeyMismatch); its message names the rule that failed and never a member's value. An RSA key is accepted in its public form only, and one outside the sizes a signing key has is refused with [CodeJWKOutOfBounds](#CodeJWKOutOfBounds).
 
 <a name="ParseJWKSet"></a>
 ## func [ParseJWKSet](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/security/token/gen_facade.go>)
@@ -1369,7 +1468,7 @@ func ParseJWKSet(document []byte) (set JWKSet, err error)
 
 ParseJWKSet decodes a JSON Web Key Set document (RFC 7517 §5) — typically the body an issuer serves at its jwks\_uri, fetched by the application — into the [JWKSet](#JWKSet) that [NewSetVerifier](#NewSetVerifier) takes.
 
-Every member is validated exactly as [ParseJWK](#ParseJWK) validates one, and the set is accepted whole or not at all: one refused member refuses the document, with that member's own CodeJWK\* code and its index attached, rather than yielding a set that silently holds fewer keys than were published. A set carrying an RSA member is therefore refused, with [CodeJWKUnsupportedKeyType](#CodeJWKUnsupportedKeyType).
+Every member is validated exactly as [ParseJWK](#ParseJWK) validates one, and the set is accepted whole or not at all: one refused member refuses the document, with that member's own CodeJWK\* code and its index attached, rather than yielding a set that silently holds fewer keys than were published.
 
 The "keys" member is required — absent or null is refused with [CodeJWKMissingMember](#CodeJWKMissingMember) — while an empty array is a valid empty set, which [NewSetVerifier](#NewSetVerifier) then refuses because it could never verify anything. A document, or a member, that is JSON null is not an object at all and is refused with [CodeJWKMalformed](#CodeJWKMalformed).
 
@@ -2071,6 +2170,15 @@ func (JWK) Public() (pub KeyValue, err error)
 
 Public returns the public half of k: the same key with its private member dropped. It refuses a symmetric key with NoPublicForm, because "the public half of an oct key" is not a thing that exists — the k member IS the secret.
 
+<a name="JWK.RSAPublic"></a>
+### func \(JWK\) [RSAPublic](<https://github.com/kitsunium/sdk/blob/main/internal/service/crypto/key/jwk/rsa.go>)
+
+```go
+func (JWK) RSAPublic() (pub *rsa.PublicKey, err error)
+```
+
+RSAPublic returns the key as a \*rsa.PublicKey, a fresh one on every call.
+
 <a name="JWK.Secret"></a>
 ### func \(JWK\) [Secret](<https://github.com/kitsunium/sdk/blob/main/internal/service/crypto/key/jwk/bridge.go>)
 
@@ -2321,7 +2429,7 @@ Zeroize overwrites the key material with zeros. Because copies share one backing
 <a name="KeyType"></a>
 ## type [KeyType](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/security/token/gen_facade.go>)
 
-KeyType is the public alias for a JWK's "kty" member, the key-type family [JWK](#JWK).Kty reports: [KeyTypeEC](#KeyTypeEC), [KeyTypeOKP](#KeyTypeOKP) or [KeyTypeOct](#KeyTypeOct). The zero JWK reports the empty KeyType.
+KeyType is the public alias for a JWK's "kty" member, the key-type family [JWK](#JWK).Kty reports: [KeyTypeEC](#KeyTypeEC), [KeyTypeOKP](#KeyTypeOKP), [KeyTypeRSA](#KeyTypeRSA) or [KeyTypeOct](#KeyTypeOct). The zero JWK reports the empty KeyType.
 
 ```go
 type KeyType = jwk.Type
