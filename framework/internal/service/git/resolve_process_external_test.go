@@ -95,7 +95,7 @@ func writeFixtureFiles(tb testing.TB, root string, files int, value string) {
 func changedRepo(tb testing.TB, files int, remote bool) (root string) {
 	tb.Helper()
 	root = tb.TempDir()
-	fixtureGit(tb, root, "init", "-q", "-b", "main")
+	fixtureGit(tb, root, "init", "-q", "--template=", "-b", "main")
 	writeFixtureFiles(tb, root, files, "before")
 	fixtureGit(tb, root, "add", ".")
 	fixtureGit(tb, root, "commit", "-q", "-m", "base")
