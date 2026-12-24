@@ -54,8 +54,9 @@ a state, a nonce or a code.
 7. **Only an endpoint whose response is `Empty` redirects.** Any other is refused
    (`REDIRECT_RESPONSE`). The graph, and what is made from it — the Studio, the
    generated documentation — describe an endpoint by its response type, read once
-   when it is declared. `Empty` already says "no body", so nothing they say becomes
-   false, and no field of the graph has to be added for a reader to ignore.
+   when it is declared. `Empty` says "no body", and the graph says it by leaving
+   the endpoint's `response` out, which was optional already: nothing they say is
+   false, and no field has to be added for a reader to ignore.
 
 8. **The redirect belongs to the operation the request is for**: the endpoint, or
    the command or query it exposes. An operation called in process has no response,
@@ -84,7 +85,9 @@ a state, a nonce or a code.
 
 ## Breaking changes
 
-None. Two functions and one code are added.
+Two functions and one code are added, and none changes. In the graph, an endpoint
+whose response is `Empty` loses its `response`, an object without fields until now.
+The field is `omitempty`, and readers already had to accept its absence.
 
 ## Alternatives considered
 

@@ -606,13 +606,16 @@ func (e *EndpointService[Req, Resp]) describe(a *App, out *model.Node) []model.E
 	}
 	path, _ := e.servedPath(a)
 	info := &model.EndpointInfo{
-		Method:   e.method,
-		Path:     path,
-		Expose:   expose,
-		Auth:     e.authMode(),
-		Access:   e.opts.access,
-		Request:  requestSchemaOf(reflect.TypeFor[Req]()),
-		Response: schemaOf(reflect.TypeFor[Resp]()),
+		Method:  e.method,
+		Path:    path,
+		Expose:  expose,
+		Auth:    e.authMode(),
+		Access:  e.opts.access,
+		Request: requestSchemaOf(reflect.TypeFor[Req]()),
+	}
+	// No body, no schema: a 202, a 204 or a redirect is not an empty object.
+	if !answersNothing[Resp]() {
+		info.Response = schemaOf(reflect.TypeFor[Resp]())
 	}
 	if e.impl != nil {
 		info.Implements = e.impl.base().id

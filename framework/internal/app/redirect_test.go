@@ -247,7 +247,7 @@ func TestARedirectElsewhereIsSecure(t *testing.T) {
 		{"no host", "https:///planted.example"},
 		{"a port alone", "https://:443/planted"},
 		{"a user", "https://user@planted.example/"},
-		{"a user and its password", "https://user:planted@login.example/"},
+		{"a user and its password", "https://user:[masked:url-credentials]@login.example/"},
 		{"an empty user", "https://@planted.example/"},
 		{"a backslash", `https://login.example/\planted.example/`},
 		{"a tab", "https://login.example/\tplanted"},
@@ -313,9 +313,16 @@ func TestAnEndpointWithAResponseDoesNotRedirect(t *testing.T) {
 		if n.Kind != model.KindEndpoint {
 			continue
 		}
-		empty := strings.HasSuffix(n.Endpoint.Response.Name, ".EmptyValue") && len(n.Endpoint.Response.Fields) == 0
-		if promises := slices.Contains([]string{"json", "outer"}, n.Name); promises == empty {
+		promises := slices.Contains([]string{"json", "outer"}, n.Name)
+		if (n.Endpoint.Response != nil) != promises {
 			t.Errorf("%s describes its response as %+v", n.ID, n.Endpoint.Response)
+		}
+		raw, err := json.Marshal(n.Endpoint)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), `"response"`) != promises {
+			t.Errorf("%s is written as %s", n.ID, raw)
 		}
 	}
 }
