@@ -25,7 +25,7 @@ require (
 replace ( github.com/kitsunium/sdk/internal/core => ../../internal/core ; … )
 ```
 
-ADR 0007's `cut-tags.sh` tags the working-tree `go.mod` as-is. A consumer's `go get github.com/kitsunium/sdk/pkg/v1@vX.Y.Z` would therefore fetch a `go.mod` whose internal requires resolve to nothing (the `replace` is ignored for non-main modules; the zero pseudo-version is not a real commit), and `go mod download` fails. This surfaced as a Qodo finding on PR #29.
+ADR 0007's `cut-tags.sh` tags the working-tree `go.mod` as-is. A consumer's `go get github.com/kitsunium/sdk/pkg/v1@vX.Y.Z` would therefore fetch a `go.mod` whose internal requires resolve to nothing (the `replace` is ignored for non-main modules; the zero pseudo-version is not a real commit), and `go mod download` fails. This surfaced in review of PR #29.
 
 ## Decision
 

@@ -55,6 +55,8 @@ go_test(
         "resolve_deferred_external_test.go",
         "resolve_external_test.go",
         "resolve_internal_test.go",
+        "resolve_process_bench_test.go",
+        "resolve_process_external_test.go",
         "shallow_probe_posix_test.go",
         "show_external_test.go",
     ],
