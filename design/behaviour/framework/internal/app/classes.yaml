@@ -4625,12 +4625,12 @@ files:
     name: replace.go
   - decls:
       - maxUserAgent
+      - redirectAllowed
+      - notOfThisSite
       - discardLogger
       - responseState
       - responseKey
       - redirectRule
-      - redirectAllowed
-      - notOfThisSite
       - SetCookie
       - ClearCookie
       - Redirect
