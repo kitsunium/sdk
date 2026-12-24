@@ -30,21 +30,21 @@ packages:
         name: BoundProver
         target: coreent.BoundProver
       - doc: |-
-          PreviousHolder is Identity's sibling for a machine that is replacing its key: the
+          PreviousOfferer is Identity's sibling for a machine that is replacing its key: the
           roster still names the old one until the vendor publishes the new one.
 
           Implement it to offer the key you replaced, and the verifier will accept it as
           long as the roster names it:
 
-          	func (k *MyKeys) Previous(subject string) (previous entitlement.Identity, ok bool)
+          	func (k *MyKeys) OfferPrevious(subject string) (previous entitlement.Identity, ok bool)
 
           The current key always comes first. The previous one is asked for only when the
           roster publishes another fingerprint than the current key's, it is held to the
           same proof, and Grant.PreviousKey then says so. Without this interface nothing
           changes. Keeping the old key until the roster has caught up, and removing it
           afterwards, is yours. ADR 0272.
-        name: PreviousHolder
-        target: coreent.PreviousHolder
+        name: PreviousOfferer
+        target: coreent.PreviousOfferer
       - doc: Roster is a published, vendor-signed entitlement roster.
         name: Roster
         target: coreent.RosterValue
@@ -1293,8 +1293,9 @@ packages:
               ErrRosterCacheUnreadable reports that something sits where the cached roster
               should be and is not a readable one: damaged, too large, not a regular file
               or not permitted. It is not a forgery claim, which is ErrRosterUnsigned. A
-              verification that reaches an origin replaces the file. Only CachedStatus
-              returns it.
+              verification that reaches an origin tries to replace the file and succeeds
+              without it, so a path or a permission that prevents the write has to be
+              repaired by hand. Only CachedStatus returns it.
             name: ErrRosterCacheUnreadable
             private: "core/entitlement: the file kept as the cached roster could not be read as one; the fields say why"
             public: the cached roster could not be read
@@ -1421,7 +1422,7 @@ packages:
                 - type: error
         name: BoundProver
       - doc: |-
-          PreviousHolder is Identity's sibling for a machine that is replacing its key.
+          PreviousOfferer is Identity's sibling for a machine that is replacing its key.
 
           Between the day a machine creates a new key and the day the roster publishes
           it, the roster still names the old one. The three methods present one key, so a
@@ -1437,7 +1438,7 @@ packages:
         interface:
           methods:
             - doc: |-
-                Previous returns the identity this machine presented for subject before the
+                OfferPrevious returns the identity this machine presented for subject before the
                 current one, and whether there is one.
 
                 It is asked for its Fingerprint and its proof, never for Discover, and an
@@ -1446,13 +1447,13 @@ packages:
               in:
                 - name: subject
                   type: string
-              name: Previous
+              name: OfferPrevious
               out:
                 - name: previous
                   type: Identity
                 - name: ok
                   type: bool
-        name: PreviousHolder
+        name: PreviousOfferer
       - doc: |-
           GrantValue records a verification that succeeded, and how long that
           verification may be remembered.
@@ -1586,7 +1587,7 @@ packages:
               type: CIAccountValue
             - doc: |-
                 PreviousKey records that the roster still names the key this machine is
-                replacing, and that this key, offered by a PreviousHolder, is the one that
+                replacing, and that this key, offered by a PreviousOfferer, is the one that
                 proved possession.
 
                 It changes nothing about the grant's authority or its deadline. It exists so

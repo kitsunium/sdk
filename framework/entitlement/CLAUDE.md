@@ -20,7 +20,7 @@ Every code keeps its value (ADR 0160).
 |---|---|---|
 | `Identity` | type alias | `= coreent.Identity` — the three-method port, FROZEN |
 | `BoundProver` | type alias | `= coreent.BoundProver` — the opt-in sibling that binds a proof to the authorised fingerprint (ADR 0092) |
-| `PreviousHolder` | type alias | `= coreent.PreviousHolder` — the opt-in sibling that offers the key a machine is replacing; `Grant.PreviousKey` says it answered (ADR 0272) |
+| `PreviousOfferer` | type alias | `= coreent.PreviousOfferer` — the opt-in sibling that offers the key a machine is replacing; `Grant.PreviousKey` says it answered (ADR 0272) |
 | `Roster` / `Subject` / `CIEntitlement` | type alias | what a signed roster carries |
 | `CIAccount`, `CIProviderGitHub`, `CIProviderGitLab` | type alias, constants | `Grant.CI`: the forge, host and id a CI seat was granted to (ADR 0264) |
 | `Grant` | type alias | what a successful verification hands back — read `Deadline()`, not the `NotAfter` field, to act on it |

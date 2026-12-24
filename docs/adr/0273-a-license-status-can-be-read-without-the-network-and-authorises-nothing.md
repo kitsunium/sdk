@@ -51,7 +51,8 @@ signature, the window and the clock checks in every product.
 7. **One error per situation, and two are new.** `ErrRosterNotCached`: nothing is
    cached, because no verification has succeeded online here or no cache is
    configured. `ErrRosterCacheUnreadable`: something is there and is not a
-   readable roster. The others keep their meaning: `ErrRosterUnsigned`,
+   readable roster. The next online verification tries to replace it; a path or a
+   permission that prevents the write has to be repaired by hand. The others keep their meaning: `ErrRosterUnsigned`,
    `ErrRosterStale`, `ErrClockRegressed`, `ErrRevoked`, `ErrLicenseExpired`,
    `ErrKeyMismatch`, and `ErrNoLicense` or `ErrAmbiguousLicense` from the
    identity. An error comes with a zero `Status`.

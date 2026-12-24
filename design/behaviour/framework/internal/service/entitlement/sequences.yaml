@@ -3829,13 +3829,32 @@ sequences:
           when: identifyErr != nil
       - opt:
           do:
-            - return: subjectMatch{}, proveErr
+            - return: subjectMatch{}, matched.proofRefusal(subject, proveErr)
           init:
             bind: proveErr
             eval: provePossession(matched.holder, subject, matched.record.Fingerprint)
             to: provePossession
           when: proveErr != nil
       - return: matched, nil
+  - of: (*subjectMatch).proofRefusal
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*subjectMatch).proofRefusal
+        kind: self
+      - id: refuse
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: cause
+          when: "!m.previous"
+      - return: |-
+          refuse(coreent.ErrNoPossession,
+          		errs.String("stage", "prove_previous_key"),
+          		errs.String("subject", subject),
+          		errs.String("detail", diagnose(cause)))
+        to: refuse
   - of: (*Service).identify
     participants:
       - id: caller
@@ -3846,7 +3865,7 @@ sequences:
         kind: value
       - id: s.identity.Fingerprint
         kind: value
-      - id: s.previousHolder
+      - id: s.previousIdentity
         kind: internal
     steps:
       - bind: want, lookupErr
@@ -3879,33 +3898,33 @@ sequences:
             - return: "subjectMatch{record: want, holder: previous, previous: true}, nil"
           init:
             bind: previous, ok
-            eval: s.previousHolder(subject, want.Fingerprint)
-            to: s.previousHolder
+            eval: s.previousIdentity(subject, want.Fingerprint)
+            to: s.previousIdentity
           when: ok
       - return: |-
           subjectMatch{}, refuse(coreent.ErrKeyMismatch,
           		errs.String("subject", subject),
           		errs.String("condition", "the local fingerprint differs from the one the roster publishes"))
-  - of: (*Service).previousHolder
+  - of: (*Service).previousIdentity
     participants:
       - id: caller
         kind: actor
-      - id: (*Service).previousHolder
+      - id: (*Service).previousIdentity
         kind: self
-      - id: rotating.Previous
+      - id: rotating.OfferPrevious
         kind: value
       - id: previous.Fingerprint
         kind: value
     steps:
       - bind: rotating, offers
-        eval: s.identity.(coreent.PreviousHolder)
+        eval: s.identity.(coreent.PreviousOfferer)
       - opt:
           do:
             - return: nil, false
           when: "!offers"
       - bind: previous, held
-        eval: rotating.Previous(subject)
-        to: rotating.Previous
+        eval: rotating.OfferPrevious(subject)
+        to: rotating.OfferPrevious
       - opt:
           do:
             - return: nil, false

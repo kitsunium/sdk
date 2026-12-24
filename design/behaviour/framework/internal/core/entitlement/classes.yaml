@@ -115,8 +115,8 @@ files:
   - decls:
       - Identity
       - BoundProver
-      - PreviousHolder
-    name: entitlement.go
+      - PreviousOfferer
+    name: entitlement_interface.go
   - decls:
       - GrantValue
       - GrantDeadline
@@ -251,16 +251,16 @@ types:
       	ProvePossessionFor(subject, authorised string) error
       }
   - kind: named
-    name: PreviousHolder
+    name: PreviousOfferer
     underlying: |-
       interface {
-      	// Previous returns the identity this machine presented for subject before the
+      	// OfferPrevious returns the identity this machine presented for subject before the
       	// current one, and whether there is one.
       	//
       	// It is asked for its Fingerprint and its proof, never for Discover, and an
       	// earlier identity it may offer in turn is ignored: one step back, not a
       	// history. A nil identity is read as none.
-      	Previous(subject string) (previous Identity, ok bool)
+      	OfferPrevious(subject string) (previous Identity, ok bool)
       }
   - fields:
       - doc: Subject is the client UUID that was verified.
@@ -311,7 +311,7 @@ types:
         type: CIAccountValue
       - doc: |-
           PreviousKey records that the roster still names the key this machine is
-          replacing, and that this key, offered by a PreviousHolder, is the one that
+          replacing, and that this key, offered by a PreviousOfferer, is the one that
           proved possession.
 
           It changes nothing about the grant's authority or its deadline. It exists so

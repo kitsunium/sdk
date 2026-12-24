@@ -22,10 +22,10 @@ type rotatingIdentity struct {
 	printErr error
 	// proveErr is what proving the current key fails with.
 	proveErr error
-	// previous and ok are what Previous answers.
+	// previous and ok are what OfferPrevious answers.
 	previous coreent.Identity
 	ok       bool
-	// asked is every subject Previous was called with, in order.
+	// asked is every subject OfferPrevious was called with, in order.
 	asked []string
 }
 
@@ -42,8 +42,8 @@ func (r *rotatingIdentity) ProvePossession(string) error {
 	return r.proveErr
 }
 
-// Previous offers the replaced key, and records that it was asked for.
-func (r *rotatingIdentity) Previous(subject string) (previous coreent.Identity, ok bool) {
+// OfferPrevious offers the replaced key, and records that it was asked for.
+func (r *rotatingIdentity) OfferPrevious(subject string) (previous coreent.Identity, ok bool) {
 	r.asked = append(r.asked, subject)
 	//: The case decides whether there is one.
 	return r.previous, r.ok
@@ -51,8 +51,8 @@ func (r *rotatingIdentity) Previous(subject string) (previous coreent.Identity, 
 
 // _ asserts the double is an Identity and offers the sibling.
 var (
-	_ coreent.Identity       = (*rotatingIdentity)(nil)
-	_ coreent.PreviousHolder = (*rotatingIdentity)(nil)
+	_ coreent.Identity        = (*rotatingIdentity)(nil)
+	_ coreent.PreviousOfferer = (*rotatingIdentity)(nil)
 )
 
 // rotated is a machine presenting its new key, with previous behind it.
@@ -129,7 +129,7 @@ func TestVerify_PreviousKeyAccepted(t *testing.T) {
 				t.Errorf("the current key was asked for %d proofs, want 0", identity.unbound)
 			}
 			if len(identity.asked) != 1 || identity.asked[0] != sampleSubject {
-				t.Errorf("Previous was asked for %q, want exactly %q", identity.asked, sampleSubject)
+				t.Errorf("OfferPrevious was asked for %q, want exactly %q", identity.asked, sampleSubject)
 			}
 			//: Everything but the mark is what holding that key alone gives.
 			want, wantErr := verifyRotating(t, stubIdentity{subject: sampleSubject, fingerprint: replayFingerprint}, now)
@@ -156,13 +156,19 @@ func TestVerify_PreviousKeyNotHeld(t *testing.T) {
 	}{
 		{name: "a three-method previous key", previous: stubIdentity{subject: sampleSubject, fingerprint: replayFingerprint, proveErr: coreent.ErrNoPossession}},
 		{name: "a previous key that can bind its proof", previous: &recordingBoundIdentity{subject: sampleSubject, fingerprint: replayFingerprint, proveErr: coreent.ErrNoPossession}},
+		{name: "a private half that is gone", previous: stubIdentity{subject: sampleSubject, fingerprint: replayFingerprint, proveErr: coreent.ErrNoLicense}},
+		{name: "material that moved between the two calls", previous: &recordingBoundIdentity{subject: sampleSubject, fingerprint: replayFingerprint, proveErr: coreent.ErrKeyMismatch}},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			grant, err := verifyRotating(t, rotated(tt.previous), time.Now().Truncate(time.Second))
-			if !errors.Is(err, coreent.ErrNoPossession) || errors.Is(err, coreent.ErrKeyMismatch) {
-				t.Errorf("Verify() error = %v, want ErrNoPossession and not ErrKeyMismatch: the roster names this key", err)
+			if !errors.Is(err, coreent.ErrNoPossession) {
+				t.Errorf("Verify() error = %v, want ErrNoPossession: the roster names this key", err)
+			}
+			//: One answer: neither a mismatch nor a machine to enrol.
+			if errors.Is(err, coreent.ErrKeyMismatch) || errors.Is(err, coreent.ErrNoLicense) {
+				t.Errorf("Verify() error = %v, want nothing but ErrNoPossession", err)
 			}
 			if grant != (coreent.GrantValue{}) {
 				t.Errorf("Verify() grant = %+v, want none", grant)
@@ -252,6 +258,16 @@ func TestVerify_NoPreviousKeyUnchanged(t *testing.T) {
 			reason:  "the roster has caught up, so the previous key is no answer",
 		},
 		{
+			name: "a current key that matches and lost its private half",
+			identity: func() coreent.Identity {
+				machine := rotated(held)
+				machine.fingerprint, machine.proveErr = replayFingerprint, coreent.ErrNoLicense
+				return machine
+			},
+			wantErr: coreent.ErrNoLicense,
+			reason:  "the current key's refusal is the identity's own, unchanged",
+		},
+		{
 			name: "a current key that matches",
 			identity: func() coreent.Identity {
 				machine := rotated(held)
@@ -267,7 +283,7 @@ func TestVerify_NoPreviousKeyUnchanged(t *testing.T) {
 			identity := tt.identity()
 			grant, err := verifyRotating(t, identity, time.Now().Truncate(time.Second))
 			if machine, ok := identity.(*rotatingIdentity); ok && len(machine.asked) != tt.asked {
-				t.Errorf("Previous was asked for %d times, want %d (%s)", len(machine.asked), tt.asked, tt.reason)
+				t.Errorf("OfferPrevious was asked for %d times, want %d (%s)", len(machine.asked), tt.asked, tt.reason)
 			}
 			if grant.PreviousKey {
 				t.Errorf("grant.PreviousKey = true, want false (%s)", tt.reason)

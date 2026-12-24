@@ -740,8 +740,9 @@ files:
       - (*Service).rosterFrom
       - subjectMatch
       - (*Service).matchSubject
+      - (*subjectMatch).proofRefusal
       - (*Service).identify
-      - (*Service).previousHolder
+      - (*Service).previousIdentity
       - provePossession
       - regularFile
       - closeBestEffort
@@ -3041,12 +3042,12 @@ types:
         recv: s *Service
         results: match subjectMatch, err error
       - doc: |-
-          previousHolder returns the key this machine is replacing, when the identity
+          previousIdentity returns the key this machine is replacing, when the identity
           offers one and the roster publishes exactly that one.
 
           A previous key that is missing, unreadable or not the published one is no
           answer rather than an error: the refusal then belongs to the current key.
-        name: previousHolder
+        name: previousIdentity
         params: subject, published string
         recv: s *Service
         results: previous coreent.Identity, ok bool
@@ -3107,6 +3108,18 @@ types:
         name: previous
         type: bool
     kind: struct
+    methods:
+      - doc: |-
+          proofRefusal words the refusal of a key that matched and was not proven.
+
+          The current key's is the identity's own, unchanged. A previous key's is always
+          ErrNoPossession: an identity whose private half is gone may answer "no
+          license", or "mismatch" when the material moved, and neither is true of a
+          machine that is enrolled and presents another key first.
+        name: proofRefusal
+        params: subject string, cause error
+        recv: m *subjectMatch
+        results: error
     name: subjectMatch
   - fields:
       - doc: Current is the version of the binary that was refused.

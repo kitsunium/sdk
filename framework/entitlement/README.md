@@ -98,8 +98,8 @@ No clock skew is added to the bound. The two-minute allowance exists to ADMIT a 
   - [func \(Identity\) Fingerprint\(subject string\) \(fingerprint string, err error\)](<#Identity.Fingerprint>)
   - [func \(Identity\) ProvePossession\(subject string\) error](<#Identity.ProvePossession>)
 - [type Origin](<#Origin>)
-- [type PreviousHolder](<#PreviousHolder>)
-  - [func \(PreviousHolder\) Previous\(subject string\) \(previous Identity, ok bool\)](<#PreviousHolder.Previous>)
+- [type PreviousOfferer](<#PreviousOfferer>)
+  - [func \(PreviousOfferer\) OfferPrevious\(subject string\) \(previous Identity, ok bool\)](<#PreviousOfferer.OfferPrevious>)
 - [type Product](<#Product>)
   - [func \(\*Product\) DefaultCacheDir\(\) string](<#Product.DefaultCacheDir>)
   - [func \(\*Product\) Label\(\) string](<#Product.Label>)
@@ -641,7 +641,7 @@ type BoundProver interface {
 ```
 
 <a name="BoundProver.ProvePossessionFor"></a>
-### func \(BoundProver\) [ProvePossessionFor](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement.go>)
+### func \(BoundProver\) [ProvePossessionFor](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
 
 ```go
 func (BoundProver) ProvePossessionFor(subject string, authorised string) error
@@ -818,7 +818,7 @@ type Grant struct {
 	// run without reading the token.
 	CI          CIAccountValue
 	// PreviousKey records that the roster still names the key this machine is
-	// replacing, and that this key, offered by a PreviousHolder, is the one that
+	// replacing, and that this key, offered by a PreviousOfferer, is the one that
 	// proved possession.
 	//
 	// It changes nothing about the grant's authority or its deadline. It exists so
@@ -905,7 +905,7 @@ type Identity interface {
 ```
 
 <a name="Identity.Discover"></a>
-### func \(Identity\) [Discover](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement.go>)
+### func \(Identity\) [Discover](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
 
 ```go
 func (Identity) Discover() (subject string, err error)
@@ -916,7 +916,7 @@ Discover returns the subject identifier this machine is enrolled as.
 It refuses rather than choosing when more than one identity is present: picking one silently would make revocation unverifiable, since the operator could not tell which identity was checked.
 
 <a name="Identity.Fingerprint"></a>
-### func \(Identity\) [Fingerprint](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement.go>)
+### func \(Identity\) [Fingerprint](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
 
 ```go
 func (Identity) Fingerprint(subject string) (fingerprint string, err error)
@@ -925,7 +925,7 @@ func (Identity) Fingerprint(subject string) (fingerprint string, err error)
 Fingerprint returns the published fingerprint of the subject's public key, in whatever spelling the roster uses. It is compared by byte equality against the roster's entry and never parsed.
 
 <a name="Identity.ProvePossession"></a>
-### func \(Identity\) [ProvePossession](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement.go>)
+### func \(Identity\) [ProvePossession](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
 
 ```go
 func (Identity) ProvePossession(subject string) error
@@ -960,45 +960,45 @@ type Origin struct {
 }
 ```
 
-<a name="PreviousHolder"></a>
-## type [PreviousHolder](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
+<a name="PreviousOfferer"></a>
+## type [PreviousOfferer](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
 
-PreviousHolder is Identity's sibling for a machine that is replacing its key: the roster still names the old one until the vendor publishes the new one.
+PreviousOfferer is Identity's sibling for a machine that is replacing its key: the roster still names the old one until the vendor publishes the new one.
 
 Implement it to offer the key you replaced, and the verifier will accept it as long as the roster names it:
 
 ```
-func (k *MyKeys) Previous(subject string) (previous entitlement.Identity, ok bool)
+func (k *MyKeys) OfferPrevious(subject string) (previous entitlement.Identity, ok bool)
 ```
 
 The current key always comes first. The previous one is asked for only when the roster publishes another fingerprint than the current key's, it is held to the same proof, and Grant.PreviousKey then says so. Without this interface nothing changes. Keeping the old key until the roster has caught up, and removing it afterwards, is yours. ADR 0272.
 
 ```go
-type PreviousHolder = coreent.PreviousHolder
+type PreviousOfferer = coreent.PreviousOfferer
 ```
 
-PreviousHolder is an alias of `github.com/kitsunium/sdk/framework/internal/core/entitlement.PreviousHolder`, declared as:
+PreviousOfferer is an alias of `github.com/kitsunium/sdk/framework/internal/core/entitlement.PreviousOfferer`, declared as:
 
 ```go
-type PreviousHolder interface {
-	// Previous returns the identity this machine presented for subject before the
+type PreviousOfferer interface {
+	// OfferPrevious returns the identity this machine presented for subject before the
 	// current one, and whether there is one.
 	//
 	// It is asked for its Fingerprint and its proof, never for Discover, and an
 	// earlier identity it may offer in turn is ignored: one step back, not a
 	// history. A nil identity is read as none.
-	Previous(subject string) (previous Identity, ok bool)
+	OfferPrevious(subject string) (previous Identity, ok bool)
 }
 ```
 
-<a name="PreviousHolder.Previous"></a>
-### func \(PreviousHolder\) [Previous](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement.go>)
+<a name="PreviousOfferer.OfferPrevious"></a>
+### func \(PreviousOfferer\) [OfferPrevious](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
 
 ```go
-func (PreviousHolder) Previous(subject string) (previous Identity, ok bool)
+func (PreviousOfferer) OfferPrevious(subject string) (previous Identity, ok bool)
 ```
 
-Previous returns the identity this machine presented for subject before the current one, and whether there is one.
+OfferPrevious returns the identity this machine presented for subject before the current one, and whether there is one.
 
 It is asked for its Fingerprint and its proof, never for Discover, and an earlier identity it may offer in turn is ignored: one step back, not a history. A nil identity is read as none.
 

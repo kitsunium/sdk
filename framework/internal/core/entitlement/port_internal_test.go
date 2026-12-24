@@ -84,12 +84,12 @@ func TestAThreeMethodDoubleIsNotABoundProver(t *testing.T) {
 	}
 }
 
-// TestAThreeMethodDoubleIsNotAPreviousHolder pins the same separation for the
+// TestAThreeMethodDoubleIsNotAPreviousOfferer pins the same separation for the
 // second sibling: an identity that never rotates is not asked for an earlier key.
-func TestAThreeMethodDoubleIsNotAPreviousHolder(t *testing.T) {
+func TestAThreeMethodDoubleIsNotAPreviousOfferer(t *testing.T) {
 	t.Parallel()
 
-	if _, ok := threeMethodPort.(PreviousHolder); ok {
-		t.Fatal("a three-method double satisfies PreviousHolder — the sibling has been folded into the port")
+	if _, ok := threeMethodPort.(PreviousOfferer); ok {
+		t.Fatal("a three-method double satisfies PreviousOfferer — the sibling has been folded into the port")
 	}
 }

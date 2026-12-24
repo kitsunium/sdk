@@ -562,11 +562,30 @@ func (s *Service) matchSubject(roster *coreent.RosterValue, subject string, now 
 	//: infer it from the call above.
 	if proveErr := provePossession(matched.holder, subject, matched.record.Fingerprint); proveErr != nil {
 		//: Holding the published half proves nothing; refuse.
-		return subjectMatch{}, proveErr
+		return subjectMatch{}, matched.proofRefusal(subject, proveErr)
 	}
 	//: Hand back the roster's record so the caller can bound the grant by
 	//: this subject's own term as well as by the roster's window.
 	return matched, nil
+}
+
+// proofRefusal words the refusal of a key that matched and was not proven.
+//
+// The current key's is the identity's own, unchanged. A previous key's is always
+// ErrNoPossession: an identity whose private half is gone may answer "no
+// license", or "mismatch" when the material moved, and neither is true of a
+// machine that is enrolled and presents another key first.
+func (m *subjectMatch) proofRefusal(subject string, cause error) error {
+	//: The answer callers of the current key have always had.
+	if !m.previous {
+		//: Propagate it verbatim.
+		return cause
+	}
+	//: refuse and not classify: wrapping would keep the identity's own code.
+	return refuse(coreent.ErrNoPossession,
+		errs.String("stage", "prove_previous_key"),
+		errs.String("subject", subject),
+		errs.String("detail", diagnose(cause)))
 }
 
 // identify finds the roster's entry for this subject and which of the machine's
@@ -606,7 +625,7 @@ func (s *Service) identify(roster *coreent.RosterValue, subject string, now time
 	}
 	//: Someone else's, or this machine's own from before a rotation the roster
 	//: has not caught up with.
-	if previous, ok := s.previousHolder(subject, want.Fingerprint); ok {
+	if previous, ok := s.previousIdentity(subject, want.Fingerprint); ok {
 		//: The published key is the one being replaced.
 		return subjectMatch{record: want, holder: previous, previous: true}, nil
 	}
@@ -617,19 +636,19 @@ func (s *Service) identify(roster *coreent.RosterValue, subject string, now time
 		errs.String("condition", "the local fingerprint differs from the one the roster publishes"))
 }
 
-// previousHolder returns the key this machine is replacing, when the identity
+// previousIdentity returns the key this machine is replacing, when the identity
 // offers one and the roster publishes exactly that one.
 //
 // A previous key that is missing, unreadable or not the published one is no
 // answer rather than an error: the refusal then belongs to the current key.
-func (s *Service) previousHolder(subject, published string) (previous coreent.Identity, ok bool) {
-	rotating, offers := s.identity.(coreent.PreviousHolder)
+func (s *Service) previousIdentity(subject, published string) (previous coreent.Identity, ok bool) {
+	rotating, offers := s.identity.(coreent.PreviousOfferer)
 	//: An identity that never rotates does not implement the sibling.
 	if !offers {
 		//: Nothing to try.
 		return nil, false
 	}
-	previous, held := rotating.Previous(subject)
+	previous, held := rotating.OfferPrevious(subject)
 	//: A nil identity offered as one is read as none, never dereferenced.
 	if !held || previous == nil {
 		//: Nothing to try.

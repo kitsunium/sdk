@@ -85,7 +85,7 @@ WHICH assertion the product failed.
 | CI | `ErrCIUnverifiable`, `ErrCIUnknownKey`, `ErrCINotEntitled` | fall back to a device seat |
 | tamper | `ErrRosterUnsigned`, `ErrClockRegressed` | do not retry |
 | other | `ErrRosterStale`, `ErrUpdateRequired` | refresh, or upgrade |
-| `CachedStatus` only | `ErrRosterNotCached`, `ErrRosterCacheUnreadable` | verify online once |
+| `CachedStatus` only | `ErrRosterNotCached`, `ErrRosterCacheUnreadable` | verify online once; if the second persists, repair the cache path or its permissions |
 | construction | `CodeProductInvalid` (no sentinel) | fix the product's origin list |
 
 ### Identity
@@ -150,7 +150,7 @@ it.
 - Call `keepVerifiedBundle` before the last refusal, or from `rememberRoster`:
   that one also returns with nothing installed, and what it was given may still
   be refused. `Test_Service_LastVerifiedBundle_ignoresARefusedDocument` pins it.
-- Ask `PreviousHolder` for a key before the current one was read and found not to
+- Ask `PreviousOfferer` for a key before the current one was read and found not to
   be the published one, or let its failure replace the current key's refusal: a
   fault of the current key must be reported, not worked around (ADR 0272).
 - Give `CachedStatus` a check of its own, the cache guard, `keepVerifiedBundle` or a

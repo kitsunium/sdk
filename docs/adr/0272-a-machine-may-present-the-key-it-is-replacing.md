@@ -21,10 +21,10 @@ but it does not know which one the roster names: only the engine reads it.
 
 ## Decision
 
-1. **`PreviousHolder` is a sibling of `Identity`**, with one method:
+1. **`PreviousOfferer` is a sibling of `Identity`**, with one method:
 
    ```go
-   Previous(subject string) (previous Identity, ok bool)
+   OfferPrevious(subject string) (previous Identity, ok bool)
    ```
 
    `Identity` stays at three methods. An implementation that has no earlier key
@@ -44,6 +44,10 @@ but it does not know which one the roster names: only the engine reads it.
    cannot be read, the refusal is the one the current key earned:
    `ErrKeyMismatch`. When it matches and cannot be proven, the refusal is
    `ErrNoPossession`: the roster knows this key and the machine does not hold it.
+   That holds whatever the previous identity itself answered: a missing private
+   half reads as "no license" on some identities, and would send somebody to
+   enrol a machine that is enrolled. The original answer stays in the error's
+   fields.
 
 5. **`Grant.PreviousKey` says which key answered.** It is information for the
    operator, that the roster has not caught up with a rotation. It changes
@@ -57,13 +61,13 @@ but it does not know which one the roster names: only the engine reads it.
 - Once the new roster is read the current key matches and the previous one is
   never asked for. Deleting it then is the product's business, and so is keeping
   it until then: the SDK stores no key.
-- One earlier key, not a history. The identity `Previous` returns is not asked
-  for its own `Previous`, nor for `Discover`: the subject is the one already
+- One earlier key, not a history. The identity `OfferPrevious` returns is not asked
+  for its own `OfferPrevious`, nor for `Discover`: the subject is the one already
   discovered.
 - An identity that does not implement the sibling makes exactly the calls it
   made, and gets exactly the answers it got.
 - The ssh connector is unchanged. A product embeds `*ssh.Identity` and
-  implements `Previous` by returning `ssh.NewIdentity` over the directory where
+  implements `OfferPrevious` by returning `ssh.NewIdentity` over the directory where
   it moved the old pair.
 
 ## Breaking changes
@@ -90,5 +94,5 @@ None.
 
 ## References
 
-- `framework/internal/core/entitlement/entitlement.go` (`PreviousHolder`)
-- `framework/internal/service/entitlement/service.go` (`identify`, `previousHolder`, `matchSubject`; `provePossession` is the `(*Service).prove` of ADR 0092, asked of whichever identity matched)
+- `framework/internal/core/entitlement/entitlement_interface.go` (`PreviousOfferer`)
+- `framework/internal/service/entitlement/service.go` (`identify`, `previousIdentity`, `matchSubject`; `provePossession` is the `(*Service).prove` of ADR 0092, asked of whichever identity matched)

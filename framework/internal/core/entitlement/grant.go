@@ -53,7 +53,7 @@ type GrantValue struct {
 	// run without reading the token.
 	CI CIAccountValue
 	// PreviousKey records that the roster still names the key this machine is
-	// replacing, and that this key, offered by a PreviousHolder, is the one that
+	// replacing, and that this key, offered by a PreviousOfferer, is the one that
 	// proved possession.
 	//
 	// It changes nothing about the grant's authority or its deadline. It exists so

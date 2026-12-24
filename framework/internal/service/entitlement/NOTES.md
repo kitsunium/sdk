@@ -37,7 +37,7 @@ runs *before anything reads a date* after three that read dates.
    no device seat.
 6. Otherwise match the identity: refuse a subject whose own term has closed,
    compare the local `Fingerprint` against what the roster publishes — on a
-   mismatch, and only then, the key a `PreviousHolder` offers (ADR 0272) — then
+   mismatch, and only then, the key a `PreviousOfferer` offers (ADR 0272) — then
    require `ProvePossession` of the one that matched.
 7. Return a `GrantValue` bounded by the earliest of the verification's lifetime
    and every document it rested on — the roster's expiry, the subject's term,

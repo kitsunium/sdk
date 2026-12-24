@@ -5857,14 +5857,14 @@
       "layer": "framework"
     },
     {
-      "id": "go:github.com/kitsunium/sdk/framework/entitlement.PreviousHolder",
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.PreviousOfferer",
       "kind": "alias",
       "package": "github.com/kitsunium/sdk/framework/entitlement",
-      "name": "PreviousHolder",
-      "spelled": "coreent.PreviousHolder",
-      "canonical": "github.com/kitsunium/sdk/framework/internal/core/entitlement.PreviousHolder",
-      "owner": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.PreviousHolder",
-      "doc": "PreviousHolder is Identity's sibling for a machine that is replacing its key: the\nroster still names the old one until the vendor publishes the new one.\n\nImplement it to offer the key you replaced, and the verifier will accept it as\nlong as the roster names it:\n\n\tfunc (k *MyKeys) Previous(subject string) (previous entitlement.Identity, ok bool)\n\nThe current key always comes first. The previous one is asked for only when the\nroster publishes another fingerprint than the current key's, it is held to the\nsame proof, and Grant.PreviousKey then says so. Without this interface nothing\nchanges. Keeping the old key until the roster has caught up, and removing it\nafterwards, is yours. ADR 0272.\n",
+      "name": "PreviousOfferer",
+      "spelled": "coreent.PreviousOfferer",
+      "canonical": "github.com/kitsunium/sdk/framework/internal/core/entitlement.PreviousOfferer",
+      "owner": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.PreviousOfferer",
+      "doc": "PreviousOfferer is Identity's sibling for a machine that is replacing its key: the\nroster still names the old one until the vendor publishes the new one.\n\nImplement it to offer the key you replaced, and the verifier will accept it as\nlong as the roster names it:\n\n\tfunc (k *MyKeys) OfferPrevious(subject string) (previous entitlement.Identity, ok bool)\n\nThe current key always comes first. The previous one is asked for only when the\nroster publishes another fingerprint than the current key's, it is held to the\nsame proof, and Grant.PreviousKey then says so. Without this interface nothing\nchanges. Keeping the old key until the roster has caught up, and removing it\nafterwards, is yours. ADR 0272.\n",
       "file": "framework/entitlement/entitlement.go",
       "layer": "framework"
     },
@@ -18799,7 +18799,7 @@
       "spelled": "interface{ProvePossessionFor(subject string, authorised string) error}",
       "canonical": "interface{ProvePossessionFor(subject string, authorised string) error}",
       "doc": "BoundProver is Identity's sibling for the one claim the three methods cannot\nmake: possession of the key the ROSTER authorised, rather than of whatever\nthis machine holds at the moment it is asked.\n\n# The gap it closes\n\nThe verification engine asks Fingerprint what this machine presents, compares\nthe answer ITSELF against the roster's entry, and then asks ProvePossession\nfor a proof. The authorised fingerprint never traverses the port, so an\nimplementation cannot bind the proof to it: between the two calls the material\nmay be replaced — a rotation, a mounted volume remounted, a deliberate swap —\nand the implementation signs with what it finds on the second call. A consumer\ncan DETECT that by remembering the key object across the two calls and\nrefusing a proof with nothing remembered, which is as far as the three methods\nreach; it cannot be told which key it was supposed to be holding.\n\n# Why a sibling and not a fourth parameter\n\nIdentity is reachable through a pkg/v1 type alias, so ADR 0039's rule binds\nand ADR 0040 §4 says the version does not matter: a published interface is\nextended by a sibling, never by widening, because Go satisfies interfaces\nSTRUCTURALLY and every downstream implementation breaks at compile time with\nno deprecation window. Widening ProvePossession would be worse than adding a\nmethod — it invalidates a method implementers have already written — and it\nwould not even buy the guarantee that tempts it: an implementation can satisfy\na two-parameter signature and ignore the second argument, so binding is the\nimplementation's choice under either shape. The sibling buys the same real\nproperty and breaks nobody.\n\n# What its ABSENCE means, stated rather than left to be discovered\n\nAn Identity that does not implement this keeps the three-method behaviour\nexactly: the engine falls back to ProvePossession and the window between the\ntwo calls stays open. That is not a mechanism this package can close from\nhere, and pretending otherwise would be the claim that outruns the code.\n",
-      "file": "framework/internal/core/entitlement/entitlement.go",
+      "file": "framework/internal/core/entitlement/entitlement_interface.go",
       "layer": "framework"
     },
     {
@@ -18811,7 +18811,7 @@
       "spelled": "func(subject string, authorised string) error",
       "canonical": "func(subject string, authorised string) error",
       "doc": "ProvePossessionFor demonstrates that this machine holds the private half\nof the key whose PUBLISHED fingerprint is authorised — the value the\nroster records for this subject, in the roster's own spelling.\n\nA nil error is the proof, for the same reason it is on ProvePossession.\nAn implementation that finds it holds different material refuses with\nErrKeyMismatch: that is what \"a local key that does not match the\npublished fingerprint\" means, so the refusal taxonomy does not grow.\n\nauthorised is compared however the implementation compares fingerprints —\nbyte equality, in the roster's spelling, is what Fingerprint's own\ncontract already requires.\n",
-      "file": "framework/internal/core/entitlement/entitlement.go",
+      "file": "framework/internal/core/entitlement/entitlement_interface.go",
       "layer": "framework"
     },
     {
@@ -19324,7 +19324,7 @@
         "reason": "ROSTER_CACHE_UNREADABLE",
         "public": "the cached roster could not be read"
       },
-      "doc": "ErrRosterCacheUnreadable reports that something sits where the cached roster\nshould be and is not a readable one: damaged, too large, not a regular file\nor not permitted. It is not a forgery claim, which is ErrRosterUnsigned. A\nverification that reaches an origin replaces the file. Only CachedStatus\nreturns it.\n",
+      "doc": "ErrRosterCacheUnreadable reports that something sits where the cached roster\nshould be and is not a readable one: damaged, too large, not a regular file\nor not permitted. It is not a forgery claim, which is ErrRosterUnsigned. A\nverification that reaches an origin tries to replace the file and succeeds\nwithout it, so a path or a permission that prevents the write has to be\nrepaired by hand. Only CachedStatus returns it.\n",
       "file": "framework/internal/core/entitlement/gen_codes.go",
       "layer": "framework"
     },
@@ -19466,7 +19466,7 @@
         {
           "name": "PreviousKey",
           "type": "bool",
-          "doc": "PreviousKey records that the roster still names the key this machine is\nreplacing, and that this key, offered by a PreviousHolder, is the one that\nproved possession.\n\nIt changes nothing about the grant's authority or its deadline. It exists so\nthe fact can be SAID: the vendor has not published the new key yet.\n"
+          "doc": "PreviousKey records that the roster still names the key this machine is\nreplacing, and that this key, offered by a PreviousOfferer, is the one that\nproved possession.\n\nIt changes nothing about the grant's authority or its deadline. It exists so\nthe fact can be SAID: the vendor has not published the new key yet.\n"
         }
       ],
       "doc": "GrantValue records a verification that succeeded, and how long that\nverification may be remembered.\n\nThe timestamp alone is not enough to age against, which is the defect this\ntype carried until NotAfter existed. A grant used to expire at\nVerifiedAt+RosterLifetime and nothing else, so a daemon that happened to\nverify late in a roster's window kept serving for a further 24 hours after\nthat window closed — up to 47 hours after the vendor last signed anything,\nin a scheme whose single dial is a 24-hour bound. It outlived the subject's\nOWN term too: a licence expiring at noon left a daemon that verified at\n11:59 serving until the following day.\n",
@@ -19505,7 +19505,7 @@
       "spelled": "interface{Discover() (subject string, err error); Fingerprint(subject string) (fingerprint string, err error); ProvePossession(subject string) error}",
       "canonical": "interface{Discover() (subject string, err error); Fingerprint(subject string) (fingerprint string, err error); ProvePossession(subject string) error}",
       "doc": "Identity is the machine's half of the proof: which subject this machine\nclaims to be, and evidence that it holds the private key the roster publishes\na fingerprint for.\n\nIt is FROZEN at three methods, and the split is what makes the refusals\ndistinguishable. Discover answers \"who are we\", Fingerprint answers \"what do\nwe present\", ProvePossession answers \"can we back it up\" — and a caller that\nfails the third after passing the second has key material it cannot use,\nwhich is a different operator situation from having none at all.\n\nFrozen means frozen: it is reachable through a pkg/v1 type alias, so ADR 0039\nbinds and ADR 0040 §4 removes the v0 licence from it — the version does not\nmatter, because structural satisfaction breaks downstream implementations at\nany version. It is extended by a SIBLING, and BoundProver below is the first\none.\n",
-      "file": "framework/internal/core/entitlement/entitlement.go",
+      "file": "framework/internal/core/entitlement/entitlement_interface.go",
       "layer": "framework"
     },
     {
@@ -19517,7 +19517,7 @@
       "spelled": "func() (subject string, err error)",
       "canonical": "func() (subject string, err error)",
       "doc": "Discover returns the subject identifier this machine is enrolled as.\n\nIt refuses rather than choosing when more than one identity is present:\npicking one silently would make revocation unverifiable, since the\noperator could not tell which identity was checked.\n",
-      "file": "framework/internal/core/entitlement/entitlement.go",
+      "file": "framework/internal/core/entitlement/entitlement_interface.go",
       "layer": "framework"
     },
     {
@@ -19529,7 +19529,7 @@
       "spelled": "func(subject string) (fingerprint string, err error)",
       "canonical": "func(subject string) (fingerprint string, err error)",
       "doc": "Fingerprint returns the published fingerprint of the subject's public\nkey, in whatever spelling the roster uses. It is compared by byte\nequality against the roster's entry and never parsed.\n",
-      "file": "framework/internal/core/entitlement/entitlement.go",
+      "file": "framework/internal/core/entitlement/entitlement_interface.go",
       "layer": "framework"
     },
     {
@@ -19541,7 +19541,7 @@
       "spelled": "func(subject string) error",
       "canonical": "func(subject string) error",
       "doc": "ProvePossession demonstrates that this machine holds the private half of\nthe key whose fingerprint Fingerprint returned. A nil error is the proof;\nthere is deliberately no value to inspect, because anything returned here\nwould be a second thing to verify.\n\nIt proves possession of whatever material this implementation holds NOW,\nwhich is not the same claim as \"possession of the key the roster\nauthorised\" — nothing the roster said reaches this method. BoundProver is\nthe sibling that carries the missing half; an implementation that can make\nthe stronger claim implements it, and the engine prefers it when present.\n",
-      "file": "framework/internal/core/entitlement/entitlement.go",
+      "file": "framework/internal/core/entitlement/entitlement_interface.go",
       "layer": "framework"
     },
     {
@@ -19568,26 +19568,26 @@
       "layer": "framework"
     },
     {
-      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.PreviousHolder",
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.PreviousOfferer",
       "kind": "type",
       "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
-      "name": "PreviousHolder",
-      "spelled": "interface{Previous(subject string) (previous Identity, ok bool)}",
-      "canonical": "interface{Previous(subject string) (previous github.com/kitsunium/sdk/framework/internal/core/entitlement.Identity, ok bool)}",
-      "doc": "PreviousHolder is Identity's sibling for a machine that is replacing its key.\n\nBetween the day a machine creates a new key and the day the roster publishes\nit, the roster still names the old one. The three methods present one key, so a\nmachine that holds both was refused for the whole of that wait. This is how it\noffers the other one.\n\nThe engine asks only when the current key's fingerprint is not the one the\nroster publishes, and holds what it gets to the same rules: its fingerprint must\nbe the published one, and it must prove possession, through BoundProver when it\nimplements it. An Identity that does not implement this is unchanged.\n\nA sibling and not a fourth method for the reason BoundProver is one.\n",
-      "file": "framework/internal/core/entitlement/entitlement.go",
+      "name": "PreviousOfferer",
+      "spelled": "interface{OfferPrevious(subject string) (previous Identity, ok bool)}",
+      "canonical": "interface{OfferPrevious(subject string) (previous github.com/kitsunium/sdk/framework/internal/core/entitlement.Identity, ok bool)}",
+      "doc": "PreviousOfferer is Identity's sibling for a machine that is replacing its key.\n\nBetween the day a machine creates a new key and the day the roster publishes\nit, the roster still names the old one. The three methods present one key, so a\nmachine that holds both was refused for the whole of that wait. This is how it\noffers the other one.\n\nThe engine asks only when the current key's fingerprint is not the one the\nroster publishes, and holds what it gets to the same rules: its fingerprint must\nbe the published one, and it must prove possession, through BoundProver when it\nimplements it. An Identity that does not implement this is unchanged.\n\nA sibling and not a fourth method for the reason BoundProver is one.\n",
+      "file": "framework/internal/core/entitlement/entitlement_interface.go",
       "layer": "framework"
     },
     {
-      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.PreviousHolder.Previous",
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.PreviousOfferer.OfferPrevious",
       "kind": "method",
       "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
-      "name": "Previous",
-      "recv": "PreviousHolder",
+      "name": "OfferPrevious",
+      "recv": "PreviousOfferer",
       "spelled": "func(subject string) (previous Identity, ok bool)",
       "canonical": "func(subject string) (previous github.com/kitsunium/sdk/framework/internal/core/entitlement.Identity, ok bool)",
-      "doc": "Previous returns the identity this machine presented for subject before the\ncurrent one, and whether there is one.\n\nIt is asked for its Fingerprint and its proof, never for Discover, and an\nearlier identity it may offer in turn is ignored: one step back, not a\nhistory. A nil identity is read as none.\n",
-      "file": "framework/internal/core/entitlement/entitlement.go",
+      "doc": "OfferPrevious returns the identity this machine presented for subject before the\ncurrent one, and whether there is one.\n\nIt is asked for its Fingerprint and its proof, never for Discover, and an\nearlier identity it may offer in turn is ignored: one step back, not a\nhistory. A nil identity is read as none.\n",
+      "file": "framework/internal/core/entitlement/entitlement_interface.go",
       "layer": "framework"
     },
     {

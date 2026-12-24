@@ -90,7 +90,7 @@ type BoundProver interface {
 	ProvePossessionFor(subject, authorised string) error
 }
 
-// PreviousHolder is Identity's sibling for a machine that is replacing its key.
+// PreviousOfferer is Identity's sibling for a machine that is replacing its key.
 //
 // Between the day a machine creates a new key and the day the roster publishes
 // it, the roster still names the old one. The three methods present one key, so a
@@ -103,12 +103,12 @@ type BoundProver interface {
 // implements it. An Identity that does not implement this is unchanged.
 //
 // A sibling and not a fourth method for the reason BoundProver is one.
-type PreviousHolder interface {
-	// Previous returns the identity this machine presented for subject before the
+type PreviousOfferer interface {
+	// OfferPrevious returns the identity this machine presented for subject before the
 	// current one, and whether there is one.
 	//
 	// It is asked for its Fingerprint and its proof, never for Discover, and an
 	// earlier identity it may offer in turn is ignored: one step back, not a
 	// history. A nil identity is read as none.
-	Previous(subject string) (previous Identity, ok bool)
+	OfferPrevious(subject string) (previous Identity, ok bool)
 }

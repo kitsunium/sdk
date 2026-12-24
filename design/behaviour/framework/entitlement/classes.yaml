@@ -170,7 +170,7 @@ files:
       - ErrNoLicense
       - Identity
       - BoundProver
-      - PreviousHolder
+      - PreviousOfferer
       - Roster
       - Subject
       - CIEntitlement
@@ -251,13 +251,13 @@ types:
     underlying: coreent.BoundProver
   - alias: true
     doc: |-
-      PreviousHolder is Identity's sibling for a machine that is replacing its key: the
+      PreviousOfferer is Identity's sibling for a machine that is replacing its key: the
       roster still names the old one until the vendor publishes the new one.
 
       Implement it to offer the key you replaced, and the verifier will accept it as
       long as the roster names it:
 
-      	func (k *MyKeys) Previous(subject string) (previous entitlement.Identity, ok bool)
+      	func (k *MyKeys) OfferPrevious(subject string) (previous entitlement.Identity, ok bool)
 
       The current key always comes first. The previous one is asked for only when the
       roster publishes another fingerprint than the current key's, it is held to the
@@ -265,8 +265,8 @@ types:
       changes. Keeping the old key until the roster has caught up, and removing it
       afterwards, is yours. ADR 0272.
     kind: alias
-    name: PreviousHolder
-    underlying: coreent.PreviousHolder
+    name: PreviousOfferer
+    underlying: coreent.PreviousOfferer
   - alias: true
     doc: Roster is a published, vendor-signed entitlement roster.
     kind: alias
