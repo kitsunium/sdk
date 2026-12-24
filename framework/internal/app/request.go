@@ -50,8 +50,8 @@ var discardLogger = sync.OnceValue(func() logger.Logger {
 // and what it may read about the request's client. The endpoint's HTTP path
 // puts one in the handler's context; an in-process call has none.
 type responseState struct {
-	// mu guards cookies, location and sealed: a goroutine the handler left
-	// running may ask for a cookie or a redirect while the response is
+	// mu guards cookies, location, owner and sealed: a goroutine the handler
+	// left running may ask for a cookie or a redirect while the response is
 	// written.
 	mu      sync.Mutex
 	cookies []*http.Cookie
@@ -64,10 +64,25 @@ type responseState struct {
 	// node is the endpoint the request is for, and operation the command or
 	// the query it exposes, "" for none: they alone may redirect.
 	node, operation string
+	// owner is the run of one of them the response belongs to, the last one
+	// that began, nil before any: only its redirect is kept.
+	owner *responseRun
 	// redirects says whether they may, or why not.
 	redirects redirectRule
 	clientIP  string
 	userAgent string
+}
+
+// responseRun is one run of a handler for a request: a context carries the
+// innermost, and it is what tells two runs of one node apart — an operation
+// that calls itself, a run its transaction rolled back and the next one.
+type responseRun struct {
+	state *responseState
+	// node is the operation that runs, "" until the endpoint's handler does.
+	node string
+	// inProcess is set on a run the request is not for: an operation called
+	// by the one that answers, whatever its node.
+	inProcess bool
 }
 
 type responseKey struct{}
@@ -207,14 +222,22 @@ func Log(ctx context.Context) logger.Logger {
 // responseStateOf is the response state an endpoint's context carries, nil
 // outside one.
 func responseStateOf(ctx context.Context) *responseState {
-	rs, _ := ctx.Value(responseKey{}).(*responseState)
-	return rs
+	if run := responseRunOf(ctx); run != nil {
+		return run.state
+	}
+	return nil
+}
+
+// responseRunOf is the run an endpoint's context carries, nil outside one.
+func responseRunOf(ctx context.Context) *responseRun {
+	run, _ := ctx.Value(responseKey{}).(*responseRun)
+	return run
 }
 
 // withResponseState returns ctx carrying rs, for the request r.
 func withResponseState(ctx context.Context, a *App, r *http.Request, rs *responseState) context.Context {
 	rs.clientIP, rs.userAgent = clientAddr(r, a.cfg.trustedProxies), clipRunes(r.UserAgent(), maxUserAgent)
-	return context.WithValue(ctx, responseKey{}, rs)
+	return context.WithValue(ctx, responseKey{}, &responseRun{state: rs})
 }
 
 // add keeps a copy of c, unless the response is already written.
@@ -267,11 +290,11 @@ func (rs *responseState) write(ctx context.Context, w http.ResponseWriter, a *Ap
 // redirectTo keeps location for the response of the request ctx serves, when
 // ctx runs the operation the request is for.
 func redirectTo(ctx context.Context, location string) error {
-	rs := responseStateOf(ctx)
-	if rs == nil || !rs.answeredBy(currentNode(ctx)) {
+	run := responseRunOf(ctx)
+	if run == nil || run.inProcess || !run.state.answeredBy(currentNode(ctx)) {
 		return nil
 	}
-	return rs.redirect(location)
+	return run.redirect(location)
 }
 
 // answeredBy reports whether node is the operation the request is for: an
@@ -280,8 +303,11 @@ func (rs *responseState) answeredBy(node string) bool {
 	return node != "" && (node == rs.node || node == rs.operation)
 }
 
-// redirect keeps location, unless the response is already written.
-func (rs *responseState) redirect(location string) error {
+// redirect keeps location, unless the response is already written or belongs
+// to a later run: a goroutine left by a run its transaction rolled back asks
+// for nothing the next one answers.
+func (r *responseRun) redirect(location string) error {
+	rs := r.state
 	switch rs.redirects {
 	case redirectQueued:
 		return failure(CodeRedirectRefused, "REDIRECT_QUEUED", "a queued command is answered before it runs: it cannot redirect", nil)
@@ -291,30 +317,55 @@ func (rs *responseState) redirect(location string) error {
 	}
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
-	if !rs.sealed {
+	if !rs.sealed && rs.owner == r {
 		rs.location = location
 	}
 	return nil
 }
 
-// forgetRedirect drops the redirect asked for before a run of node's
-// handler: by a run its transaction rolled back, by an operation's rule.
-func forgetRedirect(ctx context.Context, node string) {
-	rs := responseStateOf(ctx)
-	if rs == nil || !rs.answeredBy(node) {
-		return
+// answering returns ctx for a run of node's handler. The run the request is
+// for — the endpoint's, then the one of the command or the query it exposes —
+// takes the response: what an earlier run asked for is dropped, and what it
+// may still ask for with it. A run of the same nodes called in process, from
+// inside one of those, takes nothing.
+func answering(ctx context.Context, node string) context.Context {
+	from := responseRunOf(ctx)
+	if from == nil || !from.state.answeredBy(node) {
+		return ctx
 	}
+	run := &responseRun{state: from.state, node: node, inProcess: !from.leadsTo(node)}
+	if !run.inProcess {
+		run.state.belongTo(run)
+	}
+	return context.WithValue(ctx, responseKey{}, run)
+}
+
+// leadsTo reports whether a run of node begun inside r is one the request is
+// for: the endpoint's first, then, inside it, the operation it exposes.
+func (r *responseRun) leadsTo(node string) bool {
+	switch {
+	case r.inProcess:
+		return false
+	case r.node == "":
+		return node == r.state.node
+	}
+	return r.node == r.state.node && node == r.state.operation
+}
+
+// belongTo gives the response to run, without the redirect asked for before
+// it, unless the response is already written.
+func (rs *responseState) belongTo(run *responseRun) {
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
 	if !rs.sealed {
-		rs.location = ""
+		rs.owner, rs.location = run, ""
 	}
 }
 
 // withoutResponse returns ctx for the handling of the queued command node:
 // its caller was answered, and a redirect it asks for is refused.
 func withoutResponse(ctx context.Context, node string) context.Context {
-	return context.WithValue(ctx, responseKey{}, &responseState{node: node, redirects: redirectQueued, sealed: true})
+	return context.WithValue(ctx, responseKey{}, &responseRun{state: &responseState{node: node, redirects: redirectQueued, sealed: true}})
 }
 
 // redirected answers 303 to location, without a body (RFC 9110 §15.4.4).

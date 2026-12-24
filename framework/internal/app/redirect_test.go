@@ -12,6 +12,7 @@ import (
 
 	"github.com/kitsunium/sdk/framework/internal/app"
 	"github.com/kitsunium/sdk/framework/model"
+	"github.com/kitsunium/sdk/pkg/v1/data/sql"
 	"github.com/kitsunium/sdk/pkg/v1/errs"
 )
 
@@ -102,6 +103,9 @@ var (
 		go func() { gateLate <- app.Redirect(ctx, "/raced") }()
 		return app.EmptyValue{}, nil
 	}, app.Name("racing"))
+	_ = Gate.Query("find", func(ctx context.Context, _ app.EmptyValue) (app.EmptyValue, error) {
+		return app.EmptyValue{}, app.Redirect(ctx, "/found")
+	}).Expose("GET /find", app.Anyone())
 	_ = Gate.Command("enter", func(ctx context.Context, _ app.EmptyValue) (app.EmptyValue, error) {
 		return app.EmptyValue{}, app.Redirect(ctx, "/entered")
 	}).Expose("POST /enter", app.Anyone())
@@ -121,8 +125,14 @@ func leave(ctx context.Context, _ app.EmptyValue) (app.EmptyValue, error) {
 // startGate runs the gate in env, its log in the returned buffer.
 func startGate(t *testing.T, env string) (*app.App, *lockedBuffer) {
 	t.Helper()
+	return startService(t, Gate, env)
+}
+
+// startService runs svc alone in env, its log in the returned buffer.
+func startService(t *testing.T, svc *app.Service, env string) (*app.App, *lockedBuffer) {
+	t.Helper()
 	logs := &lockedBuffer{}
-	a := app.NewApp("gate", Gate).With(app.InMemory(), app.Listen("127.0.0.1:0"), app.Env(env), app.Analyze(false), app.Logs(logs))
+	a := app.NewApp("gate", svc).With(app.InMemory(), app.Listen("127.0.0.1:0"), app.Env(env), app.Analyze(false), app.Logs(logs))
 	if err := a.Start(t.Context()); err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -247,7 +257,7 @@ func TestARedirectElsewhereIsSecure(t *testing.T) {
 		{"no host", "https:///planted.example"},
 		{"a port alone", "https://:443/planted"},
 		{"a user", "https://user@planted.example/"},
-		{"a user and its password", "https://user:[masked:url-credentials]@login.example/"},
+		{"a user and its password", "https://user:planted@login.example/"},
 		{"an empty user", "https://@planted.example/"},
 		{"a backslash", `https://login.example/\planted.example/`},
 		{"a tab", "https://login.example/\tplanted"},
@@ -347,6 +357,131 @@ func TestARedirectInProcessIsDropped(t *testing.T) {
 	}
 	r := ask(t, a, "GET /inner", "")
 	expectRedirect(t, &r, "/from-inner")
+}
+
+// AgainInput says what a run of an operation that calls itself does: where it
+// redirects first, "" for nowhere, and whether it then calls itself, to run
+// with Then.
+type AgainInput struct {
+	To    string `json:"-" query:"to"`
+	Again bool   `json:"-" query:"again"`
+	Then  string `json:"-" query:"then"`
+}
+
+// again runs in: its redirect, then the call of itself, by call.
+func again(ctx context.Context, in AgainInput, call func(context.Context, AgainInput) (app.EmptyValue, error)) (app.EmptyValue, error) {
+	if in.To != "" {
+		if err := app.Redirect(ctx, in.To); err != nil {
+			return app.EmptyValue{}, err
+		}
+	}
+	if !in.Again {
+		return app.EmptyValue{}, nil
+	}
+	return call(ctx, AgainInput{To: in.Then})
+}
+
+// The response belongs to the run the request is for, not to its node: an
+// operation that calls itself in process, whatever is between the two, keeps
+// its redirect, and the inner run's is dropped.
+func TestAnOperationThatCallsItselfKeepsItsRedirect(t *testing.T) {
+	svc := app.NewService("again", "Operations that call themselves.")
+	var direct, relayed, relay *app.EndpointService[AgainInput, app.EmptyValue]
+	direct = svc.Endpoint("GET /direct", func(ctx context.Context, in AgainInput) (app.EmptyValue, error) {
+		return again(ctx, in, direct.Call)
+	}, app.Name("direct"))
+	relayed = svc.Endpoint("GET /relayed", func(ctx context.Context, in AgainInput) (app.EmptyValue, error) {
+		return again(ctx, in, relay.Call)
+	}, app.Name("relayed"))
+	relay = svc.Endpoint("GET /relay", func(ctx context.Context, in AgainInput) (app.EmptyValue, error) {
+		return relayed.Call(ctx, in)
+	}, app.Name("relay"))
+	var command *app.Command[AgainInput, app.EmptyValue]
+	command = svc.Command("command", func(ctx context.Context, in AgainInput) (app.EmptyValue, error) {
+		return again(ctx, in, command.Dispatch)
+	}).Expose("POST /command", app.Anyone())
+	var query *app.Query[AgainInput, app.EmptyValue]
+	query = svc.Query("query", func(ctx context.Context, in AgainInput) (app.EmptyValue, error) {
+		return again(ctx, in, query.Ask)
+	}).Expose("GET /query", app.Anyone())
+	a, _ := startService(t, svc, app.EnvProduction)
+	for _, route := range []string{"GET /direct", "GET /relayed", "POST /command", "GET /query"} {
+		for _, c := range []struct{ name, query, location string }{
+			{"the inner run does not redirect", "?to=/own&again=true", "/own"},
+			{"the inner run redirects", "?to=/own&again=true&then=/inner", "/own"},
+			{"only the inner run redirects", "?again=true&then=/inner", ""},
+		} {
+			t.Run(route+" "+c.name, func(t *testing.T) {
+				r := ask(t, a, route+c.query, "")
+				if c.location != "" {
+					expectRedirect(t, &r, c.location)
+				} else if r.status != http.StatusNoContent || r.header.Get("Location") != "" {
+					t.Errorf("answered %d to %q: %s", r.status, r.header.Get("Location"), r.body)
+				}
+			})
+		}
+	}
+}
+
+// A run its transaction rolled back leaves nothing to the next one: neither
+// the redirect it asked for, nor the one a goroutine it left running asks for
+// while the next one runs, or once the request is answered.
+func TestARolledBackRunDoesNotRedirect(t *testing.T) {
+	for _, c := range []struct{ name, second string }{
+		{"the second run does not redirect", ""},
+		{"the second run redirects", "/second"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			db := app.NewFakeDB(sql.DialectPostgres)
+			svc := app.NewService("moves", "A command whose first commit the database refuses.")
+			var books ledger
+			runs, stray, strayed := 0, make(chan struct{}), make(chan error)
+			svc.Command("move", func(ctx context.Context, _ app.EmptyValue) (app.EmptyValue, error) {
+				if err := books.entries.Insert(ctx, entry{ID: "moved"}); err != nil {
+					return app.EmptyValue{}, err
+				}
+				if runs++; runs == 1 {
+					go func() {
+						for range stray {
+							strayed <- app.Redirect(ctx, "/stray")
+						}
+					}()
+					return app.EmptyValue{}, app.Redirect(ctx, "/first")
+				}
+				if c.second != "" {
+					if err := app.Redirect(ctx, c.second); err != nil {
+						return app.EmptyValue{}, err
+					}
+				}
+				stray <- struct{}{}
+				return app.EmptyValue{}, <-strayed
+			}).Expose("POST /move", app.Anyone())
+			l, a := retriedLedger(t, db, svc)
+			books = l
+			db.FailCommits(serializationFailure{})
+			r := ask(t, a, "POST /move", "{}")
+			stray <- struct{}{}
+			if err := <-strayed; err != nil {
+				t.Errorf("the redirect after the answer: %v", err)
+			}
+			close(stray)
+			if _, err := l.entries.Get(t.Context(), "moved"); err != nil || runs != 2 {
+				t.Fatalf("the command ran %d times, its write %v, want the second run's commit", runs, err)
+			}
+			if c.second != "" {
+				expectRedirect(t, &r, c.second)
+			} else if r.status != http.StatusNoContent || r.header.Get("Location") != "" {
+				t.Errorf("answered %d to %q: %s", r.status, r.header.Get("Location"), r.body)
+			}
+		})
+	}
+}
+
+// An exposed query redirects as an endpoint does.
+func TestAnExposedQueryRedirects(t *testing.T) {
+	a, _ := startGate(t, app.EnvProduction)
+	r := ask(t, a, "GET /find", "")
+	expectRedirect(t, &r, "/found")
 }
 
 // A command's exposure redirects as an endpoint does; its rule, which only

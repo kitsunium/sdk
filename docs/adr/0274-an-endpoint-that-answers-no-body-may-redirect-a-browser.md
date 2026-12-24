@@ -48,8 +48,10 @@ a state, a nonce or a code.
 
 6. **The last redirect accepted wins**, as the last value of a cookie does. A
    handler that sets a default destination and then a better one is ordinary code.
-   A refused one changes nothing. A handler run again, by a transaction the
-   database asks to retry, starts without the redirect of the run before.
+   A refused one changes nothing. This holds within one run of the handler: a
+   handler run again, by the transaction its command opens and the database asks
+   to retry, starts without the redirect of the run before, and nothing of that
+   run may redirect any more, a goroutine it left running included.
 
 7. **Only an endpoint whose response is `Empty` redirects.** Any other is refused
    (`REDIRECT_RESPONSE`). The graph, and what is made from it — the Studio, the
@@ -58,10 +60,11 @@ a state, a nonce or a code.
    the endpoint's `response` out, which was optional already: nothing they say is
    false, and no field has to be added for a reader to ignore.
 
-8. **The redirect belongs to the operation the request is for**: the endpoint, or
-   the command or query it exposes. An operation called in process has no response,
-   and its redirect is dropped, whether its caller serves a request or not: a
-   callee does not replace its caller's answer.
+8. **The redirect belongs to the run the request is for**: the endpoint's, or the
+   one of the command or query it exposes. An operation called in process has no
+   response, and its redirect is dropped, whether its caller serves a request or
+   not: a callee does not replace its caller's answer, nor clear it, even when it is
+   the same operation calling itself.
 
 9. **A queued command cannot redirect** (`REDIRECT_QUEUED`). Its exposure answers
    202 before the command runs. The refusal says so where the handler asked for it,
@@ -76,6 +79,12 @@ a state, a nonce or a code.
   written. The redirect is kept under the lock and the seal of the cookies: it makes
   the answer whole, or is dropped. `Timeout` itself waits for its handler, and a
   handler it ended answers 504, whatever it asked for before.
+- Each run of a handler carries a token of its own in its context, and the
+  response keeps a redirect only from the run that holds it. A context kept from an
+  earlier run is therefore harmless. An operation run without a request pays
+  nothing for it.
+- A function given to `Transact` inside a handler may run again within one run of
+  that handler: rule 6's "last accepted wins" is what applies there.
 - The checks run before anything else, also in process: a test that calls a
   handler without a server sees a refused path.
 - The authentication handler does not redirect: it refuses with an error, and an

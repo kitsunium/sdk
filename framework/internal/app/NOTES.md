@@ -135,11 +135,17 @@ has the map): before writing something generic here, look for it there.
   to a departed client fail. A cancellation the operation made itself, its
   caller still there, keeps its 503.
 - **A redirect promises nothing the graph denies, and its address is written nowhere** (ADR 0274).
-  Only an endpoint whose response is `EmptyValue` redirects, and only the
-  operation the request is for (`responseState.answeredBy`): a callee's is
-  dropped. The address is checked, never repaired, and kept under the cookies'
-  lock and seal; `pipeline.call` forgets the one of a run before
-  (`redirect_test.go`).
+  Only an endpoint whose response is `EmptyValue` redirects, and its graph
+  node has no `response` (`EndpointService.describe`). The response belongs to
+  one RUN, not to a node: `pipeline.call` begins a run (`answering`), which the
+  handler's context carries (`responseRun`), and the run the request is for —
+  the endpoint's, then, inside it, the one of the command or query it exposes
+  — takes the response from the run before, whose redirect is dropped
+  (`responseState.owner`). So a transaction's next attempt starts without the
+  redirect of the one before, a goroutine that one left running included, and
+  a callee's is dropped, whatever its node: an operation that calls itself
+  keeps its own. The address is checked, never repaired, and kept under the
+  cookies' lock and seal (`redirect_test.go`).
 - **Auth runs before decoding.** The serve path is: span → response state →
   authenticate → decode → validate → policies → handler. The pipeline lists
   `auth` first; changing the order changes the diagram.
