@@ -29,7 +29,7 @@ Every code keeps its value (ADR 0160).
 | `Service` | type alias | `= svcent.Service` — the engine handle (ADR 0074) |
 | `New` | func | delegates verbatim to `svcent.NewService` — one anchor, which IS the one-element list |
 | `NewWithAnchors` | func | several vendor keys, ordered, so a signing key can be rotated in band (ADR 0091) |
-| `Status` | type alias | `= coreent.StatusValue` — what `Service.CachedStatus` reports from the cached roster with no network, no write and no proof; never a `Grant` (ADR 0273) |
+| `Status` | type alias | `= coreent.StatusValue` — what `Service.CachedStatus` reports from the cached roster; the service itself uses no network, no write and no proof, the caller's `Identity` answers for its own methods; never a `Grant` (ADR 0273) |
 | `RosterLifetime` | const | 24 h — the window a signed roster stays usable |
 | `Code*` | const | the seventeen codes, for `errs.HasCode` |
 | `Err*` | var | the sixteen sentinels, for `errors.Is`; `ErrRosterNotCached` and `ErrRosterCacheUnreadable` are `CachedStatus`'s alone |

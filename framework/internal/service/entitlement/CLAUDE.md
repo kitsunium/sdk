@@ -36,7 +36,7 @@ reaches the SDK only through `pkg/v1/*` and `internal/kernel/errs`
 | `jwks.go` | the issuer's published RSA keys |
 | `oidc.go` | the token's claim set and its strict decoding |
 | `roughtime*.go` | signed network time — advisory, fail-open, servers ship empty |
-| `status.go` | `CachedStatus` — what the cached roster says of the key this machine names, through `Verify`'s own checks up to `identify`; no network, no write, no guard, no proof (ADR 0273) |
+| `status.go` | `CachedStatus` — what the cached roster says of the key this machine names, through `Verify`'s own checks up to `identify`; of its own, no network, no write, no guard, no proof; what the `Identity`'s methods do is their author's (ADR 0273) |
 | `verified_bundle.go` | `LastVerifiedBundle` — a copy of the bytes last accepted, for a caller that hands them on; filled by `rosterFrom` and `cachedRoster` only, after their last refusal (ADR 0268) |
 | `version.go` | the version floor a roster can mandate; `UpdateRequiredError` also carries the grant `authorise` gave, or why it gave none (ADR 0271) |
 | `product.go` | `ProductValue`, `Label`, `PublishedOrigins`, `Validate` |

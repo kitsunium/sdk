@@ -5948,7 +5948,7 @@
       "spelled": "coreent.StatusValue",
       "canonical": "github.com/kitsunium/sdk/framework/internal/core/entitlement.StatusValue",
       "owner": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.StatusValue",
-      "doc": "Status is what the last cached roster says of the key this machine names, as\nService.CachedStatus reports it: the subject, its own term, the roster's signed\ndates and the version it requires.\n\nIt is for showing, not for gating. It was read without the network and without a\npossession proof, so it is not a [Grant] and never stands in for one: Verify\nstays the only gate. ExpiresAt is zero for a license with no end date. ADR 0273.\n",
+      "doc": "Status is what the last cached roster says of the key this machine names, as\nService.CachedStatus reports it: the subject, its own term, the roster's signed\ndates and the version it requires.\n\nIt is for showing, not for gating. The service read it without a request and\nwithout a possession proof, so it is not a [Grant] and never stands in for one:\nVerify stays the only gate. What the methods of your [Identity] do on the way is\nyours. ExpiresAt is zero for a license with no end date. ADR 0273.\n",
       "file": "framework/entitlement/entitlement.go",
       "layer": "framework"
     },
@@ -19702,7 +19702,7 @@
         {
           "name": "RosterIssuedAt",
           "type": "time.Time",
-          "doc": "RosterIssuedAt is when the vendor signed the roster that says so. The last\nonline verification is no earlier than it. It is the signed date and not the\ncache file's, which anybody can set and a copy changes.\n"
+          "doc": "RosterIssuedAt is when the vendor signed the roster that says so. It identifies\nthat roster and gives the age of the answer. It does not say when this machine\nlast verified online: a cached roster can have been copied from another one.\nIt is the signed date and not the cache file's, which anybody can set.\n"
         },
         {
           "name": "RosterExpiresAt",
@@ -21513,7 +21513,7 @@
       "recv": "Service",
       "spelled": "func(now time.Time) (status coreent.StatusValue, err error)",
       "canonical": "func(now time.Time) (status github.com/kitsunium/sdk/framework/internal/core/entitlement.StatusValue, err error)",
-      "doc": "CachedStatus reports what the last roster this machine cached says of the key it\nnames, for a caller that shows a license rather than gates on it.\n\nIt makes no request, creates or modifies no file, and never uses a private key,\nso it neither waits for a network nor prompts anybody. The roster is checked on\nevery call as Verify checks it: its signature against the same anchors, its\nwindow, the local clock against the newest signed instant already known, then the\nsubject's term and the fingerprint. The network time servers are not asked.\n\nA status authorises nothing. It does not say this machine holds the key, a\nrevocation newer than the cached roster is not in it, and a version below\nRequiredVersion is reported rather than refused. Verify stays the only gate.\n\nErrors come with a zero status: ErrRosterNotCached when nothing is cached,\nErrRosterCacheUnreadable when what is there is not a readable roster,\nErrRosterUnsigned, ErrRosterStale or ErrClockRegressed when it cannot be\ntrusted now, ErrRevoked, ErrLicenseExpired or ErrKeyMismatch when it does not\ncover this machine, and ErrNoLicense or ErrAmbiguousLicense when this machine\nnames no single key. Never ErrNoPossession, since nothing is proven, nor\nErrRosterUnreachable, since no origin is asked.\n",
+      "doc": "CachedStatus reports what the last roster this machine cached says of the key it\nnames, for a caller that shows a license rather than gates on it.\n\nThe service itself makes no request, creates or modifies no file, and asks for no\npossession proof. It does call the Identity it was given: Discover, Fingerprint\nand, when that one offers another key, OfferPrevious. What those do is their\nauthor's: one that reads the network or uses a private key does so here too.\n\nThe roster is checked on every call as Verify checks it: its signature against\nthe same anchors, its window, the local clock against the newest signed instant\nalready known, then the subject's term and the fingerprint. The network time\nservers are not asked.\n\nA status authorises nothing. It does not say this machine holds the key, a\nrevocation newer than the cached roster is not in it, and a version below\nRequiredVersion is reported rather than refused. Verify stays the only gate.\n\nErrors come with a zero status: ErrRosterNotCached when nothing is cached,\nErrRosterCacheUnreadable when what is there is not a readable roster,\nErrRosterUnsigned, ErrRosterStale or ErrClockRegressed when it cannot be\ntrusted now, ErrRevoked, ErrLicenseExpired or ErrKeyMismatch when it does not\ncover this machine, and ErrNoLicense or ErrAmbiguousLicense when this machine\nnames no single key. Never ErrNoPossession, since nothing is proven, nor\nErrRosterUnreachable, since no origin is asked.\n",
       "file": "framework/internal/service/entitlement/status.go",
       "layer": "framework"
     },

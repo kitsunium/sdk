@@ -1268,7 +1268,9 @@ func (*Service) CachedStatus(now time.Time) (status coreent.StatusValue, err err
 
 CachedStatus reports what the last roster this machine cached says of the key it names, for a caller that shows a license rather than gates on it.
 
-It makes no request, creates or modifies no file, and never uses a private key, so it neither waits for a network nor prompts anybody. The roster is checked on every call as Verify checks it: its signature against the same anchors, its window, the local clock against the newest signed instant already known, then the subject's term and the fingerprint. The network time servers are not asked.
+The service itself makes no request, creates or modifies no file, and asks for no possession proof. It does call the Identity it was given: Discover, Fingerprint and, when that one offers another key, OfferPrevious. What those do is their author's: one that reads the network or uses a private key does so here too.
+
+The roster is checked on every call as Verify checks it: its signature against the same anchors, its window, the local clock against the newest signed instant already known, then the subject's term and the fingerprint. The network time servers are not asked.
 
 A status authorises nothing. It does not say this machine holds the key, a revocation newer than the cached roster is not in it, and a version below RequiredVersion is reported rather than refused. Verify stays the only gate.
 
@@ -1375,7 +1377,7 @@ It is a separate call rather than a constructor parameter because pkg/license mu
 
 Status is what the last cached roster says of the key this machine names, as Service.CachedStatus reports it: the subject, its own term, the roster's signed dates and the version it requires.
 
-It is for showing, not for gating. It was read without the network and without a possession proof, so it is not a [Grant](#Grant) and never stands in for one: Verify stays the only gate. ExpiresAt is zero for a license with no end date. ADR 0273.
+It is for showing, not for gating. The service read it without a request and without a possession proof, so it is not a [Grant](#Grant) and never stands in for one: Verify stays the only gate. What the methods of your [Identity](#Identity) do on the way is yours. ExpiresAt is zero for a license with no end date. ADR 0273.
 
 ```go
 type Status = coreent.StatusValue
@@ -1391,9 +1393,10 @@ type Status struct {
 	// records no term, which is never an expiry: it is what a caller reads as
 	// "no end date".
 	ExpiresAt       time.Time
-	// RosterIssuedAt is when the vendor signed the roster that says so. The last
-	// online verification is no earlier than it. It is the signed date and not the
-	// cache file's, which anybody can set and a copy changes.
+	// RosterIssuedAt is when the vendor signed the roster that says so. It identifies
+	// that roster and gives the age of the answer. It does not say when this machine
+	// last verified online: a cached roster can have been copied from another one.
+	// It is the signed date and not the cache file's, which anybody can set.
 	RosterIssuedAt  time.Time
 	// RosterExpiresAt is when that roster stops being usable offline, and a machine
 	// that has not reached an origin by then is refused.

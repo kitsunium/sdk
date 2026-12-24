@@ -30,9 +30,12 @@ signature, the window and the clock checks in every product.
 2. **It is not a grant.** Nothing in this package accepts a `Status`, and it has
    no `Expired`. `Verify` stays the only gate.
 
-3. **No network, no write, no signature.** It makes no request, creates or
-   modifies no file, lock file and directory included, and never uses a private
-   key.
+3. **The service itself uses no network, writes nothing and asks for no proof.**
+   It makes no request, and creates or modifies no file, lock file and directory
+   included. It does call the `Identity` the caller supplied: `Discover`,
+   `Fingerprint`, and `OfferPrevious` when that one offers another key. Nothing
+   in that contract stops an implementation from reading the network, writing a
+   file or using a private key, so what those methods do stays their author's.
 
 4. **The same checks, not a copy of them.** The file is read under the same size
    cap. The signature is verified on each call, against the anchors `Verify`
@@ -46,7 +49,9 @@ signature, the window and the clock checks in every product.
 
 6. **`RosterIssuedAt` is the signed date, not the file's.** A file's modification
    time can be set by anybody and changes with a copy or a restore. The signed
-   date cannot, and the last online verification is no earlier than it.
+   date is when the vendor signed the roster: it identifies the roster and gives
+   the age of the answer. It does not say when this machine last verified online,
+   since the cached file can have been copied from another machine.
 
 7. **One error per situation, and two are new.** `ErrRosterNotCached`: nothing is
    cached, because no verification has succeeded online here or no cache is
@@ -71,6 +76,10 @@ window was open at the instant given.
 
 What it does not:
 
+- **The caller's `Identity` is not bounded.** An implementation that asks a
+  server for its public key makes this call wait for that server. One that has to
+  answer offline and without a prompt has to do so in `Discover`, `Fingerprint`
+  and `OfferPrevious`.
 - **The local clock is not checked against the network.** Only the signed
   instants already known to this machine are used: the cached roster's, and those
   this process authenticated. `WithTimeServers` does not apply here.

@@ -874,9 +874,10 @@ type StatusValue struct {
 	// records no term, which is never an expiry: it is what a caller reads as
 	// "no end date".
 	ExpiresAt       time.Time
-	// RosterIssuedAt is when the vendor signed the roster that says so. The last
-	// online verification is no earlier than it. It is the signed date and not the
-	// cache file's, which anybody can set and a copy changes.
+	// RosterIssuedAt is when the vendor signed the roster that says so. It identifies
+	// that roster and gives the age of the answer. It does not say when this machine
+	// last verified online: a cached roster can have been copied from another one.
+	// It is the signed date and not the cache file's, which anybody can set.
 	RosterIssuedAt  time.Time
 	// RosterExpiresAt is when that roster stops being usable offline, and a machine
 	// that has not reached an origin by then is refused.

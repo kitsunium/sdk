@@ -589,9 +589,8 @@ func (m *subjectMatch) proofRefusal(subject string, cause error) error {
 }
 
 // identify finds the roster's entry for this subject and which of the machine's
-// keys it publishes. It asks for no proof, so it never uses a private key: what
-// it answers is what the roster says of the key this machine names, not that
-// the machine holds it.
+// keys it publishes. It asks for no proof: what it answers is what the roster says
+// of the key this machine names, not that the machine holds it.
 func (s *Service) identify(roster *coreent.RosterValue, subject string, now time.Time) (match subjectMatch, err error) {
 	want, lookupErr := roster.SubjectFor(subject)
 	//: Absence from a verified roster reports as revoked; SubjectFor's own

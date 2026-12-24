@@ -92,7 +92,8 @@ into a revocation.
 
 `CachedStatus` reads the same file for a caller that shows a license rather than
 gates on it (ADR 0273). It runs steps 1, 2 without the network time, 3's checks
-on the cached bytes, and 6 up to the proof, and stops there.
+on the cached bytes, and 6 up to the proof, and stops there. Those steps make no
+request and write nothing; the `Identity` they call answers for its own methods.
 
 ## Why-this-shape
 

@@ -679,7 +679,9 @@ func (*Service) CachedStatus(now time.Time) (status coreent.StatusValue, err err
 
 CachedStatus reports what the last roster this machine cached says of the key it names, for a caller that shows a license rather than gates on it.
 
-It makes no request, creates or modifies no file, and never uses a private key, so it neither waits for a network nor prompts anybody. The roster is checked on every call as Verify checks it: its signature against the same anchors, its window, the local clock against the newest signed instant already known, then the subject's term and the fingerprint. The network time servers are not asked.
+The service itself makes no request, creates or modifies no file, and asks for no possession proof. It does call the Identity it was given: Discover, Fingerprint and, when that one offers another key, OfferPrevious. What those do is their author's: one that reads the network or uses a private key does so here too.
+
+The roster is checked on every call as Verify checks it: its signature against the same anchors, its window, the local clock against the newest signed instant already known, then the subject's term and the fingerprint. The network time servers are not asked.
 
 A status authorises nothing. It does not say this machine holds the key, a revocation newer than the cached roster is not in it, and a version below RequiredVersion is reported rather than refused. Verify stays the only gate.
 

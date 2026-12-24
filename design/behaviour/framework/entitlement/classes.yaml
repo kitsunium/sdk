@@ -310,9 +310,10 @@ types:
       Service.CachedStatus reports it: the subject, its own term, the roster's signed
       dates and the version it requires.
 
-      It is for showing, not for gating. It was read without the network and without a
-      possession proof, so it is not a [Grant] and never stands in for one: Verify
-      stays the only gate. ExpiresAt is zero for a license with no end date. ADR 0273.
+      It is for showing, not for gating. The service read it without a request and
+      without a possession proof, so it is not a [Grant] and never stands in for one:
+      Verify stays the only gate. What the methods of your [Identity] do on the way is
+      yours. ExpiresAt is zero for a license with no end date. ADR 0273.
     kind: alias
     name: Status
     underlying: coreent.StatusValue
