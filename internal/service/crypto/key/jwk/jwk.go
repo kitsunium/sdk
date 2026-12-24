@@ -28,6 +28,10 @@ const (
 	// TypeOct is a symmetric key carried whole in "k" (RFC 7518 §6.4). It has
 	// no public half, which is why MarshalPublic refuses it.
 	TypeOct Type = "oct"
+	// TypeRSA is an RSA public key (RFC 7518 §6.3.1): members "n" and "e". Only
+	// the public half is represented: the SDK verifies with RSA and never signs
+	// with it, so a document carrying a private member is refused.
+	TypeRSA Type = "RSA"
 )
 
 // Curve is the JWK "crv" member — the curve a key lives on.
@@ -73,9 +77,11 @@ type KeyValue struct {
 	alg string
 	// keyOps is the optional "key_ops" member, preserved verbatim.
 	keyOps []string
-	// x holds the EC affine x coordinate, or the OKP public key.
+	// x holds the EC affine x coordinate, the OKP public key, or the RSA
+	// modulus "n" in its minimal big-endian form.
 	x []byte
-	// y holds the EC affine y coordinate; nil for OKP and oct.
+	// y holds the EC affine y coordinate, or the RSA public exponent "e"; nil
+	// for OKP and oct.
 	y []byte
 	// priv holds the secret member: the EC "d" scalar, the OKP "d" seed, or the
 	// oct "k" key. Nil on a public-only key. One field, because exactly one of

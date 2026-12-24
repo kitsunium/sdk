@@ -149,9 +149,9 @@ guards ship with it and both are in the race suite:
 verify with still counts against `MaxKeyCandidates`, because the bound counts
 what the publisher listed — its mutation makes a token that must be refused
 verify, and it is the ONLY test in the package that catches it) and
-`TestABindRefusalIsNotANilInterface` (`bindECJWK` returns `bindP256Public`'s
-VALUE type through an interface result, so a refused binding is not a nil
-interface — which is why `boundKeyValue` carries a `usable` boolean). Each
+`TestABindRefusalIsANilInterface` (each family's bind function returns a VALUE
+type, whose zero converted to `verifyingKey` is not nil — `bindJWK` converts
+through `asVerifyingKey`, which makes a refusal a nil interface). Each
 carries its mutation and the observed failure in its doc comment.
 
 Four refusals at construction or at `Issue`, each paired with a test of the

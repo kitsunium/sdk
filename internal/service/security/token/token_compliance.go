@@ -14,6 +14,7 @@ var (
 	_ verifyingKey       = hs256Binding{}
 	_ signingKey         = es256Signing{}
 	_ verifyingKey       = es256Verifying{}
+	_ verifyingKey       = rs256Verifying{}
 	_ signingKey         = ed25519Signing{}
 	_ verifyingKey       = ed25519Verifying{}
 	_ claimShape         = joseShape{}

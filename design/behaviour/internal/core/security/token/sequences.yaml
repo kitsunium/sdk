@@ -560,10 +560,13 @@ sequences:
             - case: AlgorithmPasetoV4Public
               do:
                 - return: "\"v4.public\""
+            - case: AlgorithmRS256
+              do:
+                - return: "\"RS256\""
             - default: true
               do:
                 - return: "\"unknown\""
           "on": a
   - of: Algorithm.Known
     steps:
-      - return: a >= AlgorithmHS256 && a <= AlgorithmPasetoV4Public
+      - return: a >= AlgorithmHS256 && a <= AlgorithmRS256

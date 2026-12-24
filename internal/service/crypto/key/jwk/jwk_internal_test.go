@@ -202,7 +202,8 @@ func TestThumbprintInputRejects(t *testing.T) {
 		wantCode errs.Code
 	}{
 		{"the zero key has no required members", KeyValue{}, corejwk.CodeJWKMissingMember},
-		{"an unmodelled family has no canonical form", KeyValue{kty: Type("RSA")}, corejwk.CodeJWKUnsupportedKeyType},
+		{"an unmodelled family has no canonical form", KeyValue{kty: Type("AKP")}, corejwk.CodeJWKUnsupportedKeyType},
+		{"an RSA key without e", KeyValue{kty: TypeRSA, x: []byte{1}}, corejwk.CodeJWKMissingMember},
 		{"an EC key without y", KeyValue{kty: TypeEC, crv: CurveP256, x: []byte{1}}, corejwk.CodeJWKMissingMember},
 		{"an OKP key without x", KeyValue{kty: TypeOKP, crv: CurveEd25519}, corejwk.CodeJWKMissingMember},
 		{"an oct key without k", KeyValue{kty: TypeOct}, corejwk.CodeJWKNoPrivateMaterial},

@@ -110,6 +110,7 @@ for m in pkg/v1/*/go.mod; do (cd "${m%/go.mod}" && GOWORK=off go test -race -cov
 - `data/vfs/` — see `pkg/v1/data/vfs/CLAUDE.md`
 - `app/view/` — see `pkg/v1/app/view/CLAUDE.md`
 - `security/secret/` — see `pkg/v1/security/secret/CLAUDE.md`
+- `security/oidc/` — see `pkg/v1/security/oidc/CLAUDE.md`
 - `security/session/` — see `pkg/v1/security/session/CLAUDE.md`
 - `data/sql/` — see `pkg/v1/data/sql/CLAUDE.md`
 - `data/docstore/` — see `pkg/v1/data/docstore/CLAUDE.md`
@@ -133,7 +134,7 @@ for m in pkg/v1/*/go.mod; do (cd "${m%/go.mod}" && GOWORK=off go test -race -cov
 - `crypto/mac/` — see `pkg/v1/crypto/mac/CLAUDE.md`
 - `crypto/password/` — see `pkg/v1/crypto/password/CLAUDE.md`
 - `crypto/sign/` — see `pkg/v1/crypto/sign/CLAUDE.md`
-- `security/` — see `pkg/v1/security/CLAUDE.md` (the security family — `authz`, `redact`, `secret`, `session`, `token` — and the rule that put them together; a directory with no Go code, so there is no `pkg/v1/security` to import)
+- `security/` — see `pkg/v1/security/CLAUDE.md` (the security family — `authz`, `oidc`, `redact`, `secret`, `session`, `token` — and the rule that put them together; a directory with no Go code, so there is no `pkg/v1/security` to import)
 - `net/` — see `pkg/v1/net/CLAUDE.md` (the net family — `server`, `client`, `tlsid`, `sse`, `websocket`, `static` — and the rule that put them together; a directory with no Go code, so there is no `pkg/v1/net` to import)
 - `net/client/` — see `pkg/v1/net/client/CLAUDE.md`
 - `net/tlsid/` — see `pkg/v1/net/tlsid/CLAUDE.md`

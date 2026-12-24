@@ -68,6 +68,13 @@ constants:
         name: TypeOct
         type: Type
         value: "\"oct\""
+      - doc: |-
+          TypeRSA is an RSA public key (RFC 7518 §6.3.1): members "n" and "e". Only
+          the public half is represented: the SDK verifies with RSA and never signs
+          with it, so a document carrying a private member is refused.
+        name: TypeRSA
+        type: Type
+        value: "\"RSA\""
     name: TypeEC
   - grouped: true
     items:
@@ -94,6 +101,32 @@ constants:
         type: Curve
         value: "\"Ed25519\""
     name: CurveP256
+  - grouped: true
+    items:
+      - doc: |-
+          MinRSAModulusBits is the smallest RSA modulus Parse accepts. RFC 7518
+          §3.3 requires 2048 bits or more for RS256.
+        name: MinRSAModulusBits
+        type: int
+        value: "2048"
+      - doc: |-
+          MaxRSAModulusBits is the largest. A verification costs arithmetic over
+          the whole modulus, and its size is chosen by whoever published the
+          document, so it is bounded before any key is built from it.
+        name: MaxRSAModulusBits
+        type: int
+        value: "8192"
+      - doc: minRSAExponent is the smallest public exponent RSA allows.
+        name: minRSAExponent
+        type: int64
+        value: "3"
+      - doc: |-
+          maxRSAExponent is the largest exponent an int holds on every platform:
+          crypto/rsa keeps it in an int, which is 32 bits wide on some.
+        name: maxRSAExponent
+        type: int64
+        value: 1<<31 - 1
+    name: MinRSAModulusBits
 files:
   - decls:
       - FromECDSAPublic
@@ -181,6 +214,16 @@ files:
       - attachOKPPrivate
       - parseOct
     name: parse.go
+  - decls:
+      - MinRSAModulusBits
+      - parseRSA
+      - b64DecodeUint
+      - checkRSABounds
+      - FromRSAPublic
+      - KeyValue.RSAPublic
+      - KeyValue.rsaWire
+      - KeyValue.thumbprintRSA
+    name: rsa.go
   - decls:
       - Set
       - NewSet
@@ -339,6 +382,24 @@ functions:
     name: parseOct
     params: base KeyValue, raw keyJSON
     results: key KeyValue, err error
+  - doc: parseRSA validates an "RSA" JWK (RFC 7518 §6.3.1).
+    name: parseRSA
+    params: base KeyValue, raw keyJSON
+    results: key KeyValue, err error
+  - doc: |-
+      b64DecodeUint parses a Base64urlUInt member (RFC 7518 §2): the minimal
+      big-endian octets, so a leading zero octet is refused. Accepting one would
+      give a single key two spellings, and two thumbprints.
+    name: b64DecodeUint
+    params: member string
+    results: raw []byte, err error
+  - doc: checkRSABounds refuses a modulus or an exponent no signing key has.
+    name: checkRSABounds
+    params: modulus, exponent []byte
+    results: error
+  - name: FromRSAPublic
+    params: pub *rsa.PublicKey
+    results: key KeyValue, err error
   - name: NewSet
     params: keys ...KeyValue
     results: Set
@@ -388,6 +449,7 @@ imports:
   io: io
   jcs: github.com/kitsunium/sdk/internal/service/data/codec/jcs
   json: encoding/json
+  rsa: crypto/rsa
   sha256: crypto/sha256
   slices: slices
   strconv: strconv
@@ -423,10 +485,14 @@ types:
       - doc: keyOps is the optional "key_ops" member, preserved verbatim.
         name: keyOps
         type: "[]string"
-      - doc: x holds the EC affine x coordinate, or the OKP public key.
+      - doc: |-
+          x holds the EC affine x coordinate, the OKP public key, or the RSA
+          modulus "n" in its minimal big-endian form.
         name: x
         type: "[]byte"
-      - doc: y holds the EC affine y coordinate; nil for OKP and oct.
+      - doc: |-
+          y holds the EC affine y coordinate, or the RSA public exponent "e"; nil
+          for OKP and oct.
         name: "y"
         type: "[]byte"
       - doc: |-
@@ -577,6 +643,20 @@ types:
         name: thumbprintOct
         recv: k KeyValue
         results: canonical []byte, err error
+      - name: RSAPublic
+        recv: k KeyValue
+        results: pub *rsa.PublicKey, err error
+      - doc: |-
+          rsaWire moves an RSA key's two octet members to the names RFC 7518 gives
+          them.
+        name: rsaWire
+        params: raw keyJSON
+        recv: k KeyValue
+        results: wire keyJSON, err error
+      - doc: "thumbprintRSA builds the canonical form of an RSA key: e, kty, n."
+        name: thumbprintRSA
+        recv: k KeyValue
+        results: canonical []byte, err error
     name: KeyValue
   - doc: |-
       privateMember is the one allocation holding a KeyValue's secret octets. It is
@@ -661,6 +741,10 @@ types:
       - name: D
         type: string
       - name: K
+        type: string
+      - name: "N"
+        type: string
+      - name: E
         type: string
     kind: struct
     name: keyJSON

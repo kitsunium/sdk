@@ -26,6 +26,14 @@
       "doc": "Package authz is the public facade for the SDK's authorization domain: it\nanswers \"may this subject do this to that\", and nothing else.\n\n\teditor := authz.Must(authz.NewRBAC(authz.RBACConfig{\n\t    RolesAttr: \"roles\", // no default — you name your own vocabulary\n\t    Grants: []authz.Grant{{\n\t        Role:        \"editor\",\n\t        Permissions: []authz.Permission{{Action: \"publish\", Resource: \"article\"}},\n\t    }},\n\t}))\n\n\towner := authz.MustCondition(authz.AttrMatchesSubject(\"author\"))\n\trules := authz.Must(authz.NewABAC(authz.Rule{\n\t    Name: \"locked-articles-are-frozen\", Action: \"publish\", Resource: \"article\",\n\t    Effect: authz.Deny, When: authz.MustCondition(authz.AttrIsTrue(\"locked\")),\n\t}, authz.Rule{\n\t    Name: \"authors-publish-their-own\", Action: \"publish\", Resource: \"article\",\n\t    Effect: authz.Allow, When: owner,\n\t}))\n\n\tpolicy := authz.DenyOverrides(editor, rules)\n\n\treq := authz.NewRequest(\"u-42\", \"publish\", \"article\",\n\t    authz.AttrStrings(\"roles\", \"editor\"),\n\t    authz.AttrString(\"author\", \"u-42\"),\n\t    authz.AttrBool(\"locked\", false))\n\n\tif err := authz.Check(ctx, policy, req); err != nil {\n\t    return err // errs.HasCode(err, authz.CodePermissionDenied)\n\t}\n\n# Four decisions, all of them security properties\n\n**The default is refusal.** A request no policy has an opinion about is\ndenied. [Check] is the one place that closes the world, and it closes toward\n[Deny]; there is no setting that opens it.\n\n**Refusal wins a conflict.** [DenyOverrides] is the only combining\nalgorithm, and it is not configurable. Permit-overrides, first-applicable\nand only-one-applicable are refused by name: under deny-overrides a wrong\nrule set produces a request that should have been allowed and was not, which\nis reported within the hour; under permit-overrides it produces one that\nshould have been refused and was not, which is reported by whoever exploits\nit.\n\n**Abstention is a real answer.** [Decision] has three states, not two.\n[NewRBAC] answers [Abstain] — never [Deny] — for a request it has no grant\nfor, so composing it with another policy does not veto everything that other\npolicy exists to permit. Read a verdict with [Decision].Granted, never with\n`!= Deny`, which is true for [Abstain].\n\n**An absent attribute is not a false one.** `department == \"finance\"` on a\nsubject with no department is not a comparison that failed — it is one that\nnever happened. Every built-in condition reports it as an error, every\ncombinator treats that error as absorbing (including [Not], which propagates\nit instead of inverting it), and the rule's effect is irrelevant: the\nrequest is refused.\n\n# What this package is not\n\nIt is not an authenticator. The subject comes from pkg/v1/security/session (a\nrevocable server-side session) or pkg/v1/security/token (a self-contained signed\nclaim set); this package takes it as given and reads no header, mints\nnothing, and verifies no credential.\n\nIt is not a policy language. A condition is a Go func, a grant table is a Go\nslice, and a resource is a string compared by equality — no expression\ngrammar, no wildcards, no file format, no relationship tuples. What a DSL\nwould buy is a deployment property, and it is available by loading your own\nrule data through pkg/v1/app/config and building the policy from it, in your\nvocabulary rather than the SDK's.\n\nIt is not a framework. A firewall, voters wired onto routes, a role\ncatalogue, \"what an admin is\" and what a denied request looks like on the\nwire all belong one layer up. The SDK ships the evaluation.\n\n# The refusal tells the caller nothing\n\nEvery refusal is [PermissionDenied], with the same code, the same HTTP 403\nand the same sentence — \"Access to the requested resource is denied\" —\nwhether the request was explicitly denied, matched no rule at all, or could\nnot be evaluated. A message that explained itself would be a description of\nthe policy set handed to the party the policy exists to keep out: \"you are\nnot an admin\" names the role model, \"missing attribute department\" names the\nnext value to forge.\n\nThe diagnosis is not lost, it is moved: errs.PrivateOf and errs.FieldsOf\ncarry the outcome, the subject, the action, the resource and the underlying\ncode — each field read with its Key and StringValue methods, under the keys\n\"outcome\", \"subject\", \"action\", \"resource\" and \"cause_code\". Neither may go\non the wire — see pkg/v1/errs. A caller that must distinguish an evaluation\nfault from a refusal for alerting calls the [Policy] itself and reads the\n(decision, error) pair; [Check] flattens them deliberately.\n"
     },
     {
+      "path": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "oidc",
+      "dir": "oidc",
+      "layer": "public",
+      "family": "security",
+      "doc": "Package oidc is an OpenID Connect client: it signs a browser in with GitLab,\nGitHub, or any provider that speaks the authorization code flow, and it\nverifies what comes back. It is stdlib-only and builds on the SDK's own token,\nsession and HTTP client packages.\n\n\tprovider, err := oidc.Discover(ctx, oidc.Config{\n\t    Issuer:       \"https://gitlab.com\",\n\t    ClientID:     id,\n\t    ClientSecret: secret.FromString(password),\n\t    RedirectURL:  \"https://app.example.com/callback\",\n\t    Scopes:       []string{\"openid\", \"email\"},\n\t})\n\tflow, err := oidc.NewFlow(provider, store, oidc.FlowConfig{})\n\n\t// GET /login: seal start.Session.ID() into a cookie, redirect to start.URL\n\tstart, err := flow.Start(ctx)\n\n\t// GET /callback: id is the identifier the cookie held\n\tlogin, err := flow.Finish(ctx, id, r.URL)\n\tuser, ok := login.Identity() // the issuer and the subject; false: nobody\n\tsession, err := store.Regenerate(ctx, login.Session.ID(), user)\n\nThe store and the sealer that turns an identifier into a cookie value are\npkg/v1/security/session's; this package writes no cookie. The package example\nshows the handlers whole.\n\n# Who is signed in\n\nA browser is signed in when its session's Subject is not empty. A session that\nmerely loads proves nothing: every [Flow].Start creates an anonymous one. Give\nthe sign-in under way a short-lived cookie of its own, so that starting one\nleaves the open session alone, and destroy that session once the new one is\nbound.\n\nStore a user under Login.Identity, never under the subject alone: a subject is\nunique at one provider, and two providers may use the same one. An \"email\"\nclaim identifies nobody unless \"email_verified\" is true, and then only as far\nas the provider is trusted to have checked it.\n\nEvery Start creates a session. Run the store's session.Sweeper on a schedule,\nor sign-ins nobody finishes accumulate.\n\n# Several providers\n\nBuild one [Provider] and one [Flow] for each, with a Config.RedirectURL whose\npath is its own and which has no query, such as /callback/gitlab and /callback/github. The route that\nwas called chooses the Flow; the session never does. [Flow].Finish refuses a\ncallback that arrived at another path than its RedirectURL's.\n\nBehind a proxy that removes a path prefix, or http.StripPrefix, the request's\nURL is not the address the browser used: pass Finish the public one. Rebuild it\nfrom the path that was RECEIVED, by putting the prefix back in front. Copying it\nfrom the RedirectURL would compare that setting with itself, and check nothing.\n\nSet Config.RequireResponseIssuer for a provider that sends the \"iss\" parameter\nof RFC 9207 without announcing it. One that announces it is always held to it.\n\nConfig.Issuer comes from the operator, never from a client: whoever chooses the\nissuer chooses who may sign in.\n\n# What a sign-in is checked for\n\n[Flow].Finish refuses, before any request: a callback whose state is not this\nbrowser's, compared in constant time; one played twice; one that arrived at\nanother path, repeats a parameter, came too late, or names another issuer (RFC\n9207). Then the code\nis exchanged with its PKCE verifier, always S256, and the ID token is held to\nOpenID Connect Core §3.1.3.7: signature, issuer, audience and authorized\nparty, expiry, issue time, subject, nonce.\n\nThe signing algorithm is Config.SigningAlgorithm, RS256 by default, and\nnever the token's own claim: an HS256 token keyed by the provider's public\nkey is refused, and so is an unsecured one. HS256 cannot be configured.\n\nThe provider's keys are cached for as long as its Cache-Control allows, at\nmost a day. A token naming a key the cache lacks refreshes it, at most once\nper Config.KeyRefreshWindow; a failed fetch is tried again after 30 seconds at\nthe latest. A key is selected by its \"kid\": a\nprovider that publishes keys or signs tokens without one is refused.\n\nConfig.AuthParams are requests, and the browser can remove them. An application\nthat depends on \"prompt\", \"acr_values\" or Google's \"hd\" checks the claim that\nanswers it (auth_time, acr, hd) itself, and refuses when it is ABSENT as when it\nhas another value: a token without it says the request was not honoured.\n\n# What is refused by name\n\nAn http address outside a loopback host is [InsecureEndpoint], and 127.0.0.1 is\nbetter than localhost, which relies on name resolution; the \"plain\"\nPKCE method, configured or the only one a provider advertises, is\n[PlainPKCERefused]; the implicit and hybrid flows are [FlowUnsupported].\n\n# GitHub\n\nA GitHub OAuth application gives no ID token: request its scopes without\n\"openid\", set [ClientAuthPost], and Login.Claims stays zero: Login.Identity\nreports false. The access token then reads GitHub's own API, and the numeric\n\"id\" of its /user answer is the user's identity. The GitHub example does it.\nIts comma-separated scopes and its errors sent with a 200 are handled.\n\n# What it does not promise\n\n  - No revocation. A verified ID token says who signed in, once; what keeps\n    them signed in, and ends it, is the session (ADR 0042, ADR 0045).\n  - No refresh. A refresh token is returned and never used.\n  - No replay protection outside a [Flow]. Provider.Exchange and\n    VerifyIDToken check what they are given; remembering the state and the\n    nonce, and forgetting them once used, is then the caller's.\n  - No at_hash check, and no signed or encrypted userinfo.\n  - No second look at the discovery document: an endpoint that moves is seen\n    by the next [Discover].\n\nEvery token and the client secret are values of pkg/v1/security/secret, and\nno error carries a code, a token, a claim or a provider's free text.\n"
+    },
+    {
       "path": "github.com/kitsunium/sdk/pkg/v1/security/redact",
       "name": "redact",
       "dir": "redact",
@@ -55,7 +63,7 @@
       "dir": "token",
       "layer": "public",
       "family": "security",
-      "doc": "Package token — the dotted-quad codes a consumer routes on.\n\nThese are RE-EXPORTS, not declarations: the ranges 0.2.13.* and 0.3.44.* are\nowned by internal/core/security/token, where every code of the token domain\nis declared (ADR 0160), and 0.3.42.* by internal/core/crypto/key/jwk; the\nerrs ownership audit skips a cross-package selector for exactly this reason\n(ADR 0035). Matching on a code\nrather than on a reason string is the stronger contract — a code is a number\nin docs/error-codes.yaml, a reason is a spelling.\n\n\tswitch {\n\tcase errs.HasCode(err, token.CodeExpired):          // 401, refresh\n\tcase errs.HasCode(err, token.CodeAudienceMismatch): // 401, wrong service\n\tcase errs.HasCode(err, token.CodeSignatureInvalid): // 401, and alert\n\t}\n\nAll three answer 401, and a token addressed to another service is no\nexception: RFC 6750 §3.1 spends invalid_token — and 401 — on a token that is\n\"invalid for other reasons\", while 403 (insufficient_scope) says the token\nis valid HERE and merely too weak, which an audience mismatch is not. What\ndiffers between the rows is what the caller does next, not the status.\n\nPackage token — the algorithm, registered-claim and JWK key vocabulary.\n\nPackage token — the constructor set, one per algorithm, plus the JWK\nloaders and bridges. Each constructor accepts only the Go key type its\nalgorithm can use, which is what makes algorithm confusion a call that does\nnot compile.\n\nPackage token — the typed verdicts an issuer, a verifier or a key loader\nreturns.\n\nMatch them with errs.HasCode (the codes are re-exported in gen_facade.go) or\nerrs.HasReason. Their Public halves name WHICH check refused a token and\nnever echo a value out of it — not an audience, not an issuer, not a key id,\nnot a claim. The JWK* verdicts are the key loaders' — ParseJWK and\nParseJWKSet — and hold a key document to the same rule: they name the rule a\nmember broke, never the member's value.\n\nPackage token is the public facade for the SDK's security-token domain:\nJSON Web Tokens over JWS Compact Serialization (RFC 7519) and PASETO\nv4.public. It is stdlib-only and composes the SDK's own crypto schemes, so\nit adds no dependency to a consumer's build.\n\n\tiss, err := token.NewES256Issuer(privateKey, token.IssuerConfig{\n\t    Issuer:   \"https://auth.example.com\",\n\t    Lifetime: 15 * time.Minute,\n\t})\n\tjwt, err := iss.Issue(token.NewClaims().WithSubject(\"user-42\").WithAudience(\"api\"))\n\n\tver, err := token.NewES256Verifier(&privateKey.PublicKey, token.VerifierConfig{\n\t    Issuer:   \"https://auth.example.com\",\n\t    Audience: \"api\",\n\t    Leeway:   30 * time.Second,\n\t})\n\tclaims, err := ver.Verify(jwt)\n\n# Algorithm confusion is a call you cannot write\n\nThere is no NewVerifier(algorithm, key), and no verifier reads the token's\n\"alg\" header to decide what to do with it. There is one constructor per\nalgorithm, and each accepts only the Go type that algorithm can use:\n\n\tNewHS256Verifier(secret crypto.Key,      cfg VerifierConfig)\n\tNewES256Verifier(pub *ecdsa.PublicKey,   cfg VerifierConfig)\n\tNewEdDSAVerifier(pub ed25519.PublicKey,  cfg VerifierConfig)\n\nThe textbook attack — take the RSA or EC public key the server publishes,\nuse it as an HMAC shared secret, mint tokens with it, and let a verifier\nthat trusts the header do the rest — needs a call that hands a public key to\nthe HMAC path. Here that call does not compile: crypto.Key is a struct with\nan unexported field, and no *ecdsa.PublicKey converts to it. Verification\nthen COMPARES the header against the binding and refuses a mismatch with\nAlgorithmMismatch, before any key reaches any primitive.\n\n[NewVerifierFromJWK] and [NewSetVerifier] are the only places an algorithm\nis selected at run time, and they select it from the KEY's kty/crv — the\nmaterial a relying party fetched from a publisher it trusts — never from the\ntoken.\n\n# Loading a published key\n\nA relying party that verifies against an issuer's published keys fetches the\nkey document itself — this package performs no I/O, follows no jwks_uri and\ncaches nothing (ADR 0042) — and hands the bytes to [ParseJWKSet], or to\n[ParseJWK] for a single key:\n\n\tset, err := token.ParseJWKSet(body) // the issuer's JWK Set, as fetched\n\tver, err := token.NewSetVerifier(set, token.VerifierConfig{\n\t    Issuer:   \"https://auth.example.com\",\n\t    Audience: \"api\",\n\t})\n\nParsing is the only way to obtain a [JWK]: the type has no exported field\nand no UnmarshalJSON, so its validation — strict base64url, coordinates at\nthe curve's fixed length, the point on its curve, a private \"d\" deriving\nexactly the declared public key — is not a step a caller can skip by\ndecoding some other way. [NewJWKSet] assembles a set from keys already\nparsed. A refusal carries one of the CodeJWK* codes, matchable with\nerrs.HasCode; a set is accepted whole or not at all, so one RSA member —\nthe SDK verifies nothing with RSA — refuses the document.\n\n# What is always refused\n\n  - \"alg\":\"none\" in any capitalisation (RFC 7519 §6). [Algorithm] is an enum\n    with no value that spells it, so no configuration can enable it.\n  - a non-empty \"crit\" header (RFC 7515 §4.1.11).\n  - a token with no \"exp\", unless VerifierConfig.AllowMissingExpiry says\n    otherwise. RFC 7519 §4.1.4 makes exp OPTIONAL; a bearer token that never\n    expires is a password with a worse rotation story, so the default here\n    inverts that and the opt-out has a name.\n  - a token past MaxTokenLen, or claims past MaxClaimDepth — both checked\n    before any decode allocates.\n  - a repeated JSON member in the header or the claims (RFC 8725 §2.6).\n\n# Verifying on an event loop without allocating\n\nThe HS256 verifier also implements [VerifierInto], reached by a type\nassertion. Each thread makes one [VerifyScratch] (VerifierInto.NewScratch)\nand one [ClaimsBuf] ([NewClaimsBuf], declaring the private claims it reads),\nonce, and reuses both for every request: the token is read straight out of\nthe receive buffer as a []byte, and nothing is allocated per call. The\nrefusals are Verify's, in Verify's order, plus [ClaimsBufOverflow] for a\nclaim larger than the buffer's fixed slots — never truncated. A scratch is\nnot shareable: a second concurrent use is refused with [ScratchBusy] before\nany MAC is computed, and another verifier's with [ScratchForeign].\n\n# Testing time without sleeping\n\nEvery config has a Clock field, and it takes any value with the two methods\nNow and Since — so the fake is one a test writes itself, and an expiry test\nmoves time by assignment instead of by sleeping:\n\n\ttype fakeClock struct{ now time.Time }\n\n\tfunc (c *fakeClock) Now() time.Time                  { return c.now }\n\tfunc (c *fakeClock) Since(t time.Time) time.Duration { return c.now.Sub(t) }\n\n\tfake := &fakeClock{now: time.Unix(1000, 0)}\n\tver, _ := token.NewHS256Verifier(secret, token.VerifierConfig{Clock: fake})\n\tfake.now = fake.now.Add(2 * time.Hour) // now the token is expired, deterministically\n\nMove it between calls, or guard it with a mutex if a verifier reads it from\nanother goroutine at the same time.\n\n# Claims are not printable\n\n[Claims] renders its SHAPE under %v / %s / %#v — \"token.Claims{registered:3\naud:1 private:2}\" — and never a value. A claim set is the output of an\nauthentication decision and routinely holds a subject id, an email or a\ntenant; the counts are enough to tell \"no audience was sent\" from \"the\naudience did not match\", which is what a %v is usually reaching for.\n"
+      "doc": "Package token — the dotted-quad codes a consumer routes on.\n\nThese are RE-EXPORTS, not declarations: the ranges 0.2.13.* and 0.3.44.* are\nowned by internal/core/security/token, where every code of the token domain\nis declared (ADR 0160), and 0.3.42.* by internal/core/crypto/key/jwk; the\nerrs ownership audit skips a cross-package selector for exactly this reason\n(ADR 0035). Matching on a code\nrather than on a reason string is the stronger contract — a code is a number\nin docs/error-codes.yaml, a reason is a spelling.\n\n\tswitch {\n\tcase errs.HasCode(err, token.CodeExpired):          // 401, refresh\n\tcase errs.HasCode(err, token.CodeAudienceMismatch): // 401, wrong service\n\tcase errs.HasCode(err, token.CodeSignatureInvalid): // 401, and alert\n\t}\n\nAll three answer 401, and a token addressed to another service is no\nexception: RFC 6750 §3.1 spends invalid_token — and 401 — on a token that is\n\"invalid for other reasons\", while 403 (insufficient_scope) says the token\nis valid HERE and merely too weak, which an audience mismatch is not. What\ndiffers between the rows is what the caller does next, not the status.\n\nPackage token — the algorithm, registered-claim and JWK key vocabulary.\n\nPackage token — the constructor set, one per algorithm, plus the JWK\nloaders and bridges. Each constructor accepts only the Go key type its\nalgorithm can use, which is what makes algorithm confusion a call that does\nnot compile.\n\nPackage token — the typed verdicts an issuer, a verifier or a key loader\nreturns.\n\nMatch them with errs.HasCode (the codes are re-exported in gen_facade.go) or\nerrs.HasReason. Their Public halves name WHICH check refused a token and\nnever echo a value out of it — not an audience, not an issuer, not a key id,\nnot a claim. The JWK* verdicts are the key loaders' — ParseJWK and\nParseJWKSet — and hold a key document to the same rule: they name the rule a\nmember broke, never the member's value.\n\nPackage token is the public facade for the SDK's security-token domain:\nJSON Web Tokens over JWS Compact Serialization (RFC 7519) and PASETO\nv4.public. It is stdlib-only and composes the SDK's own crypto schemes, so\nit adds no dependency to a consumer's build.\n\n\tiss, err := token.NewES256Issuer(privateKey, token.IssuerConfig{\n\t    Issuer:   \"https://auth.example.com\",\n\t    Lifetime: 15 * time.Minute,\n\t})\n\tjwt, err := iss.Issue(token.NewClaims().WithSubject(\"user-42\").WithAudience(\"api\"))\n\n\tver, err := token.NewES256Verifier(&privateKey.PublicKey, token.VerifierConfig{\n\t    Issuer:   \"https://auth.example.com\",\n\t    Audience: \"api\",\n\t    Leeway:   30 * time.Second,\n\t})\n\tclaims, err := ver.Verify(jwt)\n\n# Algorithm confusion is a call you cannot write\n\nThere is no NewVerifier(algorithm, key), and no verifier reads the token's\n\"alg\" header to decide what to do with it. There is one constructor per\nalgorithm, and each accepts only the Go type that algorithm can use:\n\n\tNewHS256Verifier(secret crypto.Key,      cfg VerifierConfig)\n\tNewES256Verifier(pub *ecdsa.PublicKey,   cfg VerifierConfig)\n\tNewEdDSAVerifier(pub ed25519.PublicKey,  cfg VerifierConfig)\n\tNewRS256Verifier(pub *rsa.PublicKey,     cfg VerifierConfig)\n\nThe textbook attack — take the RSA or EC public key the server publishes,\nuse it as an HMAC shared secret, mint tokens with it, and let a verifier\nthat trusts the header do the rest — needs a call that hands a public key to\nthe HMAC path. Here that call does not compile: crypto.Key is a struct with\nan unexported field, and no *ecdsa.PublicKey or *rsa.PublicKey converts to it. Verification\nthen COMPARES the header against the binding and refuses a mismatch with\nAlgorithmMismatch, before any key reaches any primitive.\n\n[NewVerifierFromJWK] and [NewSetVerifier] are the only places an algorithm\nis selected at run time, and they select it from the KEY's kty/crv — the\nmaterial a relying party fetched from a publisher it trusts — never from the\ntoken.\n\n# Loading a published key\n\nA relying party that verifies against an issuer's published keys fetches the\nkey document itself — this package performs no I/O, follows no jwks_uri and\ncaches nothing (ADR 0042) — and hands the bytes to [ParseJWKSet], or to\n[ParseJWK] for a single key:\n\n\tset, err := token.ParseJWKSet(body) // the issuer's JWK Set, as fetched\n\tver, err := token.NewSetVerifier(set, token.VerifierConfig{\n\t    Issuer:   \"https://auth.example.com\",\n\t    Audience: \"api\",\n\t})\n\nParsing is the only way to obtain a [JWK]: the type has no exported field\nand no UnmarshalJSON, so its validation — strict base64url, coordinates at\nthe curve's fixed length, the point on its curve, a private \"d\" deriving\nexactly the declared public key — is not a step a caller can skip by\ndecoding some other way. [NewJWKSet] assembles a set from keys already\nparsed. A refusal carries one of the CodeJWK* codes, matchable with\nerrs.HasCode; a set is accepted whole or not at all, so one member of a\nfamily the SDK does not model refuses the document.\n\nAn RSA key is accepted in its public form, from 2048 to 8192 bits, and binds\nRS256: that is what the identity providers a relying party cannot choose for\npublish. The SDK verifies RS256 and never signs with it.\n\n# What is always refused\n\n  - \"alg\":\"none\" in any capitalisation (RFC 7519 §6). [Algorithm] is an enum\n    with no value that spells it, so no configuration can enable it.\n  - a non-empty \"crit\" header (RFC 7515 §4.1.11).\n  - a token with no \"exp\", unless VerifierConfig.AllowMissingExpiry says\n    otherwise. RFC 7519 §4.1.4 makes exp OPTIONAL; a bearer token that never\n    expires is a password with a worse rotation story, so the default here\n    inverts that and the opt-out has a name.\n  - a token past MaxTokenLen, or claims past MaxClaimDepth — both checked\n    before any decode allocates.\n  - a repeated JSON member in the header or the claims (RFC 8725 §2.6).\n\n# Verifying on an event loop without allocating\n\nThe HS256 verifier also implements [VerifierInto], reached by a type\nassertion. Each thread makes one [VerifyScratch] (VerifierInto.NewScratch)\nand one [ClaimsBuf] ([NewClaimsBuf], declaring the private claims it reads),\nonce, and reuses both for every request: the token is read straight out of\nthe receive buffer as a []byte, and nothing is allocated per call. The\nrefusals are Verify's, in Verify's order, plus [ClaimsBufOverflow] for a\nclaim larger than the buffer's fixed slots — never truncated. A scratch is\nnot shareable: a second concurrent use is refused with [ScratchBusy] before\nany MAC is computed, and another verifier's with [ScratchForeign].\n\n# Testing time without sleeping\n\nEvery config has a Clock field, and it takes any value with the two methods\nNow and Since — so the fake is one a test writes itself, and an expiry test\nmoves time by assignment instead of by sleeping:\n\n\ttype fakeClock struct{ now time.Time }\n\n\tfunc (c *fakeClock) Now() time.Time                  { return c.now }\n\tfunc (c *fakeClock) Since(t time.Time) time.Duration { return c.now.Sub(t) }\n\n\tfake := &fakeClock{now: time.Unix(1000, 0)}\n\tver, _ := token.NewHS256Verifier(secret, token.VerifierConfig{Clock: fake})\n\tfake.now = fake.now.Add(2 * time.Hour) // now the token is expired, deterministically\n\nMove it between calls, or guard it with a mutex if a verifier reads it from\nanother goroutine at the same time.\n\n# Claims are not printable\n\n[Claims] renders its SHAPE under %v / %s / %#v — \"token.Claims{registered:3\naud:1 private:2}\" — and never a value. A claim set is the output of an\nauthentication decision and routinely holds a subject id, an email or a\ntenant; the counts are enough to tell \"no audience was sent\" from \"the\naudience did not match\", which is what a %v is usually reaching for.\n"
     }
   ],
   "symbols": [
@@ -771,6 +779,965 @@
       },
       "doc": "RuleInvalid is returned by [NewABAC] for a rule set it cannot honour.\n",
       "file": "authz/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CallbackInvalid",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CallbackInvalid",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CallbackInvalid",
+      "code": {
+        "value": "0.2.39.11",
+        "reason": "CALLBACK_INVALID",
+        "public": "The sign-in response is malformed"
+      },
+      "doc": "CallbackInvalid is returned for a callback that arrived at another path than\nConfig.RedirectURL's, repeats a parameter, or carries neither a code nor an\nerror.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.ClaimsInvalid",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "ClaimsInvalid",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ClaimsInvalid",
+      "code": {
+        "value": "0.2.39.17",
+        "reason": "CLAIMS_INVALID",
+        "public": "The identity token cannot be accepted"
+      },
+      "doc": "ClaimsInvalid is returned for an authenticated ID token breaking a rule\nOpenID Connect adds to a JWT. The \"claim\" names it; its value is never\nquoted.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.ClientAuth",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "ClientAuth",
+      "spelled": "coreoidc.ClientAuth",
+      "canonical": "github.com/kitsunium/sdk/internal/core/security/oidc.ClientAuth",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ClientAuth",
+      "doc": "ClientAuth is how a client proves itself at the token endpoint.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.ClientAuthAuto",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "ClientAuthAuto",
+      "spelled": "ClientAuth",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/security/oidc.ClientAuth",
+      "value": "0",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ClientAuthAuto",
+      "doc": "ClientAuthAuto takes the method from discovery. It is the default.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.ClientAuthBasic",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "ClientAuthBasic",
+      "spelled": "ClientAuth",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/security/oidc.ClientAuth",
+      "value": "1",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ClientAuthBasic",
+      "doc": "ClientAuthBasic sends the client's credentials in the Authorization header.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.ClientAuthPost",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "ClientAuthPost",
+      "spelled": "ClientAuth",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/security/oidc.ClientAuth",
+      "value": "2",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ClientAuthPost",
+      "doc": "ClientAuthPost sends the client's credentials in the request body, which is\nwhat GitHub documents.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodeCallbackInvalid",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodeCallbackInvalid",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141067",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeCallbackInvalid",
+      "code": {
+        "value": "0.2.39.11"
+      },
+      "doc": "CodeCallbackInvalid identifies a callback that arrived at another path than\nthe redirect URL's, repeats a parameter, or carries neither a code nor an\nerror (0.2.39.11).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodeClaimsInvalid",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodeClaimsInvalid",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141073",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeClaimsInvalid",
+      "code": {
+        "value": "0.2.39.17"
+      },
+      "doc": "CodeClaimsInvalid identifies an authenticated ID token that breaks an OpenID\nConnect rule: \"sub\", \"iat\", \"azp\", or an audience nobody listed (0.2.39.17).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodeConfigInvalid",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodeConfigInvalid",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141057",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeConfigInvalid",
+      "code": {
+        "value": "0.2.39.1"
+      },
+      "doc": "CodeConfigInvalid identifies a configuration that could never work: a\nmissing issuer, client id or redirect URL, an algorithm the client does not\nverify, a reserved authorization parameter (0.2.39.1).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodeEndpointMissing",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodeEndpointMissing",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141064",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeEndpointMissing",
+      "code": {
+        "value": "0.2.39.8"
+      },
+      "doc": "CodeEndpointMissing identifies a call to an endpoint the provider does not\npublish (0.2.39.8).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodeFlowExpired",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodeFlowExpired",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141066",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeFlowExpired",
+      "code": {
+        "value": "0.2.39.10"
+      },
+      "doc": "CodeFlowExpired identifies a callback that arrived after the sign-in's\nlifetime (0.2.39.10).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodeFlowUnsupported",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodeFlowUnsupported",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141059",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeFlowUnsupported",
+      "code": {
+        "value": "0.2.39.3"
+      },
+      "doc": "CodeFlowUnsupported identifies a request for the implicit or hybrid flow,\nwhich put tokens in a URL (RFC 9700 §2.1.2) (0.2.39.3).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodeIDTokenMissing",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodeIDTokenMissing",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141070",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeIDTokenMissing",
+      "code": {
+        "value": "0.2.39.14"
+      },
+      "doc": "CodeIDTokenMissing identifies a sign-in that asked for \"openid\" and got no\nID token (0.2.39.14).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodeInsecureEndpoint",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodeInsecureEndpoint",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141058",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeInsecureEndpoint",
+      "code": {
+        "value": "0.2.39.2"
+      },
+      "doc": "CodeInsecureEndpoint identifies an address that is not https outside a\nloopback host (OpenID Connect Core §3.1.2.1, RFC 8252 §8.3) (0.2.39.2).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodeIssuerMismatch",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodeIssuerMismatch",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141062",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeIssuerMismatch",
+      "code": {
+        "value": "0.2.39.6"
+      },
+      "doc": "CodeIssuerMismatch identifies a discovery document or an authorization\nresponse naming another issuer than the configured one (0.2.39.6).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodeKeyUnknown",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodeKeyUnknown",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141075",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeKeyUnknown",
+      "code": {
+        "value": "0.2.39.19"
+      },
+      "doc": "CodeKeyUnknown identifies an ID token naming a key the provider does not\npublish, after at most one refresh (0.2.39.19).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodeKeysUnavailable",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodeKeysUnavailable",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141076",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeKeysUnavailable",
+      "code": {
+        "value": "0.2.39.20"
+      },
+      "doc": "CodeKeysUnavailable identifies a key set that is absent or expired while the\nrefresh window is closed (0.2.39.20).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodeMetadataInvalid",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodeMetadataInvalid",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141063",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeMetadataInvalid",
+      "code": {
+        "value": "0.2.39.7"
+      },
+      "doc": "CodeMetadataInvalid identifies a discovery document or a key set this client\ncannot use (0.2.39.7).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodeNonceMismatch",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodeNonceMismatch",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141072",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeNonceMismatch",
+      "code": {
+        "value": "0.2.39.16"
+      },
+      "doc": "CodeNonceMismatch identifies an ID token whose \"nonce\" is not the one sent\n(0.2.39.16).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodeNonceMissing",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodeNonceMissing",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141071",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeNonceMissing",
+      "code": {
+        "value": "0.2.39.15"
+      },
+      "doc": "CodeNonceMissing identifies an ID token with no \"nonce\" where one was sent\n(0.2.39.15).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodeParameterInvalid",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodeParameterInvalid",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141061",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeParameterInvalid",
+      "code": {
+        "value": "0.2.39.5"
+      },
+      "doc": "CodeParameterInvalid identifies an argument no request can be built from: a\nshort state, a code verifier outside RFC 7636 §4.1, an empty code\n(0.2.39.5).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodePlainPKCERefused",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodePlainPKCERefused",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141060",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodePlainPKCERefused",
+      "code": {
+        "value": "0.2.39.4"
+      },
+      "doc": "CodePlainPKCERefused identifies the \"plain\" PKCE method, configured or the\nonly one a provider advertises (RFC 7636 §4.2) (0.2.39.4).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodeProviderRefused",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodeProviderRefused",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141068",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeProviderRefused",
+      "code": {
+        "value": "0.2.39.12"
+      },
+      "doc": "CodeProviderRefused identifies an error the provider reported, in the\ncallback or from the token endpoint (0.2.39.12).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodeResponseInvalid",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodeResponseInvalid",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141069",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeResponseInvalid",
+      "code": {
+        "value": "0.2.39.13"
+      },
+      "doc": "CodeResponseInvalid identifies a token or userinfo response this client\ncannot use (0.2.39.13).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodeStateMismatch",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodeStateMismatch",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141065",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeStateMismatch",
+      "code": {
+        "value": "0.2.39.9"
+      },
+      "doc": "CodeStateMismatch identifies a callback whose \"state\" is absent or is not\nthe one its browser session started with (0.2.39.9).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.CodeSubjectMismatch",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "CodeSubjectMismatch",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "141074",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.CodeSubjectMismatch",
+      "code": {
+        "value": "0.2.39.18"
+      },
+      "doc": "CodeSubjectMismatch identifies a userinfo response about another subject\n(0.2.39.18).\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.Config",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "Config",
+      "spelled": "svcoidc.Config",
+      "canonical": "github.com/kitsunium/sdk/internal/service/security/oidc.Config",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/security/oidc.Config",
+      "doc": "Config is one client registered with one identity provider: see its fields.\nClientSecret is a value of pkg/v1/security/secret, SigningAlgorithm one of\npkg/v1/security/token, Clock one of pkg/v1/clock, and Identity one of\npkg/v1/net/tlsid.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.ConfigInvalid",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "ConfigInvalid",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ConfigInvalid",
+      "code": {
+        "value": "0.2.39.1",
+        "reason": "CONFIG_INVALID",
+        "public": "The OpenID Connect client configuration is invalid"
+      },
+      "doc": "ConfigInvalid is returned for a configuration this client refuses to start\nwith. The \"field\" names the setting; its value is never quoted.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.DefaultFlowTTL",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "DefaultFlowTTL",
+      "spelled": "time.Duration",
+      "canonical": "time.Duration",
+      "value": "600000000000",
+      "init": "go:github.com/kitsunium/sdk/internal/service/security/oidc.DefaultFlowTTL",
+      "doc": "DefaultFlowTTL is how long a sign-in may take when FlowConfig.TTL is zero.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.DefaultKeyRefreshWindow",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "DefaultKeyRefreshWindow",
+      "spelled": "time.Duration",
+      "canonical": "time.Duration",
+      "value": "30000000000",
+      "init": "go:github.com/kitsunium/sdk/internal/service/security/oidc.DefaultKeyRefreshWindow",
+      "doc": "DefaultKeyRefreshWindow is the least time between two fetches of the key set\nwhen Config.KeyRefreshWindow is zero.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.Discover",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "Discover",
+      "spelled": "func(ctx context.Context, cfg Config) (provider *Provider, err error)",
+      "canonical": "func(ctx context.Context, cfg github.com/kitsunium/sdk/pkg/v1/security/oidc.Config) (provider *github.com/kitsunium/sdk/pkg/v1/security/oidc.Provider, err error)",
+      "doc": "Discover reads the metadata cfg.Issuer publishes (OpenID Connect Discovery\n§4) and returns the provider it describes. The document must name exactly\nthat issuer, and point at https endpoints on its origin or on one\ncfg.EndpointOrigins lists. It is read once.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.EndpointMissing",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "EndpointMissing",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.EndpointMissing",
+      "code": {
+        "value": "0.2.39.8",
+        "reason": "ENDPOINT_MISSING",
+        "public": "The identity provider does not offer this operation"
+      },
+      "doc": "EndpointMissing is returned for a call to an endpoint the provider does not\npublish, such as userinfo on GitHub.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.Endpoints",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "Endpoints",
+      "spelled": "coreoidc.EndpointsValue",
+      "canonical": "github.com/kitsunium/sdk/internal/core/security/oidc.EndpointsValue",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/security/oidc.EndpointsValue",
+      "doc": "Endpoints is where a provider answers. An empty field is an endpoint it does\nnot offer.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.Flow",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "Flow",
+      "spelled": "svcoidc.Flow",
+      "canonical": "github.com/kitsunium/sdk/internal/service/security/oidc.Flow",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/security/oidc.Flow",
+      "doc": "Flow signs a browser in: a [Provider] and a session store. It is safe for\nconcurrent use.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.FlowConfig",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "FlowConfig",
+      "spelled": "svcoidc.FlowConfig",
+      "canonical": "github.com/kitsunium/sdk/internal/service/security/oidc.FlowConfig",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/security/oidc.FlowConfig",
+      "doc": "FlowConfig configures a [Flow]. The zero value is usable.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.FlowExpired",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "FlowExpired",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.FlowExpired",
+      "code": {
+        "value": "0.2.39.10",
+        "reason": "FLOW_EXPIRED",
+        "public": "The sign-in took too long, start again"
+      },
+      "doc": "FlowExpired is returned for a callback that arrived too late. The sign-in\nis consumed; start another.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.FlowUnsupported",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "FlowUnsupported",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.FlowUnsupported",
+      "code": {
+        "value": "0.2.39.3",
+        "reason": "FLOW_UNSUPPORTED",
+        "public": "Only the authorization code flow is supported"
+      },
+      "doc": "FlowUnsupported is returned for a configuration asking for the implicit or\nhybrid flow.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.IDTokenMissing",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "IDTokenMissing",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.IDTokenMissing",
+      "code": {
+        "value": "0.2.39.14",
+        "reason": "ID_TOKEN_MISSING",
+        "public": "The identity provider sent no ID token"
+      },
+      "doc": "IDTokenMissing is returned for a sign-in that asked for \"openid\" and\nreceived no ID token.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.InsecureEndpoint",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "InsecureEndpoint",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.InsecureEndpoint",
+      "code": {
+        "value": "0.2.39.2",
+        "reason": "INSECURE_ENDPOINT",
+        "public": "An OpenID Connect address must use HTTPS"
+      },
+      "doc": "InsecureEndpoint is returned for an http address outside a loopback host.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.IssuerMismatch",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "IssuerMismatch",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.IssuerMismatch",
+      "code": {
+        "value": "0.2.39.6",
+        "reason": "ISSUER_MISMATCH",
+        "public": "The response comes from another issuer"
+      },
+      "doc": "IssuerMismatch is returned for a discovery document or an authorization\nresponse that names another issuer.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.KeyUnknown",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "KeyUnknown",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.KeyUnknown",
+      "code": {
+        "value": "0.2.39.19",
+        "reason": "KEY_UNKNOWN",
+        "public": "The identity token is signed by an unknown key"
+      },
+      "doc": "KeyUnknown is returned for an ID token naming a key the provider does not\npublish. The key set was refreshed at most once for it.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.KeysUnavailable",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "KeysUnavailable",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.KeysUnavailable",
+      "code": {
+        "value": "0.2.39.20",
+        "reason": "KEYS_UNAVAILABLE",
+        "public": "The identity provider keys are not available"
+      },
+      "doc": "KeysUnavailable is returned for a key set that is absent or expired while\nthe refresh window is closed: nothing can be verified until it opens.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.Login",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "Login",
+      "spelled": "svcoidc.LoginValue",
+      "canonical": "github.com/kitsunium/sdk/internal/service/security/oidc.LoginValue",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/security/oidc.LoginValue",
+      "doc": "Login is a sign-in that succeeded: the tokens, the verified claims, and the\nsession to bind the user to.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.MetadataInvalid",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "MetadataInvalid",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.MetadataInvalid",
+      "code": {
+        "value": "0.2.39.7",
+        "reason": "METADATA_INVALID",
+        "public": "The identity provider published unusable metadata"
+      },
+      "doc": "MetadataInvalid is returned for a discovery document or a key set that is\nmalformed, incomplete, or points at an origin nobody listed.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.NewCodeVerifier",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "NewCodeVerifier",
+      "spelled": "func() secret.Value",
+      "canonical": "func() github.com/kitsunium/sdk/internal/core/security/secret.Value",
+      "doc": "NewCodeVerifier returns a fresh PKCE code verifier (RFC 7636 §4.1). A [Flow]\nmakes its own.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.NewFlow",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "NewFlow",
+      "spelled": "func(provider *Provider, store coresession.Store, cfg FlowConfig) (flow *Flow, err error)",
+      "canonical": "func(provider *github.com/kitsunium/sdk/pkg/v1/security/oidc.Provider, store github.com/kitsunium/sdk/internal/core/security/session.Store, cfg github.com/kitsunium/sdk/pkg/v1/security/oidc.FlowConfig) (flow *github.com/kitsunium/sdk/pkg/v1/security/oidc.Flow, err error)",
+      "doc": "NewFlow returns a flow over provider and store, a value of\npkg/v1/security/session. The provider must have a redirect URL.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.NewNonce",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "NewNonce",
+      "spelled": "func() string",
+      "canonical": "func() string",
+      "doc": "NewNonce returns a fresh nonce: 256 random bits. A [Flow] makes its own.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.NewProvider",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "NewProvider",
+      "spelled": "func(cfg Config, endpoints Endpoints) (provider *Provider, err error)",
+      "canonical": "func(cfg github.com/kitsunium/sdk/pkg/v1/security/oidc.Config, endpoints github.com/kitsunium/sdk/pkg/v1/security/oidc.Endpoints) (provider *github.com/kitsunium/sdk/pkg/v1/security/oidc.Provider, err error)",
+      "doc": "NewProvider returns a provider whose endpoints the caller wrote, for one that\npublishes no metadata. Nothing is fetched, and the endpoints must be https.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.NewState",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "NewState",
+      "spelled": "func() string",
+      "canonical": "func() string",
+      "doc": "NewState returns a fresh state: 256 random bits. A [Flow] makes its own.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.NonceMismatch",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "NonceMismatch",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.NonceMismatch",
+      "code": {
+        "value": "0.2.39.16",
+        "reason": "NONCE_MISMATCH",
+        "public": "The identity token belongs to another sign-in"
+      },
+      "doc": "NonceMismatch is returned for an ID token minted for another sign-in. No\nsetting accepts it.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.NonceMissing",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "NonceMissing",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.NonceMissing",
+      "code": {
+        "value": "0.2.39.15",
+        "reason": "NONCE_MISSING",
+        "public": "The identity token carries no nonce"
+      },
+      "doc": "NonceMissing is returned for an ID token with no \"nonce\", unless\nConfig.AllowMissingNonce accepts it.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.ParameterInvalid",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "ParameterInvalid",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ParameterInvalid",
+      "code": {
+        "value": "0.2.39.5",
+        "reason": "PARAMETER_INVALID",
+        "public": "An OpenID Connect request parameter is invalid"
+      },
+      "doc": "ParameterInvalid is returned for a call argument that is empty, too short\nto be unguessable, or malformed. The \"parameter\" names it.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.PlainPKCERefused",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "PlainPKCERefused",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.PlainPKCERefused",
+      "code": {
+        "value": "0.2.39.4",
+        "reason": "PLAIN_PKCE_REFUSED",
+        "public": "PKCE must use the S256 method"
+      },
+      "doc": "PlainPKCERefused is returned for the \"plain\" PKCE method: it shows the\nverifier to whoever sees the authorization request.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.Provider",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "Provider",
+      "spelled": "svcoidc.Provider",
+      "canonical": "github.com/kitsunium/sdk/internal/service/security/oidc.Provider",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/security/oidc.Provider",
+      "doc": "Provider is one identity provider seen by one client, built by [Discover] or\n[NewProvider]. It is safe for concurrent use.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.ProviderRefused",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "ProviderRefused",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ProviderRefused",
+      "code": {
+        "value": "0.2.39.12",
+        "reason": "PROVIDER_REFUSED",
+        "public": "The identity provider refused the request"
+      },
+      "doc": "ProviderRefused is returned for an error the provider reported. The\n\"provider_error\" field holds its code when it is a known one and \"other\"\nwhen it is not; the provider's description is never copied.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.ResponseInvalid",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "ResponseInvalid",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.ResponseInvalid",
+      "code": {
+        "value": "0.2.39.13",
+        "reason": "RESPONSE_INVALID",
+        "public": "The identity provider sent an unusable response"
+      },
+      "doc": "ResponseInvalid is returned for a token or userinfo response that is not\nthe JSON object its specification describes.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.Start",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "Start",
+      "spelled": "svcoidc.StartValue",
+      "canonical": "github.com/kitsunium/sdk/internal/service/security/oidc.StartValue",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/security/oidc.StartValue",
+      "doc": "Start is a sign-in about to happen: the address to redirect to, and the\nsession that has to come back.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.StateMismatch",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "StateMismatch",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.StateMismatch",
+      "code": {
+        "value": "0.2.39.9",
+        "reason": "STATE_MISMATCH",
+        "public": "The sign-in response does not match a sign-in started here"
+      },
+      "doc": "StateMismatch is returned for a callback this browser did not start: its\n\"state\" is absent or different. No request was made.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.SubjectMismatch",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "SubjectMismatch",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/oidc.SubjectMismatch",
+      "code": {
+        "value": "0.2.39.18",
+        "reason": "SUBJECT_MISMATCH",
+        "public": "The user information describes someone else"
+      },
+      "doc": "SubjectMismatch is returned for a userinfo response whose \"sub\" is absent\nor is not the ID token's.\n",
+      "file": "oidc/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/oidc.Tokens",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/oidc",
+      "name": "Tokens",
+      "spelled": "coreoidc.TokensValue",
+      "canonical": "github.com/kitsunium/sdk/internal/core/security/oidc.TokensValue",
+      "owner": "go:github.com/kitsunium/sdk/internal/core/security/oidc.TokensValue",
+      "doc": "Tokens is a successful answer of the token endpoint. Every token in it is a\nredacting secret.\n",
+      "file": "oidc/gen_facade.go",
       "layer": "public",
       "family": "security"
     },
@@ -2289,6 +3256,20 @@
       "family": "security"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/token.AlgorithmRS256",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/token",
+      "name": "AlgorithmRS256",
+      "spelled": "Algorithm",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/security/token.Algorithm",
+      "value": "5",
+      "init": "go:github.com/kitsunium/sdk/internal/core/security/token.AlgorithmRS256",
+      "doc": "AlgorithmRS256 is JOSE \"RS256\" — RSASSA-PKCS1-v1_5 with SHA-256 (RFC 7518\n§3.3). It verifies only: there is no RS256 issuer.\n",
+      "file": "token/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/pkg/v1/security/token.AudienceMismatch",
       "kind": "var",
       "package": "github.com/kitsunium/sdk/pkg/v1/security/token",
@@ -2850,6 +3831,23 @@
       "family": "security"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/token.CodeJWKOutOfBounds",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/token",
+      "name": "CodeJWKOutOfBounds",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/errs.Code",
+      "value": "207372",
+      "init": "go:github.com/kitsunium/sdk/internal/core/crypto/key/jwk.CodeJWKOutOfBounds",
+      "code": {
+        "value": "0.3.42.12"
+      },
+      "doc": "CodeJWKOutOfBounds identifies an RSA key whose modulus is not an odd integer\nof 2048 to 8192 bits, or whose exponent is not an odd integer from 3 to\n2^31-1 (0.3.42.12).\n",
+      "file": "token/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/pkg/v1/security/token.CodeJWKUnsupportedCurve",
       "kind": "const",
       "package": "github.com/kitsunium/sdk/pkg/v1/security/token",
@@ -2878,7 +3876,7 @@
       "code": {
         "value": "0.3.42.3"
       },
-      "doc": "CodeJWKUnsupportedKeyType identifies a \"kty\" other than EC, OKP or oct — RSA\nincluded, since the SDK verifies nothing with RSA (0.3.42.3).\n",
+      "doc": "CodeJWKUnsupportedKeyType identifies a \"kty\" other than EC, OKP, RSA or oct,\nand an RSA key carrying a private member (0.3.42.3).\n",
       "file": "token/gen_facade.go",
       "layer": "public",
       "family": "security"
@@ -3422,7 +4420,25 @@
         "reason": "MISSING_MEMBER",
         "public": "JWK is missing a required member"
       },
-      "doc": "JWKMissingMember is returned for a key missing a member its declared type\nrequires (\"kty\", \"crv\", \"x\", \"y\" or \"k\"), or a set missing \"keys\".\n",
+      "doc": "JWKMissingMember is returned for a key missing a member its declared type\nrequires (\"kty\", \"crv\", \"x\", \"y\", \"n\", \"e\" or \"k\"), or a set missing \"keys\".\n",
+      "file": "token/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/token.JWKOutOfBounds",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/token",
+      "name": "JWKOutOfBounds",
+      "spelled": "error",
+      "canonical": "error",
+      "init": "go:github.com/kitsunium/sdk/internal/core/crypto/key/jwk.OutOfBounds",
+      "code": {
+        "value": "0.3.42.12",
+        "reason": "OUT_OF_BOUNDS",
+        "public": "JWK RSA key is outside the accepted sizes"
+      },
+      "doc": "JWKOutOfBounds is returned for an RSA key whose modulus or exponent is\noutside the sizes a signing key has.\n",
       "file": "token/gen_facade.go",
       "layer": "public",
       "family": "security"
@@ -3471,7 +4487,7 @@
         "reason": "UNSUPPORTED_KEY_TYPE",
         "public": "JWK key type is not supported"
       },
-      "doc": "JWKUnsupportedKeyType is returned for a \"kty\" other than EC, OKP or oct.\nRSA is refused here on purpose: the SDK verifies nothing with RSA.\n",
+      "doc": "JWKUnsupportedKeyType is returned for a \"kty\" other than EC, OKP, RSA or\noct, and for an RSA key carrying a private member.\n",
       "file": "token/gen_facade.go",
       "layer": "public",
       "family": "security"
@@ -3551,7 +4567,7 @@
       "spelled": "jwk.Type",
       "canonical": "github.com/kitsunium/sdk/internal/service/crypto/key/jwk.Type",
       "owner": "go:github.com/kitsunium/sdk/internal/service/crypto/key/jwk.Type",
-      "doc": "KeyType is the public alias for a JWK's \"kty\" member, the key-type family\n[JWK].Kty reports: [KeyTypeEC], [KeyTypeOKP] or [KeyTypeOct]. The zero JWK\nreports the empty KeyType.\n",
+      "doc": "KeyType is the public alias for a JWK's \"kty\" member, the key-type family\n[JWK].Kty reports: [KeyTypeEC], [KeyTypeOKP], [KeyTypeRSA] or [KeyTypeOct]. The\nzero JWK reports the empty KeyType.\n",
       "file": "token/gen_facade.go",
       "layer": "public",
       "family": "security"
@@ -3594,6 +4610,20 @@
       "value": "\"oct\"",
       "init": "go:github.com/kitsunium/sdk/internal/service/crypto/key/jwk.TypeOct",
       "doc": "KeyTypeOct is the JWK \"kty\" of a symmetric key carried whole in \"k\"\n(RFC 7518 §6.4). It has no public half and no curve.\n",
+      "file": "token/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/token.KeyTypeRSA",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/token",
+      "name": "KeyTypeRSA",
+      "spelled": "KeyType",
+      "canonical": "github.com/kitsunium/sdk/pkg/v1/security/token.KeyType",
+      "value": "\"RSA\"",
+      "init": "go:github.com/kitsunium/sdk/internal/service/crypto/key/jwk.TypeRSA",
+      "doc": "KeyTypeRSA is the JWK \"kty\" of an RSA public key (RFC 7518 §6.3.1): members\n\"n\" and \"e\". A key carrying a private member is refused.\n",
       "file": "token/gen_facade.go",
       "layer": "public",
       "family": "security"
@@ -3785,6 +4815,18 @@
       "family": "security"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/security/token.NewRS256Verifier",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/security/token",
+      "name": "NewRS256Verifier",
+      "spelled": "func(pub *rsa.PublicKey, cfg VerifierConfig) (verifier Verifier, err error)",
+      "canonical": "func(pub *crypto/rsa.PublicKey, cfg github.com/kitsunium/sdk/pkg/v1/security/token.VerifierConfig) (verifier github.com/kitsunium/sdk/pkg/v1/security/token.Verifier, err error)",
+      "doc": "NewRS256Verifier returns a JWT verifier bound to RSASSA-PKCS1-v1_5 with\nSHA-256 under pub, for issuers a relying party cannot choose the algorithm\nof. There is no RS256 issuer.\n\npub must have an odd modulus of 2048 to 8192 bits and an odd exponent from 3\nto 2^31-1, or it is refused with [KeyUnsuitable]; it is copied.\n",
+      "file": "token/gen_facade.go",
+      "layer": "public",
+      "family": "security"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/pkg/v1/security/token.NewSetVerifier",
       "kind": "func",
       "package": "github.com/kitsunium/sdk/pkg/v1/security/token",
@@ -3803,7 +4845,7 @@
       "name": "NewVerifierFromJWK",
       "spelled": "func(key JWK, cfg VerifierConfig) (verifier Verifier, err error)",
       "canonical": "func(key github.com/kitsunium/sdk/pkg/v1/security/token.JWK, cfg github.com/kitsunium/sdk/pkg/v1/security/token.VerifierConfig) (verifier github.com/kitsunium/sdk/pkg/v1/security/token.Verifier, err error)",
-      "doc": "NewVerifierFromJWK returns a JWT verifier bound to the algorithm key's own\nkty/crv imply: oct to HS256, EC P-256 to ES256, OKP Ed25519 to EdDSA. Every\nother key the SDK can represent — P-384, P-521 — is refused with\n[KeyUnsuitable]; an RSA key never gets this far, because [ParseJWK] refuses\nit with [CodeJWKUnsupportedKeyType].\n\nThe key's advisory members are enforced: a \"use\" other than \"sig\", a\n\"key_ops\" without \"verify\", or an \"alg\" contradicting the key type all refuse\nthe key.\n",
+      "doc": "NewVerifierFromJWK returns a JWT verifier bound to the algorithm key's own\nkty/crv imply: oct to HS256, EC P-256 to ES256, OKP Ed25519 to EdDSA, RSA to\nRS256. Every other key the SDK can represent — P-384, P-521 — is refused with\n[KeyUnsuitable].\n\nThe key's advisory members are enforced: a \"use\" other than \"sig\", a\n\"key_ops\" without \"verify\", or an \"alg\" contradicting the key type all refuse\nthe key.\n",
       "file": "token/gen_facade.go",
       "layer": "public",
       "family": "security"
@@ -3833,7 +4875,7 @@
       "name": "ParseJWK",
       "spelled": "func(document []byte) (key JWK, err error)",
       "canonical": "func(document []byte) (key github.com/kitsunium/sdk/pkg/v1/security/token.JWK, err error)",
-      "doc": "ParseJWK decodes one JSON Web Key document (RFC 7517 §4) into the [JWK] that\n[NewVerifierFromJWK] and [NewJWKSet] take. Fetching the document is the\napplication's job: this package performs no I/O, so the bytes come from\nwherever the application already trusts — a configuration file, or a key\nendpoint it queried itself.\n\nIt is the only way to turn bytes into a JWK, and it validates before it\nreturns one: every member the key type requires present, every member\nunpadded base64url (RFC 7515 §2), coordinates at the curve's fixed length,\nthe point on the declared curve, and — when a private \"d\" is present — the\nscalar deriving exactly the declared public key. Members it does not model\nare ignored (RFC 7517 §4).\n\nA refusal returns the zero JWK and an error carrying one of\n[CodeJWKMalformed], [CodeJWKMissingMember], [CodeJWKUnsupportedKeyType],\n[CodeJWKUnsupportedCurve], [CodeJWKInvalidEncoding] or [CodeJWKKeyMismatch];\nits message names the rule that failed and never a member's value. An RSA\nkey is refused here, with [CodeJWKUnsupportedKeyType], because the SDK\nverifies nothing with RSA.\n",
+      "doc": "ParseJWK decodes one JSON Web Key document (RFC 7517 §4) into the [JWK] that\n[NewVerifierFromJWK] and [NewJWKSet] take. Fetching the document is the\napplication's job: this package performs no I/O, so the bytes come from\nwherever the application already trusts — a configuration file, or a key\nendpoint it queried itself.\n\nIt is the only way to turn bytes into a JWK, and it validates before it\nreturns one: every member the key type requires present, every member\nunpadded base64url (RFC 7515 §2), coordinates at the curve's fixed length,\nthe point on the declared curve, and — when a private \"d\" is present — the\nscalar deriving exactly the declared public key. Members it does not model\nare ignored (RFC 7517 §4).\n\nA refusal returns the zero JWK and an error carrying one of\n[CodeJWKMalformed], [CodeJWKMissingMember], [CodeJWKUnsupportedKeyType],\n[CodeJWKUnsupportedCurve], [CodeJWKInvalidEncoding] or [CodeJWKKeyMismatch];\nits message names the rule that failed and never a member's value. An RSA\nkey is accepted in its public form only, and one outside the sizes a signing\nkey has is refused with [CodeJWKOutOfBounds].\n",
       "file": "token/gen_facade.go",
       "layer": "public",
       "family": "security"
@@ -3845,7 +4887,7 @@
       "name": "ParseJWKSet",
       "spelled": "func(document []byte) (set JWKSet, err error)",
       "canonical": "func(document []byte) (set github.com/kitsunium/sdk/pkg/v1/security/token.JWKSet, err error)",
-      "doc": "ParseJWKSet decodes a JSON Web Key Set document (RFC 7517 §5) — typically the\nbody an issuer serves at its jwks_uri, fetched by the application — into the\n[JWKSet] that [NewSetVerifier] takes.\n\nEvery member is validated exactly as [ParseJWK] validates one, and the set is\naccepted whole or not at all: one refused member refuses the document, with\nthat member's own CodeJWK* code and its index attached, rather than yielding\na set that silently holds fewer keys than were published. A set carrying an\nRSA member is therefore refused, with [CodeJWKUnsupportedKeyType].\n\nThe \"keys\" member is required — absent or null is refused with\n[CodeJWKMissingMember] — while an empty array is a valid empty set, which\n[NewSetVerifier] then refuses because it could never verify anything. A\ndocument, or a member, that is JSON null is not an object at all and is\nrefused with [CodeJWKMalformed].\n",
+      "doc": "ParseJWKSet decodes a JSON Web Key Set document (RFC 7517 §5) — typically the\nbody an issuer serves at its jwks_uri, fetched by the application — into the\n[JWKSet] that [NewSetVerifier] takes.\n\nEvery member is validated exactly as [ParseJWK] validates one, and the set is\naccepted whole or not at all: one refused member refuses the document, with\nthat member's own CodeJWK* code and its index attached, rather than yielding\na set that silently holds fewer keys than were published.\n\nThe \"keys\" member is required — absent or null is refused with\n[CodeJWKMissingMember] — while an empty array is a valid empty set, which\n[NewSetVerifier] then refuses because it could never verify anything. A\ndocument, or a member, that is JSON null is not an object at all and is\nrefused with [CodeJWKMalformed].\n",
       "file": "token/gen_facade.go",
       "layer": "public",
       "family": "security"

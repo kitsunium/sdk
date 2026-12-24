@@ -143,6 +143,7 @@ func TestAlgorithmNamesAreThePublicWireNames(t *testing.T) {
 		token.AlgorithmES256:          "ES256",
 		token.AlgorithmEdDSA:          "EdDSA",
 		token.AlgorithmPasetoV4Public: "v4.public",
+		token.AlgorithmRS256:          "RS256",
 	} {
 		if got := alg.String(); got != want {
 			t.Errorf("%v.String() = %q, want %q", alg, got, want)
@@ -264,8 +265,12 @@ func TestAMalformedJWKIsRefusedWithAMatchableCode(t *testing.T) {
 			token.CodeJWKMissingMember, token.JWKMissingMember,
 		},
 		{
-			"an RSA key", `{"kty":"RSA","n":"AQAB","e":"AQAB"}`,
+			"a key family this package does not model", `{"kty":"AKP","alg":"ML-DSA-44","pub":"AQAB"}`,
 			token.CodeJWKUnsupportedKeyType, token.JWKUnsupportedKeyType,
+		},
+		{
+			"an RSA key of 17 bits", `{"kty":"RSA","n":"AQAB","e":"AQAB"}`,
+			token.CodeJWKOutOfBounds, token.JWKOutOfBounds,
 		},
 		{
 			"P-256 under kty OKP", `{"kty":"OKP","crv":"P-256","x":"` + rfc7515X + `"}`,
@@ -372,6 +377,7 @@ func TestTheJWKConstantsSpellTheRegisteredValues(t *testing.T) {
 		{"KeyTypeEC", string(token.KeyTypeEC), "EC"},
 		{"KeyTypeOKP", string(token.KeyTypeOKP), "OKP"},
 		{"KeyTypeOct", string(token.KeyTypeOct), "oct"},
+		{"KeyTypeRSA", string(token.KeyTypeRSA), "RSA"},
 		{"CurveP256", string(token.CurveP256), "P-256"},
 		{"CurveP384", string(token.CurveP384), "P-384"},
 		{"CurveP521", string(token.CurveP521), "P-521"},

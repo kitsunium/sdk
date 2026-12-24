@@ -14,7 +14,7 @@ Packages are grouped by FAMILY, the same families in every layer (ADR 0155
 §2): a domain lives at `<family>/<domain>`. Where a family holds several
 domains, its directory holds no Go code — it is a prefix, not a package — and
 carries a `CLAUDE.md` naming its members and the rule that put them together:
-`security/` (`authz`, `redact`, `secret`, `session`, `token`), `observe/` (`logger`
+`security/` (`authz`, `oidc`, `redact`, `secret`, `session`, `token`), `observe/` (`logger`
 with `logger/level` and `logger/writer` beneath it, and beneath those the
 code mirrors of the logger engine's `middleware/*`, `sink/*` and
 `writer/{journald, nettransport, otlpjson, rotfile}`, `metrics`, `otel`, `profiling`,
@@ -63,6 +63,7 @@ ADR 0160). No domain sits at the root of this layer any more, and the root
 | `events/` | in-process event bus contract: the `Listener` FUNC port, the frozen three-method `Bus`, `SubscriptionValue` / `DispatchValue` / `Priority`, and the `Halt` control sentinel; keyed on the event's concrete Go TYPE (`EventType = reflect.Type`), so an interface type is refused at registration rather than listed and never called; **no registry**. **`events` is not `queue`** — in-process, synchronous, same-goroutine, no durability and no retry; the frontier table lives in its `CLAUDE.md` (ADR 0053) | `0.2.22.*` + the engine's `0.3.52.*` (ADR 0160) |
 | `app/mail/spool/` | the durable mail outbox's codes and sentinels, and nothing else: the spool is one engine over `app/mail.Transport` and `data/queue`, with no port of its own; its values stay the service's (ADR 0111, ADR 0141, ADR 0160) | `0.3.81.*` (ADR 0160) |
 | `app/forward/` | store and forward's codes and sentinels, and nothing else: the forwarder is one engine over `data/queue` and `app/resilience`, its `Sender` a function of the service's (ADR 0185, ADR 0160) | `0.3.93.*` (ADR 0185) |
+| `security/oidc/` | the relying party's values: `ClientAuth`, `EndpointsValue`, `TokensValue` (every token a `secret.Value`), and the refusals of a sign-in; **no port** (ADR 0270) | `0.2.39.*` |
 | `security/session/` | server-side session contract: a `Store` port FROZEN at five methods with `Sweeper` as its first type-asserted sibling, the `Sealer` that renders an identifier as a cookie value, the opaque redacting `ID`, and the immutable `SessionValue`; **no registry**. `Regenerate` is the only call that binds a subject and always rotates the identifier, so session fixation is prevented by absence rather than by a step (ADR 0045) | `0.2.14.*`; `0.3.46.*` (the stores' and the sealer's refusals, ADR 0160) |
 | `security/redact/` | display-redaction contract: the `Redactor` port FROZEN at five methods (`Name`/`Text`/`JSON`/`Value`/`Attrs`), the `DocumentValue` a JSON rendering returns, and the values every implementation writes and a caller compares against — `Placeholder`, `Ellipsis`, `MinBytes`, `Unencodable`; **no registry** — one engine, whose `Config` is its own (ADR 0074). Created by ADR 0160 for the domain ADR 0101 shipped as an engine alone; `Attrs` takes `observe/logger/`'s `AttrValue` (a lateral import) | `0.3.73.*` (ADR 0160) |
 
@@ -142,6 +143,7 @@ cd internal/core && GOWORK=off go test -race -cover ./...
 - `observe/trace/` — see `internal/core/observe/trace/CLAUDE.md` (distributed tracing, ADR 0051 — the W3C refusals, and why the attribute model is `core/observe/otel`'s)
 - `app/statemachine/` — see `internal/core/app/statemachine/CLAUDE.md` (the two ports the caller implements, why absence is an answer, and why a trigger is stored as a number — ADR 0120)
 - `security/secret/` — see `internal/core/security/secret/CLAUDE.md` (the redacting value, the frozen versioned port, and why the bytes sit behind a pointer — ADR 0096; the subject-key port and why a subject is lowercase — ADR 0142)
+- `security/oidc/` — see `internal/core/security/oidc/CLAUDE.md` (the OpenID Connect client's values and refusals, ADR 0270)
 - `security/session/` — see `internal/core/security/session/CLAUDE.md` (server-side sessions, ADR 0045 — and the frontier table that keeps this domain from becoming an authentication framework)
 - `data/sql/` — see `internal/core/data/sql/CLAUDE.md` (the four ports and their siblings, why they speak the stdlib's own types, and the closed dialect set — ADR 0055, ADR 0139)
 - `events/` — see `internal/core/events/CLAUDE.md` (in-process event bus, ADR 0053 — and the `events` / `queue` frontier table, which is the first thing to read there)

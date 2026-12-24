@@ -53,9 +53,10 @@ There is no NewVerifier(algorithm, key), and no verifier reads the token's "alg"
 NewHS256Verifier(secret crypto.Key,      cfg VerifierConfig)
 NewES256Verifier(pub *ecdsa.PublicKey,   cfg VerifierConfig)
 NewEdDSAVerifier(pub ed25519.PublicKey,  cfg VerifierConfig)
+NewRS256Verifier(pub *rsa.PublicKey,     cfg VerifierConfig)
 ```
 
-The textbook attack — take the RSA or EC public key the server publishes, use it as an HMAC shared secret, mint tokens with it, and let a verifier that trusts the header do the rest — needs a call that hands a public key to the HMAC path. Here that call does not compile: crypto.Key is a struct with an unexported field, and no \*ecdsa.PublicKey converts to it. Verification then COMPARES the header against the binding and refuses a mismatch with AlgorithmMismatch, before any key reaches any primitive.
+The textbook attack — take the RSA or EC public key the server publishes, use it as an HMAC shared secret, mint tokens with it, and let a verifier that trusts the header do the rest — needs a call that hands a public key to the HMAC path. Here that call does not compile: crypto.Key is a struct with an unexported field, and no \*ecdsa.PublicKey or \*rsa.PublicKey converts to it. Verification then COMPARES the header against the binding and refuses a mismatch with AlgorithmMismatch, before any key reaches any primitive.
 
 [NewVerifierFromJWK](#NewVerifierFromJWK) and [NewSetVerifier](#NewSetVerifier) are the only places an algorithm is selected at run time, and they select it from the KEY's kty/crv — the material a relying party fetched from a publisher it trusts — never from the token.
 
@@ -71,7 +72,9 @@ ver, err := token.NewSetVerifier(set, token.VerifierConfig{
 })
 ```
 
-Parsing is the only way to obtain a [JWK](#JWK): the type has no exported field and no UnmarshalJSON, so its validation — strict base64url, coordinates at the curve's fixed length, the point on its curve, a private "d" deriving exactly the declared public key — is not a step a caller can skip by decoding some other way. [NewJWKSet](#NewJWKSet) assembles a set from keys already parsed. A refusal carries one of the CodeJWK\* codes, matchable with errs.HasCode; a set is accepted whole or not at all, so one RSA member — the SDK verifies nothing with RSA — refuses the document.
+Parsing is the only way to obtain a [JWK](#JWK): the type has no exported field and no UnmarshalJSON, so its validation — strict base64url, coordinates at the curve's fixed length, the point on its curve, a private "d" deriving exactly the declared public key — is not a step a caller can skip by decoding some other way. [NewJWKSet](#NewJWKSet) assembles a set from keys already parsed. A refusal carries one of the CodeJWK\* codes, matchable with errs.HasCode; a set is accepted whole or not at all, so one member of a family the SDK does not model refuses the document.
+
+An RSA key is accepted in its public form, from 2048 to 8192 bits, and binds RS256: that is what the identity providers a relying party cannot choose for publish. The SDK verifies RS256 and never signs with it.
 
 ### What is always refused
 
@@ -121,6 +124,7 @@ Move it between calls, or guard it with a mutex if a verifier reads it from anot
 - [func NewJWKSet\(keys ...JWK\) JWKSet](<#NewJWKSet>)
 - [func NewPasetoV4Issuer\(priv ed25519.PrivateKey, cfg PasetoIssuerConfig\) \(issuer Issuer, err error\)](<#NewPasetoV4Issuer>)
 - [func NewPasetoV4Verifier\(pub ed25519.PublicKey, cfg PasetoVerifierConfig\) \(verifier Verifier, err error\)](<#NewPasetoV4Verifier>)
+- [func NewRS256Verifier\(pub \*rsa.PublicKey, cfg VerifierConfig\) \(verifier Verifier, err error\)](<#NewRS256Verifier>)
 - [func NewSetVerifier\(set JWKSet, cfg VerifierConfig\) \(verifier Verifier, err error\)](<#NewSetVerifier>)
 - [func NewVerifierFromJWK\(key JWK, cfg VerifierConfig\) \(verifier Verifier, err error\)](<#NewVerifierFromJWK>)
 - [func ParseJWK\(document \[\]byte\) \(key JWK, err error\)](<#ParseJWK>)
@@ -192,6 +196,7 @@ Move it between calls, or guard it with a mutex if a verifier reads it from anot
   - [func \(JWK\) MarshalPrivate\(\) \(document \[\]byte, err error\)](<#JWK.MarshalPrivate>)
   - [func \(JWK\) MarshalPublic\(\) \(document \[\]byte, err error\)](<#JWK.MarshalPublic>)
   - [func \(JWK\) Public\(\) \(pub KeyValue, err error\)](<#JWK.Public>)
+  - [func \(JWK\) RSAPublic\(\) \(pub \*rsa.PublicKey, err error\)](<#JWK.RSAPublic>)
   - [func \(JWK\) Secret\(\) \(secret corecrypto.Key, err error\)](<#JWK.Secret>)
   - [func \(JWK\) String\(\) string](<#JWK.String>)
   - [func \(JWK\) Thumbprint\(\) \(thumb string, err error\)](<#JWK.Thumbprint>)
@@ -272,6 +277,15 @@ const AlgorithmPasetoV4Public Algorithm = 4
 AlgorithmPasetoV4Public is PASETO v4.public — Ed25519 over the pre-authentication encoding of the header, payload and footer.
 
 Initialised with `github.com/kitsunium/sdk/internal/core/security/token.AlgorithmPasetoV4Public`.
+
+<a name="AlgorithmRS256"></a>
+```go
+const AlgorithmRS256 Algorithm = 5
+```
+
+AlgorithmRS256 is JOSE "RS256" — RSASSA-PKCS1-v1\_5 with SHA-256 (RFC 7518 §3.3). It verifies only: there is no RS256 issuer.
+
+Initialised with `github.com/kitsunium/sdk/internal/core/security/token.AlgorithmRS256`.
 
 <a name="ClaimAbsent"></a>
 ```go
@@ -575,6 +589,17 @@ Initialised with `github.com/kitsunium/sdk/internal/core/crypto/key/jwk.CodeJWKM
 
 Code `0.3.42.2`
 
+<a name="CodeJWKOutOfBounds"></a>
+```go
+const CodeJWKOutOfBounds errs.Code = 207372
+```
+
+CodeJWKOutOfBounds identifies an RSA key whose modulus is not an odd integer of 2048 to 8192 bits, or whose exponent is not an odd integer from 3 to 2^31-1 (0.3.42.12).
+
+Initialised with `github.com/kitsunium/sdk/internal/core/crypto/key/jwk.CodeJWKOutOfBounds`.
+
+Code `0.3.42.12`
+
 <a name="CodeJWKUnsupportedCurve"></a>
 ```go
 const CodeJWKUnsupportedCurve errs.Code = 207364
@@ -591,7 +616,7 @@ Code `0.3.42.4`
 const CodeJWKUnsupportedKeyType errs.Code = 207363
 ```
 
-CodeJWKUnsupportedKeyType identifies a "kty" other than EC, OKP or oct — RSA included, since the SDK verifies nothing with RSA (0.3.42.3).
+CodeJWKUnsupportedKeyType identifies a "kty" other than EC, OKP, RSA or oct, and an RSA key carrying a private member (0.3.42.3).
 
 Initialised with `github.com/kitsunium/sdk/internal/core/crypto/key/jwk.CodeJWKUnsupportedKeyType`.
 
@@ -813,6 +838,15 @@ const KeyTypeOct KeyType = "oct"
 KeyTypeOct is the JWK "kty" of a symmetric key carried whole in "k" (RFC 7518 §6.4). It has no public half and no curve.
 
 Initialised with `github.com/kitsunium/sdk/internal/service/crypto/key/jwk.TypeOct`.
+
+<a name="KeyTypeRSA"></a>
+```go
+const KeyTypeRSA KeyType = "RSA"
+```
+
+KeyTypeRSA is the JWK "kty" of an RSA public key (RFC 7518 §6.3.1): members "n" and "e". A key carrying a private member is refused.
+
+Initialised with `github.com/kitsunium/sdk/internal/service/crypto/key/jwk.TypeRSA`.
 
 <a name="TextID"></a>
 ```go
@@ -1040,11 +1074,22 @@ Code `0.3.42.1` · reason `MALFORMED` · public "JWK document is malformed"
 var JWKMissingMember error
 ```
 
-JWKMissingMember is returned for a key missing a member its declared type requires ("kty", "crv", "x", "y" or "k"), or a set missing "keys".
+JWKMissingMember is returned for a key missing a member its declared type requires ("kty", "crv", "x", "y", "n", "e" or "k"), or a set missing "keys".
 
 Initialised with `github.com/kitsunium/sdk/internal/core/crypto/key/jwk.MissingMember`.
 
 Code `0.3.42.2` · reason `MISSING_MEMBER` · public "JWK is missing a required member"
+
+<a name="JWKOutOfBounds"></a>
+```go
+var JWKOutOfBounds error
+```
+
+JWKOutOfBounds is returned for an RSA key whose modulus or exponent is outside the sizes a signing key has.
+
+Initialised with `github.com/kitsunium/sdk/internal/core/crypto/key/jwk.OutOfBounds`.
+
+Code `0.3.42.12` · reason `OUT_OF_BOUNDS` · public "JWK RSA key is outside the accepted sizes"
 
 <a name="JWKUnsupportedCurve"></a>
 ```go
@@ -1062,7 +1107,7 @@ Code `0.3.42.4` · reason `UNSUPPORTED_CURVE` · public "JWK curve is not suppor
 var JWKUnsupportedKeyType error
 ```
 
-JWKUnsupportedKeyType is returned for a "kty" other than EC, OKP or oct. RSA is refused here on purpose: the SDK verifies nothing with RSA.
+JWKUnsupportedKeyType is returned for a "kty" other than EC, OKP, RSA or oct, and for an RSA key carrying a private member.
 
 Initialised with `github.com/kitsunium/sdk/internal/core/crypto/key/jwk.UnsupportedKeyType`.
 
@@ -1323,6 +1368,17 @@ func NewPasetoV4Verifier(pub ed25519.PublicKey, cfg PasetoVerifierConfig) (verif
 
 NewPasetoV4Verifier returns a PASETO v4.public verifier bound to pub. A token of any other PASETO version or purpose — including v4.local — is refused with [SchemeUnsupported](#SchemeUnsupported).
 
+<a name="NewRS256Verifier"></a>
+## func [NewRS256Verifier](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/security/token/gen_facade.go>)
+
+```go
+func NewRS256Verifier(pub *rsa.PublicKey, cfg VerifierConfig) (verifier Verifier, err error)
+```
+
+NewRS256Verifier returns a JWT verifier bound to RSASSA-PKCS1-v1\_5 with SHA-256 under pub, for issuers a relying party cannot choose the algorithm of. There is no RS256 issuer.
+
+pub must have an odd modulus of 2048 to 8192 bits and an odd exponent from 3 to 2^31-1, or it is refused with [KeyUnsuitable](#KeyUnsuitable); it is copied.
+
 <a name="NewSetVerifier"></a>
 ## func [NewSetVerifier](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/security/token/gen_facade.go>)
 
@@ -1343,7 +1399,7 @@ A set no token could ever verify against is refused here, with [PolicyMisconfigu
 func NewVerifierFromJWK(key JWK, cfg VerifierConfig) (verifier Verifier, err error)
 ```
 
-NewVerifierFromJWK returns a JWT verifier bound to the algorithm key's own kty/crv imply: oct to HS256, EC P-256 to ES256, OKP Ed25519 to EdDSA. Every other key the SDK can represent — P-384, P-521 — is refused with [KeyUnsuitable](#KeyUnsuitable); an RSA key never gets this far, because [ParseJWK](#ParseJWK) refuses it with [CodeJWKUnsupportedKeyType](#CodeJWKUnsupportedKeyType).
+NewVerifierFromJWK returns a JWT verifier bound to the algorithm key's own kty/crv imply: oct to HS256, EC P-256 to ES256, OKP Ed25519 to EdDSA, RSA to RS256. Every other key the SDK can represent — P-384, P-521 — is refused with [KeyUnsuitable](#KeyUnsuitable).
 
 The key's advisory members are enforced: a "use" other than "sig", a "key\_ops" without "verify", or an "alg" contradicting the key type all refuse the key.
 
@@ -1358,7 +1414,7 @@ ParseJWK decodes one JSON Web Key document (RFC 7517 §4) into the [JWK](#JWK) t
 
 It is the only way to turn bytes into a JWK, and it validates before it returns one: every member the key type requires present, every member unpadded base64url (RFC 7515 §2), coordinates at the curve's fixed length, the point on the declared curve, and — when a private "d" is present — the scalar deriving exactly the declared public key. Members it does not model are ignored (RFC 7517 §4).
 
-A refusal returns the zero JWK and an error carrying one of [CodeJWKMalformed](#CodeJWKMalformed), [CodeJWKMissingMember](#CodeJWKMissingMember), [CodeJWKUnsupportedKeyType](#CodeJWKUnsupportedKeyType), [CodeJWKUnsupportedCurve](#CodeJWKUnsupportedCurve), [CodeJWKInvalidEncoding](#CodeJWKInvalidEncoding) or [CodeJWKKeyMismatch](#CodeJWKKeyMismatch); its message names the rule that failed and never a member's value. An RSA key is refused here, with [CodeJWKUnsupportedKeyType](#CodeJWKUnsupportedKeyType), because the SDK verifies nothing with RSA.
+A refusal returns the zero JWK and an error carrying one of [CodeJWKMalformed](#CodeJWKMalformed), [CodeJWKMissingMember](#CodeJWKMissingMember), [CodeJWKUnsupportedKeyType](#CodeJWKUnsupportedKeyType), [CodeJWKUnsupportedCurve](#CodeJWKUnsupportedCurve), [CodeJWKInvalidEncoding](#CodeJWKInvalidEncoding) or [CodeJWKKeyMismatch](#CodeJWKKeyMismatch); its message names the rule that failed and never a member's value. An RSA key is accepted in its public form only, and one outside the sizes a signing key has is refused with [CodeJWKOutOfBounds](#CodeJWKOutOfBounds).
 
 <a name="ParseJWKSet"></a>
 ## func [ParseJWKSet](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/security/token/gen_facade.go>)
@@ -1369,7 +1425,7 @@ func ParseJWKSet(document []byte) (set JWKSet, err error)
 
 ParseJWKSet decodes a JSON Web Key Set document (RFC 7517 §5) — typically the body an issuer serves at its jwks\_uri, fetched by the application — into the [JWKSet](#JWKSet) that [NewSetVerifier](#NewSetVerifier) takes.
 
-Every member is validated exactly as [ParseJWK](#ParseJWK) validates one, and the set is accepted whole or not at all: one refused member refuses the document, with that member's own CodeJWK\* code and its index attached, rather than yielding a set that silently holds fewer keys than were published. A set carrying an RSA member is therefore refused, with [CodeJWKUnsupportedKeyType](#CodeJWKUnsupportedKeyType).
+Every member is validated exactly as [ParseJWK](#ParseJWK) validates one, and the set is accepted whole or not at all: one refused member refuses the document, with that member's own CodeJWK\* code and its index attached, rather than yielding a set that silently holds fewer keys than were published.
 
 The "keys" member is required — absent or null is refused with [CodeJWKMissingMember](#CodeJWKMissingMember) — while an empty array is a valid empty set, which [NewSetVerifier](#NewSetVerifier) then refuses because it could never verify anything. A document, or a member, that is JSON null is not an object at all and is refused with [CodeJWKMalformed](#CodeJWKMalformed).
 
@@ -2071,6 +2127,15 @@ func (JWK) Public() (pub KeyValue, err error)
 
 Public returns the public half of k: the same key with its private member dropped. It refuses a symmetric key with NoPublicForm, because "the public half of an oct key" is not a thing that exists — the k member IS the secret.
 
+<a name="JWK.RSAPublic"></a>
+### func \(JWK\) [RSAPublic](<https://github.com/kitsunium/sdk/blob/main/internal/service/crypto/key/jwk/rsa.go>)
+
+```go
+func (JWK) RSAPublic() (pub *rsa.PublicKey, err error)
+```
+
+RSAPublic returns the key as a \*rsa.PublicKey, a fresh one on every call.
+
 <a name="JWK.Secret"></a>
 ### func \(JWK\) [Secret](<https://github.com/kitsunium/sdk/blob/main/internal/service/crypto/key/jwk/bridge.go>)
 
@@ -2321,7 +2386,7 @@ Zeroize overwrites the key material with zeros. Because copies share one backing
 <a name="KeyType"></a>
 ## type [KeyType](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/security/token/gen_facade.go>)
 
-KeyType is the public alias for a JWK's "kty" member, the key-type family [JWK](#JWK).Kty reports: [KeyTypeEC](#KeyTypeEC), [KeyTypeOKP](#KeyTypeOKP) or [KeyTypeOct](#KeyTypeOct). The zero JWK reports the empty KeyType.
+KeyType is the public alias for a JWK's "kty" member, the key-type family [JWK](#JWK).Kty reports: [KeyTypeEC](#KeyTypeEC), [KeyTypeOKP](#KeyTypeOKP), [KeyTypeRSA](#KeyTypeRSA) or [KeyTypeOct](#KeyTypeOct). The zero JWK reports the empty KeyType.
 
 ```go
 type KeyType = jwk.Type

@@ -21,8 +21,8 @@ packages:
       - const:
           - doc: |-
               CodeJWKUnsupportedKeyType identifies a "kty" this package does not model.
-              RSA lands here on purpose: the SDK ships no RSA signer, so representing an
-              RSA key would promise an interop the crypto domain cannot honour.
+              A private RSA key lands here too: the SDK verifies with RSA and never signs
+              with it, so only an RSA key's public form is represented (ADR 0269).
             name: CodeJWKUnsupportedKeyType
             value: "0x00_03_2A_03"
         type: errs.Code
@@ -89,6 +89,14 @@ packages:
             name: CodeJWKAmbiguousKid
             value: "0x00_03_2A_0B"
         type: errs.Code
+      - const:
+          - doc: |-
+              CodeJWKOutOfBounds identifies an RSA key whose modulus is not an odd integer
+              of 2048 to 8192 bits, or whose public exponent is not an odd integer from 3
+              to 2^31-1 (ADR 0269).
+            name: CodeJWKOutOfBounds
+            value: "0x00_03_2A_0C"
+        type: errs.Code
     doc: |-
       Package jwk — the JSON Web Key format's codes, range 0.3.42.* (ADR 0005).
 
@@ -130,17 +138,17 @@ packages:
             exit: DATAERR
             http: 400
             name: MissingMember
-            private: "service/crypto/key/jwk: a member required by the declared kty (kty/crv/x/y/k, or keys on a Set) is absent or empty"
+            private: "service/crypto/key/jwk: a member required by the declared kty (kty/crv/x/y/n/e/k, or keys on a Set) is absent or empty"
             public: JWK is missing a required member
             reason: MISSING_MEMBER
           - code: CodeJWKUnsupportedKeyType
             doc: |-
               UnsupportedKeyType is returned for a "kty" this package does not model.
-              RSA is deliberately here: the SDK ships no RSA signer.
+              A private RSA key is here too: the SDK represents only its public form.
             exit: DATAERR
             http: 400
             name: UnsupportedKeyType
-            private: "service/crypto/key/jwk: kty is not EC, OKP or oct; RSA is unsupported because the SDK ships no RSA scheme"
+            private: "service/crypto/key/jwk: kty is not EC, OKP, RSA or oct, or an RSA key carries a private member"
             public: JWK key type is not supported
             reason: UNSUPPORTED_KEY_TYPE
           - code: CodeJWKUnsupportedCurve
@@ -218,6 +226,17 @@ packages:
             private: "service/crypto/key/jwk: Set.ByKid matched more than one member; use AllByKid and choose explicitly (ADR 0031)"
             public: Several keys in the set carry that key id
             reason: AMBIGUOUS_KID
+          - code: CodeJWKOutOfBounds
+            doc: |-
+              OutOfBounds is returned for an RSA key outside the sizes a signing key
+              has: a short modulus is not a key worth trusting, and a huge one prices
+              every verification.
+            exit: DATAERR
+            http: 400
+            name: OutOfBounds
+            private: "service/crypto/key/jwk: the RSA modulus is not an odd integer of 2048 to 8192 bits, or the exponent is not an odd integer from 3 to 2^31-1"
+            public: JWK RSA key is outside the accepted sizes
+            reason: OUT_OF_BOUNDS
   - constants:
       - doc: |-
           TypeEC is an elliptic-curve key over a NIST prime curve (RFC 7518 §6.2):
@@ -237,6 +256,13 @@ packages:
         name: TypeOct
         type: Type
         value: "\"oct\""
+      - doc: |-
+          TypeRSA is an RSA public key (RFC 7518 §6.3.1): members "n" and "e". Only
+          the public half is represented: the SDK verifies with RSA and never signs
+          with it, so a document carrying a private member is refused.
+        name: TypeRSA
+        type: Type
+        value: "\"RSA\""
       - doc: |-
           CurveP256 is NIST P-256, the curve behind JOSE "ES256" and the SDK's
           registered "ecdsa-p256" signer.
@@ -259,6 +285,19 @@ packages:
         name: CurveEd25519
         type: Curve
         value: "\"Ed25519\""
+      - doc: |-
+          MinRSAModulusBits is the smallest RSA modulus Parse accepts. RFC 7518
+          §3.3 requires 2048 bits or more for RS256.
+        name: MinRSAModulusBits
+        type: int
+        value: "2048"
+      - doc: |-
+          MaxRSAModulusBits is the largest. A verification costs arithmetic over
+          the whole modulus, and its size is chosen by whoever published the
+          document, so it is bounded before any key is built from it.
+        name: MaxRSAModulusBits
+        type: int
+        value: "8192"
     doc: |-
       Package jwk — the bridge between a JWK and the key encodings the SDK's own
       schemes already speak, so adopting the format costs no re-encoding by hand:
@@ -438,6 +477,18 @@ packages:
             type: KeyValue
           - name: err
             type: error
+      - doc: |-
+          FromRSAPublic builds an RSA JWK from a public key, under the same bounds
+          Parse applies to a published one. The key is copied.
+        in:
+          - name: pub
+            type: "*rsa.PublicKey"
+        name: FromRSAPublic
+        out:
+          - name: key
+            type: KeyValue
+          - name: err
+            type: error
       - doc: NewSet builds a Set from keys, in the given order.
         in:
           - name: keys
@@ -468,6 +519,7 @@ packages:
             type: error
     imports:
       corecrypto: github.com/kitsunium/sdk/internal/core/crypto
+      rsa: crypto/rsa
     path: github.com/kitsunium/sdk/internal/service/crypto/key/jwk
     types:
       - doc: Type is the JWK "kty" member — the key-type family a JWK describes.
@@ -751,6 +803,14 @@ packages:
             out:
               - name: identified
                 type: KeyValue
+              - name: err
+                type: error
+            recv: value
+          - doc: RSAPublic returns the key as a *rsa.PublicKey, a fresh one on every call.
+            name: RSAPublic
+            out:
+              - name: pub
+                type: "*rsa.PublicKey"
               - name: err
                 type: error
             recv: value

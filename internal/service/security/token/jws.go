@@ -7,6 +7,7 @@ import (
 
 	coretoken "github.com/kitsunium/sdk/internal/core/security/token"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
+	"github.com/kitsunium/sdk/internal/service/crypto/key/jwk"
 )
 
 const (
@@ -19,10 +20,12 @@ const (
 	payloadSegment int = 1
 	// signatureSegment indexes the signature segment.
 	signatureSegment int = 2
-	// maxSignatureLen bounds a decoded signature. The widest algorithm here
-	// produces 64 octets; the slack costs nothing and the bound is what stops
-	// a megabyte "signature" from being decoded before it is rejected.
-	maxSignatureLen int = 256
+	// maxSignatureLen bounds a decoded signature: the length of one under the
+	// widest RSA modulus a key may have. The bound is what stops a megabyte
+	// "signature" from being decoded before it is rejected.
+	maxSignatureLen int = jwk.MaxRSAModulusBits / bitsPerOctet
+	// bitsPerOctet converts a modulus size into the octets of its signature.
+	bitsPerOctet int = 8
 	// maxHeaderDepth bounds the JOSE header's JSON nesting. A header is a flat
 	// object of scalars plus at most the "crit" array.
 	maxHeaderDepth int = 4
@@ -171,7 +174,7 @@ func headerText(lit []byte) string {
 	}
 	body := lit[1 : len(lit)-1]
 	//: the names this package itself writes, interned.
-	for _, known := range [...]string{"HS256", "ES256", "EdDSA", defaultType} {
+	for _, known := range [...]string{"HS256", "ES256", "EdDSA", "RS256", defaultType} {
 		//: the conversion does not escape, so it is zero-copy.
 		if bytes.Equal(body, []byte(known)) {
 			//: no allocation.

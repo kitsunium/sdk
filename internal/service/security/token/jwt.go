@@ -3,6 +3,7 @@ package token
 import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/rsa"
 
 	corecrypto "github.com/kitsunium/sdk/internal/core/crypto"
 	coretoken "github.com/kitsunium/sdk/internal/core/security/token"
@@ -74,6 +75,24 @@ func NewHS256Verifier(secret corecrypto.Key, cfg VerifierConfig) (verifier coret
 // the claims, never on the token string.
 func NewES256Verifier(pub *ecdsa.PublicKey, cfg VerifierConfig) (verifier coretoken.Verifier, err error) {
 	binding, berr := bindP256Public(pub)
+	//: no verifier exists until the key is valid.
+	if berr != nil {
+		//: propagate KeyUnsuitable.
+		return nil, berr
+	}
+	//: build the verifier around the algorithm-bound key.
+	return newJWSVerifier(binding, cfg)
+}
+
+// NewRS256Verifier returns a JWT verifier bound to RSASSA-PKCS1-v1_5 with
+// SHA-256 under pub.
+//
+// It exists for issuers a relying party cannot choose the algorithm of; there
+// is no RS256 issuer (ADR 0269). pub must have an odd modulus of 2048 to 8192
+// bits (RFC 7518 §3.3 sets the floor) and an odd exponent from 3 to 2^31-1; it
+// is copied, so changing it afterwards changes nothing here.
+func NewRS256Verifier(pub *rsa.PublicKey, cfg VerifierConfig) (verifier coretoken.Verifier, err error) {
+	binding, berr := bindRSAPublic(pub)
 	//: no verifier exists until the key is valid.
 	if berr != nil {
 		//: propagate KeyUnsuitable.

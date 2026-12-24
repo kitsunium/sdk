@@ -15,7 +15,7 @@ directory holds no Go code: it is a prefix, not a package, and nothing imports
 A package belongs here when what its caller receives is a KEY in a form that
 leaves the process: `keyenvelope` turns a data-encryption key into a `$kenv$`
 string under a PBKDF2-derived key-encryption key, sealed with AES-256-GCM;
-`jwk` reads and writes RFC 7517 JWKs and JWK Sets for EC, OKP and oct keys.
+`jwk` reads and writes RFC 7517 JWKs and JWK Sets for EC, OKP, RSA (public only) and oct keys.
 They are filed by what they produce, not by the algorithms they call:
 `keyenvelope` uses PBKDF2 and is not a `password/`, and uses AES-GCM and is not
 an `aead/`.

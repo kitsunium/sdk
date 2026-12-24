@@ -1,0 +1,79 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+package(default_visibility = ["//internal/service:service_consumers"])
+
+go_library(
+    name = "oidc",
+    srcs = [
+        "address.go",
+        "authorize.go",
+        "config.go",
+        "doc.go",
+        "document.go",
+        "exchange.go",
+        "flow.go",
+        "flow_config.go",
+        "idtoken.go",
+        "keys.go",
+        "metadata.go",
+        "provider.go",
+        "random.go",
+        "refusal.go",
+        "transport.go",
+        "userinfo.go",
+    ],
+    importpath = "github.com/kitsunium/sdk/internal/service/security/oidc",
+    visibility = [
+        "//:__subpackages__",
+        "//internal/service:service_consumers",
+    ],
+    deps = [
+        "//internal/core/net",
+        "//internal/core/security/oidc",
+        "//internal/core/security/secret",
+        "//internal/core/security/session",
+        "//internal/core/security/token",
+        "//internal/kernel/clock",
+        "//internal/kernel/concur/singleflight",
+        "//internal/kernel/errs",
+        "//internal/service/crypto/key/jwk",
+        "//internal/service/data/codec/strictjson",
+        "//internal/service/net/client",
+        "//internal/service/security/token",
+    ],
+)
+
+alias(
+    name = "go_default_library",
+    actual = ":oidc",
+    visibility = [
+        "//:__subpackages__",
+        "//internal/service:service_consumers",
+    ],
+)
+
+go_test(
+    name = "oidc_test",
+    size = "small",
+    srcs = [
+        "discover_external_test.go",
+        "exchange_external_test.go",
+        "fake_provider_external_test.go",
+        "flow_external_test.go",
+        "gen_api_test.go",
+        "idtoken_external_test.go",
+        "rules_internal_test.go",
+    ],
+    embed = [":oidc"],
+    deps = [
+        "//internal/core/net",
+        "//internal/core/security/oidc",
+        "//internal/core/security/secret",
+        "//internal/core/security/session",
+        "//internal/core/security/token",
+        "//internal/kernel/clock",
+        "//internal/kernel/errs",
+        "//internal/service/crypto/key/jwk",
+        "//internal/service/security/session",
+    ],
+)

@@ -78,6 +78,11 @@ func (k KeyValue) publicWire() (raw keyJSON, err error) {
 		Use: k.use, Alg: k.alg, KeyOps: k.keyOps,
 		X: b64Encode(k.x),
 	}
+	//: RSA names its two members "n" and "e".
+	if k.kty == TypeRSA {
+		//: the RSA member set.
+		return k.rsaWire(raw)
+	}
 	//: only EC carries a second coordinate; OKP stops at "x".
 	if k.kty == TypeEC {
 		//: "y" is required for an EC JWK.
@@ -203,6 +208,10 @@ func (k KeyValue) thumbprintInput() (canonical []byte, err error) {
 	case TypeOKP:
 		//: the OKP canonical form.
 		return k.thumbprintOKP()
+	//: e, kty, n.
+	case TypeRSA:
+		//: the RSA canonical form.
+		return k.thumbprintRSA()
 	//: k, kty — the secret itself is the required member.
 	case TypeOct:
 		//: the oct canonical form.

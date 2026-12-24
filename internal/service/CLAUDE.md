@@ -40,7 +40,7 @@ Concrete implementations of the contracts declared in `internal/core/*`. This is
 
 A family that holds several domains is a directory with no Go code of its own
 and a `CLAUDE.md` naming its members (ADR 0155 §2): `crypto/` groups its
-schemes by role, `security/` holds `authz`, `redact`, `secret`, `session`
+schemes by role, `security/` holds `authz`, `oidc`, `redact`, `secret`, `session`
 and `token`, at the same paths as their facades under `pkg/v1` and their
 contracts under `internal/core` — `redact`'s since ADR 0160 — `net/` holds
 the network domain's six engines — `server`, `client`, `tlsid`, `sse`,
@@ -108,7 +108,7 @@ A directory of the `github.com/kitsunium/sdk/internal` module (ADR 0171), whose 
 - `crypto/` — see `internal/service/crypto/CLAUDE.md` (scheme packages grouped by role — `aead/`, `agree/`, `hash/`, `kdf/`, `key/`, `mac/`, `password/`, `sign/` — the keyenvelope/keytree compositions, the `jwk` key format, and the `commonpw` list)
 - `net/` — see `internal/service/net/CLAUDE.md` (the net family's engines — `server`, `client`, `tlsid`, `sse`, `websocket`, `static` — the rule that put them together, and why none declares a code)
 - `proc/` — see `internal/service/proc/CLAUDE.md` (the proc family's engines — the process-supervision primitives, `systemd/{notify,listen}` and `ipc` — the rule that put them together, and why none declares a code)
-- `security/` — see `internal/service/security/CLAUDE.md` (the security family's engines — `authz`, `redact`, `secret`, `session`, `token` — the rule that put them together, and why the schemes they compose stay in `crypto/`)
+- `security/` — see `internal/service/security/CLAUDE.md` (the security family's engines — `authz`, `oidc`, `redact`, `secret`, `session`, `token` — the rule that put them together, and why the schemes they compose stay in `crypto/`)
 - `data/` — see `internal/service/data/CLAUDE.md` (the data family's engines — `codec`, `transform`, `sql`, `docstore`, `queue`, `cache`, `vfs` — the rule that put them together, and which of them compose which)
 - `app/` — see `internal/service/app/CLAUDE.md` (the app family's engines — `config`, `cli`, `i18n`, `validation`, `view`, `events`, `scheduler`, `statemachine`, `resilience`, `lifecycle`, `health`, `lock`, `id`, `mail` with `mail/spool` — the rule that put them together, and which of them compose which)
 - `id/` — see `internal/service/id/CLAUDE.md` (UUIDv4/v7, ULID, snowflake, NanoID, KSUID, TypeID — ADR 0024, ADR 0038)
@@ -123,6 +123,7 @@ A directory of the `github.com/kitsunium/sdk/internal` module (ADR 0171), whose 
 - `data/vfs/` — see `internal/service/data/vfs/CLAUDE.md` (the five publication steps, what atomicity does and does not reach, and why Windows is refused rather than approximated — ADR 0056)
 - `app/view/` — see `internal/service/app/view/CLAUDE.md` (the html/template engine, the escaping probe, the type-gated trust scan and the parse-once rule — ADR 0058)
 - `security/secret/` — see `internal/service/security/secret/CLAUDE.md` (the three stores, the keyring's box format, the rotator's rules — ADR 0096; subject keys, their box, their cache and the erasure — ADR 0142)
+- `security/oidc/` — see `internal/service/security/oidc/CLAUDE.md` (the OpenID Connect client, its key cache and its one-use sign-ins — ADR 0270)
 - `security/session/` — see `internal/service/security/session/CLAUDE.md` (memory + file stores, the sealer, and the platform matrix — ADR 0045)
 - `data/sql/` — see `internal/service/data/sql/CLAUDE.md` (the savepoint traps, the detached-cleanup rule, the per-engine migration guarantee — ADR 0055; Join and Defer — ADR 0139; SQLite's file lock — ADR 0140)
 - `lock/` — see `internal/service/lock/CLAUDE.md` (both lockers, the measured `flock` intra-process behaviour that forces the in-process gate, the platform matrix, and why one backend expires and the other does not — ADR 0052)

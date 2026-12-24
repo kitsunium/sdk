@@ -1,0 +1,96 @@
+# Derived from the code by kit design derive. DO NOT EDIT.
+apiVersion: design/behaviour/v1
+constants:
+  - grouped: true
+    items:
+      - doc: |-
+          ClientAuthAuto takes the method from discovery: client_secret_basic when
+          the provider offers it or says nothing, since RFC 6749 §2.3.1 makes it the
+          one every server supports, and client_secret_post otherwise. A client with
+          no secret sends its identifier alone.
+        name: ClientAuthAuto
+        type: ClientAuth
+        value: iota
+      - doc: ClientAuthBasic sends the credentials in the Authorization header.
+        name: ClientAuthBasic
+      - doc: ClientAuthPost sends the credentials in the request body.
+        name: ClientAuthPost
+    name: ClientAuthAuto
+files:
+  - decls:
+      - ClientAuth
+      - ClientAuthAuto
+      - ClientAuth.String
+      - ClientAuth.Known
+    name: client_auth.go
+  - decls: []
+    name: doc.go
+  - decls:
+      - EndpointsValue
+    name: endpoints_value.go
+  - decls:
+      - TokensValue
+    name: tokens_value.go
+imports:
+  secret: github.com/kitsunium/sdk/internal/core/security/secret
+  time: time
+package:
+  docFile: doc.go
+  importPath: github.com/kitsunium/sdk/internal/core/security/oidc
+  name: oidc
+  purpose: "Package oidc declares the vocabulary of the OpenID Connect client: the refusals a caller matches on (range 0.2.39.*), how a client authenticates at the token endpoint, which endpoints a provider offers, and the tokens an exchange returns."
+types:
+  - kind: named
+    methods:
+      - name: String
+        recv: a ClientAuth
+        results: string
+      - name: Known
+        recv: a ClientAuth
+        results: bool
+    name: ClientAuth
+    underlying: uint8
+  - fields:
+      - doc: Authorization is where the browser is sent (RFC 6749 §3.1).
+        name: Authorization
+        type: string
+      - doc: Token is where a code is exchanged (RFC 6749 §3.2).
+        name: Token
+        type: string
+      - doc: |-
+          UserInfo serves claims about the signed-in user (OpenID Connect Core
+          §5.3). GitHub publishes none.
+        name: UserInfo
+        type: string
+      - doc: Keys is the JWK Set the ID tokens are verified against (jwks_uri).
+        name: Keys
+        type: string
+    kind: struct
+    name: EndpointsValue
+  - fields:
+      - doc: Access is the access token, always present.
+        name: Access
+        type: secret.Value
+      - doc: |-
+          Refresh is the refresh token, zero when the provider issued none. This
+          client stores it for nobody and never uses it.
+        name: Refresh
+        type: secret.Value
+      - doc: |-
+          IDToken is the raw ID token, zero when the provider sent none. It proves
+          nothing until VerifyIDToken accepts it.
+        name: IDToken
+        type: secret.Value
+      - doc: |-
+          Scopes are the scopes granted, which may be fewer than those requested.
+          When the provider does not say, they are the requested ones (RFC 6749
+          §5.1).
+        name: Scopes
+        type: "[]string"
+      - doc: |-
+          Expiry is when the access token stops working, zero when the provider does
+          not say.
+        name: Expiry
+        type: time.Time
+    kind: struct
+    name: TokensValue
