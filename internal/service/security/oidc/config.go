@@ -39,7 +39,8 @@ type Config struct {
 	// relies on name resolution. It comes from the operator, never from a client:
 	// whoever chooses it chooses who may sign in.
 	Issuer string
-	// ClientID is the identifier the provider registered.
+	// ClientID is the identifier the provider registered. For a client that only
+	// verifies tokens it is the audience they must name, which the operator picks.
 	ClientID string
 	// ClientSecret authenticates the client. Zero means a public client, which
 	// PKCE alone protects.
@@ -47,8 +48,8 @@ type Config struct {
 	// RedirectURL is where the provider sends the browser back, exactly as
 	// registered: https, or http on a loopback host (RFC 8252 §7.3), with no
 	// query. Its path belongs to this provider alone: Flow.Finish refuses a
-	// callback that arrived anywhere else. Empty means a client that signs nobody in and only uses
-	// ClientCredentials.
+	// callback that arrived anywhere else. Empty means a client that signs nobody
+	// in: it uses ClientCredentials, or verifies the tokens it is handed.
 	RedirectURL string
 	// Scopes are the scopes requested. "openid" asks for an ID token; without
 	// it this is a plain OAuth 2.0 client. At least one is required when

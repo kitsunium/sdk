@@ -29,6 +29,16 @@ parse, no `alg` to compare, and no base64url header segment.
 ES256 is the most expensive on both sides. ECDSA P-256 verification is
 inherently costly in Go, and it is not this SDK's to fix.
 
+**RS256 issuing is in another class: 2.9 ms under a 2048-bit key, about thirty
+times ES256** (105 µs in the same run, 2 cores, machine under load, go1.27.5). It
+is there for a recipient that accepts nothing else, which receives one token
+every few minutes; it is not an algorithm to issue sessions with.
+
+| | ns/op | B/op | allocs |
+|---|---:|---:|---:|
+| `Issue_RS256` | 2 925 709 | 4 097 | 37 |
+| `Issue_ES256`, same run | 105 303 | 9 089 | 98 |
+
 ## The refusal paths, which is where a verifier lives
 
 A verifier is exposed to input the caller does not choose, so a refusal that

@@ -27,8 +27,7 @@ const (
 	// Ed25519, because the bytes that get signed are not the same bytes.
 	AlgorithmPasetoV4Public
 	// AlgorithmRS256 is JOSE "RS256": RSASSA-PKCS1-v1_5 with SHA-256
-	// (RFC 7518 §3.3). It verifies and never signs: no issuer constructor
-	// takes an RSA key (ADR 0269).
+	// (RFC 7518 §3.3), for parties that offer nothing else (ADR 0269).
 	AlgorithmRS256
 )
 

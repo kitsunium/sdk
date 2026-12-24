@@ -61,6 +61,11 @@ func (p *Provider) ClientCredentials(ctx context.Context, scopes ...string) (tok
 		//: name the field.
 		return coreoidc.TokensValue{}, configInvalid("ClientSecret", "the client-credentials grant needs one")
 	}
+	//: an issuer that only publishes keys grants nothing.
+	if p.endpoints.Token == "" {
+		//: name the endpoint.
+		return coreoidc.TokensValue{}, endpointMissing("token")
+	}
 	form := url.Values{"grant_type": {"client_credentials"}}
 	//: an empty scope parameter is not the same as none.
 	if len(scopes) > 0 {

@@ -7,11 +7,13 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -145,6 +147,73 @@ func (g *gitLab) token(w http.ResponseWriter, r *http.Request) {
 			"groups_direct": []string{"platform", "platform/security"},
 		}),
 	})
+}
+
+// gitHubActions is the issuer of GitHub Actions job tokens: its metadata names a
+// key set and no endpoint at all.
+type gitHubActions struct {
+	server      *httptest.Server
+	keyRequests atomic.Int64
+	tb          testing.TB
+}
+
+// newGitHubActions starts one, with the members GitHub publishes.
+func newGitHubActions(tb testing.TB) *gitHubActions {
+	tb.Helper()
+	fake := &gitHubActions{tb: tb}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
+		answerJSON(w, map[string]any{
+			"issuer":                                fake.server.URL,
+			"jwks_uri":                              fake.server.URL + "/.well-known/jwks",
+			"subject_types_supported":               []string{"public", "pairwise"},
+			"response_types_supported":              []string{"id_token"},
+			"claims_supported":                      []string{"sub", "aud", "exp", "iat", "iss", "jti", "nbf", "ref", "repository"},
+			"id_token_signing_alg_values_supported": []string{"RS256"},
+			"scopes_supported":                      []string{"openid"},
+		})
+	})
+	mux.HandleFunc("GET /.well-known/jwks", func(w http.ResponseWriter, _ *http.Request) {
+		fake.keyRequests.Add(1)
+		answerJSON(w, keySet())
+	})
+	fake.server = httptest.NewServer(mux)
+	tb.Cleanup(fake.server.Close)
+	return fake
+}
+
+// jobToken mints the token of a job on the default branch, with changes; a nil
+// one removes the claim.
+func (g *gitHubActions) jobToken(audience string, changes map[string]any) string {
+	now := time.Now()
+	claims := map[string]any{
+		"iss": g.server.URL, "aud": audience, "jti": rand.Text(),
+		"sub": "repo:octo/app:ref:refs/heads/main",
+		"iat": now.Unix(), "nbf": now.Add(-5 * time.Minute).Unix(), "exp": now.Add(5 * time.Minute).Unix(),
+		"repository": "octo/app", "repository_id": "123456", "repository_owner_id": "77",
+		"ref": "refs/heads/main", "ref_type": "branch", "event_name": "push",
+		"workflow_ref": "octo/app/.github/workflows/deploy.yml@refs/heads/main",
+	}
+	maps.Copy(claims, changes)
+	maps.DeleteFunc(claims, func(_ string, value any) bool { return value == nil })
+	return mintIDToken(g.tb, claims)
+}
+
+// jobToken mints the token of a CI job on the default branch, with changes; a
+// nil one removes the claim.
+func (g *gitLab) jobToken(audience string, changes map[string]any) string {
+	now := time.Now()
+	claims := map[string]any{
+		"iss": g.server.URL, "aud": audience, "jti": rand.Text(),
+		"sub": "project_path:group/app:ref_type:branch:ref:main",
+		"iat": now.Unix(), "nbf": now.Add(-5 * time.Second).Unix(), "exp": now.Add(time.Hour).Unix(),
+		"project_id": "42", "job_project_id": "42", "project_path": "group/app",
+		"ref": "main", "ref_type": "branch", "ref_path": "refs/heads/main", "ref_protected": "true",
+		"pipeline_source": "push",
+	}
+	maps.Copy(claims, changes)
+	maps.DeleteFunc(claims, func(_ string, value any) bool { return value == nil })
+	return mintIDToken(g.tb, claims)
 }
 
 // newGitHub starts a provider shaped like a GitHub OAuth application: no

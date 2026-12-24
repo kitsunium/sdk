@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 
 	corecrypto "github.com/kitsunium/sdk/internal/core/crypto"
+	"github.com/kitsunium/sdk/internal/core/security/secret"
 	coretoken "github.com/kitsunium/sdk/internal/core/security/token"
 )
 
@@ -51,6 +52,28 @@ func NewEdDSAIssuer(priv ed25519.PrivateKey, cfg IssuerConfig) (issuer coretoken
 	return newJWSIssuer(binding, cfg)
 }
 
+// NewRS256Issuer returns a JWT issuer signing with RSASSA-PKCS1-v1_5 and
+// SHA-256 under key, a PEM private key in PKCS #1 or PKCS #8 form.
+//
+// It exists for a recipient that accepts nothing else: a GitHub App proves who
+// it is with an RS256 token under the key file GitHub gave it. Between two
+// parties that can choose, reach for [NewEdDSAIssuer] or [NewES256Issuer].
+//
+// The key is a secret.Value because an *rsa.PrivateKey prints its own private
+// exponent. It must be unencrypted, alone in the text, of two primes, and within the bounds of
+// [NewRS256Verifier]; anything else is refused with KeyUnsuitable, which quotes
+// nothing of it.
+func NewRS256Issuer(key secret.Value, cfg IssuerConfig) (issuer coretoken.Issuer, err error) {
+	binding, berr := bindRSAPrivate(key)
+	//: the key is parsed and bounded at construction.
+	if berr != nil {
+		//: propagate KeyUnsuitable.
+		return nil, berr
+	}
+	//: build the issuer around the algorithm-bound key.
+	return newJWSIssuer(binding, cfg)
+}
+
 // NewHS256Verifier returns a JWT verifier bound to HMAC-SHA-256 under secret.
 func NewHS256Verifier(secret corecrypto.Key, cfg VerifierConfig) (verifier coretoken.Verifier, err error) {
 	binding, berr := bindSecret(secret)
@@ -87,8 +110,8 @@ func NewES256Verifier(pub *ecdsa.PublicKey, cfg VerifierConfig) (verifier coreto
 // NewRS256Verifier returns a JWT verifier bound to RSASSA-PKCS1-v1_5 with
 // SHA-256 under pub.
 //
-// It exists for issuers a relying party cannot choose the algorithm of; there
-// is no RS256 issuer (ADR 0269). pub must have an odd modulus of 2048 to 8192
+// It exists for issuers a relying party cannot choose the algorithm of (ADR
+// 0269). pub must have an odd modulus of 2048 to 8192
 // bits (RFC 7518 §3.3 sets the floor) and an odd exponent from 3 to 2^31-1; it
 // is copied, so changing it afterwards changes nothing here.
 func NewRS256Verifier(pub *rsa.PublicKey, cfg VerifierConfig) (verifier coretoken.Verifier, err error) {

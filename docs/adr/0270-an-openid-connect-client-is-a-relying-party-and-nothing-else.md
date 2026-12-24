@@ -5,7 +5,7 @@
 - **Deciders**: kitsunium maintainers
 - **Area**: security
 - **Need**: decision
-- **Related**: [ADR 0042](0042-sdk-token-domain.md) (verification, and no revocation), [ADR 0045](0045-sdk-session-domain.md) (the session a sign-in opens), [ADR 0269](0269-the-sdk-verifies-rs256-and-does-not-sign-with-it.md) (RS256), [ADR 0029](0029-sdk-net-domain.md) (the HTTP client), [ADR 0102](0102-a-document-somebody-else-wrote-is-decoded-one-way-or-not-at-all.md) (documents somebody else wrote)
+- **Related**: [ADR 0042](0042-sdk-token-domain.md) (verification, and no revocation), [ADR 0045](0045-sdk-session-domain.md) (the session a sign-in opens), [ADR 0269](0269-rs256-has-a-verifier-and-an-issuer-each-with-one-key-type.md) (RS256), [ADR 0029](0029-sdk-net-domain.md) (the HTTP client), [ADR 0102](0102-a-document-somebody-else-wrote-is-decoded-one-way-or-not-at-all.md) (documents somebody else wrote)
 
 ## Context
 
@@ -81,7 +81,21 @@ is each consumer forgetting a different one (kitsunium/sdk#865).
    everyone's rules: an `error` member is a refusal whatever the status, and
    scopes granted with commas are split when no requested scope holds one.
 
-10. **Nothing secret is printable.** Tokens, the client secret and the verifier are
+10. **Verification serves alone.** A client with no redirect URL needs no token
+    endpoint when the issuer publishes keys: GitHub Actions publishes nothing else.
+    `Config.ClientID` is then the audience the operator picked,
+    `Config.AllowMissingNonce` says that no sign-in asked for the token, and the
+    issuer's own claims are read with `PrivateRaw`, uninterpreted. There is no
+    second verifier type: the checks are the same, and so must their code be. One
+    differs: the 255 characters of Core §2 bound the subject of a sign-in, which is
+    stored, and not that of a token verified with no nonce, which GitLab builds
+    from a project path and a ref. The token's own size, 64 KiB, bounds that one.
+    Which claims a job must have is documentation and an example, not a setting:
+    GitLab's `ref` does not tell a tag from a branch, and `ref_path` does. The
+    example requires the project, the ref and the event, each by equality: a
+    project and a branch do not say that somebody pushed to it.
+
+11. **Nothing secret is printable.** Tokens, the client secret and the verifier are
     `secret.Value`. An error names a field or a rule. A provider's error code is
     repeated when it is one of the registered ones and is `other` otherwise; its
     `error_description` is never read into an error. A failure of the standard
@@ -120,6 +134,9 @@ None: the package is new, and its codes take the free range `0.2.39`.
   libraries offer and what #865 first described. The methods exist, for a caller
   with a store of its own. But the replay and the browser binding are where
   relying parties fail (RFC 9700 §4.7), and the SDK already owns the store.
+- **A verifier type of its own for CI job tokens, with fields for the repository
+  and the ref.** The claims are each issuer's, they change without the SDK, and a
+  field that is silently empty reads as a match.
 - **A second cookie holding the state, sealed.** It binds the browser and cannot be
   consumed: a stateless value is valid until it expires.
 - **Choosing the algorithm from the metadata.** The document is fetched over the

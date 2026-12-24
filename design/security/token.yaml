@@ -379,8 +379,7 @@ packages:
         value: "4"
       - doc: |-
           AlgorithmRS256 is JOSE "RS256": RSASSA-PKCS1-v1_5 with SHA-256
-          (RFC 7518 §3.3). It verifies and never signs: no issuer constructor
-          takes an RSA key (ADR 0269).
+          (RFC 7518 §3.3), for parties that offer nothing else (ADR 0269).
         name: AlgorithmRS256
         type: Algorithm
         value: "5"
@@ -1744,6 +1743,29 @@ packages:
             type: coretoken.Issuer
           - name: err
             type: error
+      - doc: |-
+          NewRS256Issuer returns a JWT issuer signing with RSASSA-PKCS1-v1_5 and
+          SHA-256 under key, a PEM private key in PKCS #1 or PKCS #8 form.
+
+          It exists for a recipient that accepts nothing else: a GitHub App proves who
+          it is with an RS256 token under the key file GitHub gave it. Between two
+          parties that can choose, reach for [NewEdDSAIssuer] or [NewES256Issuer].
+
+          The key is a secret.Value because an *rsa.PrivateKey prints its own private
+          exponent. It must be unencrypted, alone in the text, of two primes, and within the bounds of
+          [NewRS256Verifier]; anything else is refused with KeyUnsuitable, which quotes
+          nothing of it.
+        in:
+          - name: key
+            type: secret.Value
+          - name: cfg
+            type: IssuerConfig
+        name: NewRS256Issuer
+        out:
+          - name: issuer
+            type: coretoken.Issuer
+          - name: err
+            type: error
       - doc: NewHS256Verifier returns a JWT verifier bound to HMAC-SHA-256 under secret.
         in:
           - name: secret
@@ -1782,8 +1804,8 @@ packages:
           NewRS256Verifier returns a JWT verifier bound to RSASSA-PKCS1-v1_5 with
           SHA-256 under pub.
 
-          It exists for issuers a relying party cannot choose the algorithm of; there
-          is no RS256 issuer (ADR 0269). pub must have an odd modulus of 2048 to 8192
+          It exists for issuers a relying party cannot choose the algorithm of (ADR
+          0269). pub must have an odd modulus of 2048 to 8192
           bits (RFC 7518 §3.3 sets the floor) and an odd exponent from 3 to 2^31-1; it
           is copied, so changing it afterwards changes nothing here.
         in:
@@ -1841,6 +1863,7 @@ packages:
       ed25519: crypto/ed25519
       jwk: github.com/kitsunium/sdk/internal/service/crypto/key/jwk
       rsa: crypto/rsa
+      secret: github.com/kitsunium/sdk/internal/core/security/secret
     path: github.com/kitsunium/sdk/internal/service/security/token
     types:
       - doc: |-
@@ -2159,7 +2182,17 @@ packages:
 
       An RSA key is accepted in its public form, from 2048 to 8192 bits, and binds
       RS256: that is what the identity providers a relying party cannot choose for
-      publish. The SDK verifies RS256 and never signs with it.
+      publish.
+
+      [NewRS256Issuer] signs for a recipient that accepts nothing else. A GitHub App
+      is the case: its token lives ten minutes at most, and an "iat" a minute in the
+      past absorbs a clock that is ahead.
+
+      	app, err := token.NewRS256Issuer(privateKeyPEM, token.IssuerConfig{ // a secret.Value
+      	    Issuer:   clientID,
+      	    Lifetime: 9 * time.Minute,
+      	})
+      	jwt, err := app.Issue(token.NewClaims().WithIssuedAt(time.Now().Add(-time.Minute)))
 
       # What is always refused
 
@@ -2543,7 +2576,7 @@ packages:
       - const:
           - doc: |-
               AlgorithmRS256 is JOSE "RS256" — RSASSA-PKCS1-v1_5 with SHA-256 (RFC 7518
-              §3.3). It verifies only: there is no RS256 issuer.
+              §3.3), for parties that offer nothing else.
             name: AlgorithmRS256
             reexport: coretoken.AlgorithmRS256
             type: Algorithm
@@ -2860,6 +2893,31 @@ packages:
               type: error
       - func:
           doc: |-
+            NewRS256Issuer returns a JWT issuer signing with RSASSA-PKCS1-v1_5 and
+            SHA-256 under key, a PEM private key in PKCS #1 or PKCS #8 form.
+
+            It exists for a recipient that accepts nothing else: a GitHub App proves who
+            it is with an RS256 token under the key file GitHub gave it. Between two
+            parties that can choose, reach for [NewEdDSAIssuer] or [NewES256Issuer].
+
+            The key is a value of pkg/v1/security/secret because an *rsa.PrivateKey prints its own private
+            exponent. It must be unencrypted, alone in the text, of two primes, and within the bounds of
+            [NewRS256Verifier]; anything else is refused with [KeyUnsuitable], which quotes
+            nothing of it.
+          forward: svctoken.NewRS256Issuer
+          in:
+            - name: key
+              type: secret.Value
+            - name: cfg
+              type: IssuerConfig
+          name: NewRS256Issuer
+          out:
+            - name: issuer
+              type: Issuer
+            - name: err
+              type: error
+      - func:
+          doc: |-
             NewHS256Verifier returns a JWT verifier bound to HMAC-SHA-256 under secret.
             It accepts a [Key] and nothing else, which is what makes the HMAC half of
             algorithm confusion unwritable rather than merely documented.
@@ -2895,7 +2953,7 @@ packages:
           doc: |-
             NewRS256Verifier returns a JWT verifier bound to RSASSA-PKCS1-v1_5 with
             SHA-256 under pub, for issuers a relying party cannot choose the algorithm
-            of. There is no RS256 issuer.
+            of.
 
             pub must have an odd modulus of 2048 to 8192 bits and an odd exponent from 3
             to 2^31-1, or it is refused with [KeyUnsuitable]; it is copied.
@@ -3464,5 +3522,6 @@ packages:
       errs: github.com/kitsunium/sdk/pkg/v1/errs
       jwk: github.com/kitsunium/sdk/internal/service/crypto/key/jwk
       rsa: crypto/rsa
+      secret: github.com/kitsunium/sdk/internal/core/security/secret
       svctoken: github.com/kitsunium/sdk/internal/service/security/token
     path: github.com/kitsunium/sdk/pkg/v1/security/token

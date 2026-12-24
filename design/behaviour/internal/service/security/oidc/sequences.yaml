@@ -619,6 +619,10 @@ sequences:
           do:
             - return: coreoidc.TokensValue{}, configInvalid("ClientSecret", "the client-credentials grant needs one")
           when: p.cfg.ClientSecret.IsZero()
+      - opt:
+          do:
+            - return: coreoidc.TokensValue{}, endpointMissing("token")
+          when: p.endpoints.Token == ""
       - bind: form
         eval: "url.Values{\"grant_type\": {\"client_credentials\"}}"
       - opt:
@@ -1220,15 +1224,19 @@ sequences:
       - id: p.checkNonce
         kind: internal
     steps:
+      - bind: subject
+        eval: claims.Subject()
+        to: claims.Subject
       - opt:
           do:
-            - return: claimsInvalid(coretoken.ClaimSubject, "it is absent or longer than 255 characters")
+            - return: claimsInvalid(coretoken.ClaimSubject, "it is absent")
               to: claimsInvalid
-          init:
-            bind: subject
-            eval: claims.Subject()
-            to: claims.Subject
-          when: subject == "" || len(subject) > maxSubjectLen
+          when: subject == ""
+      - opt:
+          do:
+            - return: claimsInvalid(coretoken.ClaimSubject, "it is longer than 255 characters")
+              to: claimsInvalid
+          when: nonce != "" && len(subject) > maxSubjectLen
       - bind: issued
         eval: claims.IssuedAt()
         to: claims.IssuedAt
@@ -1988,7 +1996,7 @@ sequences:
       - opt:
           do:
             - return: nil, endpointMissing("token")
-          when: endpoints.Token == ""
+          when: endpoints.Token == "" && (cfg.RedirectURL != "" || endpoints.Keys == "")
       - opt:
           do:
             - opt:
