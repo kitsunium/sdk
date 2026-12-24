@@ -46,6 +46,7 @@ go_test(
         "//internal/core/security/token",
         "//internal/service/crypto/key/jwk",
         "//internal/service/security/token",
+        "//pkg/v1/clock",
         "//pkg/v1/crypto",
         "//pkg/v1/errs",
         "//pkg/v1/security/secret",

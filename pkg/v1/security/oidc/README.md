@@ -1004,6 +1004,7 @@ package // claim is one of the issuer's own claims and the value it must have.
 // text reads one of the issuer's own claims, "" when it is absent or no string.
 // admit runs next for a job that carries every required claim, and for nobody
 // else.
+// a scheme has no case (RFC 9110 §11.1)
 //: a valid token says which job is asking; every project has some.
 // Verifying the token of a CI job, with no sign-in. Three claims decide: the
 // project, by its number; the ref, fully qualified, which is "ref" at GitHub and
@@ -1060,7 +1061,11 @@ func text(claims token.Claims, name string) string {
 
 func (g *jobGate) admit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		presented, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		scheme, presented, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+		if !strings.EqualFold(scheme, "Bearer") {
+			http.Error(w, "the token was refused", http.StatusUnauthorized)
+			return
+		}
 		claims, err := g.issuer.VerifyIDToken(r.Context(), secret.FromString(presented), "")
 		if err != nil {
 			http.Error(w, "the token was refused", http.StatusUnauthorized)

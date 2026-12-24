@@ -127,6 +127,16 @@ func TestConformanceGitHubActionsJobToken(t *testing.T) {
 			t.Errorf("%s: status = %d, want %d", name, answer.Code, tc.want)
 		}
 	}
+	//: a scheme has no case (RFC 9110 §11.1), and no other one is taken.
+	for scheme, want := range map[string]int{"bearer": http.StatusNoContent, "Basic": http.StatusUnauthorized} {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/deploy", http.NoBody)
+		request.Header.Set("Authorization", scheme+" "+issuer.jobToken(audience, nil))
+		answer := httptest.NewRecorder()
+		handler.ServeHTTP(answer, request)
+		if answer.Code != want {
+			t.Errorf("the %s scheme: status = %d, want %d", scheme, answer.Code, want)
+		}
+	}
 	if got := issuer.keyRequests.Load(); got != 1 {
 		t.Errorf("the keys were fetched %d times, want 1", got)
 	}

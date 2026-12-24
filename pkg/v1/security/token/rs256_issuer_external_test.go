@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kitsunium/sdk/pkg/v1/clock"
 	"github.com/kitsunium/sdk/pkg/v1/security/secret"
 	"github.com/kitsunium/sdk/pkg/v1/security/token"
 )
@@ -31,11 +32,15 @@ func TestAGitHubAppSignsItsOwnToken(t *testing.T) {
 	file := secret.New(pem.EncodeToMemory(&pem.Block{
 		Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key),
 	}))
-	issuer, err := token.NewRS256Issuer(file, token.IssuerConfig{Issuer: "Iv1.app", Lifetime: 9 * time.Minute})
+	//: one instant for the iat given and the exp the issuer computes.
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	issuer, err := token.NewRS256Issuer(file, token.IssuerConfig{
+		Issuer: "Iv1.app", Lifetime: 9 * time.Minute, Clock: clock.NewManualClock(now),
+	})
 	if err != nil {
 		t.Fatalf("NewRS256Issuer: %v", err)
 	}
-	signed, err := issuer.Issue(token.NewClaims().WithIssuedAt(time.Now().Add(-time.Minute)))
+	signed, err := issuer.Issue(token.NewClaims().WithIssuedAt(now.Add(-time.Minute)))
 	if err != nil {
 		t.Fatalf("Issue: %v", err)
 	}
@@ -61,9 +66,10 @@ func TestAGitHubAppSignsItsOwnToken(t *testing.T) {
 	if err := json.Unmarshal(raw, &claims); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}
-	//: GitHub refuses a lifetime over ten minutes.
-	if claims.Issuer != "Iv1.app" || claims.Expiry-claims.IssuedAt > 600 || claims.Expiry <= time.Now().Unix() {
-		t.Errorf("claims = %+v", claims)
+	//: GitHub refuses a lifetime over ten minutes: a minute back, nine ahead.
+	iat, exp := now.Add(-time.Minute).Unix(), now.Add(9*time.Minute).Unix()
+	if claims.Issuer != "Iv1.app" || claims.IssuedAt != iat || claims.Expiry != exp {
+		t.Errorf("claims = %+v, want iat %d and exp %d", claims, iat, exp)
 	}
 }
 

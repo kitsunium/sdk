@@ -63,7 +63,11 @@ func text(claims token.Claims, name string) string {
 // else.
 func (g *jobGate) admit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		presented, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		scheme, presented, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+		if !strings.EqualFold(scheme, "Bearer") { // a scheme has no case (RFC 9110 §11.1)
+			http.Error(w, "the token was refused", http.StatusUnauthorized)
+			return
+		}
 		claims, err := g.issuer.VerifyIDToken(r.Context(), secret.FromString(presented), "")
 		if err != nil {
 			http.Error(w, "the token was refused", http.StatusUnauthorized)
