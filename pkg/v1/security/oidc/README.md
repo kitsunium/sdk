@@ -65,6 +65,31 @@ An http address outside a loopback host is [InsecureEndpoint](#InsecureEndpoint)
 
 A GitHub OAuth application gives no ID token: request its scopes without "openid", set [ClientAuthPost](#ClientAuthPost), and Login.Claims stays zero: Login.Identity reports false. The access token then reads GitHub's own API, and the numeric "id" of its /user answer is the user's identity. The GitHub example does it. Its comma-separated scopes and its errors sent with a 200 are handled.
 
+### Tokens of a CI job
+
+A server can verify the token a GitHub Actions or GitLab CI job presents to it, with no sign-in and no client registered anywhere:
+
+```
+issuer, err := oidc.Discover(ctx, oidc.Config{
+    Issuer:            "https://token.actions.githubusercontent.com",
+    ClientID:          "https://deploy.example.com", // the audience the job asked for
+    AllowMissingNonce: true,                         // no sign-in, no nonce
+})
+claims, err := issuer.VerifyIDToken(ctx, presented, "")
+repository, ok := claims.PrivateRaw("repository_id")
+```
+
+Pick an audience no other server uses, or it can replay the token here. A verified token proves which job is asking and nothing more: anybody can run a job on these issuers, so an application that does not compare the repository, the ref or the workflow lets everybody in. Compare numeric identifiers rather than names, which can be given up and taken again.
+
+The two issuers name their claims differently:
+
+  - GitHub: "repository\_id" and "ref", which is fully qualified, such as refs/heads/main.
+  - GitLab: "project\_id" and "ref\_path". Its "ref" is the short name alone, so a tag called main reads like the branch, and whoever may create a tag would pass for whoever may push to the branch.
+
+In a GitLab merge request pipeline "project\_id" and "ref\_path" are those of the SOURCE project and branch. "job\_project\_id" (GitLab 18.4) is the project that runs the job: compare it as well if it matters, never in the place of "project\_id", or a fork whose branch is called main passes.
+
+The subject of such a token may be longer than the 255 characters a sign-in's is held to: GitLab writes the project's path and the ref in it.
+
 ### What it does not promise
 
   - No revocation. A verified ID token says who signed in, once; what keeps them signed in, and ends it, is the session (ADR 0042, ADR 0045).
@@ -701,7 +726,8 @@ type Config struct {
 	// relies on name resolution. It comes from the operator, never from a client:
 	// whoever chooses it chooses who may sign in.
 	Issuer                string
-	// ClientID is the identifier the provider registered.
+	// ClientID is the identifier the provider registered. For a client that only
+	// verifies tokens it is the audience they must name, which the operator picks.
 	ClientID              string
 	// ClientSecret authenticates the client. Zero means a public client, which
 	// PKCE alone protects.
@@ -709,8 +735,8 @@ type Config struct {
 	// RedirectURL is where the provider sends the browser back, exactly as
 	// registered: https, or http on a loopback host (RFC 8252 §7.3), with no
 	// query. Its path belongs to this provider alone: Flow.Finish refuses a
-	// callback that arrived anywhere else. Empty means a client that signs nobody in and only uses
-	// ClientCredentials.
+	// callback that arrived anywhere else. Empty means a client that signs nobody
+	// in: it uses ClientCredentials, or verifies the tokens it is handed.
 	RedirectURL           string
 	// Scopes are the scopes requested. "openid" asks for an ID token; without
 	// it this is a plain OAuth 2.0 client. At least one is required when
@@ -953,9 +979,117 @@ VerifyIDToken authenticates an ID token and holds it to OpenID Connect Core §3.
 
 The signature is checked first, under the configured algorithm and a key the provider publishes; then iss, aud, exp, iat, nbf, azp, sub and the nonce. A refusal carries this package's code or the token package's, and no claim.
 
+It also serves alone, for a token no sign-in asked for, such as the one a GitHub Actions or GitLab CI job presents to a server. Such a token has no nonce: set Config.AllowMissingNonce and pass "". Its subject may then be longer than the 255 characters a sign-in's is held to: do not store it as a key without a bound of your own. The claims its issuer adds come back as they were signed, through ClaimsValue.PrivateRaw. What the token may do is the caller's decision, and so is refusing one shown twice, by its "jti".
+
 A token without a "kid" header is refused, and so is a key set in which no key has one: the key is selected by its identifier, never by trying them all.
 
 at\_hash is not checked: OpenID Connect Core §3.1.3.8 makes it optional when the token comes from the token endpoint, over TLS.
+
+<details><summary>Example</summary>
+<p>
+
+Verifying the token of a CI job, with no sign-in. The two issuers name their claims differently: GitHub's "ref" is fully qualified, and GitLab's is a short name that a tag can share with a branch, so there the claim is "ref\_path".
+
+```go
+package // claim is one of the issuer's own claims and the value it must have.
+// jobGate lets the jobs of one project in, on one ref, by the token the CI
+// gives a job.
+// project is compared by its numeric identifier: a name can be given up and
+// taken by somebody else.
+// ref is compared fully qualified: a short name may be a branch's or a tag's.
+// newJobGate reads the issuer's metadata. audience is what the job asks its
+// token for, and names this server alone.
+// no sign-in asked for this token
+// holds reports whether the token carries c. An absent claim is a refusal, even
+// when no value was configured.
+// text reads one of the issuer's own claims, "" when it is absent or no string.
+// admit runs next for a job of the project, on the ref, and for nobody else.
+//: a valid token says which job is asking; every project has some.
+// Verifying the token of a CI job, with no sign-in. The two issuers name their
+// claims differently: GitHub's "ref" is fully qualified, and GitLab's is a short
+// name that a tag can share with a branch, so there the claim is "ref_path".
+// what the job asks its token for
+// called once, at start: they read the issuer's metadata
+main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"github.com/kitsunium/sdk/pkg/v1/security/oidc"
+	"github.com/kitsunium/sdk/pkg/v1/security/secret"
+	"github.com/kitsunium/sdk/pkg/v1/security/token"
+	"net/http"
+	"strings"
+)
+
+type claim struct{ name, value string }
+
+type jobGate struct {
+	issuer  *oidc.Provider
+	project claim
+	ref     claim
+}
+
+func newJobGate(ctx context.Context, issuer, audience string, project, ref claim) (*jobGate, error) {
+	provider, err := oidc.Discover(ctx, oidc.Config{Issuer: issuer, ClientID: audience, AllowMissingNonce: true})
+	if err != nil {
+		return nil, err
+	}
+	return &jobGate{issuer: provider, project: project, ref: ref}, nil
+}
+
+func (c claim) holds(claims token.Claims) bool {
+	got := text(claims, c.name)
+	return got != "" && got == c.value
+}
+
+func text(claims token.Claims, name string) string {
+	var value string
+	raw, _ := claims.PrivateRaw(name)
+	if json.Unmarshal(raw, &value) != nil {
+		return ""
+	}
+	return value
+}
+
+func (g *jobGate) admit(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		presented, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		claims, err := g.issuer.VerifyIDToken(r.Context(), secret.FromString(presented), "")
+		if err != nil {
+			http.Error(w, "the token was refused", http.StatusUnauthorized)
+			return
+		}
+		if !g.project.holds(claims) || !g.ref.holds(claims) {
+			http.Error(w, "this job may not deploy", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func main() {
+	const audience = "https://deploy.example.com"
+	gitHub := func(ctx context.Context) (*jobGate, error) {
+		return newJobGate(ctx, "https://token.actions.githubusercontent.com", audience, claim{"repository_id", "123456"}, claim{"ref", "refs/heads/main"})
+	}
+	gitLab := func(ctx context.Context) (*jobGate, error) {
+		return newJobGate(ctx, "https://gitlab.com", audience, claim{"project_id", "42"}, claim{"ref_path", "refs/heads/main"})
+	}
+	_, _ = gitHub, gitLab
+	fmt.Println("POST /deploy, for one project and one ref")
+}
+```
+
+#### Output
+
+```
+POST /deploy, for one project and one ref
+```
+
+</p>
+</details>
 
 <a name="Start"></a>
 ## type [Start](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/security/oidc/gen_facade.go>)

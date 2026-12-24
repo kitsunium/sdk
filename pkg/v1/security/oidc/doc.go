@@ -43,9 +43,10 @@
 // # Several providers
 //
 // Build one [Provider] and one [Flow] for each, with a Config.RedirectURL whose
-// path is its own and which has no query, such as /callback/gitlab and /callback/github. The route that
-// was called chooses the Flow; the session never does. [Flow].Finish refuses a
-// callback that arrived at another path than its RedirectURL's.
+// path is its own and which has no query, such as /callback/gitlab and
+// /callback/github. The route that was called chooses the Flow; the session never
+// does. [Flow].Finish refuses a callback that arrived at another path than its
+// RedirectURL's.
 //
 // Behind a proxy that removes a path prefix, or http.StripPrefix, the request's
 // URL is not the address the browser used: pass Finish the public one. Rebuild it
@@ -97,6 +98,41 @@
 // reports false. The access token then reads GitHub's own API, and the numeric
 // "id" of its /user answer is the user's identity. The GitHub example does it.
 // Its comma-separated scopes and its errors sent with a 200 are handled.
+//
+// # Tokens of a CI job
+//
+// A server can verify the token a GitHub Actions or GitLab CI job presents to it,
+// with no sign-in and no client registered anywhere:
+//
+//	issuer, err := oidc.Discover(ctx, oidc.Config{
+//	    Issuer:            "https://token.actions.githubusercontent.com",
+//	    ClientID:          "https://deploy.example.com", // the audience the job asked for
+//	    AllowMissingNonce: true,                         // no sign-in, no nonce
+//	})
+//	claims, err := issuer.VerifyIDToken(ctx, presented, "")
+//	repository, ok := claims.PrivateRaw("repository_id")
+//
+// Pick an audience no other server uses, or it can replay the token here. A
+// verified token proves which job is asking and nothing more: anybody can run a
+// job on these issuers, so an application that does not compare the repository,
+// the ref or the workflow lets everybody in. Compare numeric identifiers rather
+// than names, which can be given up and taken again.
+//
+// The two issuers name their claims differently:
+//
+//   - GitHub: "repository_id" and "ref", which is fully qualified, such as
+//     refs/heads/main.
+//   - GitLab: "project_id" and "ref_path". Its "ref" is the short name alone, so a
+//     tag called main reads like the branch, and whoever may create a tag would
+//     pass for whoever may push to the branch.
+//
+// In a GitLab merge request pipeline "project_id" and "ref_path" are those of the
+// SOURCE project and branch. "job_project_id" (GitLab 18.4) is the project that
+// runs the job: compare it as well if it matters, never in the place of
+// "project_id", or a fork whose branch is called main passes.
+//
+// The subject of such a token may be longer than the 255 characters a sign-in's
+// is held to: GitLab writes the project's path and the ref in it.
 //
 // # What it does not promise
 //

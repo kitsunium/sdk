@@ -84,6 +84,108 @@ func visit(tb testing.TB, client *http.Client, address string) (status int, body
 	}
 }
 
+// TestConformanceGitHubActionsJobToken verifies a job's token alone: an issuer
+// that publishes its keys and no other endpoint, no sign-in, no nonce, and the
+// issuer's own claims as it signed them.
+func TestConformanceGitHubActionsJobToken(t *testing.T) {
+	t.Parallel()
+	const audience = "https://deploy.example.com"
+	issuer := newGitHubActions(t)
+	gate, err := newJobGate(t.Context(), issuer.server.URL, audience,
+		claim{"repository_id", "123456"}, claim{"ref", "refs/heads/main"})
+	if err != nil {
+		t.Fatalf("newJobGate: %v", err)
+	}
+	if got := gate.issuer.Endpoints(); got.Token != "" || got.Authorization != "" || got.Keys == "" {
+		t.Errorf("Endpoints = %+v, want the keys alone", got)
+	}
+	handler := gate.admit(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	for name, tc := range map[string]struct {
+		changes map[string]any
+		want    int
+	}{
+		"the job":                     {nil, http.StatusNoContent},
+		"another repository":          {map[string]any{"repository_id": "999"}, http.StatusForbidden},
+		"a tag named like the branch": {map[string]any{"ref": "refs/tags/main", "ref_type": "tag"}, http.StatusForbidden},
+		"another ref":                 {map[string]any{"ref": "refs/pull/7/merge"}, http.StatusForbidden},
+		"a number for the repository": {map[string]any{"repository_id": 123456}, http.StatusForbidden},
+		"another server's token":      {map[string]any{"aud": "https://other.example"}, http.StatusUnauthorized},
+		"another issuer":              {map[string]any{"iss": "https://token.example"}, http.StatusUnauthorized},
+		"an old token":                {map[string]any{"exp": time.Now().Add(-time.Minute).Unix()}, http.StatusUnauthorized},
+		"a sign-in's token":           {map[string]any{"nonce": "n"}, http.StatusUnauthorized},
+	} {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/deploy", http.NoBody)
+		request.Header.Set("Authorization", "Bearer "+issuer.jobToken(audience, tc.changes))
+		answer := httptest.NewRecorder()
+		handler.ServeHTTP(answer, request)
+		if answer.Code != tc.want {
+			t.Errorf("%s: status = %d, want %d", name, answer.Code, tc.want)
+		}
+	}
+	if got := issuer.keyRequests.Load(); got != 1 {
+		t.Errorf("the keys were fetched %d times, want 1", got)
+	}
+
+	raw := secret.FromString(issuer.jobToken(audience, nil))
+	claims, err := gate.issuer.VerifyIDToken(t.Context(), raw, "")
+	if err != nil {
+		t.Fatalf("VerifyIDToken: %v", err)
+	}
+	if got, _ := claims.PrivateRaw("workflow_ref"); string(got) != `"octo/app/.github/workflows/deploy.yml@refs/heads/main"` {
+		t.Errorf("workflow_ref = %s", got)
+	}
+	//: the setting is what accepts it, and nothing else does.
+	strict, err := oidc.Discover(t.Context(), oidc.Config{Issuer: issuer.server.URL, ClientID: audience})
+	if err != nil {
+		t.Fatalf("Discover: %v", err)
+	}
+	if _, err := strict.VerifyIDToken(t.Context(), raw, ""); !errors.Is(err, oidc.ParameterInvalid) {
+		t.Errorf("without AllowMissingNonce: err = %v, want ParameterInvalid", err)
+	}
+	if _, err := strict.VerifyIDToken(t.Context(), raw, oidc.NewNonce()); !errors.Is(err, oidc.NonceMissing) {
+		t.Errorf("without AllowMissingNonce: err = %v, want NonceMissing", err)
+	}
+}
+
+// TestConformanceGitLabCIJobToken is the same with a GitLab instance, which
+// issues its jobs' tokens under the issuer and the keys of its sign-ins.
+func TestConformanceGitLabCIJobToken(t *testing.T) {
+	t.Parallel()
+	const audience = "https://deploy.example.com"
+	provider := newGitLab(t)
+	gate, err := newJobGate(t.Context(), provider.server.URL, audience,
+		claim{"project_id", "42"}, claim{"ref_path", "refs/heads/main"})
+	if err != nil {
+		t.Fatalf("newJobGate: %v", err)
+	}
+	handler := gate.admit(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	nested := strings.Repeat("group/", 40) + "app"
+	for name, tc := range map[string]struct {
+		changes map[string]any
+		want    int
+	}{
+		"the job": {nil, http.StatusNoContent},
+		"a tag named like the branch": {map[string]any{
+			"ref_type": "tag", "ref_path": "refs/tags/main", "sub": "project_path:group/app:ref_type:tag:ref:main",
+		}, http.StatusForbidden},
+		"no ref_path": {map[string]any{"ref_path": nil}, http.StatusForbidden},
+		"a fork's merge request, run by the project": {map[string]any{
+			"project_id": "77", "job_project_id": "42",
+		}, http.StatusForbidden},
+		"a project deep in its groups": {map[string]any{
+			"project_path": nested, "sub": "project_path:" + nested + ":ref_type:branch:ref:main",
+		}, http.StatusNoContent},
+	} {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/deploy", http.NoBody)
+		request.Header.Set("Authorization", "Bearer "+provider.jobToken(audience, tc.changes))
+		answer := httptest.NewRecorder()
+		handler.ServeHTTP(answer, request)
+		if answer.Code != tc.want {
+			t.Errorf("%s: status = %d, want %d", name, answer.Code, tc.want)
+		}
+	}
+}
+
 // gitLabFlow is the client an application registers with a GitLab instance.
 func gitLabFlow(t *testing.T, provider *gitLab, store session.Store) func(string) *oidc.Flow {
 	t.Helper()

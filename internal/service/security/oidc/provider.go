@@ -126,8 +126,10 @@ func prepare(cfg *Config) (calls transport, err error) {
 // assemble checks that the endpoints cover what the configuration asks for, and
 // builds the provider.
 func assemble(cfg *Config, calls transport, endpoints coreoidc.EndpointsValue, auth coreoidc.ClientAuth, returnsIssuer bool) (provider *Provider, err error) {
-	//: both grants end at the token endpoint.
-	if endpoints.Token == "" {
+	//: the code flow ends at the token endpoint. A client with no redirect URL may
+	//: do without it when there are keys: it verifies tokens it is handed, and
+	//: an issuer of CI job tokens has no other endpoint.
+	if endpoints.Token == "" && (cfg.RedirectURL != "" || endpoints.Keys == "") {
 		//: name the endpoint.
 		return nil, endpointMissing("token")
 	}

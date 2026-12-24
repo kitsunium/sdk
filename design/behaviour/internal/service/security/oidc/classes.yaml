@@ -94,7 +94,12 @@ constants:
         type: time.Duration
         value: time.Hour
     name: DefaultFlowTTL
-  - doc: maxSubjectLen is OpenID Connect Core §2's bound on "sub".
+  - doc: |-
+      maxSubjectLen is OpenID Connect Core §2's bound on "sub". It is applied to a
+      sign-in, whose subject becomes a key in somebody's database, and not to a token
+      no sign-in asked for: a GitLab CI job's subject spells the project's path and
+      the ref, which nested groups take past 255. That one is bounded by
+      maxIDTokenLen, which the token package checks before it reads a byte.
     items:
       - name: maxSubjectLen
         type: int
@@ -692,7 +697,9 @@ types:
           whoever chooses it chooses who may sign in.
         name: Issuer
         type: string
-      - doc: ClientID is the identifier the provider registered.
+      - doc: |-
+          ClientID is the identifier the provider registered. For a client that only
+          verifies tokens it is the audience they must name, which the operator picks.
         name: ClientID
         type: string
       - doc: |-
@@ -704,8 +711,8 @@ types:
           RedirectURL is where the provider sends the browser back, exactly as
           registered: https, or http on a loopback host (RFC 8252 §7.3), with no
           query. Its path belongs to this provider alone: Flow.Finish refuses a
-          callback that arrived anywhere else. Empty means a client that signs nobody in and only uses
-          ClientCredentials.
+          callback that arrived anywhere else. Empty means a client that signs nobody
+          in: it uses ClientCredentials, or verifies the tokens it is handed.
         name: RedirectURL
         type: string
       - doc: |-
