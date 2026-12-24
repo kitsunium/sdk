@@ -29357,7 +29357,7 @@
           "name": "Response",
           "type": "*SchemaMessage",
           "tag": "json:\"response,omitempty\"",
-          "doc": "Response is the output type. The framework's Empty is no JSON object:\nthe endpoint then answers no body, a 204 or a redirect (303).\n"
+          "doc": "Response is the output type, nil when the endpoint answers no body — the\nframework's Empty —: a 202, a 204 or a redirect (303).\n"
         },
         {
           "name": "Pipeline",

@@ -15624,6 +15624,8 @@ sequences:
         kind: self
       - id: e.servedPath
         kind: internal
+      - id: schemaOf
+        kind: internal
       - id: e.drawn
         kind: internal
     steps:
@@ -15640,14 +15642,19 @@ sequences:
       - bind: info
         eval: |-
           &model.EndpointInfo{
-          		Method:   e.method,
-          		Path:     path,
-          		Expose:   expose,
-          		Auth:     e.authMode(),
-          		Access:   e.opts.access,
-          		Request:  requestSchemaOf(reflect.TypeFor[Req]()),
-          		Response: schemaOf(reflect.TypeFor[Resp]()),
+          		Method:  e.method,
+          		Path:    path,
+          		Expose:  expose,
+          		Auth:    e.authMode(),
+          		Access:  e.opts.access,
+          		Request: requestSchemaOf(reflect.TypeFor[Req]()),
           	}
+      - opt:
+          do:
+            - set: info.Response
+              to: schemaOf
+              value: schemaOf(reflect.TypeFor[Resp]())
+          when: "!answersNothing[Resp]()"
       - opt:
           do:
             - set: info.Implements
@@ -28172,13 +28179,6 @@ sequences:
         value: op(ctx)
       - return: resp, err
   - of: (*pipeline).call
-    participants:
-      - id: caller
-        kind: actor
-      - id: (*pipeline).call
-        kind: self
-      - id: forgetRedirect
-        kind: internal
     steps:
       - bind: handler
         eval: p.handler
@@ -28190,9 +28190,7 @@ sequences:
             bind: fn
             eval: replaced[Req, Resp](ctx, a, n)
           when: fn != nil
-      - eval: forgetRedirect(ctx, n.base().id)
-        to: forgetRedirect
-      - return: handler(ctx, req)
+      - return: handler(answering(ctx, n.base().id), req)
   - of: panicked
     participants:
       - id: caller
@@ -42453,10 +42451,28 @@ sequences:
           when: a != nil && a.log != nil
       - return: discardLogger()
   - of: responseStateOf
+    participants:
+      - id: caller
+        kind: actor
+      - id: responseStateOf
+        kind: self
+      - id: responseRunOf
+        kind: internal
     steps:
-      - bind: rs, _
-        eval: ctx.Value(responseKey{}).(*responseState)
-      - return: rs
+      - opt:
+          do:
+            - return: run.state
+          init:
+            bind: run
+            eval: responseRunOf(ctx)
+            to: responseRunOf
+          when: run != nil
+      - return: nil
+  - of: responseRunOf
+    steps:
+      - bind: run, _
+        eval: ctx.Value(responseKey{}).(*responseRun)
+      - return: run
   - of: withResponseState
     participants:
       - id: caller
@@ -42468,7 +42484,7 @@ sequences:
     steps:
       - set: rs.clientIP, rs.userAgent
         value: clientAddr(r, a.cfg.trustedProxies), clipRunes(r.UserAgent(), maxUserAgent)
-      - return: context.WithValue(ctx, responseKey{}, rs)
+      - return: "context.WithValue(ctx, responseKey{}, &responseRun{state: rs})"
         to: context
   - of: (*responseState).add
     steps:
@@ -42568,32 +42584,34 @@ sequences:
         kind: actor
       - id: redirectTo
         kind: self
-      - id: responseStateOf
+      - id: responseRunOf
         kind: internal
-      - id: rs.redirect
+      - id: run.redirect
         kind: internal
     steps:
-      - bind: rs
-        eval: responseStateOf(ctx)
-        to: responseStateOf
+      - bind: run
+        eval: responseRunOf(ctx)
+        to: responseRunOf
       - opt:
           do:
             - return: nil
-          when: rs == nil || !rs.answeredBy(currentNode(ctx))
-      - return: rs.redirect(location)
-        to: rs.redirect
+          when: run == nil || run.inProcess || !run.state.answeredBy(currentNode(ctx))
+      - return: run.redirect(location)
+        to: run.redirect
   - of: (*responseState).answeredBy
     steps:
       - return: node != "" && (node == rs.node || node == rs.operation)
-  - of: (*responseState).redirect
+  - of: (*responseRun).redirect
     participants:
       - id: caller
         kind: actor
-      - id: (*responseState).redirect
+      - id: (*responseRun).redirect
         kind: self
       - id: failure
         kind: internal
     steps:
+      - bind: rs
+        eval: r.state
       - switch:
           cases:
             - case: redirectQueued
@@ -42612,30 +42630,56 @@ sequences:
           do:
             - set: rs.location
               value: location
-          when: "!rs.sealed"
+          when: "!rs.sealed && rs.owner == r"
       - return: nil
-  - of: forgetRedirect
+  - of: answering
     participants:
       - id: caller
         kind: actor
-      - id: forgetRedirect
+      - id: answering
         kind: self
-      - id: responseStateOf
+      - id: responseRunOf
         kind: internal
+      - id: run.state.belongTo
+        kind: internal
+      - id: context
+        kind: stdlib
     steps:
-      - bind: rs
-        eval: responseStateOf(ctx)
-        to: responseStateOf
+      - bind: from
+        eval: responseRunOf(ctx)
+        to: responseRunOf
       - opt:
           do:
-            - return: ""
-          when: rs == nil || !rs.answeredBy(node)
+            - return: ctx
+          when: from == nil || !from.state.answeredBy(node)
+      - bind: run
+        eval: "&responseRun{state: from.state, node: node, inProcess: !from.leadsTo(node)}"
+      - opt:
+          do:
+            - eval: run.state.belongTo(run)
+              to: run.state.belongTo
+          when: "!run.inProcess"
+      - return: context.WithValue(ctx, responseKey{}, run)
+        to: context
+  - of: (*responseRun).leadsTo
+    steps:
+      - switch:
+          cases:
+            - case: r.inProcess
+              do:
+                - return: "false"
+            - case: r.node == ""
+              do:
+                - return: node == r.state.node
+      - return: r.node == r.state.node && node == r.state.operation
+  - of: (*responseState).belongTo
+    steps:
       - lock:
           mutex: rs.mu
       - opt:
           do:
-            - set: rs.location
-              value: "\"\""
+            - set: rs.owner, rs.location
+              value: run, ""
           when: "!rs.sealed"
   - of: withoutResponse
     participants:
@@ -42646,7 +42690,7 @@ sequences:
       - id: context
         kind: stdlib
     steps:
-      - return: "context.WithValue(ctx, responseKey{}, &responseState{node: node, redirects: redirectQueued, sealed: true})"
+      - return: "context.WithValue(ctx, responseKey{}, &responseRun{state: &responseState{node: node, redirects: redirectQueued, sealed: true}})"
         to: context
   - of: redirected
     participants:

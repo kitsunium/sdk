@@ -4629,6 +4629,7 @@ files:
       - notOfThisSite
       - discardLogger
       - responseState
+      - responseRun
       - responseKey
       - redirectRule
       - SetCookie
@@ -4643,13 +4644,16 @@ files:
       - appClock
       - Log
       - responseStateOf
+      - responseRunOf
       - withResponseState
       - (*responseState).add
       - (*responseState).write
       - redirectTo
       - (*responseState).answeredBy
-      - (*responseState).redirect
-      - forgetRedirect
+      - (*responseRun).redirect
+      - answering
+      - (*responseRun).leadsTo
+      - (*responseState).belongTo
       - withoutResponse
       - redirected
       - isSitePath
@@ -7384,7 +7388,8 @@ functions:
     results: map[string][]string
   - doc: |-
       schemasOf are the schemas a node carries: an endpoint's request and
-      response, a store's entity, a topic's message.
+      response — nil when it answers no body —, a store's entity, a topic's
+      message.
     name: schemasOf
     params: n *model.Node
     results: "[]*model.Schema"
@@ -9037,6 +9042,10 @@ functions:
     name: responseStateOf
     params: ctx context.Context
     results: "*responseState"
+  - doc: responseRunOf is the run an endpoint's context carries, nil outside one.
+    name: responseRunOf
+    params: ctx context.Context
+    results: "*responseRun"
   - doc: withResponseState returns ctx carrying rs, for the request r.
     name: withResponseState
     params: ctx context.Context, a *App, r *http.Request, rs *responseState
@@ -9048,10 +9057,14 @@ functions:
     params: ctx context.Context, location string
     results: error
   - doc: |-
-      forgetRedirect drops the redirect asked for before a run of node's
-      handler: by a run its transaction rolled back, by an operation's rule.
-    name: forgetRedirect
+      answering returns ctx for a run of node's handler. The run the request is
+      for — the endpoint's, then the one of the command or the query it exposes —
+      takes the response: what an earlier run asked for is dropped, and what it
+      may still ask for with it. A run of the same nodes called in process, from
+      inside one of those, takes nothing.
+    name: answering
     params: ctx context.Context, node string
+    results: context.Context
   - doc: |-
       withoutResponse returns ctx for the handling of the queued command node:
       its caller was answered, and a redirect it asks for is refused.
@@ -22421,8 +22434,8 @@ types:
       puts one in the handler's context; an in-process call has none.
     fields:
       - doc: |-
-          mu guards cookies, location and sealed: a goroutine the handler left
-          running may ask for a cookie or a redirect while the response is
+          mu guards cookies, location, owner and sealed: a goroutine the handler
+          left running may ask for a cookie or a redirect while the response is
           written.
         name: mu
         type: sync.Mutex
@@ -22448,6 +22461,11 @@ types:
           the query it exposes, "" for none: they alone may redirect.
         name: operation
         type: string
+      - doc: |-
+          owner is the run of one of them the response belongs to, the last one
+          that began, nil before any: only its redirect is kept.
+        name: owner
+        type: "*responseRun"
       - doc: redirects says whether they may, or why not.
         name: redirects
         type: redirectRule
@@ -22478,12 +22496,46 @@ types:
         params: node string
         recv: rs *responseState
         results: bool
-      - doc: redirect keeps location, unless the response is already written.
+      - doc: |-
+          belongTo gives the response to run, without the redirect asked for before
+          it, unless the response is already written.
+        name: belongTo
+        params: run *responseRun
+        recv: rs *responseState
+    name: responseState
+  - doc: |-
+      responseRun is one run of a handler for a request: a context carries the
+      innermost, and it is what tells two runs of one node apart — an operation
+      that calls itself, a run its transaction rolled back and the next one.
+    fields:
+      - name: state
+        type: "*responseState"
+      - doc: node is the operation that runs, "" until the endpoint's handler does.
+        name: node
+        type: string
+      - doc: |-
+          inProcess is set on a run the request is not for: an operation called
+          by the one that answers, whatever its node.
+        name: inProcess
+        type: bool
+    kind: struct
+    methods:
+      - doc: |-
+          redirect keeps location, unless the response is already written or belongs
+          to a later run: a goroutine left by a run its transaction rolled back asks
+          for nothing the next one answers.
         name: redirect
         params: location string
-        recv: rs *responseState
+        recv: r *responseRun
         results: error
-    name: responseState
+      - doc: |-
+          leadsTo reports whether a run of node begun inside r is one the request is
+          for: the endpoint's first, then, inside it, the operation it exposes.
+        name: leadsTo
+        params: node string
+        recv: r *responseRun
+        results: bool
+    name: responseRun
   - kind: struct
     name: responseKey
   - doc: |-
