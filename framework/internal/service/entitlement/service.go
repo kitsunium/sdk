@@ -278,9 +278,10 @@ func NewServiceWithOrigins(client Getter, identity coreent.Identity, vendor []by
 // date: a function that is about to compare four deadlines against the local
 // clock should establish that the clock has not been moved before it starts,
 // not after. The
-// mandatory-update floor runs BEFORE the subject is looked up on purpose: an
+// mandatory-update floor wins over the subject lookup on purpose: an
 // out-of-date binary must be told to upgrade whether or not its licence is
-// also in order, and the upgrade path is the same either way. Because the
+// also in order, and the upgrade path is the same either way. The lookup still
+// runs, and the refusal carries its answer (UpdateRequiredError). Because the
 // cached roster is substituted inside currentRoster rather than around it,
 // that floor applies to a cached document exactly as it does to a fetched one
 // — which is what stops an out-of-date binary from skipping it by going
@@ -315,26 +316,30 @@ func (s *Service) Verify(now time.Time) (grant coreent.GrantValue, err error) {
 		return coreent.GrantValue{}, rosterErr
 	}
 
-	//: The floor is carried by the same signed document, so an out-of-date
-	//: binary cannot skip it by going offline nor forge its way past it.
-	if RequiresUpdate(s.version, roster.RequiredVersion) {
-		//: Name both versions; "from what, to what" is the only question.
-		return coreent.GrantValue{}, UpdateRefusal(s.version, roster.RequiredVersion)
-	}
-
 	//: Which of the two entitlements answers is a decision of its own, and
 	//: keeping it out of here is what leaves this function as the ORDER —
 	//: which is the part that is load-bearing.
 	authorised, authErr := s.authorise(roster, subject, discoverErr, now)
+	//: Recorded in ONE place, on whichever grant came back, so a CI seat and
+	//: a device grant can never disagree about where the roster came from.
+	if authErr == nil {
+		authorised.Offline = offline
+	}
+
+	//: The floor is carried by the same signed document, so an out-of-date
+	//: binary cannot skip it by going offline nor forge its way past it. It is
+	//: judged BEFORE the authorisation's own error is returned: a build below
+	//: the floor is told to update whatever else is wrong, and what else is
+	//: wrong travels inside that refusal.
+	if RequiresUpdate(s.version, roster.RequiredVersion) {
+		//: Name both versions, and what the version kept from being granted.
+		return coreent.GrantValue{}, floorRefusal(s.version, roster.RequiredVersion, authorised, authErr)
+	}
 	//: Propagate whatever refused.
 	if authErr != nil {
 		//: Refused.
 		return coreent.GrantValue{}, authErr
 	}
-
-	//: Recorded in ONE place, on whichever grant came back, so a CI seat and
-	//: a device grant can never disagree about where the roster came from.
-	authorised.Offline = offline
 	//: Entitled.
 	return authorised, nil
 }

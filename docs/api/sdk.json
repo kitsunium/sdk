@@ -5893,7 +5893,7 @@
       "spelled": "svcent.UpdateRequiredError",
       "canonical": "github.com/kitsunium/sdk/framework/internal/service/entitlement.UpdateRequiredError",
       "owner": "go:github.com/kitsunium/sdk/framework/internal/service/entitlement.UpdateRequiredError",
-      "doc": "UpdateRequiredError carries the two versions a version-floor refusal is\nabout. It exists as a TYPE rather than a message because a caller that cannot\nread the required version out of the refusal re-runs the upgrade, gets the\nsame refusal, and loops forever.\n",
+      "doc": "UpdateRequiredError carries the two versions a version-floor refusal is\nabout. It exists as a TYPE rather than a message because a caller that cannot\nread the required version out of the refusal re-runs the upgrade, gets the\nsame refusal, and loops forever.\n\nA refusal Verify returns also says what the version kept from being granted:\nGrant, or GrantErr when the machine is not entitled either (ADR 0271).\nNeither authorises anything, and errors.Is answers [ErrUpdateRequired] alone.\n",
       "file": "framework/entitlement/entitlement.go",
       "layer": "framework"
     },
@@ -21307,7 +21307,7 @@
       "recv": "Service",
       "spelled": "func(now time.Time) (grant coreent.GrantValue, err error)",
       "canonical": "func(now time.Time) (grant github.com/kitsunium/sdk/framework/internal/core/entitlement.GrantValue, err error)",
-      "doc": "Verify performs a full cold verification: fetch, authenticate, match, and\nprove possession. Every call reaches for the network first — this is the\npath a fresh process takes — and when no origin answers it falls back to the\nlast bundle this machine authenticated, which is refused by the same\nsignature and window rules that would refuse it over HTTPS. A machine that\nhas never fetched one successfully still cannot start.\n\nThe ORDER below is load-bearing, and neither the offline fallback nor the\nclock ratchet disturbs it. The ratchet runs FIRST, before anything reads a\ndate: a function that is about to compare four deadlines against the local\nclock should establish that the clock has not been moved before it starts,\nnot after. The\nmandatory-update floor runs BEFORE the subject is looked up on purpose: an\nout-of-date binary must be told to upgrade whether or not its licence is\nalso in order, and the upgrade path is the same either way. Because the\ncached roster is substituted inside currentRoster rather than around it,\nthat floor applies to a cached document exactly as it does to a fetched one\n— which is what stops an out-of-date binary from skipping it by going\noffline, including by going offline with a copy in hand.\n",
+      "doc": "Verify performs a full cold verification: fetch, authenticate, match, and\nprove possession. Every call reaches for the network first — this is the\npath a fresh process takes — and when no origin answers it falls back to the\nlast bundle this machine authenticated, which is refused by the same\nsignature and window rules that would refuse it over HTTPS. A machine that\nhas never fetched one successfully still cannot start.\n\nThe ORDER below is load-bearing, and neither the offline fallback nor the\nclock ratchet disturbs it. The ratchet runs FIRST, before anything reads a\ndate: a function that is about to compare four deadlines against the local\nclock should establish that the clock has not been moved before it starts,\nnot after. The\nmandatory-update floor wins over the subject lookup on purpose: an\nout-of-date binary must be told to upgrade whether or not its licence is\nalso in order, and the upgrade path is the same either way. The lookup still\nruns, and the refusal carries its answer (UpdateRequiredError). Because the\ncached roster is substituted inside currentRoster rather than around it,\nthat floor applies to a cached document exactly as it does to a fetched one\n— which is what stops an out-of-date binary from skipping it by going\noffline, including by going offline with a copy in hand.\n",
       "file": "framework/internal/service/entitlement/service.go",
       "layer": "framework"
     },
@@ -21399,8 +21399,8 @@
       "kind": "type",
       "package": "github.com/kitsunium/sdk/framework/internal/service/entitlement",
       "name": "UpdateRequiredError",
-      "spelled": "struct{Current string; Required string}",
-      "canonical": "struct{Current string; Required string}",
+      "spelled": "struct{Current string; Required string; Grant *coreent.GrantValue; GrantErr error}",
+      "canonical": "struct{Current string; Required string; Grant *github.com/kitsunium/sdk/framework/internal/core/entitlement.GrantValue; GrantErr error}",
       "fields": [
         {
           "name": "Current",
@@ -21411,6 +21411,16 @@
           "name": "Required",
           "type": "string",
           "doc": "Required is the lowest version the roster accepts.\n"
+        },
+        {
+          "name": "Grant",
+          "type": "*coreent.GrantValue",
+          "doc": "Grant is what Verify would have returned had the version cleared the\nfloor, or nil when the machine is not entitled either. It authorises\nnothing: the refusal stands, and it only tells a machine the vendor would\nserve once updated from one it would not.\n"
+        },
+        {
+          "name": "GrantErr",
+          "type": "error",
+          "doc": "GrantErr is why Grant is nil, and nil when Grant is set. It is a field and\nnot part of the Unwrap chain, so errors.Is answers ErrUpdateRequired on\nthis refusal and never, say, ErrRevoked. Both fields are nil on a refusal\nUpdateRefusal built, since no roster was read for it.\n"
         }
       ],
       "doc": "UpdateRequiredError is the refusal raised when a binary sits below the\nroster's floor. It carries both versions as FIELDS, not just in its\nmessage, because the caller has to act on the floor and not merely print\nit: after upgrading it must check that the newly installed build actually\nclears the bar.\n\nWithout that, a floor the published release cannot satisfy — a roster\nasking for v9.9.9 while the mirror still serves v1.5.10 — makes the gate\nupgrade to no effect, re-execute, refuse again, and loop forever. That is\nnot hypothetical: it is what the end-to-end test did before this type\nexisted.\n",

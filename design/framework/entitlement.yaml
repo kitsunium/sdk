@@ -112,6 +112,10 @@ packages:
           about. It exists as a TYPE rather than a message because a caller that cannot
           read the required version out of the refusal re-runs the upgrade, gets the
           same refusal, and loops forever.
+
+          A refusal Verify returns also says what the version kept from being granted:
+          Grant, or GrantErr when the machine is not entitled either (ADR 0271).
+          Neither authorises anything, and errors.Is answers [ErrUpdateRequired] alone.
         name: UpdateRequiredError
         target: svcent.UpdateRequiredError
     constants:
@@ -2801,9 +2805,10 @@ packages:
               date: a function that is about to compare four deadlines against the local
               clock should establish that the clock has not been moved before it starts,
               not after. The
-              mandatory-update floor runs BEFORE the subject is looked up on purpose: an
+              mandatory-update floor wins over the subject lookup on purpose: an
               out-of-date binary must be told to upgrade whether or not its licence is
-              also in order, and the upgrade path is the same either way. Because the
+              also in order, and the upgrade path is the same either way. The lookup still
+              runs, and the refusal carries its answer (UpdateRequiredError). Because the
               cached roster is substituted inside currentRoster rather than around it,
               that floor applies to a cached document exactly as it does to a fetched one
               — which is what stops an out-of-date binary from skipping it by going
@@ -2857,6 +2862,20 @@ packages:
             - doc: Required is the lowest version the roster accepts.
               name: Required
               type: string
+            - doc: |-
+                Grant is what Verify would have returned had the version cleared the
+                floor, or nil when the machine is not entitled either. It authorises
+                nothing: the refusal stands, and it only tells a machine the vendor would
+                serve once updated from one it would not.
+              name: Grant
+              type: "*coreent.GrantValue"
+            - doc: |-
+                GrantErr is why Grant is nil, and nil when Grant is set. It is a field and
+                not part of the Unwrap chain, so errors.Is answers ErrUpdateRequired on
+                this refusal and never, say, ErrRevoked. Both fields are nil on a refusal
+                UpdateRefusal built, since no roster was read for it.
+              name: GrantErr
+              type: error
     variables:
       - doc: |-
           RoughtimeServers is the list this client queries, EMPTY in committed source.

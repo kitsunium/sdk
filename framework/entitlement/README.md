@@ -1184,7 +1184,7 @@ func (*Service) Verify(now time.Time) (grant coreent.GrantValue, err error)
 
 Verify performs a full cold verification: fetch, authenticate, match, and prove possession. Every call reaches for the network first — this is the path a fresh process takes — and when no origin answers it falls back to the last bundle this machine authenticated, which is refused by the same signature and window rules that would refuse it over HTTPS. A machine that has never fetched one successfully still cannot start.
 
-The ORDER below is load-bearing, and neither the offline fallback nor the clock ratchet disturbs it. The ratchet runs FIRST, before anything reads a date: a function that is about to compare four deadlines against the local clock should establish that the clock has not been moved before it starts, not after. The mandatory-update floor runs BEFORE the subject is looked up on purpose: an out-of-date binary must be told to upgrade whether or not its licence is also in order, and the upgrade path is the same either way. Because the cached roster is substituted inside currentRoster rather than around it, that floor applies to a cached document exactly as it does to a fetched one — which is what stops an out-of-date binary from skipping it by going offline, including by going offline with a copy in hand.
+The ORDER below is load-bearing, and neither the offline fallback nor the clock ratchet disturbs it. The ratchet runs FIRST, before anything reads a date: a function that is about to compare four deadlines against the local clock should establish that the clock has not been moved before it starts, not after. The mandatory-update floor wins over the subject lookup on purpose: an out-of-date binary must be told to upgrade whether or not its licence is also in order, and the upgrade path is the same either way. The lookup still runs, and the refusal carries its answer (UpdateRequiredError). Because the cached roster is substituted inside currentRoster rather than around it, that floor applies to a cached document exactly as it does to a fetched one — which is what stops an out-of-date binary from skipping it by going offline, including by going offline with a copy in hand.
 
 <a name="Service.WithAnchors"></a>
 ### func \(Service\) [WithAnchors](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/service.go>)
@@ -1288,6 +1288,8 @@ type Subject struct {
 
 UpdateRequiredError carries the two versions a version-floor refusal is about. It exists as a TYPE rather than a message because a caller that cannot read the required version out of the refusal re-runs the upgrade, gets the same refusal, and loops forever.
 
+A refusal Verify returns also says what the version kept from being granted: Grant, or GrantErr when the machine is not entitled either (ADR 0271). Neither authorises anything, and errors.Is answers [ErrUpdateRequired](#ErrUpdateRequired) alone.
+
 ```go
 type UpdateRequiredError = svcent.UpdateRequiredError
 ```
@@ -1300,6 +1302,16 @@ type UpdateRequiredError struct {
 	Current  string
 	// Required is the lowest version the roster accepts.
 	Required string
+	// Grant is what Verify would have returned had the version cleared the
+	// floor, or nil when the machine is not entitled either. It authorises
+	// nothing: the refusal stands, and it only tells a machine the vendor would
+	// serve once updated from one it would not.
+	Grant    *coreent.GrantValue
+	// GrantErr is why Grant is nil, and nil when Grant is set. It is a field and
+	// not part of the Unwrap chain, so errors.Is answers ErrUpdateRequired on
+	// this refusal and never, say, ErrRevoked. Both fields are nil on a refusal
+	// UpdateRefusal built, since no roster was read for it.
+	GrantErr error
 }
 ```
 

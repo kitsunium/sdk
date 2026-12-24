@@ -277,6 +277,10 @@ type RoughtimeServer = svcent.RoughtimeServerValue
 // about. It exists as a TYPE rather than a message because a caller that cannot
 // read the required version out of the refusal re-runs the upgrade, gets the
 // same refusal, and loops forever.
+//
+// A refusal Verify returns also says what the version kept from being granted:
+// Grant, or GrantErr when the machine is not entitled either (ADR 0271).
+// Neither authorises anything, and errors.Is answers [ErrUpdateRequired] alone.
 type UpdateRequiredError = svcent.UpdateRequiredError
 
 // NewWithGetter returns a verifier whose roster fetches go through client.

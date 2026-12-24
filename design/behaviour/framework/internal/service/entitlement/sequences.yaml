@@ -3646,19 +3646,22 @@ sequences:
           do:
             - return: coreent.GrantValue{}, rosterErr
           when: rosterErr != nil
-      - opt:
-          do:
-            - return: coreent.GrantValue{}, UpdateRefusal(s.version, roster.RequiredVersion)
-          when: RequiresUpdate(s.version, roster.RequiredVersion)
       - bind: authorised, authErr
         eval: s.authorise(roster, subject, discoverErr, now)
         to: s.authorise
       - opt:
           do:
+            - set: authorised.Offline
+              value: offline
+          when: authErr == nil
+      - opt:
+          do:
+            - return: coreent.GrantValue{}, floorRefusal(s.version, roster.RequiredVersion, authorised, authErr)
+          when: RequiresUpdate(s.version, roster.RequiredVersion)
+      - opt:
+          do:
             - return: coreent.GrantValue{}, authErr
           when: authErr != nil
-      - set: authorised.Offline
-        value: offline
       - return: authorised, nil
   - of: (*Service).authorise
     participants:
@@ -4062,6 +4065,13 @@ sequences:
   - of: UpdateRefusal
     steps:
       - return: "&UpdateRequiredError{Current: current, Required: floor}"
+  - of: floorRefusal
+    steps:
+      - opt:
+          do:
+            - return: "&UpdateRequiredError{Current: current, Required: floor, GrantErr: authErr}"
+          when: authErr != nil
+      - return: "&UpdateRequiredError{Current: current, Required: floor, Grant: &authorised}"
   - of: refuse
     participants:
       - id: caller

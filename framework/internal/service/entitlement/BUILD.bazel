@@ -72,6 +72,7 @@ go_test(
         "fifo_mkfifo_internal_test.go",
         "fifo_mknod_internal_test.go",
         "fixtures_external_test.go",
+        "floor_grant_internal_test.go",
         "gen_api_test.go",
         "gitlab_internal_test.go",
         "identity_external_test.go",

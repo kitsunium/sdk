@@ -26,9 +26,11 @@ runs *before anything reads a date* after three that read dates.
    three wins; any that fails is treated like an unreachable one and the loop
    moves on. When none clears them, the last authenticated bundle is replayed
    from the cache (see Offline).
-4. Apply the roster's mandatory-update floor. BEFORE the subject lookup on
+4. Apply the roster's mandatory-update floor. It wins over steps 5 and 6 on
    purpose: an out-of-date binary must be told to upgrade whether or not its
-   licence is also in order.
+   licence is also in order. Those steps still run below the floor, and the
+   refusal carries what they answered — `UpdateRequiredError.Grant` or
+   `GrantErr`, never a second sentinel (ADR 0271).
 5. Try the CI seat — for a GitLab job, ADR 0264 and `gitlab.go`; for GitHub
    Actions: mint an OIDC token, verify it against the
    issuer's published RSA keys, then look the account up in the roster. It costs

@@ -747,6 +747,7 @@ files:
       - (*UpdateRequiredError).Error
       - (*UpdateRequiredError).Unwrap
       - UpdateRefusal
+      - floorRefusal
     name: version.go
   - decls:
       - fieldSeparator
@@ -1620,6 +1621,12 @@ functions:
     results: string
   - name: UpdateRefusal
     params: current, floor string
+    results: error
+  - doc: |-
+      floorRefusal builds the refusal Verify returns, carrying what authorise
+      answered. A grant is carried only when authorise refused nothing.
+    name: floorRefusal
+    params: current, floor string, authorised coreent.GrantValue, authErr error
     results: error
   - doc: |-
       refuse reports a refusal this package reached on its own.
@@ -3015,6 +3022,20 @@ types:
       - doc: Required is the lowest version the roster accepts.
         name: Required
         type: string
+      - doc: |-
+          Grant is what Verify would have returned had the version cleared the
+          floor, or nil when the machine is not entitled either. It authorises
+          nothing: the refusal stands, and it only tells a machine the vendor would
+          serve once updated from one it would not.
+        name: Grant
+        type: "*coreent.GrantValue"
+      - doc: |-
+          GrantErr is why Grant is nil, and nil when Grant is set. It is a field and
+          not part of the Unwrap chain, so errors.Is answers ErrUpdateRequired on
+          this refusal and never, say, ErrRevoked. Both fields are nil on a refusal
+          UpdateRefusal built, since no roster was read for it.
+        name: GrantErr
+        type: error
     kind: struct
     methods:
       - name: Error

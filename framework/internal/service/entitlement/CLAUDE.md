@@ -37,7 +37,7 @@ reaches the SDK only through `pkg/v1/*` and `internal/kernel/errs`
 | `oidc.go` | the token's claim set and its strict decoding |
 | `roughtime*.go` | signed network time — advisory, fail-open, servers ship empty |
 | `verified_bundle.go` | `LastVerifiedBundle` — a copy of the bytes last accepted, for a caller that hands them on; filled by `rosterFrom` and `cachedRoster` only, after their last refusal (ADR 0268) |
-| `version.go` | the version floor a roster can mandate |
+| `version.go` | the version floor a roster can mandate; `UpdateRequiredError` also carries the grant `authorise` gave, or why it gave none (ADR 0271) |
 | `product.go` | `ProductValue`, `Label`, `PublishedOrigins`, `Validate` |
 | `gen_codes.go` | the one code this implementation owns, `0.3.67.*`, and its sentinel — written by kit gen from `design/framework/entitlement.yaml` (ADR 0164) |
 | `wrap.go` | `refuse` / `classify` / `classifyForeign` / `annotate`, plus `diagnose` |
@@ -148,6 +148,9 @@ it.
 - Call `keepVerifiedBundle` before the last refusal, or from `rememberRoster`:
   that one also returns with nothing installed, and what it was given may still
   be refused. `Test_Service_LastVerifiedBundle_ignoresARefusedDocument` pins it.
+- Return `UpdateRequiredError.GrantErr` from `Unwrap`, or `Verify`'s zero grant as
+  anything else below the floor: a caller dispatching on sentinels must read one
+  answer, "update" (ADR 0271).
 - Add a JWKS cache, or a refresh keyed on an unknown `kid`, without reading the
   three tests named above first. The absence is the mechanism: it is what makes a
   rotation a non-event, and the refresh is the repair for the staleness only a

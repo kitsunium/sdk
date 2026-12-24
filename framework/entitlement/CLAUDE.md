@@ -35,7 +35,7 @@ Every code keeps its value (ADR 0160).
 | `Getter` | type alias | the roster HTTP surface, substitutable in a consumer's own suite |
 | `BearerFetch` | type alias | `= svcent.BearerFetch` — the one credentialed request (the Actions token mint), what `Service.WithBearerFetch` takes; the default refuses redirects |
 | `RoughtimeServer` | type alias | `= svcent.RoughtimeServerValue` — one Roughtime server and its pinned key, what `Service.WithTimeServers` takes; advisory, off by default, and no server ships |
-| `UpdateRequiredError` | type alias | the version-floor refusal, carrying both versions |
+| `UpdateRequiredError` | type alias | the version-floor refusal, carrying both versions, and the `Grant` the version kept from being given or `GrantErr` (ADR 0271) |
 | `NewWithGetter` | func | a verifier whose fetches go through your client |
 | `RequiresUpdate` / `UpdateRefusal` | func | the version floor, without a Service |
 
