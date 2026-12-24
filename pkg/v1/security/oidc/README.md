@@ -79,14 +79,14 @@ claims, err := issuer.VerifyIDToken(ctx, presented, "")
 repository, ok := claims.PrivateRaw("repository_id")
 ```
 
-Pick an audience no other server uses, or it can replay the token here. A verified token proves which job is asking and nothing more: anybody can run a job on these issuers, so an application that does not compare the repository, the ref or the workflow lets everybody in. Compare numeric identifiers rather than names, which can be given up and taken again.
+Pick an audience no other server uses, or it can replay the token here. A verified token proves which job is asking and nothing more: anybody can run a job on these issuers, so an application that compares nothing else lets everybody in. Compare three claims, by equality, and refuse a token that lacks one: the project, the ref and the event. A project and a branch are not enough: other events than a push start jobs that carry the main branch as their ref, some of them at the request of people who may not push to it.
 
 The two issuers name their claims differently:
 
-  - GitHub: "repository\_id" and "ref", which is fully qualified, such as refs/heads/main.
-  - GitLab: "project\_id" and "ref\_path". Its "ref" is the short name alone, so a tag called main reads like the branch, and whoever may create a tag would pass for whoever may push to the branch.
+  - GitHub: "repository\_id", "ref", which is fully qualified, such as refs/heads/main, and "event\_name", such as push.
+  - GitLab: "project\_id", "ref\_path" and "pipeline\_source", such as push. Its "ref" is the short name alone, which a tag can share with a branch.
 
-In a GitLab merge request pipeline "project\_id" and "ref\_path" are those of the SOURCE project and branch. "job\_project\_id" (GitLab 18.4) is the project that runs the job: compare it as well if it matters, never in the place of "project\_id", or a fork whose branch is called main passes.
+Compare numeric identifiers rather than names, which can be given up and taken again. In a GitLab merge request pipeline "ref\_path" is the source branch's, and the project "project\_id" names, the source or the target, depends on the GitLab version: only the event tells such a pipeline from a push.
 
 The subject of such a token may be longer than the 255 characters a sign-in's is held to: GitLab writes the project's path and the ref in it.
 
@@ -988,26 +988,27 @@ at\_hash is not checked: OpenID Connect Core §3.1.3.8 makes it optional when th
 <details><summary>Example</summary>
 <p>
 
-Verifying the token of a CI job, with no sign-in. The two issuers name their claims differently: GitHub's "ref" is fully qualified, and GitLab's is a short name that a tag can share with a branch, so there the claim is "ref\_path".
+Verifying the token of a CI job, with no sign-in. Three claims decide: the project, by its number; the ref, fully qualified, which is "ref" at GitHub and "ref\_path" at GitLab; and the event, because a push is not the only thing that starts a job on the main branch.
 
 ```go
 package // claim is one of the issuer's own claims and the value it must have.
-// jobGate lets the jobs of one project in, on one ref, by the token the CI
-// gives a job.
-// project is compared by its numeric identifier: a name can be given up and
-// taken by somebody else.
-// ref is compared fully qualified: a short name may be a branch's or a tag's.
+// jobGate lets in the jobs whose token, given by the CI, carries every required
+// claim.
 // newJobGate reads the issuer's metadata. audience is what the job asks its
-// token for, and names this server alone.
+// token for, and names this server alone. required is what the job must be: at
+// least the project, the ref and the event that started it.
+//: every job of every project has a valid token.
 // no sign-in asked for this token
 // holds reports whether the token carries c. An absent claim is a refusal, even
 // when no value was configured.
 // text reads one of the issuer's own claims, "" when it is absent or no string.
-// admit runs next for a job of the project, on the ref, and for nobody else.
+// admit runs next for a job that carries every required claim, and for nobody
+// else.
 //: a valid token says which job is asking; every project has some.
-// Verifying the token of a CI job, with no sign-in. The two issuers name their
-// claims differently: GitHub's "ref" is fully qualified, and GitLab's is a short
-// name that a tag can share with a branch, so there the claim is "ref_path".
+// Verifying the token of a CI job, with no sign-in. Three claims decide: the
+// project, by its number; the ref, fully qualified, which is "ref" at GitHub and
+// "ref_path" at GitLab; and the event, because a push is not the only thing that
+// starts a job on the main branch.
 // what the job asks its token for
 // called once, at start: they read the issuer's metadata
 main
@@ -1015,28 +1016,32 @@ main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/kitsunium/sdk/pkg/v1/security/oidc"
 	"github.com/kitsunium/sdk/pkg/v1/security/secret"
 	"github.com/kitsunium/sdk/pkg/v1/security/token"
 	"net/http"
+	"slices"
 	"strings"
 )
 
 type claim struct{ name, value string }
 
 type jobGate struct {
-	issuer  *oidc.Provider
-	project claim
-	ref     claim
+	issuer   *oidc.Provider
+	required []claim
 }
 
-func newJobGate(ctx context.Context, issuer, audience string, project, ref claim) (*jobGate, error) {
+func newJobGate(ctx context.Context, issuer, audience string, required ...claim) (*jobGate, error) {
+	if len(required) == 0 {
+		return nil, errors.New("a gate that requires no claim is open")
+	}
 	provider, err := oidc.Discover(ctx, oidc.Config{Issuer: issuer, ClientID: audience, AllowMissingNonce: true})
 	if err != nil {
 		return nil, err
 	}
-	return &jobGate{issuer: provider, project: project, ref: ref}, nil
+	return &jobGate{issuer: provider, required: slices.Clone(required)}, nil
 }
 
 func (c claim) holds(claims token.Claims) bool {
@@ -1061,9 +1066,11 @@ func (g *jobGate) admit(next http.Handler) http.Handler {
 			http.Error(w, "the token was refused", http.StatusUnauthorized)
 			return
 		}
-		if !g.project.holds(claims) || !g.ref.holds(claims) {
-			http.Error(w, "this job may not deploy", http.StatusForbidden)
-			return
+		for _, required := range g.required {
+			if !required.holds(claims) {
+				http.Error(w, "this job may not deploy", http.StatusForbidden)
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -1072,20 +1079,20 @@ func (g *jobGate) admit(next http.Handler) http.Handler {
 func main() {
 	const audience = "https://deploy.example.com"
 	gitHub := func(ctx context.Context) (*jobGate, error) {
-		return newJobGate(ctx, "https://token.actions.githubusercontent.com", audience, claim{"repository_id", "123456"}, claim{"ref", "refs/heads/main"})
+		return newJobGate(ctx, "https://token.actions.githubusercontent.com", audience, claim{"repository_id", "123456"}, claim{"ref", "refs/heads/main"}, claim{"event_name", "push"})
 	}
 	gitLab := func(ctx context.Context) (*jobGate, error) {
-		return newJobGate(ctx, "https://gitlab.com", audience, claim{"project_id", "42"}, claim{"ref_path", "refs/heads/main"})
+		return newJobGate(ctx, "https://gitlab.com", audience, claim{"project_id", "42"}, claim{"ref_path", "refs/heads/main"}, claim{"pipeline_source", "push"})
 	}
 	_, _ = gitHub, gitLab
-	fmt.Println("POST /deploy, for one project and one ref")
+	fmt.Println("POST /deploy, for one project, one ref and one event")
 }
 ```
 
 #### Output
 
 ```
-POST /deploy, for one project and one ref
+POST /deploy, for one project, one ref and one event
 ```
 
 </p>

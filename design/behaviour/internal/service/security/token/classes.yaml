@@ -336,6 +336,16 @@ constants:
         name: pemPKCS8
         type: string
         value: "\"PRIVATE KEY\""
+      - doc: pemBegin opens a PEM block (RFC 7468 §2).
+        name: pemBegin
+        type: string
+        value: "\"-----BEGIN \""
+      - doc: |-
+          rsaPrimes is how many primes a key has: crypto/rsa checks the consistency
+          of a key of two, and does not check one of more.
+        name: rsaPrimes
+        type: int
+        value: "2"
     name: pemPKCS1
   - grouped: true
     items:
@@ -1429,7 +1439,8 @@ functions:
     results: binding rs256Signing, err error
   - doc: |-
       parseRSAPrivate reads the DER of a labelled block. crypto/x509 checks that the
-      primes, the exponents and the modulus are one key.
+      primes, the exponents and the modulus are one key when there are two primes;
+      the caller refuses any other number of them.
     name: parseRSAPrivate
     params: block *pem.Block
     results: key *rsa.PrivateKey, ok bool

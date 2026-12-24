@@ -101836,7 +101836,7 @@
       "name": "NewRS256Issuer",
       "spelled": "func(key secret.Value, cfg IssuerConfig) (issuer coretoken.Issuer, err error)",
       "canonical": "func(key github.com/kitsunium/sdk/internal/core/security/secret.Value, cfg github.com/kitsunium/sdk/internal/service/security/token.IssuerConfig) (issuer github.com/kitsunium/sdk/internal/core/security/token.Issuer, err error)",
-      "doc": "NewRS256Issuer returns a JWT issuer signing with RSASSA-PKCS1-v1_5 and\nSHA-256 under key, a PEM private key in PKCS #1 or PKCS #8 form.\n\nIt exists for a recipient that accepts nothing else: a GitHub App proves who\nit is with an RS256 token under the key file GitHub gave it. Between two\nparties that can choose, reach for [NewEdDSAIssuer] or [NewES256Issuer].\n\nThe key is a secret.Value because an *rsa.PrivateKey prints its own private\nexponent. It must be unencrypted, alone in the text, and within the bounds of\n[NewRS256Verifier]; anything else is refused with KeyUnsuitable, which quotes\nnothing of it.\n",
+      "doc": "NewRS256Issuer returns a JWT issuer signing with RSASSA-PKCS1-v1_5 and\nSHA-256 under key, a PEM private key in PKCS #1 or PKCS #8 form.\n\nIt exists for a recipient that accepts nothing else: a GitHub App proves who\nit is with an RS256 token under the key file GitHub gave it. Between two\nparties that can choose, reach for [NewEdDSAIssuer] or [NewES256Issuer].\n\nThe key is a secret.Value because an *rsa.PrivateKey prints its own private\nexponent. It must be unencrypted, alone in the text, of two primes, and within the bounds of\n[NewRS256Verifier]; anything else is refused with KeyUnsuitable, which quotes\nnothing of it.\n",
       "file": "service/security/token/jwt.go",
       "layer": "service",
       "family": "security"

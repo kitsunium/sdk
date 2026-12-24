@@ -92,9 +92,12 @@ func TestConformanceGitHubActionsJobToken(t *testing.T) {
 	const audience = "https://deploy.example.com"
 	issuer := newGitHubActions(t)
 	gate, err := newJobGate(t.Context(), issuer.server.URL, audience,
-		claim{"repository_id", "123456"}, claim{"ref", "refs/heads/main"})
+		claim{"repository_id", "123456"}, claim{"ref", "refs/heads/main"}, claim{"event_name", "push"})
 	if err != nil {
 		t.Fatalf("newJobGate: %v", err)
+	}
+	if open, err := newJobGate(t.Context(), issuer.server.URL, audience); err == nil || open != nil {
+		t.Errorf("a gate with no required claim = (%v, %v), want a refusal", open, err)
 	}
 	if got := gate.issuer.Endpoints(); got.Token != "" || got.Authorization != "" || got.Keys == "" {
 		t.Errorf("Endpoints = %+v, want the keys alone", got)
@@ -104,15 +107,17 @@ func TestConformanceGitHubActionsJobToken(t *testing.T) {
 		changes map[string]any
 		want    int
 	}{
-		"the job":                     {nil, http.StatusNoContent},
-		"another repository":          {map[string]any{"repository_id": "999"}, http.StatusForbidden},
-		"a tag named like the branch": {map[string]any{"ref": "refs/tags/main", "ref_type": "tag"}, http.StatusForbidden},
-		"another ref":                 {map[string]any{"ref": "refs/pull/7/merge"}, http.StatusForbidden},
-		"a number for the repository": {map[string]any{"repository_id": 123456}, http.StatusForbidden},
-		"another server's token":      {map[string]any{"aud": "https://other.example"}, http.StatusUnauthorized},
-		"another issuer":              {map[string]any{"iss": "https://token.example"}, http.StatusUnauthorized},
-		"an old token":                {map[string]any{"exp": time.Now().Add(-time.Minute).Unix()}, http.StatusUnauthorized},
-		"a sign-in's token":           {map[string]any{"nonce": "n"}, http.StatusUnauthorized},
+		"the job":                              {nil, http.StatusNoContent},
+		"another repository":                   {map[string]any{"repository_id": "999"}, http.StatusForbidden},
+		"a tag named like the branch":          {map[string]any{"ref": "refs/tags/main", "ref_type": "tag"}, http.StatusForbidden},
+		"the default branch, by another event": {map[string]any{"event_name": "pull_request_target"}, http.StatusForbidden},
+		"no event":                             {map[string]any{"event_name": nil}, http.StatusForbidden},
+		"another ref":                          {map[string]any{"ref": "refs/pull/7/merge"}, http.StatusForbidden},
+		"a number for the repository":          {map[string]any{"repository_id": 123456}, http.StatusForbidden},
+		"another server's token":               {map[string]any{"aud": "https://other.example"}, http.StatusUnauthorized},
+		"another issuer":                       {map[string]any{"iss": "https://token.example"}, http.StatusUnauthorized},
+		"an old token":                         {map[string]any{"exp": time.Now().Add(-time.Minute).Unix()}, http.StatusUnauthorized},
+		"a sign-in's token":                    {map[string]any{"nonce": "n"}, http.StatusUnauthorized},
 	} {
 		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/deploy", http.NoBody)
 		request.Header.Set("Authorization", "Bearer "+issuer.jobToken(audience, tc.changes))
@@ -154,7 +159,7 @@ func TestConformanceGitLabCIJobToken(t *testing.T) {
 	const audience = "https://deploy.example.com"
 	provider := newGitLab(t)
 	gate, err := newJobGate(t.Context(), provider.server.URL, audience,
-		claim{"project_id", "42"}, claim{"ref_path", "refs/heads/main"})
+		claim{"project_id", "42"}, claim{"ref_path", "refs/heads/main"}, claim{"pipeline_source", "push"})
 	if err != nil {
 		t.Fatalf("newJobGate: %v", err)
 	}
@@ -169,9 +174,13 @@ func TestConformanceGitLabCIJobToken(t *testing.T) {
 			"ref_type": "tag", "ref_path": "refs/tags/main", "sub": "project_path:group/app:ref_type:tag:ref:main",
 		}, http.StatusForbidden},
 		"no ref_path": {map[string]any{"ref_path": nil}, http.StatusForbidden},
-		"a fork's merge request, run by the project": {map[string]any{
-			"project_id": "77", "job_project_id": "42",
+		"a fork's merge request, under the project's identifier": {map[string]any{
+			"pipeline_source": "merge_request_event",
 		}, http.StatusForbidden},
+		"a fork's merge request, under its own": {map[string]any{
+			"pipeline_source": "merge_request_event", "project_id": "77",
+		}, http.StatusForbidden},
+		"no event": {map[string]any{"pipeline_source": nil}, http.StatusForbidden},
 		"a project deep in its groups": {map[string]any{
 			"project_path": nested, "sub": "project_path:" + nested + ":ref_type:branch:ref:main",
 		}, http.StatusNoContent},

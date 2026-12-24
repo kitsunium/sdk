@@ -1390,7 +1390,7 @@ NewRS256Issuer returns a JWT issuer signing with RSASSA-PKCS1-v1\_5 and SHA-256 
 
 It exists for a recipient that accepts nothing else: a GitHub App proves who it is with an RS256 token under the key file GitHub gave it. Between two parties that can choose, reach for [NewEdDSAIssuer](#NewEdDSAIssuer) or [NewES256Issuer](#NewES256Issuer).
 
-The key is a value of pkg/v1/security/secret because an \*rsa.PrivateKey prints its own private exponent. It must be unencrypted, alone in the text, and within the bounds of [NewRS256Verifier](#NewRS256Verifier); anything else is refused with [KeyUnsuitable](#KeyUnsuitable), which quotes nothing of it.
+The key is a value of pkg/v1/security/secret because an \*rsa.PrivateKey prints its own private exponent. It must be unencrypted, alone in the text, of two primes, and within the bounds of [NewRS256Verifier](#NewRS256Verifier); anything else is refused with [KeyUnsuitable](#KeyUnsuitable), which quotes nothing of it.
 
 <details><summary>Example</summary>
 <p>

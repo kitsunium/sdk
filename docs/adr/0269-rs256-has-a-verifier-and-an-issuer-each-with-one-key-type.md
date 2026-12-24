@@ -45,7 +45,9 @@ one around a private key.
    file first, with errors of its own to keep quiet. The text holds one
    unencrypted key, PKCS #1 (`RSA PRIVATE KEY`, what GitHub hands out) or PKCS #8
    (`PRIVATE KEY`). Anything else is `KeyUnsuitable`: another label, an encrypted
-   key, a second block, text after the key. The errors of `encoding/pem` and
+   key, a second block, text before or after the key, a first block that cannot be
+   read, which `encoding/pem` skips in silence. So is a key of more than two
+   primes, whose consistency `crypto/rsa` does not check. The errors of `encoding/pem` and
    `crypto/x509` are dropped, so no refusal holds a byte of the input.
 
 3. **An RSA key is bounded, wherever it comes from and whichever half it is**: a modulus that is an odd

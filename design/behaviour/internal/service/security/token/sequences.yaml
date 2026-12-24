@@ -4425,6 +4425,8 @@ sequences:
         kind: actor
       - id: bindRSAPrivate
         kind: self
+      - id: bytes
+        kind: stdlib
       - id: pem
         kind: stdlib
       - id: parseRSAPrivate
@@ -4432,8 +4434,15 @@ sequences:
       - id: bindRSAPublic
         kind: internal
     steps:
+      - bind: text
+        eval: bytes.TrimSpace(key.Reveal())
+        to: bytes
+      - opt:
+          do:
+            - return: rs256Signing{}, keyUnsuitable("RS256 signing needs one PEM private key and nothing before it")
+          when: "!bytes.HasPrefix(text, []byte(pemBegin)) || bytes.Count(text, []byte(pemBegin)) != 1"
       - bind: block, rest
-        eval: pem.Decode(key.Reveal())
+        eval: pem.Decode(text)
         to: pem
       - opt:
           do:
@@ -4450,6 +4459,10 @@ sequences:
           do:
             - return: "rs256Signing{}, keyUnsuitable(\"the PEM block is not an unencrypted PKCS #1 or PKCS #8 RSA private key\")"
           when: "!ok"
+      - opt:
+          do:
+            - return: rs256Signing{}, keyUnsuitable("the RSA private key does not have exactly two primes")
+          when: len(private.Primes) != rsaPrimes
       - opt:
           do:
             - return: rs256Signing{}, berr

@@ -53,7 +53,7 @@ exactly as trustworthy as the key itself.
 | `jws_issuer.go` / `jws_verifier.go` | the JWS issuer and single-key verifier |
 | `jwt.go` | the eight JWT constructors: four issuer/verifier pairs |
 | `keys.go` + `hs256_binding.go` / `es256.go` / `ed25519.go` / `rs256.go` | the algorithm-bound key contracts and their implementations (each curve's signing and verifying halves share one file) |
-| `rsa_private.go` | `bindRSAPrivate` — the RS256 signing key from one unencrypted PEM block, PKCS #1 or PKCS #8; stdlib errors dropped, never wrapped (ADR 0269) |
+| `rsa_private.go` | `bindRSAPrivate` — the RS256 signing key from a text holding one unencrypted PEM block and nothing else, PKCS #1 or PKCS #8, of two primes; stdlib errors dropped, never wrapped (ADR 0269) |
 | `paseto.go` / `paseto_issuer.go` / `paseto_verifier.go` | PASETO v4.public |
 | `jwkbridge.go` | `NewVerifierFromJWK`, `NewSetVerifier`, `setVerifier`, `indexByKid` (the set is bound ONCE, at construction — see §Cost) + `selectable` (a set no token could verify against is refused `POLICY_MISCONFIGURED`) |
 | `bound_key_value.go` | `boundKeyValue` — one JWK Set member with its verifying binding already derived, and whether that derivation succeeded |

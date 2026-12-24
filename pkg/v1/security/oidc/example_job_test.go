@@ -3,8 +3,10 @@ package oidc_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/kitsunium/sdk/pkg/v1/security/oidc"
@@ -15,20 +17,21 @@ import (
 // claim is one of the issuer's own claims and the value it must have.
 type claim struct{ name, value string }
 
-// jobGate lets the jobs of one project in, on one ref, by the token the CI
-// gives a job.
+// jobGate lets in the jobs whose token, given by the CI, carries every required
+// claim.
 type jobGate struct {
-	issuer *oidc.Provider
-	// project is compared by its numeric identifier: a name can be given up and
-	// taken by somebody else.
-	project claim
-	// ref is compared fully qualified: a short name may be a branch's or a tag's.
-	ref claim
+	issuer   *oidc.Provider
+	required []claim
 }
 
 // newJobGate reads the issuer's metadata. audience is what the job asks its
-// token for, and names this server alone.
-func newJobGate(ctx context.Context, issuer, audience string, project, ref claim) (*jobGate, error) {
+// token for, and names this server alone. required is what the job must be: at
+// least the project, the ref and the event that started it.
+func newJobGate(ctx context.Context, issuer, audience string, required ...claim) (*jobGate, error) {
+	//: every job of every project has a valid token.
+	if len(required) == 0 {
+		return nil, errors.New("a gate that requires no claim is open")
+	}
 	provider, err := oidc.Discover(ctx, oidc.Config{
 		Issuer: issuer, ClientID: audience,
 		AllowMissingNonce: true, // no sign-in asked for this token
@@ -36,7 +39,7 @@ func newJobGate(ctx context.Context, issuer, audience string, project, ref claim
 	if err != nil {
 		return nil, err
 	}
-	return &jobGate{issuer: provider, project: project, ref: ref}, nil
+	return &jobGate{issuer: provider, required: slices.Clone(required)}, nil
 }
 
 // holds reports whether the token carries c. An absent claim is a refusal, even
@@ -56,7 +59,8 @@ func text(claims token.Claims, name string) string {
 	return value
 }
 
-// admit runs next for a job of the project, on the ref, and for nobody else.
+// admit runs next for a job that carries every required claim, and for nobody
+// else.
 func (g *jobGate) admit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		presented, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -66,29 +70,32 @@ func (g *jobGate) admit(next http.Handler) http.Handler {
 			return
 		}
 		//: a valid token says which job is asking; every project has some.
-		if !g.project.holds(claims) || !g.ref.holds(claims) {
-			http.Error(w, "this job may not deploy", http.StatusForbidden)
-			return
+		for _, required := range g.required {
+			if !required.holds(claims) {
+				http.Error(w, "this job may not deploy", http.StatusForbidden)
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-// Verifying the token of a CI job, with no sign-in. The two issuers name their
-// claims differently: GitHub's "ref" is fully qualified, and GitLab's is a short
-// name that a tag can share with a branch, so there the claim is "ref_path".
+// Verifying the token of a CI job, with no sign-in. Three claims decide: the
+// project, by its number; the ref, fully qualified, which is "ref" at GitHub and
+// "ref_path" at GitLab; and the event, because a push is not the only thing that
+// starts a job on the main branch.
 func ExampleProvider_VerifyIDToken() {
 	const audience = "https://deploy.example.com" // what the job asks its token for
 	gitHub := func(ctx context.Context) (*jobGate, error) {
 		return newJobGate(ctx, "https://token.actions.githubusercontent.com", audience,
-			claim{"repository_id", "123456"}, claim{"ref", "refs/heads/main"})
+			claim{"repository_id", "123456"}, claim{"ref", "refs/heads/main"}, claim{"event_name", "push"})
 	}
 	gitLab := func(ctx context.Context) (*jobGate, error) {
 		return newJobGate(ctx, "https://gitlab.com", audience,
-			claim{"project_id", "42"}, claim{"ref_path", "refs/heads/main"})
+			claim{"project_id", "42"}, claim{"ref_path", "refs/heads/main"}, claim{"pipeline_source", "push"})
 	}
 	_, _ = gitHub, gitLab // called once, at start: they read the issuer's metadata
 
-	fmt.Println("POST /deploy, for one project and one ref")
-	// Output: POST /deploy, for one project and one ref
+	fmt.Println("POST /deploy, for one project, one ref and one event")
+	// Output: POST /deploy, for one project, one ref and one event
 }

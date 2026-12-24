@@ -8,10 +8,12 @@ import (
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
+	"encoding/asn1"
 	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
 	"strings"
 	"testing"
 	"time"
@@ -103,6 +105,25 @@ func TestRS256IssuerSignsWhatCryptoRSAVerifies(t *testing.T) {
 	}
 }
 
+// smallPrimes is a PKCS #1 key whose modulus and exponents are key's and whose
+// three primes are not its factors.
+func smallPrimes(t *testing.T, key *rsa.PrivateKey) string {
+	t.Helper()
+	type prime struct{ Prime, Exp, Coeff *big.Int }
+	one := big.NewInt(1)
+	der, err := asn1.Marshal(struct {
+		Version              int
+		N                    *big.Int
+		E                    int
+		D, P, Q, Dp, Dq, Inv *big.Int
+		More                 []prime
+	}{1, key.N, key.E, key.D, big.NewInt(5), big.NewInt(7), one, one, one, []prime{{big.NewInt(11), one, one}}})
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	return pemOf("RSA PRIVATE KEY", der)
+}
+
 // TestRS256IssuerRefusesAnUnsuitableKey covers every text that is not one
 // unencrypted RSA private key within the bounds, and that no refusal quotes it.
 func TestRS256IssuerRefusesAnUnsuitableKey(t *testing.T) {
@@ -122,6 +143,11 @@ func TestRS256IssuerRefusesAnUnsuitableKey(t *testing.T) {
 		t.Fatalf("MarshalPKIXPublicKey: %v", err)
 	}
 	der := x509.MarshalPKCS1PrivateKey(key)
+	many, err := rsa.GenerateMultiPrimeKey(rand.Reader, 3, 2048)
+	if err != nil {
+		t.Fatalf("GenerateMultiPrimeKey: %v", err)
+	}
+	other := pkcs1Of(rsaKeys()[1])
 	damaged := append([]byte(nil), der...)
 	damaged[len(damaged)/2] ^= 1
 	for name, text := range map[string]string{
@@ -137,10 +163,17 @@ func TestRS256IssuerRefusesAnUnsuitableKey(t *testing.T) {
 			Type: "RSA PRIVATE KEY", Bytes: der,
 			Headers: map[string]string{"Proc-Type": "4,ENCRYPTED", "DEK-Info": "AES-256-CBC,00"},
 		})),
-		"a damaged key":   pemOf("RSA PRIVATE KEY", damaged),
-		"a truncated key": pemOf("RSA PRIVATE KEY", der[:len(der)-9]),
-		"two keys":        pkcs1Of(key) + pkcs1Of(rsaKeys()[1]),
-		"trailing text":   pkcs1Of(key) + "planted",
+		"a damaged key":                       pemOf("RSA PRIVATE KEY", damaged),
+		"a truncated key":                     pemOf("RSA PRIVATE KEY", der[:len(der)-9]),
+		"two keys":                            pkcs1Of(key) + pkcs1Of(rsaKeys()[1]),
+		"trailing text":                       pkcs1Of(key) + "planted",
+		"leading text":                        "planted\n" + pkcs1Of(key),
+		"a truncated key, then another":       other[:len(other)/2] + "\n" + pkcs1Of(key),
+		"a damaged key, then another":         strings.Replace(other, "MII", "M!I", 1) + pkcs1Of(key),
+		"a damaged label, then a key":         strings.Replace(other, "-----BEGIN ", "----BEGIN ", 1) + pkcs1Of(key),
+		"three primes":                        pkcs1Of(many),
+		"three primes in PKCS #8":             pkcs8Of(t, many),
+		"small primes and a 2048-bit modulus": smallPrimes(t, key),
 	} {
 		issuer, err := svctoken.NewRS256Issuer(secret.FromString(text), svctoken.IssuerConfig{Lifetime: time.Minute})
 		if !errs.HasCode(err, coretoken.CodeKeyUnsuitable) || issuer != nil {

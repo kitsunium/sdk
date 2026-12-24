@@ -60,7 +60,7 @@ func NewEdDSAIssuer(priv ed25519.PrivateKey, cfg IssuerConfig) (issuer coretoken
 // parties that can choose, reach for [NewEdDSAIssuer] or [NewES256Issuer].
 //
 // The key is a secret.Value because an *rsa.PrivateKey prints its own private
-// exponent. It must be unencrypted, alone in the text, and within the bounds of
+// exponent. It must be unencrypted, alone in the text, of two primes, and within the bounds of
 // [NewRS256Verifier]; anything else is refused with KeyUnsuitable, which quotes
 // nothing of it.
 func NewRS256Issuer(key secret.Value, cfg IssuerConfig) (issuer coretoken.Issuer, err error) {

@@ -1025,22 +1025,23 @@ packages:
 
       Pick an audience no other server uses, or it can replay the token here. A
       verified token proves which job is asking and nothing more: anybody can run a
-      job on these issuers, so an application that does not compare the repository,
-      the ref or the workflow lets everybody in. Compare numeric identifiers rather
-      than names, which can be given up and taken again.
+      job on these issuers, so an application that compares nothing else lets
+      everybody in. Compare three claims, by equality, and refuse a token that lacks
+      one: the project, the ref and the event. A project and a branch are not enough:
+      other events than a push start jobs that carry the main branch as their ref,
+      some of them at the request of people who may not push to it.
 
       The two issuers name their claims differently:
 
-        - GitHub: "repository_id" and "ref", which is fully qualified, such as
-          refs/heads/main.
-        - GitLab: "project_id" and "ref_path". Its "ref" is the short name alone, so a
-          tag called main reads like the branch, and whoever may create a tag would
-          pass for whoever may push to the branch.
+        - GitHub: "repository_id", "ref", which is fully qualified, such as
+          refs/heads/main, and "event_name", such as push.
+        - GitLab: "project_id", "ref_path" and "pipeline_source", such as push. Its
+          "ref" is the short name alone, which a tag can share with a branch.
 
-      In a GitLab merge request pipeline "project_id" and "ref_path" are those of the
-      SOURCE project and branch. "job_project_id" (GitLab 18.4) is the project that
-      runs the job: compare it as well if it matters, never in the place of
-      "project_id", or a fork whose branch is called main passes.
+      Compare numeric identifiers rather than names, which can be given up and taken
+      again. In a GitLab merge request pipeline "ref_path" is the source branch's,
+      and the project "project_id" names, the source or the target, depends on the
+      GitLab version: only the event tells such a pipeline from a push.
 
       The subject of such a token may be longer than the 255 characters a sign-in's
       is held to: GitLab writes the project's path and the ref in it.

@@ -91,7 +91,9 @@ is each consumer forgetting a different one (kitsunium/sdk#865).
     stored, and not that of a token verified with no nonce, which GitLab builds
     from a project path and a ref. The token's own size, 64 KiB, bounds that one.
     Which claims a job must have is documentation and an example, not a setting:
-    GitLab's `ref` does not tell a tag from a branch, and `ref_path` does.
+    GitLab's `ref` does not tell a tag from a branch, and `ref_path` does. The
+    example requires the project, the ref and the event, each by equality: a
+    project and a branch do not say that somebody pushed to it.
 
 11. **Nothing secret is printable.** Tokens, the client secret and the verifier are
     `secret.Value`. An error names a field or a rule. A provider's error code is

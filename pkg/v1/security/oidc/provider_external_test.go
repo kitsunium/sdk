@@ -182,7 +182,8 @@ func newGitHubActions(tb testing.TB) *gitHubActions {
 	return fake
 }
 
-// jobToken mints the token of a job on the default branch, with changes.
+// jobToken mints the token of a job on the default branch, with changes; a nil
+// one removes the claim.
 func (g *gitHubActions) jobToken(audience string, changes map[string]any) string {
 	now := time.Now()
 	claims := map[string]any{
@@ -194,6 +195,7 @@ func (g *gitHubActions) jobToken(audience string, changes map[string]any) string
 		"workflow_ref": "octo/app/.github/workflows/deploy.yml@refs/heads/main",
 	}
 	maps.Copy(claims, changes)
+	maps.DeleteFunc(claims, func(_ string, value any) bool { return value == nil })
 	return mintIDToken(g.tb, claims)
 }
 
@@ -207,6 +209,7 @@ func (g *gitLab) jobToken(audience string, changes map[string]any) string {
 		"iat": now.Unix(), "nbf": now.Add(-5 * time.Second).Unix(), "exp": now.Add(time.Hour).Unix(),
 		"project_id": "42", "job_project_id": "42", "project_path": "group/app",
 		"ref": "main", "ref_type": "branch", "ref_path": "refs/heads/main", "ref_protected": "true",
+		"pipeline_source": "push",
 	}
 	maps.Copy(claims, changes)
 	maps.DeleteFunc(claims, func(_ string, value any) bool { return value == nil })

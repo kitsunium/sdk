@@ -15,6 +15,11 @@ const (
 	pemPKCS1 string = "RSA PRIVATE KEY"
 	// pemPKCS8 is the PEM label of an unencrypted PKCS #8 key (RFC 7468 §10).
 	pemPKCS8 string = "PRIVATE KEY"
+	// pemBegin opens a PEM block (RFC 7468 §2).
+	pemBegin string = "-----BEGIN "
+	// rsaPrimes is how many primes a key has: crypto/rsa checks the consistency
+	// of a key of two, and does not check one of more.
+	rsaPrimes int = 2
 )
 
 // bindRSAPrivate reads a PEM private key and returns the RS256 signing binding.
@@ -24,13 +29,20 @@ const (
 // of encoding/pem and crypto/x509 are dropped, not wrapped, so no byte of the
 // input reaches one of this package's.
 func bindRSAPrivate(key secret.Value) (binding rs256Signing, err error) {
-	block, rest := pem.Decode(key.Reveal())
-	//: a path, a base64 body with no label, an empty secret.
+	text := bytes.TrimSpace(key.Reveal())
+	//: encoding/pem skips what it cannot read, so the block it returns may not be
+	//: the first: the text opens one block, at its very beginning.
+	if !bytes.HasPrefix(text, []byte(pemBegin)) || bytes.Count(text, []byte(pemBegin)) != 1 {
+		//: refuse at construction.
+		return rs256Signing{}, keyUnsuitable("RS256 signing needs one PEM private key and nothing before it")
+	}
+	block, rest := pem.Decode(text)
+	//: a truncated or damaged body.
 	if block == nil {
 		//: refuse at construction.
 		return rs256Signing{}, keyUnsuitable("RS256 signing needs a PEM private key")
 	}
-	//: which of two keys was meant is not guessed.
+	//: a key file holds the key alone.
 	if len(bytes.TrimSpace(rest)) != 0 {
 		//: refuse at construction.
 		return rs256Signing{}, keyUnsuitable("the PEM text holds something after the private key")
@@ -40,6 +52,11 @@ func bindRSAPrivate(key secret.Value) (binding rs256Signing, err error) {
 	if !ok {
 		//: refuse at construction.
 		return rs256Signing{}, keyUnsuitable("the PEM block is not an unencrypted PKCS #1 or PKCS #8 RSA private key")
+	}
+	//: nobody would have checked that its numbers are one key.
+	if len(private.Primes) != rsaPrimes {
+		//: refuse at construction.
+		return rs256Signing{}, keyUnsuitable("the RSA private key does not have exactly two primes")
 	}
 	//: the bounds a verifier holds the public half to: a key it would refuse
 	//: must not sign.
@@ -52,7 +69,8 @@ func bindRSAPrivate(key secret.Value) (binding rs256Signing, err error) {
 }
 
 // parseRSAPrivate reads the DER of a labelled block. crypto/x509 checks that the
-// primes, the exponents and the modulus are one key.
+// primes, the exponents and the modulus are one key when there are two primes;
+// the caller refuses any other number of them.
 func parseRSAPrivate(block *pem.Block) (key *rsa.PrivateKey, ok bool) {
 	//: RFC 1421 headers announce an encrypted body, whatever the label says.
 	if len(block.Headers) != 0 {
