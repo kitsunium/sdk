@@ -116,6 +116,15 @@ no environment variable and no cache file can extend it. Past the cap the tail i
 dropped and a line is logged. An **empty** list refuses every document with
 `ErrRosterUnsigned`; it is not a way to switch the signature check off.
 
+## Handing the roster to another process
+
+`Service.LastVerifiedBundle` returns a copy of the signed bytes this `Service`
+last accepted, and `false` before the first. It does not depend on the cache
+file, which a read-only directory or a guard held elsewhere leaves absent or
+stale. It is filled when the roster is accepted, so also by one that refuses this
+machine; a document that was refused never reaches it. The receiver runs its own
+`Verify`: the bytes are evidence, not a grant (ADR 0268).
+
 ## The distinction that matters most
 
 `CodeRosterUnreachable` is **not** a refusal. It says "no origin answered and
