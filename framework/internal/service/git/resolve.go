@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,6 +15,14 @@ import (
 // remote-tracking ref and cannot be steered onto a refs/origin/HEAD a
 // repository planted higher in its search order.
 const originHEAD string = "refs/remotes/origin/HEAD"
+
+// asciiDEL is the one control byte above the space, which a reference name may
+// not hold any more than it may hold the bytes below it.
+const asciiDEL byte = 0x7f
+
+// refSyntaxBytes are the printable bytes git-check-ref-format forbids in a
+// reference name, which revision syntax gives a meaning of its own.
+const refSyntaxBytes string = "~^:?*[\\"
 
 // separator is the OS path separator as a string, for the prefix and suffix
 // tests that rewrite one spelling of the repository root into the other.
@@ -57,6 +66,13 @@ func fullFallback(reason string) coregit.ResolutionValue {
 // returned an empty set for the second would make a review pass on a branch it
 // never looked at.
 func Resolve(ctx context.Context, cfg Config) coregit.ResolutionValue {
+	//: A named reference that is not a name is refused first, before any git
+	//: invocation and whatever the repository turns out to be, so the caller is
+	//: told its value was wrong rather than that the repository was unusable.
+	if cfg.BaseRef != "" && !isRefName(cfg.BaseRef) {
+		//: Degrade loudly, quoting the value as given.
+		return fullFallback(refusedBaseRef(cfg.BaseRef))
+	}
 	root, spelled, ok := repoTopLevel(ctx, cfg.Root)
 	//: No repository → everything in scope (the documented fallback).
 	if !ok {
@@ -74,17 +90,24 @@ func Resolve(ctx context.Context, cfg Config) coregit.ResolutionValue {
 		//: Degrade loudly rather than trust truncated history.
 		return fullFallback("shallow clone — everything in scope")
 	}
-	baseRef, ok := resolveBaseRef(ctx, root)
-	//: No default branch → cannot define "changed vs main".
-	if !ok {
+	baseRef, reason := chooseBaseRef(ctx, root, cfg.BaseRef)
+	//: No usable reference → cannot define "changed vs" anything.
+	if reason != "" {
 		//: Degrade loudly: everything is in scope.
-		return fullFallback("default branch unresolved — everything in scope")
+		return fullFallback(reason)
+	}
+	//: The resolution reports the reference as the caller spelled it, while git
+	//: is handed the full name chooseBaseRef settled on.
+	reported := baseRef
+	//: A named reference keeps its own spelling in the answer.
+	if cfg.BaseRef != "" {
+		reported = cfg.BaseRef
 	}
 	baseSHA, ok := mergeBase(ctx, root, baseRef)
 	//: Unrelated histories / unborn branch → no comparison point.
 	if !ok {
 		//: Degrade loudly: everything is in scope.
-		return fullFallback("no merge-base with " + baseRef + " — everything in scope")
+		return fullFallback("no merge-base with " + reported + " — everything in scope")
 	}
 	headSHA, err := runGitOutput(ctx, root, "rev-parse", "HEAD")
 	//: An unresolved HEAD (empty repo) → everything in scope.
@@ -105,7 +128,7 @@ func Resolve(ctx context.Context, cfg Config) coregit.ResolutionValue {
 	//: Successful resolution — the set is trustworthy.
 	return coregit.ResolutionValue{
 		Set:     set,
-		BaseRef: baseRef,
+		BaseRef: reported,
 		BaseSHA: baseSHA,
 		HeadSHA: headSHA,
 	}
@@ -248,6 +271,115 @@ func shallowState(ctx context.Context, root string) (shallow, known bool) {
 		//: Unknown: Resolve degrades.
 		return false, false
 	}
+}
+
+// chooseBaseRef returns the reference the branch is compared with, or the
+// reason none could be used. An empty request keeps the resolver's default; a
+// named one is the only candidate, so it never falls back to the default. A
+// named reference is returned as the full name it resolved to; Resolve has
+// already refused one that is not a name.
+func chooseBaseRef(ctx context.Context, root, requested string) (ref, reason string) {
+	//: No request: today's behaviour, byte for byte.
+	if requested == "" {
+		//: The default branch, or the reason there is none.
+		if def, ok := resolveBaseRef(ctx, root); ok {
+			//: A verified default-branch ref.
+			return def, ""
+		}
+		//: Nothing to compare against.
+		return "", "default branch unresolved — everything in scope"
+	}
+	//: A name is looked up in git's namespaces in a fixed order, not through
+	//: rev-parse's own: there a tag outranks a branch, so a tag named develop
+	//: on HEAD would silently make the set empty.
+	for _, full := range namedRefCandidates(requested) {
+		//: show-ref --verify wants EXACTLY this ref: rev-parse would expand the
+		//: name again and find refs/tags/<full> for a full name, so a tag spelled
+		//: refs/heads/origin/develop would answer for a remote-tracking branch.
+		present, err := gitProbeStatus(ctx, root, "show-ref", "--verify", "--quiet", full)
+		//: Only exit status 1 is an absence. Any other failure — a ref naming a
+		//: missing object, a damaged repository, a cancelled context — leaves the
+		//: namespace undecided, and a lower one must not answer in its place.
+		if err != nil {
+			//: Stop: everything in scope, naming what was asked for.
+			return "", fmt.Sprintf("base ref %q unreadable — everything in scope", requested)
+		}
+		//: Absent here: the next namespace.
+		if !present {
+			continue
+		}
+		//: ^{commit} makes a tag of a blob or a tree fail: only a commit can be
+		//: a merge-base. The name was found, so a failure here ends the search
+		//: as well: a lower namespace holding the same name is not what the
+		//: caller meant.
+		isCommit, err := gitProbeStatus(ctx, root, "rev-parse", "--verify", "--quiet", full+"^{commit}")
+		//: Found but unusable, whatever the reason.
+		if err != nil || !isCommit {
+			//: Stop: everything in scope, naming what was asked for.
+			return "", fmt.Sprintf("base ref %q is not a readable commit — everything in scope", requested)
+		}
+		//: The first namespace that holds the name; the full name is what git gets.
+		return full, ""
+	}
+	//: Named, so the caller sees which reference was missing; never main.
+	return "", fmt.Sprintf("base ref %q unresolved — everything in scope", requested)
+}
+
+// refusedBaseRef is the reason Resolve gives for a BaseRef that is not a
+// reference name. %q keeps a control byte out of the log.
+func refusedBaseRef(requested string) string {
+	//: The one wording both the early check and the tests rely on.
+	return fmt.Sprintf("base ref %q refused: not a reference name — everything in scope", requested)
+}
+
+// namedRefCandidates lists the full reference names a caller's name can mean,
+// in the order they are tried: a local branch, a remote-tracking branch, a tag.
+// A name that already begins with refs/ is taken as fully spelled.
+func namedRefCandidates(name string) []string {
+	//: Already a full name: nothing to prefix.
+	if strings.HasPrefix(name, "refs/") {
+		//: The caller chose the namespace.
+		return []string{name}
+	}
+	//: Branches before tags, as a caller who writes "develop" means the branch.
+	return []string{"refs/heads/" + name, "refs/remotes/" + name, "refs/tags/" + name}
+}
+
+// isRefName reports whether s can be handed to git as a reference NAME, and not
+// as a revision expression or an option.
+//
+// It refuses what git would read as something else: a leading '-' is an option;
+// a space, a control byte or DEL cannot occur in a reference name at all, and
+// can split a value into arguments; and the characters git-check-ref-format
+// forbids — '~', '^', ':', '?', '*', '[', '\\', "..", "@{" and a lone '@' —
+// are exactly the ones that turn a name into an expression (HEAD~0,
+// HEAD^{commit}, a range, a path in a tree), which resolves to a commit without
+// being a branch and so would pass the existence probe. It does not judge
+// whether the reference exists; that is git's answer to give.
+func isRefName(s string) bool {
+	//: An option in disguise, nothing at all, or revision syntax.
+	if s == "" || s[0] == '-' || isRevisionSyntax(s) {
+		//: Not a reference.
+		return false
+	}
+	//: Byte loop: every forbidden byte is ASCII, and UTF-8 never reuses one.
+	for i := range len(s) {
+		//: Space, control bytes and DEL cannot be part of a reference name.
+		if s[i] <= ' ' || s[i] == asciiDEL || strings.IndexByte(refSyntaxBytes, s[i]) >= 0 {
+			//: Not a reference.
+			return false
+		}
+	}
+	//: A plausible name; git decides whether it exists.
+	return true
+}
+
+// isRevisionSyntax reports the multi-byte spellings of a revision expression
+// that no single forbidden byte catches: the lone "@" (HEAD), a range ("..")
+// and a reflog selector ("@{").
+func isRevisionSyntax(s string) bool {
+	//: Each of the three is meaningful to rev-parse and illegal in a name.
+	return s == "@" || strings.Contains(s, "..") || strings.Contains(s, "@{")
 }
 
 // resolveBaseRef resolves the default-branch ref, preferring the symbolic
