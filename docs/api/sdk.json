@@ -5800,6 +5800,18 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.Floor",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/framework/entitlement",
+      "name": "Floor",
+      "spelled": "coreent.FloorValue",
+      "canonical": "github.com/kitsunium/sdk/framework/internal/core/entitlement.FloorValue",
+      "owner": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.FloorValue",
+      "doc": "Floor is one raise of the version floor in a roster: the version, and when it became\nthe minimum. [UpdateRequiredError].Since is read from these (ADR 0277).\n",
+      "file": "framework/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/entitlement.Getter",
       "kind": "alias",
       "package": "github.com/kitsunium/sdk/framework/entitlement",
@@ -19445,6 +19457,31 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.FloorValue",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "FloorValue",
+      "spelled": "struct{Version string \"json:\\\"v\\\"\"; At time.Time \"json:\\\"at,omitzero\\\"\"}",
+      "canonical": "struct{Version string \"json:\\\"v\\\"\"; At time.Time \"json:\\\"at,omitzero\\\"\"}",
+      "fields": [
+        {
+          "name": "Version",
+          "type": "string",
+          "tag": "json:\"v\"",
+          "doc": "Version is the minimum it set, spelled as RequiredVersion.\n"
+        },
+        {
+          "name": "At",
+          "type": "time.Time",
+          "tag": "json:\"at,omitzero\"",
+          "doc": "At is when it became the minimum. The zero value means the vendor gave no date,\nso a caller has none to count a delay from.\n"
+        }
+      ],
+      "doc": "FloorValue is one raise of the version floor. A roster keeps several, because each\nbuild is late since the first one above it and not since the last.\n",
+      "file": "framework/internal/core/entitlement/roster.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.GitLabHost",
       "kind": "func",
       "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
@@ -19671,8 +19708,8 @@
       "kind": "type",
       "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
       "name": "RosterValue",
-      "spelled": "struct{IssuedAt time.Time \"json:\\\"iat\\\"\"; ExpiresAt time.Time \"json:\\\"exp\\\"\"; Subjects map[string]SubjectValue \"json:\\\"subjects\\\"\"; RequiredVersion string \"json:\\\"minv,omitempty\\\"\"; CIAccounts map[string]CIEntitlementValue \"json:\\\"ci,omitempty\\\"\"; CIRelaxed bool \"json:\\\"cilax,omitempty\\\"\"; GitLabIssuers []string \"json:\\\"gitlab_issuers,omitempty\\\"\"}",
-      "canonical": "struct{IssuedAt time.Time \"json:\\\"iat\\\"\"; ExpiresAt time.Time \"json:\\\"exp\\\"\"; Subjects map[string]github.com/kitsunium/sdk/framework/internal/core/entitlement.SubjectValue \"json:\\\"subjects\\\"\"; RequiredVersion string \"json:\\\"minv,omitempty\\\"\"; CIAccounts map[string]github.com/kitsunium/sdk/framework/internal/core/entitlement.CIEntitlementValue \"json:\\\"ci,omitempty\\\"\"; CIRelaxed bool \"json:\\\"cilax,omitempty\\\"\"; GitLabIssuers []string \"json:\\\"gitlab_issuers,omitempty\\\"\"}",
+      "spelled": "struct{IssuedAt time.Time \"json:\\\"iat\\\"\"; ExpiresAt time.Time \"json:\\\"exp\\\"\"; Subjects map[string]SubjectValue \"json:\\\"subjects\\\"\"; RequiredVersion string \"json:\\\"minv,omitempty\\\"\"; Floors []FloorValue \"json:\\\"minvs,omitempty\\\"\"; CIAccounts map[string]CIEntitlementValue \"json:\\\"ci,omitempty\\\"\"; CIRelaxed bool \"json:\\\"cilax,omitempty\\\"\"; GitLabIssuers []string \"json:\\\"gitlab_issuers,omitempty\\\"\"}",
+      "canonical": "struct{IssuedAt time.Time \"json:\\\"iat\\\"\"; ExpiresAt time.Time \"json:\\\"exp\\\"\"; Subjects map[string]github.com/kitsunium/sdk/framework/internal/core/entitlement.SubjectValue \"json:\\\"subjects\\\"\"; RequiredVersion string \"json:\\\"minv,omitempty\\\"\"; Floors []github.com/kitsunium/sdk/framework/internal/core/entitlement.FloorValue \"json:\\\"minvs,omitempty\\\"\"; CIAccounts map[string]github.com/kitsunium/sdk/framework/internal/core/entitlement.CIEntitlementValue \"json:\\\"ci,omitempty\\\"\"; CIRelaxed bool \"json:\\\"cilax,omitempty\\\"\"; GitLabIssuers []string \"json:\\\"gitlab_issuers,omitempty\\\"\"}",
       "fields": [
         {
           "name": "IssuedAt",
@@ -19697,6 +19734,12 @@
           "type": "string",
           "tag": "json:\"minv,omitempty\"",
           "doc": "RequiredVersion is the lowest binary version allowed to run, as a\nSemVer tag (\"v1.5.14\"). Empty means no floor, which is how a roster\npublished before this field existed behaves — absence must not lock\nout every client that predates it.\n\nIt lives HERE, in the signed roster, rather than being read from a\nrelease API, and that placement is the whole design. The roster is\nalready fetched on every cold start and already authenticated against\nthe compiled-in anchor, so a mandatory update inherits both properties\nfor free: it cannot be skipped by staying offline (the fetch is\nmandatory), and it cannot be forged by redirecting the endpoint (the\nsignature is checked first). A version read from an unauthenticated\nAPI would be defeated by one line in /etc/hosts.\n"
+        },
+        {
+          "name": "Floors",
+          "type": "[]FloorValue",
+          "tag": "json:\"minvs,omitempty\"",
+          "doc": "Floors records the recent raises of RequiredVersion, so that a refusal can say\nsince when a build is below it. It refuses nobody: RequiredVersion alone does.\n\nThe publisher may drop old raises, as long as it keeps the newest one that is\nolder than the longest delay any reader gives. Absent, no date is known.\n"
         },
         {
           "name": "CIAccounts",
@@ -21772,8 +21815,8 @@
       "kind": "type",
       "package": "github.com/kitsunium/sdk/framework/internal/service/entitlement",
       "name": "UpdateRequiredError",
-      "spelled": "struct{Current string; Required string; Grant *coreent.GrantValue; GrantErr error}",
-      "canonical": "struct{Current string; Required string; Grant *github.com/kitsunium/sdk/framework/internal/core/entitlement.GrantValue; GrantErr error}",
+      "spelled": "struct{Current string; Required string; Grant *coreent.GrantValue; GrantErr error; Since time.Time}",
+      "canonical": "struct{Current string; Required string; Grant *github.com/kitsunium/sdk/framework/internal/core/entitlement.GrantValue; GrantErr error; Since time.Time}",
       "fields": [
         {
           "name": "Current",
@@ -21794,6 +21837,11 @@
           "name": "GrantErr",
           "type": "error",
           "doc": "GrantErr is why Grant is nil, and nil when Grant is set. It is a field and\nnot part of the Unwrap chain, so errors.Is answers ErrUpdateRequired on\nthis refusal and never, say, ErrRevoked. Both fields are nil on a refusal\nUpdateRefusal built, since no roster was read for it.\n"
+        },
+        {
+          "name": "Since",
+          "type": "time.Time",
+          "doc": "Since is when the roster first asked for more than Current: the earliest date\namong the recorded raises above it. The zero value means unknown: no raise above\nit is recorded, or one of them has no date.\n\nIt lifts nothing. A caller that leaves its users some days counts them from here,\nand judges a date in the future, which is reported as it was signed.\n"
         }
       ],
       "doc": "UpdateRequiredError is the refusal raised when a binary sits below the\nroster's floor. It carries both versions as FIELDS, not just in its\nmessage, because the caller has to act on the floor and not merely print\nit: after upgrading it must check that the newly installed build actually\nclears the bar.\n\nWithout that, a floor the published release cannot satisfy — a roster\nasking for v9.9.9 while the mirror still serves v1.5.10 — makes the gate\nupgrade to no effect, re-execute, refuse again, and loop forever. That is\nnot hypothetical: it is what the end-to-end test did before this type\nexisted.\n",

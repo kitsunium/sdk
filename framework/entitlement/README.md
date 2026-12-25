@@ -91,6 +91,7 @@ No clock skew is added to the bound. The two-minute allowance exists to ADMIT a 
 - [type Endpoint](<#Endpoint>)
   - [func \(\*Endpoint\) Validate\(\) error](<#Endpoint.Validate>)
 - [type EndpointFetch](<#EndpointFetch>)
+- [type Floor](<#Floor>)
 - [type Getter](<#Getter>)
   - [func \(Getter\) Get\(url string\) \(\*http.Response, error\)](<#Getter.Get>)
 - [type Grant](<#Grant>)
@@ -804,6 +805,27 @@ EndpointFetch is an alias of `github.com/kitsunium/sdk/framework/internal/servic
 type EndpointFetch func(method string, url string, body []byte) (resp *http.Response, err error)
 ```
 
+<a name="Floor"></a>
+## type [Floor](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
+
+Floor is one raise of the version floor in a roster: the version, and when it became the minimum. [UpdateRequiredError](#UpdateRequiredError).Since is read from these (ADR 0277).
+
+```go
+type Floor = coreent.FloorValue
+```
+
+Floor is an alias of `github.com/kitsunium/sdk/framework/internal/core/entitlement.FloorValue`, declared as:
+
+```go
+type Floor struct {
+	// Version is the minimum it set, spelled as RequiredVersion.
+	Version string    `json:"v"`
+	// At is when it became the minimum. The zero value means the vendor gave no date,
+	// so a caller has none to count a delay from.
+	At      time.Time `json:"at,omitzero"`
+}
+```
+
 <a name="Getter"></a>
 ## type [Getter](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
 
@@ -1248,6 +1270,12 @@ type Roster struct {
 	// signature is checked first). A version read from an unauthenticated
 	// API would be defeated by one line in /etc/hosts.
 	RequiredVersion string                        `json:"minv,omitempty"`
+	// Floors records the recent raises of RequiredVersion, so that a refusal can say
+	// since when a build is below it. It refuses nobody: RequiredVersion alone does.
+	//
+	// The publisher may drop old raises, as long as it keeps the newest one that is
+	// older than the longest delay any reader gives. Absent, no date is known.
+	Floors          []FloorValue                  `json:"minvs,omitempty"`
 	// CIAccounts maps a CI account's key to what the roster grants its runs. A
 	// run proven to be that account's may be authorised without spending one of
 	// the licence's device seats.
@@ -1593,6 +1621,13 @@ type UpdateRequiredError struct {
 	// this refusal and never, say, ErrRevoked. Both fields are nil on a refusal
 	// UpdateRefusal built, since no roster was read for it.
 	GrantErr error
+	// Since is when the roster first asked for more than Current: the earliest date
+	// among the recorded raises above it. The zero value means unknown: no raise above
+	// it is recorded, or one of them has no date.
+	//
+	// It lifts nothing. A caller that leaves its users some days counts them from here,
+	// and judges a date in the future, which is reported as it was signed.
+	Since    time.Time
 }
 ```
 

@@ -3,6 +3,7 @@ package entitlement
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	coreent "github.com/kitsunium/sdk/framework/internal/core/entitlement"
 	"github.com/kitsunium/sdk/pkg/v1/data/semver"
@@ -111,6 +112,13 @@ type UpdateRequiredError struct {
 	// this refusal and never, say, ErrRevoked. Both fields are nil on a refusal
 	// UpdateRefusal built, since no roster was read for it.
 	GrantErr error
+	// Since is when the roster first asked for more than Current: the earliest date
+	// among the recorded raises above it. The zero value means unknown: no raise above
+	// it is recorded, or one of them has no date.
+	//
+	// It lifts nothing. A caller that leaves its users some days counts them from here,
+	// and judges a date in the future, which is reported as it was signed.
+	Since time.Time
 }
 
 // Error renders both versions: "from what, to what" is the only question
@@ -134,13 +142,40 @@ func UpdateRefusal(current, floor string) error {
 }
 
 // floorRefusal builds the refusal Verify returns, carrying what authorise
-// answered. A grant is carried only when authorise refused nothing.
-func floorRefusal(current, floor string, authorised coreent.GrantValue, authErr error) error {
+// answered and since, the date floorSince found. A grant is carried only when authorise refused nothing.
+func floorRefusal(current, floor string, since time.Time, authorised coreent.GrantValue, authErr error) error {
 	//: Not entitled either: say why, and hand over no grant to misread.
 	if authErr != nil {
 		//: Refused for the version, with the other reason beside it.
-		return &UpdateRequiredError{Current: current, Required: floor, GrantErr: authErr}
+		return &UpdateRequiredError{Current: current, Required: floor, GrantErr: authErr, Since: since}
 	}
 	//: Entitled but for the version.
-	return &UpdateRequiredError{Current: current, Required: floor, Grant: &authorised}
+	return &UpdateRequiredError{Current: current, Required: floor, Grant: &authorised, Since: since}
+}
+
+// floorSince returns when the first recorded raise above current was made, or the zero
+// time when that is not known. The first and not the last: every release may raise the
+// floor, and a build that is never updated would otherwise never be late.
+func floorSince(current string, floors []coreent.FloorValue) time.Time {
+	var since time.Time
+	//: Every one is read, so their order does not matter.
+	for _, raised := range floors {
+		//: One the build satisfies, or one that is no version, says nothing of it.
+		if !RequiresUpdate(current, raised.Version) {
+			//: Look at the others.
+			continue
+		}
+		//: The vendor gave no date, so this build has none to count from.
+		if raised.At.IsZero() {
+			//: Unknown, whatever the others say.
+			return time.Time{}
+		}
+		//: The first of them.
+		if since.IsZero() || raised.At.Before(since) {
+			//: Earlier than those already read.
+			since = raised.At
+		}
+	}
+	//: Zero when none is above the build.
+	return since
 }

@@ -886,6 +886,13 @@ type UpdateRequiredError struct {
 	// this refusal and never, say, ErrRevoked. Both fields are nil on a refusal
 	// UpdateRefusal built, since no roster was read for it.
 	GrantErr error
+	// Since is when the roster first asked for more than Current: the earliest date
+	// among the recorded raises above it. The zero value means unknown: no raise above
+	// it is recorded, or one of them has no date.
+	//
+	// It lifts nothing. A caller that leaves its users some days counts them from here,
+	// and judges a date in the future, which is reported as it was signed.
+	Since    time.Time
 }
 ```
 

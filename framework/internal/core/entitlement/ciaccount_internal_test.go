@@ -173,6 +173,7 @@ func Test_RosterValue_isReadByTheDecoderOfV06215(t *testing.T) {
 		ExpiresAt:       issued.Add(RosterLifetime),
 		Subjects:        map[string]SubjectValue{"subject": {Fingerprint: "SHA256:x", ExpiresAt: issued}},
 		RequiredVersion: "v1.2.3",
+		Floors:          []FloorValue{{Version: "v1.2.3", At: issued}},
 		CIAccounts: map[string]CIEntitlementValue{
 			"42":                   {ExpiresAt: issued},
 			"github:42":            {ExpiresAt: issued},
