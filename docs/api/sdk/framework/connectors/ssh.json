@@ -161,6 +161,18 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/connectors/ssh.(*Identity).SignMessage",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/framework/connectors/ssh",
+      "name": "SignMessage",
+      "recv": "Identity",
+      "spelled": "func(subject string, message []byte) (public []byte, signature []byte, err error)",
+      "canonical": "func(subject string, message []byte) (public []byte, signature []byte, err error)",
+      "doc": "SignMessage signs message with the subject's private half, for an access point to\ncheck, and returns the raw public key beside the signature.\n\nThis is entitlement.MessageSigner. Both values come from the private half, read\nonce, so they always belong together. It signs with an ed25519 key and refuses any\nother: the signature is the 64 bytes of the algorithm, without the ssh wrapping,\nwhich only that kind has in one form.\n",
+      "file": "sshidentity.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/connectors/ssh.IssueURL",
       "kind": "func",
       "package": "github.com/kitsunium/sdk/framework/connectors/ssh",

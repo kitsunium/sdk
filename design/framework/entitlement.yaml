@@ -45,6 +45,19 @@ packages:
           afterwards, is yours. ADR 0272.
         name: PreviousOfferer
         target: coreent.PreviousOfferer
+      - doc: |-
+          MessageSigner is Identity's sibling for a proof somebody else has to check: it
+          signs a message and returns the public key beside the signature.
+
+          Implement it to have [Service].WithEndpoint ask an access point about this machine:
+
+          	func (k *MyKeys) SignMessage(subject string, message []byte) (public, signature []byte, err error)
+
+          Without it the access point is never asked. An answer kept from an earlier identity
+          still counts, and only leaving out WithEndpoint ends that. The identity of
+          framework/connectors/ssh implements it for ed25519 keys. ADR 0276.
+        name: MessageSigner
+        target: coreent.MessageSigner
       - doc: Roster is a published, vendor-signed entitlement roster.
         name: Roster
         target: coreent.RosterValue
@@ -119,6 +132,28 @@ packages:
           duty on. It aliases the service type (ADR 0074).
         name: BearerFetch
         target: svcent.BearerFetch
+      - doc: |-
+          Endpoint names an access point a [Service] asks before it reads a roster, and the
+          keys that sign its answers. [Service].WithEndpoint takes it; none is asked by default.
+
+          A signed answer about this machine decides, a refusal included. No answer, or one
+          without a signature that counts, is never a refusal: the last answer signed is used,
+          then the roster. A kept active answer serves for a day at most. A kept refusal does
+          not expire: it gives way to a later answer, or to a roster signed strictly after it
+          that lists the machine, so publish rosters drawn from the same state as the access
+          point.
+
+          Call Validate in your own suite, since a wrong address reads as an access point that
+          does not answer. ADR 0276.
+        name: Endpoint
+        target: svcent.EndpointValue
+      - doc: |-
+          EndpointFetch performs one request to an access point, for [Endpoint].Fetch.
+
+          Only a test should need one. The default follows no redirect and gives up after
+          three seconds, and a replacement takes both duties on.
+        name: EndpointFetch
+        target: svcent.EndpointFetch
       - doc: |-
           RoughtimeServer is one Roughtime server a [Service] may ask for a signed
           statement of the current time, and the ed25519 key its answer must be signed
@@ -1456,6 +1491,41 @@ packages:
                   type: bool
         name: PreviousOfferer
       - doc: |-
+          MessageSigner is Identity's sibling for a proof that somebody else has to check.
+
+          The proof of Identity never leaves the machine: a nil error, and nothing to
+          send. An access point is another party. It needs a signature and the key that made
+          it, and both have to come from one read of the key.
+
+          The engine asks only when the verifier has an access point, and hands over nothing
+          but a message whose first line names the product and the purpose. An Identity that
+          does not implement this never asks the access point. An answer kept before it stopped
+          signing still counts.
+
+          A sibling and not a fourth method for the reason BoundProver is one.
+        interface:
+          methods:
+            - doc: |-
+                SignMessage signs message with the private half of subject's key, and returns the
+                raw ed25519 public key beside the signature: 32 and 64 bytes, with no wrapping.
+
+                message is signed as it is given, without a digest or a prefix of the
+                implementation's own. A key of another kind refuses with an error, which the
+                engine reads as an access point that could not be asked.
+              in:
+                - name: subject
+                  type: string
+                - name: message
+                  type: "[]byte"
+              name: SignMessage
+              out:
+                - name: public
+                - name: signature
+                  type: "[]byte"
+                - name: err
+                  type: error
+        name: MessageSigner
+      - doc: |-
           GrantValue records a verification that succeeded, and how long that
           verification may be remembered.
 
@@ -1594,6 +1664,14 @@ packages:
                 It changes nothing about the grant's authority or its deadline. It exists so
                 the fact can be SAID: the vendor has not published the new key yet.
               name: PreviousKey
+              type: bool
+            - doc: |-
+                Endpoint records that an access point decided, and not the roster: a signed
+                answer about this machine. With Offline, it is the last one it gave, kept here.
+
+                It changes nothing about the grant's authority, and NotAfter already carries the
+                answer's own end.
+              name: Endpoint
               type: bool
       - doc: |-
           StatusValue is what the last roster this machine cached says of the key it
@@ -2281,6 +2359,24 @@ packages:
           - name: err
             type: error
       - doc: |-
+          DefaultEndpointFetch is the transport an access point is asked with.
+
+          It follows no redirect: a proof is signed for one origin, and a 3xx is an answer
+          that says nothing. It uses http.DefaultTransport, which honours HTTPS_PROXY, for the
+          reason the roster fetch does.
+        in:
+          - name: method
+          - name: url
+            type: string
+          - name: body
+            type: "[]byte"
+        name: DefaultEndpointFetch
+        out:
+          - name: resp
+            type: "*http.Response"
+          - name: err
+            type: error
+      - doc: |-
           VerifyCI proves this run is CI for an entitled account, or explains why not.
 
           keys are the published JWKS entries; roster is the already-authenticated
@@ -2857,6 +2953,59 @@ packages:
         name: BearerFetch
         underlying: func(url, bearer string) (resp *http.Response, err error)
       - doc: |-
+          EndpointFetch performs one request to an access point: a GET without a body, or a
+          POST of a JSON document.
+
+          A function for the reason BearerFetch is one, and separate from Getter because a
+          roster fetch sends nothing. A replacement has two duties the default holds: it
+          follows no redirect, since the proof was signed for one origin, and it ends.
+        name: EndpointFetch
+        underlying: func(method, url string, body []byte) (resp *http.Response, err error)
+      - doc: |-
+          EndpointValue names the access point a verifier asks before it reads a roster.
+
+          The zero value is no access point, and a verifier then behaves as if this type did
+          not exist.
+        methods:
+          - doc: |-
+              Validate reports what keeps this access point from ever being asked, joined into
+              one error, and nil for one that can be. A zero value is refused: call this on an
+              access point that is meant to serve. The keys are judged as WithEndpoint keeps them,
+              which is the first four.
+
+              The verifier does not refuse a wrong one, it reads the roster instead, so the place
+              to learn of it is the product's own suite.
+            name: Validate
+            out:
+              - type: error
+            recv: pointer
+        name: EndpointValue
+        struct:
+          fields:
+            - doc: |-
+                Address is where the access point is, over https. The challenge and the grant are
+                asked under it, at /challenge and /grant. Its origin, in lower case and without
+                the default port, is the audience a machine signs for, so it comes from the build
+                and never from the other side.
+              name: Address
+              type: string
+            - doc: |-
+                Keys are the raw ed25519 keys its answers may be signed with, in order, so one
+                can be replaced while the other still serves. They are not the roster's.
+              name: Keys
+              type: "[][]byte"
+            - doc: |-
+                Installation tells the installations of one subject apart, or is empty. It is
+                signed and sent as it is, at most 64 bytes of printable ASCII, and nothing here
+                reads it.
+              name: Installation
+              type: string
+            - doc: |-
+                Fetch performs the requests, or is nil for DefaultEndpointFetch. Only a test
+                should need it.
+              name: Fetch
+              type: EndpointFetch
+      - doc: |-
           Service verifies entitlement.
 
           It DOES keep the last bundle it authenticated, which reverses half of an
@@ -2906,6 +3055,28 @@ packages:
               - name: fetch
                 type: BearerFetch
             name: WithBearerFetch
+            out:
+              - type: "*Service"
+            recv: pointer
+          - doc: |-
+              WithEndpoint has the verifier ask an access point before it reads a roster.
+
+              Both are read at the same time, so that a slow one is not added to the other. The
+              signed answer decides when it says something of this machine. When it does not
+              answer, or answers without a signature that counts, the last answer it signed is
+              used, then the roster. A kept active answer serves for a day at most; a kept refusal
+              does not expire, and gives way to a later answer or to a roster signed strictly after
+              it that lists the machine.
+
+              It needs an Identity that is a MessageSigner. Another one asks nothing, which is not
+              an error here, and is still held to an answer kept before. A CI run uses neither.
+
+              Without this call nothing changes. The zero value switches it off again, kept answers
+              included.
+            in:
+              - name: endpoint
+                type: EndpointValue
+            name: WithEndpoint
             out:
               - type: "*Service"
             recv: pointer

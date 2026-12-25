@@ -59,6 +59,12 @@ type GrantValue struct {
 	// It changes nothing about the grant's authority or its deadline. It exists so
 	// the fact can be SAID: the vendor has not published the new key yet.
 	PreviousKey bool
+	// Endpoint records that an access point decided, and not the roster: a signed
+	// answer about this machine. With Offline, it is the last one it gave, kept here.
+	//
+	// It changes nothing about the grant's authority, and NotAfter already carries the
+	// answer's own end.
+	Endpoint bool
 }
 
 // GrantDeadline computes NotAfter from the verification's own lifetime and

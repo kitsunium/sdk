@@ -21,7 +21,7 @@ reaches the SDK only through `pkg/v1/*` and `internal/kernel/errs`
 
 | File | Role |
 |---|---|
-| `service.go` | the `Service` handle, `Verify`, the origin fallback, `identify` (which key the roster names) then `matchSubject` (its proof) |
+| `service.go` | the `Service` handle, `Verify`, `settle` (access point or roster), the origin fallback, `identify` (which key the roster names) then `matchSubject` (its proof) |
 | `anchors.go` | the ORDERED list of vendor keys this verifier accepts, its bound, and the two readers |
 | `roster_parse.go` | `ParseRoster` — two documents, raw + detached signature |
 | `crypto.go` | the crypto domain's operations, asked through `pkg/v1/crypto/sign` and `pkg/v1/crypto/hash` (ADR 0158 §2): `verifiedBy`, the package's one ed25519 check (roster, bundle, Roughtime); `payloadDigest`, the SHA-256 a mark compares; `sha512Prefix`, a Roughtime Merkle node. RS256 is not here — see `oidc.go` |
@@ -37,6 +37,7 @@ reaches the SDK only through `pkg/v1/*` and `internal/kernel/errs`
 | `oidc.go` | the token's claim set and its strict decoding |
 | `roughtime*.go` | signed network time — advisory, fail-open, servers ship empty |
 | `status.go` | `CachedStatus` — what the cached roster says of the key this machine names, through `Verify`'s own checks up to `identify`; of its own, no network, no write, no guard, no proof; what the `Identity`'s methods do is their author's (ADR 0273) |
+| `endpoint.go`, `endpoint_wire.go`, `endpoint_answer.go`, `endpoint_kept.go` | the access point asked before the roster (ADR 0276): the option and the order; the two requests and the signed texts; what makes an answer count; the last one kept, per subject, in the process and in `grant.<digest>.signed.json` |
 | `verified_bundle.go` | `LastVerifiedBundle` — a copy of the bytes last accepted, for a caller that hands them on; filled by `rosterFrom` and `cachedRoster` only, after their last refusal (ADR 0268) |
 | `version.go` | the version floor a roster can mandate; `UpdateRequiredError` also carries the grant `authorise` gave, or why it gave none (ADR 0271) |
 | `product.go` | `ProductValue`, `Label`, `PublishedOrigins`, `Validate` |
@@ -153,6 +154,8 @@ it.
 - Ask `PreviousOfferer` for a key before the current one was read and found not to
   be the published one, or let its failure replace the current key's refusal: a
   fault of the current key must be reported, not worked around (ADR 0272).
+- Read a "no" in an access point's answer that is not signed, whatever its HTTP
+  status, or let a roster not signed after a kept refusal undo it (ADR 0276).
 - Give `CachedStatus` a check of its own, the cache guard, `keepVerifiedBundle` or a
   proof. It shares `readCappedFile`, `judgeClock`, `parseBundleAnyAnchor` and
   `identify` with `Verify`, and `Test_Service_CachedStatus_touchesNothing` compares

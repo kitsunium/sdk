@@ -130,6 +130,15 @@ type Service struct {
 	// ships and what every test constructor gets: a Service must not reach
 	// the network for time unless somebody asked it to.
 	timeServers []RoughtimeServerValue
+	// endpoint is the access point asked before the roster. Its zero value, which
+	// every constructor gives, asks nobody.
+	endpoint EndpointValue
+	// keptMu guards keptRaw, for the reason verifiedMu guards verifiedRaw.
+	keptMu sync.Mutex
+	// keptRaw is the last answer of the access point that decided, as it came, by
+	// subject, or nil. It is authenticated again each time it is read, like the cache's
+	// copy.
+	keptRaw map[string][]byte
 }
 
 // WithTimeServers points the clock corroboration at a set of Roughtime servers,
@@ -309,20 +318,27 @@ func (s *Service) Verify(now time.Time) (grant coreent.GrantValue, err error) {
 		return coreent.GrantValue{}, clockErr
 	}
 
+	//: Asked while the roster is read, and nil without an access point. The roster
+	//: is needed all the same: it holds the floor, and the fallback has to be
+	//: fresh. Together they cost the slower of the two, not their sum.
+	under := s.openExchange(subject)
 	roster, offline, rosterErr := s.currentRoster(now)
-	//: A roster we cannot authenticate leaves us unable to decide.
+	answered := s.consultEndpoint(under, subject, now)
+	//: A roster we cannot authenticate leaves us unable to decide, unless a
+	//: signed answer about this machine did.
 	if rosterErr != nil {
-		//: Propagate the unreachable, forged or stale roster.
-		return coreent.GrantValue{}, rosterErr
+		//: Propagate that answer, or the unreachable, forged or stale roster.
+		return answered.withoutRoster(rosterErr)
 	}
 
-	//: Which of the two entitlements answers is a decision of its own, and
+	//: Which of the entitlements answers is a decision of its own, and
 	//: keeping it out of here is what leaves this function as the ORDER —
 	//: which is the part that is load-bearing.
-	authorised, authErr := s.authorise(roster, subject, discoverErr, now)
-	//: Recorded in ONE place, on whichever grant came back, so a CI seat and
-	//: a device grant can never disagree about where the roster came from.
-	if authErr == nil {
+	authorised, authErr := s.settle(answered, roster, subject, discoverErr, now)
+	//: Recorded in ONE place, on whichever grant the roster gave, so a CI seat
+	//: and a device grant can never disagree about where the roster came from.
+	//: The access point's grant says it of its own answer.
+	if authErr == nil && !authorised.Endpoint {
 		authorised.Offline = offline
 	}
 
@@ -342,6 +358,18 @@ func (s *Service) Verify(now time.Time) (grant coreent.GrantValue, err error) {
 	}
 	//: Entitled.
 	return authorised, nil
+}
+
+// settle lets the access point's answer decide when it stands beside this roster, and
+// the roster decide otherwise.
+func (s *Service) settle(answered *endpointVerdict, roster *coreent.RosterValue, subject string, discoverErr error, now time.Time) (grant coreent.GrantValue, err error) {
+	//: The first in the order that says something of this machine.
+	if answered.decides(roster) {
+		//: Entitled, or refused by a signature.
+		return answered.grant, answered.refusal
+	}
+	//: The roster's own answer.
+	return s.authorise(roster, subject, discoverErr, now)
 }
 
 // authorise resolves the two ways a roster can entitle this process: a proven

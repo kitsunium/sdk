@@ -171,6 +171,7 @@ files:
       - Identity
       - BoundProver
       - PreviousOfferer
+      - MessageSigner
       - Roster
       - Subject
       - CIEntitlement
@@ -185,6 +186,8 @@ files:
       - Bundle
       - Getter
       - BearerFetch
+      - Endpoint
+      - EndpointFetch
       - RoughtimeServer
       - UpdateRequiredError
       - NewWithGetter
@@ -267,6 +270,21 @@ types:
     kind: alias
     name: PreviousOfferer
     underlying: coreent.PreviousOfferer
+  - alias: true
+    doc: |-
+      MessageSigner is Identity's sibling for a proof somebody else has to check: it
+      signs a message and returns the public key beside the signature.
+
+      Implement it to have [Service].WithEndpoint ask an access point about this machine:
+
+      	func (k *MyKeys) SignMessage(subject string, message []byte) (public, signature []byte, err error)
+
+      Without it the access point is never asked. An answer kept from an earlier identity
+      still counts, and only leaving out WithEndpoint ends that. The identity of
+      framework/connectors/ssh implements it for ed25519 keys. ADR 0276.
+    kind: alias
+    name: MessageSigner
+    underlying: coreent.MessageSigner
   - alias: true
     doc: Roster is a published, vendor-signed entitlement roster.
     kind: alias
@@ -365,6 +383,32 @@ types:
     kind: alias
     name: BearerFetch
     underlying: svcent.BearerFetch
+  - alias: true
+    doc: |-
+      Endpoint names an access point a [Service] asks before it reads a roster, and the
+      keys that sign its answers. [Service].WithEndpoint takes it; none is asked by default.
+
+      A signed answer about this machine decides, a refusal included. No answer, or one
+      without a signature that counts, is never a refusal: the last answer signed is used,
+      then the roster. A kept active answer serves for a day at most. A kept refusal does
+      not expire: it gives way to a later answer, or to a roster signed strictly after it
+      that lists the machine, so publish rosters drawn from the same state as the access
+      point.
+
+      Call Validate in your own suite, since a wrong address reads as an access point that
+      does not answer. ADR 0276.
+    kind: alias
+    name: Endpoint
+    underlying: svcent.EndpointValue
+  - alias: true
+    doc: |-
+      EndpointFetch performs one request to an access point, for [Endpoint].Fetch.
+
+      Only a test should need one. The default follows no redirect and gives up after
+      three seconds, and a replacement takes both duties on.
+    kind: alias
+    name: EndpointFetch
+    underlying: svcent.EndpointFetch
   - alias: true
     doc: |-
       RoughtimeServer is one Roughtime server a [Service] may ask for a signed

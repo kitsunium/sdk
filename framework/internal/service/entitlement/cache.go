@@ -327,6 +327,13 @@ func (s *Service) rememberRoster(raw []byte) error {
 // renamed over a good cache" — which is answered by not dropping it. stageBundle
 // checks the Close and refuses on it.
 func writeCachedBundle(dir string, raw []byte) error {
+	//: The one name every reader of the roster looks for.
+	return installCacheFile(dir, cachedBundleName, raw)
+}
+
+// installCacheFile replaces one file of the cache the way writeCachedBundle says: the
+// roster's, or the last answer of an access point.
+func installCacheFile(dir, name string, raw []byte) error {
 	//: The cache root may not exist yet on a first run.
 	if mkErr := os.MkdirAll(dir, cacheDirMode); mkErr != nil {
 		//: Report what could not be created.
@@ -335,14 +342,14 @@ func writeCachedBundle(dir string, raw []byte) error {
 			errs.String("dir", dir))
 	}
 
-	staged, stageErr := stageBundle(dir, raw)
+	staged, stageErr := stageBundle(dir, name, raw)
 	//: Nothing was installed, and nothing was disturbed.
 	if stageErr != nil {
 		//: Report the staging failure.
 		return stageErr
 	}
 
-	installed := cachedBundlePath(dir)
+	installed := filepath.Join(dir, name)
 	//: Rename is what makes the replacement atomic for every reader: nobody
 	//: ever observes a half-written bundle at the name they look for. It is
 	//: also the step Windows refuses while another handle holds the
@@ -359,7 +366,7 @@ func writeCachedBundle(dir string, raw []byte) error {
 	return nil
 }
 
-// stageBundle writes raw to a file in dir that no other writer can be using,
+// stageBundle writes raw to a file in dir, named after name, that no other writer can be using,
 // and returns the path it wrote.
 //
 // os.CreateTemp creates at 0600, which is the mode this cache wants: owner
@@ -391,8 +398,8 @@ func writeCachedBundle(dir string, raw []byte) error {
 // they may not have reached the disk. Either one makes the staged file unfit
 // to rename over a cache that is currently valid, so either one removes it and
 // refuses.
-func stageBundle(dir string, raw []byte) (path string, err error) {
-	file, createErr := os.CreateTemp(dir, cachedBundleName+".*.tmp")
+func stageBundle(dir, name string, raw []byte) (path string, err error) {
+	file, createErr := os.CreateTemp(dir, name+".*.tmp")
 	//: No descriptor, so nothing to clean up.
 	if createErr != nil {
 		//: Report what could not be staged.

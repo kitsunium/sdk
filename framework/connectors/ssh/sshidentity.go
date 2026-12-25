@@ -1,6 +1,9 @@
 package ssh
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
+
 	"golang.org/x/crypto/ssh"
 
 	"github.com/kitsunium/sdk/internal/kernel/errs"
@@ -148,4 +151,44 @@ func (s *Identity) answer(subject string, pub ssh.PublicKey) error {
 
 	//: The last gate, and the one that makes publication safe.
 	return ProvePossession(signer, pub)
+}
+
+// SignMessage signs message with the subject's private half, for an access point to
+// check, and returns the raw public key beside the signature.
+//
+// This is entitlement.MessageSigner. Both values come from the private half, read
+// once, so they always belong together. It signs with an ed25519 key and refuses any
+// other: the signature is the 64 bytes of the algorithm, without the ssh wrapping,
+// which only that kind has in one form.
+func (s *Identity) SignMessage(subject string, message []byte) (public, signature []byte, err error) {
+	signer, signerErr := SignerFromFile(s.dir, subject)
+	//: A key we cannot load signs nothing.
+	if signerErr != nil {
+		//: Name the stage, as the possession proof does.
+		return nil, nil, annotate(signerErr,
+			errs.String("stage", "load_private_half"),
+			errs.String("subject", subject))
+	}
+	var raw ed25519.PublicKey
+	//: The library's own way to the key under the ssh form.
+	if keyed, ok := signer.PublicKey().(ssh.CryptoPublicKey); ok {
+		raw, _ = keyed.CryptoPublicKey().(ed25519.PublicKey)
+	}
+	//: rsa, ecdsa and security keys, whose signatures have other forms.
+	if raw == nil {
+		//: Refuse rather than send what nobody would verify.
+		return nil, nil, refuse(entitlement.ErrNoPossession,
+			errs.String("stage", "sign_message"),
+			errs.String("condition", "the key is not an ed25519 one"),
+			errs.String("type", signer.PublicKey().Type()))
+	}
+	signed, signErr := signer.Sign(rand.Reader, message)
+	//: A key that is there and does not sign.
+	if signErr != nil {
+		//: Report it as unproven.
+		return nil, nil, classify(entitlement.ErrNoPossession, signErr,
+			errs.String("stage", "sign_message"))
+	}
+	//: The key and what it signed.
+	return raw, signed.Blob, nil
 }

@@ -20,7 +20,7 @@ else (framework/CLAUDE.md rule 1).
 | File | Role |
 |---|---|
 | `doc.go` | the package comment — kit writes it from the design (ADR 0167) |
-| `entitlement_interface.go` | the `Identity` port and its siblings: `BoundProver` (ADR 0092), `PreviousOfferer`, which offers the key a machine is replacing (ADR 0272) |
+| `entitlement_interface.go` | the `Identity` port and its siblings: `BoundProver` (ADR 0092), `PreviousOfferer`, which offers the key a machine is replacing (ADR 0272), `MessageSigner`, which signs for an access point (ADR 0276) |
 | `roster.go` | `RosterValue` (+ its lookups `SubjectFor` / `CIEntitlementFor`), `SubjectValue`, `CIEntitlementValue`, `RosterLifetime` |
 | `ciaccount.go` | `CIAccountValue` and its roster `Key` (`github:<id>`, `gitlab:<host>:<id>`), `GitLabHost` — which issuers name an instance (ADR 0264) |
 | `grant.go` | `GrantValue` (+ `Deadline` / `Expired`) — what a successful verification hands back — and `GrantDeadline` |

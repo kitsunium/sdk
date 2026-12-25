@@ -123,6 +123,7 @@ The third, annotate, adds a field to an error whose identity belongs to somebody
 - [Constants](<#constants>)
 - [Variables](<#variables>)
 - [func DefaultBearerFetch\(url string, bearer string\) \(resp \*http.Response, err error\)](<#DefaultBearerFetch>)
+- [func DefaultEndpointFetch\(method string, url string, body \[\]byte\) \(resp \*http.Response, err error\)](<#DefaultEndpointFetch>)
 - [func InCI\(\) bool](<#InCI>)
 - [func NewService\(identity coreent.Identity, vendor \[\]byte, product \*ProductValue\) \*Service](<#NewService>)
 - [func NewServiceWithAnchors\(identity coreent.Identity, anchors \[\]\[\]byte, product \*ProductValue\) \*Service](<#NewServiceWithAnchors>)
@@ -140,6 +141,9 @@ The third, annotate, adds a field to an error whose identity belongs to somebody
 - [type ActionsClaimsValue](<#ActionsClaimsValue>)
 - [type BearerFetch](<#BearerFetch>)
 - [type BundleValue](<#BundleValue>)
+- [type EndpointFetch](<#EndpointFetch>)
+- [type EndpointValue](<#EndpointValue>)
+  - [func \(\*EndpointValue\) Validate\(\) error](<#EndpointValue.Validate>)
 - [type Getter](<#Getter>)
   - [func \(Getter\) Get\(url string\) \(\*http.Response, error\)](<#Getter.Get>)
 - [type JWKSValue](<#JWKSValue>)
@@ -157,6 +161,7 @@ The third, annotate, adds a field to an error whose identity belongs to somebody
   - [func \(\*Service\) WithAnchors\(anchors \[\]\[\]byte\) \*Service](<#Service.WithAnchors>)
   - [func \(\*Service\) WithBearerFetch\(fetch BearerFetch\) \*Service](<#Service.WithBearerFetch>)
   - [func \(\*Service\) WithCache\(dir string\) \*Service](<#Service.WithCache>)
+  - [func \(\*Service\) WithEndpoint\(endpoint EndpointValue\) \*Service](<#Service.WithEndpoint>)
   - [func \(\*Service\) WithOrigins\(origins \[\]coreent.OriginValue\) \*Service](<#Service.WithOrigins>)
   - [func \(\*Service\) WithTimeServers\(servers \[\]RoughtimeServerValue\) \*Service](<#Service.WithTimeServers>)
   - [func \(\*Service\) WithVersion\(version string\) \*Service](<#Service.WithVersion>)
@@ -234,6 +239,17 @@ DefaultBearerFetch is the transport the mint request should use.
 It refuses redirects outright. checkTokenURL vouches for the URL it is GIVEN, and a redirect is a second destination nobody checked: Go's default client decides whether to forward an Authorization header by comparing HOSTS, not schemes, so a same-host https→http redirect would put the runner's credential on the wire in plaintext. There is no legitimate redirect on this endpoint, so the safe answer and the correct one coincide.
 
 It builds a net/http client over http.DefaultTransport rather than reaching for pkg/v1/net/client: the guarded transport ignores HTTP(S)\_PROXY, which a self-hosted runner may depend on, and its configuration documents no way to follow no redirect at all — a zero MaxRedirects is its default of three.
+
+<a name="DefaultEndpointFetch"></a>
+## func [DefaultEndpointFetch](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/endpoint_wire.go>)
+
+```go
+func DefaultEndpointFetch(method string, url string, body []byte) (resp *http.Response, err error)
+```
+
+DefaultEndpointFetch is the transport an access point is asked with.
+
+It follows no redirect: a proof is signed for one origin, and a 3xx is an answer that says nothing. It uses http.DefaultTransport, which honours HTTPS\_PROXY, for the reason the roster fetch does.
 
 <a name="InCI"></a>
 ## func [InCI](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/ci.go>)
@@ -491,6 +507,55 @@ type BundleValue struct {
 }
 ```
 
+<a name="EndpointFetch"></a>
+## type [EndpointFetch](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/endpoint.go>)
+
+EndpointFetch performs one request to an access point: a GET without a body, or a POST of a JSON document.
+
+A function for the reason BearerFetch is one, and separate from Getter because a roster fetch sends nothing. A replacement has two duties the default holds: it follows no redirect, since the proof was signed for one origin, and it ends.
+
+```go
+type EndpointFetch func(method string, url string, body []byte) (resp *http.Response, err error)
+```
+
+<a name="EndpointValue"></a>
+## type [EndpointValue](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/endpoint.go>)
+
+EndpointValue names the access point a verifier asks before it reads a roster.
+
+The zero value is no access point, and a verifier then behaves as if this type did not exist.
+
+```go
+type EndpointValue struct {
+	// Address is where the access point is, over https. The challenge and the grant are
+	// asked under it, at /challenge and /grant. Its origin, in lower case and without
+	// the default port, is the audience a machine signs for, so it comes from the build
+	// and never from the other side.
+	Address      string
+	// Keys are the raw ed25519 keys its answers may be signed with, in order, so one
+	// can be replaced while the other still serves. They are not the roster's.
+	Keys         [][]byte
+	// Installation tells the installations of one subject apart, or is empty. It is
+	// signed and sent as it is, at most 64 bytes of printable ASCII, and nothing here
+	// reads it.
+	Installation string
+	// Fetch performs the requests, or is nil for DefaultEndpointFetch. Only a test
+	// should need it.
+	Fetch        EndpointFetch
+}
+```
+
+<a name="EndpointValue.Validate"></a>
+### func \(EndpointValue\) [Validate](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/endpoint.go>)
+
+```go
+func (*EndpointValue) Validate() error
+```
+
+Validate reports what keeps this access point from ever being asked, joined into one error, and nil for one that can be. A zero value is refused: call this on an access point that is meant to serve. The keys are judged as WithEndpoint keeps them, which is the first four.
+
+The verifier does not refuse a wrong one, it reads the roster instead, so the place to learn of it is the product's own suite.
+
 <a name="Getter"></a>
 ## type [Getter](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/service.go>)
 
@@ -747,6 +812,21 @@ func (*Service) WithCache(dir string) *Service
 WithCache points the offline fallback at a directory, or disables it with "".
 
 Only NewService sets this in production, and only the test constructors leave it empty: a Service built with an injected getter must not touch a real filesystem unless the test asked it to.
+
+<a name="Service.WithEndpoint"></a>
+### func \(Service\) [WithEndpoint](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/endpoint.go>)
+
+```go
+func (*Service) WithEndpoint(endpoint EndpointValue) *Service
+```
+
+WithEndpoint has the verifier ask an access point before it reads a roster.
+
+Both are read at the same time, so that a slow one is not added to the other. The signed answer decides when it says something of this machine. When it does not answer, or answers without a signature that counts, the last answer it signed is used, then the roster. A kept active answer serves for a day at most; a kept refusal does not expire, and gives way to a later answer or to a roster signed strictly after it that lists the machine.
+
+It needs an Identity that is a MessageSigner. Another one asks nothing, which is not an error here, and is still held to an answer kept before. A CI run uses neither.
+
+Without this call nothing changes. The zero value switches it off again, kept answers included.
 
 <a name="Service.WithOrigins"></a>
 ### func \(Service\) [WithOrigins](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/service.go>)

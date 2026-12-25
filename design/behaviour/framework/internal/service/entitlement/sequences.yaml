@@ -341,14 +341,25 @@ sequences:
         kind: actor
       - id: writeCachedBundle
         kind: self
+      - id: installCacheFile
+        kind: internal
+    steps:
+      - return: installCacheFile(dir, cachedBundleName, raw)
+        to: installCacheFile
+  - of: installCacheFile
+    participants:
+      - id: caller
+        kind: actor
+      - id: installCacheFile
+        kind: self
       - id: os
         kind: stdlib
       - id: classify
         kind: internal
       - id: stageBundle
         kind: internal
-      - id: cachedBundlePath
-        kind: internal
+      - id: filepath
+        kind: stdlib
       - id: removeBestEffort
         kind: internal
     steps:
@@ -365,15 +376,15 @@ sequences:
             to: os
           when: mkErr != nil
       - bind: staged, stageErr
-        eval: stageBundle(dir, raw)
+        eval: stageBundle(dir, name, raw)
         to: stageBundle
       - opt:
           do:
             - return: stageErr
           when: stageErr != nil
       - bind: installed
-        eval: cachedBundlePath(dir)
-        to: cachedBundlePath
+        eval: filepath.Join(dir, name)
+        to: filepath
       - opt:
           do:
             - eval: removeBestEffort(staged)
@@ -405,7 +416,7 @@ sequences:
         kind: internal
     steps:
       - bind: file, createErr
-        eval: os.CreateTemp(dir, cachedBundleName+".*.tmp")
+        eval: os.CreateTemp(dir, name+".*.tmp")
         to: os
       - opt:
           do:
@@ -1342,6 +1353,724 @@ sequences:
   - of: sha512Prefix
     steps:
       - return: digestOf(hash.SHA512, data)[:size]
+  - of: (*EndpointValue).Validate
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*EndpointValue).Validate
+        kind: self
+      - id: misconfigured
+        kind: internal
+      - id: e.location
+        kind: internal
+      - id: errors
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - return: misconfigured("no access point was supplied")
+              to: misconfigured
+          when: e == nil
+      - var:
+          name: problems
+          type: "[]error"
+      - opt:
+          do:
+            - set: problems
+              value: append(problems, misconfigured("the access point's address is not https://<host> in ASCII with an optional port and path, and nothing else"))
+          init:
+            bind: audience, _
+            eval: e.location()
+            to: e.location
+          when: audience == ""
+      - opt:
+          do:
+            - set: problems
+              value: append(problems, misconfigured("the access point has no ed25519 key to check its answers with among the ones kept"))
+          when: "!slices.ContainsFunc(e.Keys[:min(len(e.Keys), maxAnchors)], func(key []byte) bool { return len(key) == ed25519.PublicKeySize })"
+      - opt:
+          do:
+            - set: problems
+              value: append(problems, misconfigured("the installation is not one line of printable ASCII within its bound"))
+          when: e.Installation != "" && !printable(e.Installation, maxInstallationBytes)
+      - return: errors.Join(problems...)
+        to: errors
+  - of: (*EndpointValue).location
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*EndpointValue).location
+        kind: self
+      - id: url
+        kind: stdlib
+    steps:
+      - bind: where, parseErr
+        eval: url.Parse(e.Address)
+        to: url
+      - opt:
+          do:
+            - return: "\"\", \"\""
+          when: |-
+            parseErr != nil || where.Scheme != "https" || where.Hostname() == "" ||
+            		where.User != nil || where.RawQuery != "" || where.ForceQuery || strings.Contains(e.Address, "#")
+      - set: audience
+        value: "\"https://\" + strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(where.Host), \":443\"), \":\")"
+      - opt:
+          do:
+            - return: "\"\", \"\""
+          when: "!oneLine(audience, maxChallengeBytes)"
+      - return: audience, audience + strings.TrimRight(where.EscapedPath(), "/")
+  - of: oneLine
+    steps:
+      - return: printable(text, limit) && !strings.Contains(text, " ")
+  - of: printable
+    steps:
+      - return: |-
+          text != "" && len(text) <= limit &&
+          		!strings.ContainsFunc(text, func(r rune) bool { return r < ' ' || r > '~' })
+  - of: (*Service).WithEndpoint
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).WithEndpoint
+        kind: self
+      - id: anchorList
+        kind: internal
+    steps:
+      - set: endpoint.Keys
+        to: anchorList
+        value: anchorList(endpoint.Keys)
+      - opt:
+          do:
+            - set: endpoint.Fetch
+              value: DefaultEndpointFetch
+          when: endpoint.Fetch == nil
+      - set: s.endpoint
+        value: endpoint
+      - return: s
+  - of: (*Service).openExchange
+    steps:
+      - opt:
+          do:
+            - return: nil
+          when: s.endpoint.Address == "" || s.provider() != ciNone
+      - bind: under
+        eval: make(chan endpointExchange, 1)
+      - go: |-
+          func() {
+          		//: What stands if the consumer's transport ends the goroutine without returning.
+          		result := endpointExchange{err: undecided("the transport did not return")}
+          		//: Deferred, so that it is sent in that case too.
+          		defer func() { under <- result }()
+          		result.answer, result.raw, result.err = s.askEndpoint(subject)
+          	}()
+      - return: under
+  - of: (*Service).consultEndpoint
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).consultEndpoint
+        kind: self
+      - id: s.judgeAnswer
+        kind: internal
+      - id: s.keepAnswer
+        kind: internal
+      - id: s.heldAnswer
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: nil
+          when: under == nil
+      - bind: exchange
+        eval: <-under
+      - bind: askErr
+        eval: exchange.err
+      - opt:
+          do:
+            - bind: verdict, judgeErr
+              eval: s.judgeAnswer(exchange.answer, subject, now)
+              to: s.judgeAnswer
+            - opt:
+                do:
+                  - eval: s.keepAnswer(exchange.raw, exchange.answer, subject)
+                    to: s.keepAnswer
+                  - return: verdict
+                when: judgeErr == nil
+            - set: askErr
+              value: judgeErr
+          when: askErr == nil
+      - opt:
+          do:
+            - bind: verdict, judgeErr
+              eval: s.judgeAnswer(held, subject, now)
+              to: s.judgeAnswer
+            - opt:
+                do:
+                  - set: verdict.kept, verdict.cause
+                    value: true, askErr
+                  - set: verdict.grant.Offline
+                    value: verdict.refusal == nil
+                  - return: verdict
+                when: judgeErr == nil
+          init:
+            bind: held
+            eval: s.heldAnswer(subject)
+            to: s.heldAnswer
+          when: held != nil && held.servesAt(now)
+      - return: "&endpointVerdict{cause: askErr}"
+  - of: (*Service).judgeAnswer
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).judgeAnswer
+        kind: self
+      - id: coreent
+        kind: package
+      - id: s.holdsKey
+        kind: internal
+    steps:
+      - switch:
+          cases:
+            - case: answerRevoked
+              do:
+                - return: |-
+                    &endpointVerdict{answer: answer, refusal: refuse(coreent.ErrRevoked,
+                    			errs.String("stage", endpointStage),
+                    			errs.String("subject", subject))}, nil
+            - case: answerExpired
+              do:
+                - return: |-
+                    &endpointVerdict{answer: answer, refusal: refuse(coreent.ErrLicenseExpired,
+                    			errs.String("stage", endpointStage),
+                    			errs.String("subject", subject),
+                    			errs.String("expired_at", answer.ExpiresAt.UTC().Format(time.RFC3339)))}, nil
+            - case: answerActive
+              do:
+                - bind: deadline
+                  eval: coreent.GrantDeadline(now, answer.ValidUntil, answer.ExpiresAt)
+                  to: coreent
+                - opt:
+                    do:
+                      - return: nil, undecided("the answer is over by the local clock")
+                    when: "!now.Before(deadline)"
+                - opt:
+                    do:
+                      - return: nil, holdErr
+                    init:
+                      bind: holdErr
+                      eval: s.holdsKey(subject, answer.Subject.Fingerprint)
+                      to: s.holdsKey
+                    when: holdErr != nil
+                - return: |-
+                    &endpointVerdict{answer: answer, grant: coreent.GrantValue{
+                    			Subject: subject, VerifiedAt: now, NotAfter: deadline, Endpoint: true,
+                    		}}, nil
+          "on": answer.Status
+      - return: nil, undecided("a status this build does not know")
+  - of: (*Service).holdsKey
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).holdsKey
+        kind: self
+      - id: s.identity.Fingerprint
+        kind: value
+      - id: classifyForeign
+        kind: internal
+      - id: undecided
+        kind: internal
+      - id: provePossession
+        kind: internal
+    steps:
+      - bind: present, printErr
+        eval: s.identity.Fingerprint(subject)
+        to: s.identity.Fingerprint
+      - opt:
+          do:
+            - return: classifyForeign(coreent.ErrRosterUnreachable, printErr, errs.String("stage", endpointStage))
+              to: classifyForeign
+          when: printErr != nil
+      - opt:
+          do:
+            - return: undecided("the answer names another key than this machine presents")
+              to: undecided
+          when: fingerprint == "" || present != fingerprint
+      - opt:
+          do:
+            - return: classifyForeign(coreent.ErrRosterUnreachable, proveErr, errs.String("stage", endpointStage))
+              to: classifyForeign
+          init:
+            bind: proveErr
+            eval: provePossession(s.identity, subject, fingerprint)
+            to: provePossession
+          when: proveErr != nil
+      - return: nil
+  - of: (*endpointVerdict).decides
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*endpointVerdict).decides
+        kind: self
+      - id: roster.IssuedAt.After
+        kind: value
+      - id: roster.SubjectFor
+        kind: value
+    steps:
+      - opt:
+          do:
+            - return: "false"
+          when: v == nil || v.answer == nil
+      - opt:
+          do:
+            - return: "true"
+          when: "!v.kept || roster == nil"
+      - opt:
+          do:
+            - return: "!roster.IssuedAt.After(v.answer.IssuedAt)"
+              to: roster.IssuedAt.After
+          when: v.refusal != nil
+      - bind: _, lookupErr
+        eval: roster.SubjectFor(v.grant.Subject)
+        to: roster.SubjectFor
+      - return: lookupErr == nil || roster.IssuedAt.Before(v.answer.IssuedAt)
+  - of: (*endpointVerdict).withoutRoster
+    steps:
+      - opt:
+          do:
+            - return: v.grant, v.refusal
+          when: v.decides(nil)
+      - opt:
+          do:
+            - return: coreent.GrantValue{}, rosterErr
+          when: v == nil
+      - return: coreent.GrantValue{}, annotate(rosterErr, errs.String("endpoint", particulars(v.cause)))
+  - of: (*Service).openAnswer
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).openAnswer
+        kind: self
+      - id: checkNoDuplicateNames
+        kind: internal
+      - id: json
+        kind: stdlib
+      - id: answerMessage
+        kind: internal
+      - id: s.endpoint.location
+        kind: internal
+    steps:
+      - var:
+          name: envelope
+          type: endpointEnvelope
+      - opt:
+          do:
+            - return: nil, undecided("one member named twice in the answer")
+          init:
+            bind: _, twice
+            eval: checkNoDuplicateNames(raw)
+            to: checkNoDuplicateNames
+          when: twice
+      - opt:
+          do:
+            - return: nil, undecided("the answer is not an envelope")
+          init:
+            bind: decodeErr
+            eval: json.Unmarshal(raw, &envelope)
+            to: json
+          when: decodeErr != nil
+      - bind: message
+        eval: answerMessage(s.product.Label(), envelope.Grant)
+        to: answerMessage
+      - opt:
+          do:
+            - return: nil, undecided("no key of the access point signed the answer")
+          when: "!slices.ContainsFunc(s.endpoint.Keys, func(key []byte) bool { return verifiedBy(key, message, envelope.Signature) })"
+      - set: answer
+        value: "&endpointAnswer{}"
+      - opt:
+          do:
+            - return: nil, undecided("the signed document cannot be read")
+          init:
+            bind: decodeErr
+            eval: json.Unmarshal(envelope.Grant, answer)
+            to: json
+          when: decodeErr != nil
+      - bind: audience, _
+        eval: s.endpoint.location()
+        to: s.endpoint.location
+      - opt:
+          do:
+            - return: nil, undecided("the answer is about somebody else")
+          when: answer.Audience != audience || answer.Subject.Kind != answerDevice || answer.Subject.ID != subject
+      - opt:
+          do:
+            - return: nil, undecided("the answer's window is not one of a day at most")
+          when: answer.IssuedAt.IsZero() || answer.ValidUntil.Before(answer.IssuedAt) || answer.ValidUntil.Sub(answer.IssuedAt) > coreent.RosterLifetime
+      - return: answer, nil
+  - of: (*endpointAnswer).servesAt
+    steps:
+      - return: a.Status != answerActive || !now.Before(a.IssuedAt.Add(-clockSkew))
+  - of: (*endpointAnswer).supersedes
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*endpointAnswer).supersedes
+        kind: self
+      - id: a.IssuedAt.After
+        kind: value
+    steps:
+      - opt:
+          do:
+            - return: "true"
+          when: kept == nil
+      - opt:
+          do:
+            - return: a.Status != answerActive || kept.Status == answerActive
+          when: a.IssuedAt.Equal(kept.IssuedAt)
+      - return: a.IssuedAt.After(kept.IssuedAt)
+        to: a.IssuedAt.After
+  - of: keptAnswerName
+    participants:
+      - id: caller
+        kind: actor
+      - id: keptAnswerName
+        kind: self
+      - id: payloadDigest
+        kind: internal
+    steps:
+      - bind: digest
+        eval: payloadDigest([]byte(subject))
+        to: payloadDigest
+      - return: "\"grant.\" + hex.EncodeToString(digest[:]) + \".signed.json\""
+  - of: (*Service).keepAnswer
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).keepAnswer
+        kind: self
+      - id: s.keptMu.Lock
+        kind: value
+      - id: bytes
+        kind: stdlib
+      - id: s.keptMu.Unlock
+        kind: value
+      - id: s.holdCacheForWrite
+        kind: internal
+    steps:
+      - eval: s.keptMu.Lock()
+        to: s.keptMu.Lock
+      - opt:
+          do:
+            - opt:
+                do:
+                  - set: s.keptRaw
+                    value: map[string][]byte{}
+                when: s.keptRaw == nil
+            - set: s.keptRaw[subject]
+              to: bytes
+              value: bytes.Clone(raw)
+          when: answer.supersedes(s.reopenAnswer(s.keptRaw[subject], subject))
+      - eval: s.keptMu.Unlock()
+        to: s.keptMu.Unlock
+      - opt:
+          do:
+            - return: ""
+          when: s.cacheDir == ""
+      - eval: |-
+          s.holdCacheForWrite(func() {
+          		//: Compared and replaced under one guard, as the roster is.
+          		if !answer.supersedes(s.answerOnDisk(subject)) {
+          			//: Another process has the later one.
+          			return
+          		}
+          		//: Best effort, and said.
+          		if writeErr := installCacheFile(s.cacheDir, keptAnswerName(subject), raw); writeErr != nil {
+          			log.Printf("cannot keep the access point's answer (%v: %s); the next start will have to ask", writeErr, diagnose(writeErr))
+          		}
+          	})
+        to: s.holdCacheForWrite
+  - of: (*Service).heldAnswer
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).heldAnswer
+        kind: self
+      - id: s.keptMu.Lock
+        kind: value
+      - id: s.reopenAnswer
+        kind: internal
+      - id: s.keptMu.Unlock
+        kind: value
+      - id: s.holdCacheForRead
+        kind: internal
+    steps:
+      - eval: s.keptMu.Lock()
+        to: s.keptMu.Lock
+      - bind: inProcess
+        eval: s.reopenAnswer(s.keptRaw[subject], subject)
+        to: s.reopenAnswer
+      - eval: s.keptMu.Unlock()
+        to: s.keptMu.Unlock
+      - opt:
+          do:
+            - return: inProcess
+          when: s.cacheDir == ""
+      - var:
+          name: onDisk
+          type: "*endpointAnswer"
+      - eval: s.holdCacheForRead(func() { onDisk = s.answerOnDisk(subject) })
+        to: s.holdCacheForRead
+      - opt:
+          do:
+            - return: onDisk
+          when: onDisk != nil && onDisk.supersedes(inProcess)
+      - return: inProcess
+  - of: (*Service).answerOnDisk
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).answerOnDisk
+        kind: self
+      - id: readCappedFile
+        kind: internal
+      - id: s.reopenAnswer
+        kind: internal
+    steps:
+      - bind: raw, readErr
+        eval: readCappedFile(filepath.Join(s.cacheDir, keptAnswerName(subject)))
+        to: readCappedFile
+      - opt:
+          do:
+            - return: nil
+          when: readErr != nil
+      - return: s.reopenAnswer(raw, subject)
+        to: s.reopenAnswer
+  - of: (*Service).reopenAnswer
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).reopenAnswer
+        kind: self
+      - id: s.openAnswer
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: nil
+          when: raw == nil
+      - bind: answer, openErr
+        eval: s.openAnswer(raw, subject)
+        to: s.openAnswer
+      - opt:
+          do:
+            - return: nil
+          when: openErr != nil
+      - return: answer
+  - of: DefaultEndpointFetch
+    participants:
+      - id: caller
+        kind: actor
+      - id: DefaultEndpointFetch
+        kind: self
+      - id: http
+        kind: stdlib
+      - id: req.Header.Set
+        kind: value
+      - id: client.Do
+        kind: value
+    steps:
+      - bind: req, reqErr
+        eval: http.NewRequest(method, url, bytes.NewReader(body))
+        to: http
+      - opt:
+          do:
+            - return: nil, classify(coreent.ErrRosterUnreachable, reqErr, errs.String("stage", endpointStage))
+          when: reqErr != nil
+      - eval: req.Header.Set("Accept", "application/json")
+        to: req.Header.Set
+      - opt:
+          do:
+            - eval: req.Header.Set("Content-Type", "application/json")
+              to: req.Header.Set
+          when: len(body) > 0
+      - bind: client
+        eval: |-
+          &http.Client{
+          		Timeout: fetchTimeout,
+          		CheckRedirect: func(*http.Request, []*http.Request) error {
+          			//: Hand the 3xx back, which is not a 200.
+          			return http.ErrUseLastResponse
+          		},
+          	}
+      - return: client.Do(req)
+        to: client.Do
+  - of: proofMessage
+    steps:
+      - return: "[]byte(strings.Join([]string{product + proofPurpose, audience, challenge, subject, subject, installation, \"\"}, \"\\n\"))"
+  - of: answerMessage
+    steps:
+      - return: append([]byte(product+answerPurpose+"\n"), grant...)
+  - of: (*Service).askEndpoint
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).askEndpoint
+        kind: self
+      - id: s.endpoint.Validate
+        kind: internal
+      - id: s.endpointRequest
+        kind: internal
+      - id: json
+        kind: stdlib
+      - id: s.endpoint.location
+        kind: internal
+      - id: proofMessage
+        kind: internal
+      - id: signer.SignMessage
+        kind: value
+      - id: s.openAnswer
+        kind: internal
+    steps:
+      - bind: signer, signs
+        eval: s.identity.(coreent.MessageSigner)
+      - opt:
+          do:
+            - return: nil, nil, undecided("the identity signs nothing another party could check")
+          when: "!signs"
+      - opt:
+          do:
+            - return: nil, nil, undecided("the access point is misconfigured")
+          init:
+            bind: configErr
+            eval: s.endpoint.Validate()
+            to: s.endpoint.Validate
+          when: configErr != nil || !oneLine(subject, maxChallengeBytes)
+      - bind: given, challengeErr
+        eval: s.endpointRequest(http.MethodGet, challengePath, nil)
+        to: s.endpointRequest
+      - opt:
+          do:
+            - return: nil, nil, challengeErr
+          when: challengeErr != nil
+      - var:
+          name: asked
+          type: challengeAnswer
+      - opt:
+          do:
+            - return: nil, nil, undecided("no challenge in the answer")
+          init:
+            bind: decodeErr
+            eval: json.Unmarshal(given, &asked)
+            to: json
+          when: decodeErr != nil || !printable(asked.Challenge, maxChallengeBytes)
+      - bind: audience, _
+        eval: s.endpoint.location()
+        to: s.endpoint.location
+      - bind: message
+        eval: proofMessage(s.product.Label(), audience, asked.Challenge, subject, s.endpoint.Installation)
+        to: proofMessage
+      - bind: public, signature, signErr
+        eval: signer.SignMessage(subject, message)
+        to: signer.SignMessage
+      - opt:
+          do:
+            - return: nil, nil, classifyForeign(coreent.ErrRosterUnreachable, signErr, errs.String("stage", endpointStage))
+          when: signErr != nil
+      - bind: body, encodeErr
+        eval: |-
+          json.Marshal(grantRequest{
+          		Challenge: asked.Challenge, DeviceID: subject, SubjectID: subject,
+          		Installation: s.endpoint.Installation, PublicKey: public, Signature: signature,
+          	})
+        to: json
+      - opt:
+          do:
+            - return: nil, nil, classify(coreent.ErrRosterUnreachable, encodeErr, errs.String("stage", endpointStage))
+          when: encodeErr != nil
+      - bind: raw, grantErr
+        eval: s.endpointRequest(http.MethodPost, grantPath, body)
+        to: s.endpointRequest
+      - opt:
+          do:
+            - return: nil, nil, grantErr
+          when: grantErr != nil
+      - bind: answer, openErr
+        eval: s.openAnswer(raw, subject)
+        to: s.openAnswer
+      - opt:
+          do:
+            - return: nil, nil, openErr
+          when: openErr != nil
+      - opt:
+          do:
+            - return: nil, nil, undecided("the answer is to another challenge")
+          when: answer.Challenge != asked.Challenge
+      - return: answer, raw, nil
+  - of: (*Service).endpointRequest
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).endpointRequest
+        kind: self
+      - id: s.endpoint.location
+        kind: internal
+      - id: closeBestEffort
+        kind: internal
+      - id: io
+        kind: stdlib
+    steps:
+      - bind: _, base
+        eval: s.endpoint.location()
+        to: s.endpoint.location
+      - bind: resp, fetchErr
+        eval: s.endpoint.Fetch(method, base+path, body)
+      - opt:
+          do:
+            - return: |-
+                nil, classifyForeign(coreent.ErrRosterUnreachable, fetchErr,
+                			errs.String("stage", endpointStage),
+                			errs.String("path", path))
+          when: fetchErr != nil
+      - defer: closeBestEffort(resp.Body, path)
+        to: closeBestEffort
+      - opt:
+          do:
+            - return: |-
+                nil, refuse(coreent.ErrRosterUnreachable,
+                			errs.String("stage", endpointStage),
+                			errs.String("path", path),
+                			errs.Int("status", resp.StatusCode))
+          when: resp.StatusCode != http.StatusOK
+      - bind: answered, readErr
+        eval: io.ReadAll(io.LimitReader(resp.Body, maxEndpointBytes+1))
+        to: io
+      - opt:
+          do:
+            - return: |-
+                nil, classifyForeign(coreent.ErrRosterUnreachable, readErr,
+                			errs.String("stage", endpointStage),
+                			errs.String("path", path))
+          when: readErr != nil
+      - opt:
+          do:
+            - return: nil, undecided("the answer is past the cap")
+          when: int64(len(answered)) > maxEndpointBytes
+      - return: answered, nil
+  - of: undecided
+    participants:
+      - id: caller
+        kind: actor
+      - id: undecided
+        kind: self
+      - id: refuse
+        kind: internal
+    steps:
+      - return: |-
+          refuse(coreent.ErrRosterUnreachable,
+          		errs.String("stage", endpointStage),
+          		errs.String("condition", condition))
+        to: refuse
   - of: (*Service).gitLabToken
     participants:
       - id: caller
@@ -3636,9 +4365,15 @@ sequences:
         kind: value
       - id: s.checkClockAndTime
         kind: internal
+      - id: s.openExchange
+        kind: internal
       - id: s.currentRoster
         kind: internal
-      - id: s.authorise
+      - id: s.consultEndpoint
+        kind: internal
+      - id: answered.withoutRoster
+        kind: internal
+      - id: s.settle
         kind: internal
     steps:
       - bind: subject, discoverErr
@@ -3656,21 +4391,28 @@ sequences:
             eval: s.checkClockAndTime(now)
             to: s.checkClockAndTime
           when: clockErr != nil
+      - bind: under
+        eval: s.openExchange(subject)
+        to: s.openExchange
       - bind: roster, offline, rosterErr
         eval: s.currentRoster(now)
         to: s.currentRoster
+      - bind: answered
+        eval: s.consultEndpoint(under, subject, now)
+        to: s.consultEndpoint
       - opt:
           do:
-            - return: coreent.GrantValue{}, rosterErr
+            - return: answered.withoutRoster(rosterErr)
+              to: answered.withoutRoster
           when: rosterErr != nil
       - bind: authorised, authErr
-        eval: s.authorise(roster, subject, discoverErr, now)
-        to: s.authorise
+        eval: s.settle(answered, roster, subject, discoverErr, now)
+        to: s.settle
       - opt:
           do:
             - set: authorised.Offline
               value: offline
-          when: authErr == nil
+          when: authErr == nil && !authorised.Endpoint
       - opt:
           do:
             - return: coreent.GrantValue{}, floorRefusal(s.version, roster.RequiredVersion, authorised, authErr)
@@ -3680,6 +4422,21 @@ sequences:
             - return: coreent.GrantValue{}, authErr
           when: authErr != nil
       - return: authorised, nil
+  - of: (*Service).settle
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).settle
+        kind: self
+      - id: s.authorise
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: answered.grant, answered.refusal
+          when: answered.decides(roster)
+      - return: s.authorise(roster, subject, discoverErr, now)
+        to: s.authorise
   - of: (*Service).authorise
     participants:
       - id: caller

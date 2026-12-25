@@ -1,0 +1,125 @@
+package entitlement
+
+import (
+	"encoding/json"
+	"slices"
+	"time"
+
+	coreent "github.com/kitsunium/sdk/framework/internal/core/entitlement"
+)
+
+const (
+	// answerActive is a license in force.
+	answerActive string = "active"
+	// answerExpired is one whose term is over.
+	answerExpired string = "expired"
+	// answerRevoked is one that was taken back.
+	answerRevoked string = "revoked"
+	// answerDevice is the kind of an answer about a machine. Another kind is about
+	// something else that bears the same identifier.
+	answerDevice string = "device"
+)
+
+// endpointEnvelope is an answer as it travels: the signed bytes and the signature.
+type endpointEnvelope struct {
+	// Grant is the signed document.
+	Grant []byte `json:"grant"`
+	// Signature covers answerMessage of those bytes.
+	Signature []byte `json:"signature"`
+}
+
+// endpointAnswer is the signed document. A member it does not name is ignored, so an
+// access point can add one.
+type endpointAnswer struct {
+	// Audience is the service that answers.
+	Audience string `json:"audience"`
+	// Challenge is the one it answers.
+	Challenge string `json:"challenge"`
+	// Subject is who it is about.
+	Subject answerSubject `json:"subject"`
+	// Status is what the license is worth.
+	Status string `json:"status"`
+	// ExpiresAt is the end of its term, or zero for none stated.
+	ExpiresAt time.Time `json:"expiresAt"`
+	// IssuedAt is when it was signed.
+	IssuedAt time.Time `json:"issuedAt"`
+	// ValidUntil is until when it may be used without asking again.
+	ValidUntil time.Time `json:"validUntil"`
+}
+
+// answerSubject is who an answer is about.
+type answerSubject struct {
+	// Kind is answerDevice.
+	Kind string `json:"kind"`
+	// ID is the subject.
+	ID string `json:"id"`
+	// Fingerprint is the enrolled key's, spelled as in a roster.
+	Fingerprint string `json:"fingerprint"`
+}
+
+// openAnswer authenticates an answer and requires that it is this access point's,
+// about subject, and good for no longer than a roster. It does not read the clock, nor
+// compare the challenge, which only the verification that asked can do.
+func (s *Service) openAnswer(raw []byte, subject string) (answer *endpointAnswer, err error) {
+	var envelope endpointEnvelope
+	//: Two halves named alike would let two readers check two documents.
+	if _, twice := checkNoDuplicateNames(raw); twice {
+		//: Read as no answer.
+		return nil, undecided("one member named twice in the answer")
+	}
+	//: A proxy's page, or anything that is not an answer.
+	if decodeErr := json.Unmarshal(raw, &envelope); decodeErr != nil {
+		//: Nothing to authenticate.
+		return nil, undecided("the answer is not an envelope")
+	}
+	message := answerMessage(s.product.Label(), envelope.Grant)
+	//: Before anything in it is read.
+	if !slices.ContainsFunc(s.endpoint.Keys, func(key []byte) bool { return verifiedBy(key, message, envelope.Signature) }) {
+		//: Changed on the way, or signed by somebody else.
+		return nil, undecided("no key of the access point signed the answer")
+	}
+	answer = &endpointAnswer{}
+	//: Signed, and still not a document this build reads.
+	if decodeErr := json.Unmarshal(envelope.Grant, answer); decodeErr != nil {
+		//: Read as no answer.
+		return nil, undecided("the signed document cannot be read")
+	}
+	audience, _ := s.endpoint.location()
+	//: The same key may serve other origins and other machines.
+	if answer.Audience != audience || answer.Subject.Kind != answerDevice || answer.Subject.ID != subject {
+		//: Genuine, and not ours.
+		return nil, undecided("the answer is about somebody else")
+	}
+	//: No signature makes an answer last longer than a roster does.
+	if answer.IssuedAt.IsZero() || answer.ValidUntil.Before(answer.IssuedAt) || answer.ValidUntil.Sub(answer.IssuedAt) > coreent.RosterLifetime {
+		//: A bound this build does not take from the other side.
+		return nil, undecided("the answer's window is not one of a day at most")
+	}
+	//: Authentic, and about this machine.
+	return answer, nil
+}
+
+// servesAt reports whether an answer that was kept may be judged again. A refusal has
+// no end of its own here: what ends it is a later answer, or a roster signed after it.
+func (a *endpointAnswer) servesAt(now time.Time) bool {
+	//: A clock before the signature is one that went back.
+	return a.Status != answerActive || !now.Before(a.IssuedAt.Add(-clockSkew))
+}
+
+// supersedes reports whether an answer replaces the one kept: it was signed later, or
+// at the same instant without giving back what that one refuses. Dates have seconds, so
+// two answers can share one.
+func (a *endpointAnswer) supersedes(kept *endpointAnswer) bool {
+	//: The first.
+	if kept == nil {
+		//: Nothing to compare with.
+		return true
+	}
+	//: The same instant.
+	if a.IssuedAt.Equal(kept.IssuedAt) {
+		//: A refusal is not undone by a tie.
+		return a.Status != answerActive || kept.Status == answerActive
+	}
+	//: Verifications can end out of order.
+	return a.IssuedAt.After(kept.IssuedAt)
+}

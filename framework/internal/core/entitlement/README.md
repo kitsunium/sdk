@@ -50,6 +50,8 @@ Package entitlement - the signed roster: the only statement the binary trusts, a
   - [func \(Identity\) Discover\(\) \(subject string, err error\)](<#Identity.Discover>)
   - [func \(Identity\) Fingerprint\(subject string\) \(fingerprint string, err error\)](<#Identity.Fingerprint>)
   - [func \(Identity\) ProvePossession\(subject string\) error](<#Identity.ProvePossession>)
+- [type MessageSigner](<#MessageSigner>)
+  - [func \(MessageSigner\) SignMessage\(subject string, message \[\]byte\) \(public \[\]byte, signature \[\]byte, err error\)](<#MessageSigner.SignMessage>)
 - [type OriginValue](<#OriginValue>)
 - [type PreviousOfferer](<#PreviousOfferer>)
   - [func \(PreviousOfferer\) OfferPrevious\(subject string\) \(previous Identity, ok bool\)](<#PreviousOfferer.OfferPrevious>)
@@ -577,6 +579,12 @@ type GrantValue struct {
 	// It changes nothing about the grant's authority or its deadline. It exists so
 	// the fact can be SAID: the vendor has not published the new key yet.
 	PreviousKey bool
+	// Endpoint records that an access point decided, and not the roster: a signed
+	// answer about this machine. With Offline, it is the last one it gave, kept here.
+	//
+	// It changes nothing about the grant's authority, and NotAfter already carries the
+	// answer's own end.
+	Endpoint    bool
 }
 ```
 
@@ -685,6 +693,40 @@ func (Identity) ProvePossession(subject string) error
 ProvePossession demonstrates that this machine holds the private half of the key whose fingerprint Fingerprint returned. A nil error is the proof; there is deliberately no value to inspect, because anything returned here would be a second thing to verify.
 
 It proves possession of whatever material this implementation holds NOW, which is not the same claim as "possession of the key the roster authorised" — nothing the roster said reaches this method. BoundProver is the sibling that carries the missing half; an implementation that can make the stronger claim implements it, and the engine prefers it when present.
+
+<a name="MessageSigner"></a>
+## type [MessageSigner](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
+
+MessageSigner is Identity's sibling for a proof that somebody else has to check.
+
+The proof of Identity never leaves the machine: a nil error, and nothing to send. An access point is another party. It needs a signature and the key that made it, and both have to come from one read of the key.
+
+The engine asks only when the verifier has an access point, and hands over nothing but a message whose first line names the product and the purpose. An Identity that does not implement this never asks the access point. An answer kept before it stopped signing still counts.
+
+A sibling and not a fourth method for the reason BoundProver is one.
+
+```go
+type MessageSigner interface {
+	// SignMessage signs message with the private half of subject's key, and returns the
+	// raw ed25519 public key beside the signature: 32 and 64 bytes, with no wrapping.
+	//
+	// message is signed as it is given, without a digest or a prefix of the
+	// implementation's own. A key of another kind refuses with an error, which the
+	// engine reads as an access point that could not be asked.
+	SignMessage(subject string, message []byte) (public []byte, signature []byte, err error)
+}
+```
+
+<a name="MessageSigner.SignMessage"></a>
+### func \(MessageSigner\) [SignMessage](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
+
+```go
+func (MessageSigner) SignMessage(subject string, message []byte) (public []byte, signature []byte, err error)
+```
+
+SignMessage signs message with the private half of subject's key, and returns the raw ed25519 public key beside the signature: 32 and 64 bytes, with no wrapping.
+
+message is signed as it is given, without a digest or a prefix of the implementation's own. A key of another kind refuses with an error, which the engine reads as an access point that could not be asked.
 
 <a name="OriginValue"></a>
 ## type [OriginValue](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/origin.go>)

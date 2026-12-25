@@ -361,6 +361,27 @@ packages:
             out:
               - type: error
             recv: pointer
+          - doc: |-
+              SignMessage signs message with the subject's private half, for an access point to
+              check, and returns the raw public key beside the signature.
+
+              This is entitlement.MessageSigner. Both values come from the private half, read
+              once, so they always belong together. It signs with an ed25519 key and refuses any
+              other: the signature is the 64 bytes of the algorithm, without the ssh wrapping,
+              which only that kind has in one form.
+            in:
+              - name: subject
+                type: string
+              - name: message
+                type: "[]byte"
+            name: SignMessage
+            out:
+              - name: public
+              - name: signature
+                type: "[]byte"
+              - name: err
+                type: error
+            recv: pointer
         name: Identity
         struct:
           unexported: true
