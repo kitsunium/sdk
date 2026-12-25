@@ -156,8 +156,15 @@ func TestEveryRenameAndUnlinkIsFlushedAfterItHappens(t *testing.T) {
 	if _, loadErr := store.Load(ctx, fresh.ID()); loadErr != nil {
 		t.Fatalf("Load: %v", loadErr)
 	}
-	//: Load writes too — it slides the idle window — so it flushes too.
-	assertFlushes(t, "Load", rec.take(), [][]string{{fileOf(fresh)}})
+	//: nothing to record yet: the window would not move.
+	assertFlushes(t, "Load at the same instant", rec.take(), nil)
+
+	manual.Advance(time.Minute)
+	if _, loadErr := store.Load(ctx, fresh.ID()); loadErr != nil {
+		t.Fatalf("Load a step later: %v", loadErr)
+	}
+	//: a Load that records the slide writes, so it flushes too.
+	assertFlushes(t, "Load a step later", rec.take(), [][]string{{fileOf(fresh)}})
 
 	bound, regenErr := store.Regenerate(ctx, fresh.ID(), "alice")
 	if regenErr != nil {

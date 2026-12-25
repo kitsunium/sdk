@@ -10,7 +10,7 @@ Reference moved out of `CLAUDE.md` (ADR 0253), unchanged and under the same sect
 | `session.go` | `wrapAs` (origin-wins sentinel + cause as a field) + the `aesgcm` blank import |
 | `config.go` | `Config` (memory) + `validateWindow` — the shared ADR 0031 refusals |
 | `file_config.go` | `FileConfig` (+ `Dir`, `Key`) + its `validate` |
-| `window.go` | `window` — the deadline policy: `slide` / `deadline` / `live` / `mint` / `rotate` / `build` |
+| `window.go` | `window` — the deadline policy: `slide` / `advances` / `deadline` / `live` / `mint` / `rotate` / `build` |
 | `record.go` | `record` — what a store keeps. Holds `ID.Digest`, never the identifier |
 | `encode.go` | the deterministic at-rest frame + `boundPayload`'s caps |
 | `mint.go` | `mintID` — `io.ReadFull` over the injected random source |
@@ -124,8 +124,10 @@ and held for the store's lifetime, avoids both — and is released by `Close`,
 which is `io.Closer` and therefore needed no new interface (ADR 0039).
 
 `Load` takes the **exclusive** lock, not a shared one, because `Load` writes: it
-slides the idle window. That is the cost of a sliding expiry on a persistent
-store, and it is stated rather than hidden.
+slides the idle window, and drops an expired record. It does not write every
+time (ADR 0275): `window.advances` skips a write that would move the window by
+less than a step, the smaller of one minute and a tenth of `IdleTimeout`. Whether
+it writes is known only once the record is read, so the lock stays exclusive.
 
 Neither wait for it blocks unabandonably (ADR 0073). `flock` is `LOCK_NB` plus a
 poll on the injected clock — a blocking `LOCK_EX` parks the thread inside a

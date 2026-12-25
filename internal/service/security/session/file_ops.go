@@ -15,12 +15,13 @@ import (
 
 // withLock runs fn under the store-wide exclusive lock.
 //
-// Every operation — including Load, which slides the idle window and therefore
-// writes — goes through here. Without it, two processes sharing the directory
-// would read the same record, each apply its own change, and each publish a
-// whole record atomically: two atomic writes, one lost update. rename(2) makes
-// the PUBLICATION indivisible; only the lock makes the read-modify-write cycle
-// indivisible, and they are different guarantees.
+// Every operation — including Load, which slides the idle window and writes
+// the record whenever that moves it by a step — goes through here. Without
+// it, two processes sharing the directory would read the same record, each
+// apply its own change, and each publish a whole record atomically: two
+// atomic writes, one lost update. rename(2) makes the PUBLICATION
+// indivisible; only the lock makes the read-modify-write cycle indivisible,
+// and they are different guarantees.
 //
 // Both waits observe ctx (ADR 0073). The in-process gate is a channel rather
 // than a sync.Mutex because a Mutex cannot be abandoned, and the flock is
@@ -315,7 +316,9 @@ func (f *fileStore) exists(digest string) bool {
 	return present || lookErr != nil
 }
 
-// Load resolves id and slides its idle window.
+// Load resolves id and slides its idle window, writing the record only when the
+// window moves by at least a step (window.advances). A Load that writes nothing
+// returns the deadline already recorded, which is the one the store will apply.
 func (f *fileStore) Load(ctx context.Context, id coresession.ID) (session coresession.SessionValue, err error) {
 	//: the zero identifier names nothing and never reaches the filesystem.
 	if id.IsZero() {
@@ -331,9 +334,17 @@ func (f *fileStore) Load(ctx context.Context, id coresession.ID) (session corese
 			//: propagate unchanged.
 			return liveErr
 		}
+		rec = live
 		//: sliding IS the idle timeout — and it is why Load takes the exclusive
 		//: lock rather than a shared one.
-		rec = f.win.slide(live, now)
+		slid := f.win.slide(live, now)
+		//: skip a write that would barely move the window; the record, and the
+		//: value built from it, keep the deadline on disk.
+		if !f.win.advances(live.lastSeen, slid.lastSeen) {
+			//: resolved, nothing written.
+			return nil
+		}
+		rec = slid
 		//: persist the slide, or the window would reset on every restart.
 		return f.writeLocked(rec)
 	})

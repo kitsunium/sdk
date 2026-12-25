@@ -1045,9 +1045,17 @@ sequences:
           			//: propagate unchanged.
           			return liveErr
           		}
+          		rec = live
           		//: sliding IS the idle timeout — and it is why Load takes the exclusive
           		//: lock rather than a shared one.
-          		rec = f.win.slide(live, now)
+          		slid := f.win.slide(live, now)
+          		//: skip a write that would barely move the window; the record, and the
+          		//: value built from it, keep the deadline on disk.
+          		if !f.win.advances(live.lastSeen, slid.lastSeen) {
+          			//: resolved, nothing written.
+          			return nil
+          		}
+          		rec = slid
           		//: persist the slide, or the window would reset on every restart.
           		return f.writeLocked(rec)
           	})
@@ -2396,6 +2404,19 @@ sequences:
           kerrs.Wrap(sentinel, kerrs.WrapParams{},
           		append(fields, kerrs.String("cause", cause.Error()))...)
         to: kerrs
+  - of: window.advances
+    participants:
+      - id: caller
+        kind: actor
+      - id: window.advances
+        kind: self
+      - id: next.Sub
+        kind: value
+    steps:
+      - bind: moved
+        eval: next.Sub(recorded)
+        to: next.Sub
+      - return: moved < 0 || moved > 0 && moved >= min(maxSlideStep, w.idle/maxStepsPerWindow)
   - of: window.slide
     participants:
       - id: caller
