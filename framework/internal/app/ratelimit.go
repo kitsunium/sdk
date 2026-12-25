@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"net/netip"
 	"time"
 
 	"github.com/kitsunium/sdk/pkg/v1/app/resilience"
@@ -14,12 +15,15 @@ const (
 	maxClientBuckets int = 10_000
 	// clientBucketIdle is how long a client's bucket outlives its last call.
 	clientBucketIdle time.Duration = 10 * time.Minute
+	// clientPrefixBits is the IPv6 prefix that names one client.
+	clientPrefixBits int = 64
 )
 
 // RateLimitPerClient gives every client of an endpoint a token bucket of its
 // own: perSecond tokens a second, up to burst at once. A client is the
 // authenticated user when there is one, and the client's address otherwise
-// ([ClientIP]); in-process calls through [EndpointService.Call] share one bucket. One
+// ([ClientIP]) — for IPv6 its /64, since one client usually holds the whole
+// prefix; in-process calls through [EndpointService.Call] share one bucket. One
 // client emptying its bucket is answered 429, with Retry-After; the others
 // are not — which is what a sign-in endpoint needs, where one shared bucket
 // would let a single client lock everybody out.
@@ -52,7 +56,23 @@ func clientKey(ctx context.Context) string {
 		return "user:" + string(uid)
 	}
 	if ip := ClientIP(ctx); ip != "" {
-		return "ip:" + ip
+		return "ip:" + addressKey(ip)
 	}
 	return "in-process"
+}
+
+// addressKey is what names the client at address: an IPv4 address itself,
+// written in IPv6 or not, and the /64 of an IPv6 one, without its zone, since
+// one IPv6 client usually holds a whole /64. A text that is not an address
+// names itself.
+func addressKey(address string) string {
+	ip, err := netip.ParseAddr(address)
+	if err != nil {
+		return address
+	}
+	ip = ip.Unmap()
+	if ip.Is4() {
+		return ip.String()
+	}
+	return netip.PrefixFrom(ip, clientPrefixBits).Masked().String()
 }

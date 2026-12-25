@@ -39046,13 +39046,45 @@ sequences:
           when: ok
       - opt:
           do:
-            - return: "\"ip:\" + ip"
+            - return: "\"ip:\" + addressKey(ip)"
           init:
             bind: ip
             eval: ClientIP(ctx)
             to: ClientIP
           when: ip != ""
       - return: "\"in-process\""
+  - of: addressKey
+    participants:
+      - id: caller
+        kind: actor
+      - id: addressKey
+        kind: self
+      - id: netip
+        kind: stdlib
+      - id: ip.Unmap
+        kind: value
+      - id: ip.String
+        kind: value
+      - id: netip.PrefixFrom(ip, clientPrefixBits).Masked().String
+        kind: value
+    steps:
+      - bind: ip, err
+        eval: netip.ParseAddr(address)
+        to: netip
+      - opt:
+          do:
+            - return: address
+          when: err != nil
+      - set: ip
+        to: ip.Unmap
+        value: ip.Unmap()
+      - opt:
+          do:
+            - return: ip.String()
+              to: ip.String
+          when: ip.Is4()
+      - return: netip.PrefixFrom(ip, clientPrefixBits).Masked().String()
+        to: netip.PrefixFrom(ip, clientPrefixBits).Masked().String
   - of: (*App).Fields
     steps:
       - var:
