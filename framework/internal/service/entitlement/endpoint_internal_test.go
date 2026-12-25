@@ -423,6 +423,7 @@ func TestService_GrantEndpointFallback(t *testing.T) {
 		{name: "revoked, and a later roster with it", status: "revoked", after: time.Hour, roster: time.Second, seated: true},
 		{name: "revoked, and a later roster without it", status: "revoked", after: time.Hour, roster: time.Second, want: coreent.ErrRevoked},
 		{name: "expired, and a later roster with it", status: "expired", after: time.Hour, roster: time.Second, seated: true},
+		{name: "expired, and a later roster without it", status: "expired", after: time.Hour, roster: time.Second, want: coreent.ErrLicenseExpired},
 		{name: "revoked, days later, and no roster", status: "revoked", after: 72 * time.Hour, none: true, kept: true, want: coreent.ErrRevoked},
 		{name: "expired, and an older roster with it", status: "expired", after: time.Hour, roster: -time.Second, seated: true, kept: true, want: coreent.ErrLicenseExpired},
 	}

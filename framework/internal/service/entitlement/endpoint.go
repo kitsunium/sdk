@@ -305,13 +305,14 @@ func (v *endpointVerdict) decides(roster *coreent.RosterValue) bool {
 		//: The first in the order.
 		return true
 	}
-	//: A kept refusal gives way to a roster signed after it, and to nothing else:
-	//: cutting the access point off must not bring back what it took away.
+	_, lookupErr := roster.SubjectFor(v.answer.Subject.ID)
+	//: A kept refusal gives way to a roster signed after it that lists the subject, and
+	//: to nothing else: cutting the access point off must not bring back what it took
+	//: away, and a roster without the subject has no better reason to give.
 	if v.refusal != nil {
 		//: A roster of the same instant is not a later word.
-		return !roster.IssuedAt.After(v.answer.IssuedAt)
+		return lookupErr != nil || !roster.IssuedAt.After(v.answer.IssuedAt)
 	}
-	_, lookupErr := roster.SubjectFor(v.grant.Subject)
 	//: A kept yes gives way to a roster that has dropped the subject since.
 	return lookupErr == nil || roster.IssuedAt.Before(v.answer.IssuedAt)
 }

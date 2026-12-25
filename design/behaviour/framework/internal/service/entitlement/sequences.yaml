@@ -1612,8 +1612,6 @@ sequences:
         kind: actor
       - id: (*endpointVerdict).decides
         kind: self
-      - id: roster.IssuedAt.After
-        kind: value
       - id: roster.SubjectFor
         kind: value
     steps:
@@ -1625,14 +1623,13 @@ sequences:
           do:
             - return: "true"
           when: "!v.kept || roster == nil"
+      - bind: _, lookupErr
+        eval: roster.SubjectFor(v.answer.Subject.ID)
+        to: roster.SubjectFor
       - opt:
           do:
-            - return: "!roster.IssuedAt.After(v.answer.IssuedAt)"
-              to: roster.IssuedAt.After
+            - return: lookupErr != nil || !roster.IssuedAt.After(v.answer.IssuedAt)
           when: v.refusal != nil
-      - bind: _, lookupErr
-        eval: roster.SubjectFor(v.grant.Subject)
-        to: roster.SubjectFor
       - return: lookupErr == nil || roster.IssuedAt.Before(v.answer.IssuedAt)
   - of: (*endpointVerdict).withoutRoster
     steps:
