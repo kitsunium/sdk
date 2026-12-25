@@ -1,6 +1,6 @@
 # ADR 0275 — A session read records its slide in steps
 
-- **Status**: Proposed on 2026-12-25 — implemented in the same change (`internal/service/security/session`), for the owner to accept or refuse before it merges; revisable while v0 ([ADR 0040](0040-changing-a-published-shape-while-v0.md))
+- **Status**: Accepted on 2026-12-25 — implemented in the same change (`internal/service/security/session`); revisable while v0 ([ADR 0040](0040-changing-a-published-shape-while-v0.md))
 - **Date**: 2026-12-25
 - **Deciders**: kitsunium maintainers
 - **Amends**: [ADR 0045](0045-sdk-session-domain.md) §D4 and §D5 — on the file store, a `Load` refreshes the idle window once per step, no longer every time
