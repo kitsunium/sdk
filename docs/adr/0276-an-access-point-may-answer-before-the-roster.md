@@ -1,6 +1,6 @@
 # ADR 0276 — an access point may answer a machine before the roster does
 
-- **Status**: Proposed on 2026-12-25 — implemented in the same change (`framework/internal/core/entitlement`, `framework/internal/service/entitlement`, `framework/entitlement`, `framework/connectors/ssh`), for the owner to accept or refuse before it merges; revisable while v0 ([ADR 0040](0040-changing-a-published-shape-while-v0.md))
+- **Status**: Accepted on 2026-12-25 — implemented in the same change (`framework/internal/core/entitlement`, `framework/internal/service/entitlement`, `framework/entitlement`, `framework/connectors/ssh`); revisable while v0 ([ADR 0040](0040-changing-a-published-shape-while-v0.md))
 - **Date**: 2026-12-25
 - **Deciders**: kitsunium maintainers
 - **Area**: framework
