@@ -815,6 +815,17 @@ constants:
       - doc: httpRateKeyHeader keys on a request field.
         name: httpRateKeyHeader
     name: httpRateKeyNone
+  - grouped: true
+    items:
+      - doc: rateKeyPrefixBits is the IPv6 prefix that names one peer.
+        name: rateKeyPrefixBits
+        type: int
+        value: "64"
+      - doc: rateKeyAddrSize holds the longest key an IPv6 address is folded to.
+        name: rateKeyAddrSize
+        type: int
+        value: len("ffff:ffff:ffff:ffff::/64")
+    name: rateKeyPrefixBits
   - doc: |-
       soReusePort is SO_REUSEPORT.
 
@@ -1922,11 +1933,13 @@ files:
     name: proxy.go
   - decls:
       - httpRateKeyNone
+      - rateKeyPrefixBits
       - HTTPRateKeyValue
       - RateKeyRemoteAddr
       - RateKeyHeader
       - RateLimit
       - rateKeyOf
+      - addressKey
       - rateMisconfigured
     name: ratelimit.go
   - decls:
@@ -3532,6 +3545,10 @@ functions:
   - doc: rateKeyOf reads the bytes key names off r.
     name: rateKeyOf
     params: r *http.Request, key HTTPRateKeyValue
+    results: "[]byte"
+  - doc: addressKey returns the bytes a peer at address is keyed on.
+    name: addressKey
+    params: address string
     results: "[]byte"
   - doc: rateMisconfigured names what the middleware refused.
     name: rateMisconfigured
