@@ -1127,6 +1127,13 @@ rules:
       - "internal/core/net/capability.go"
   KTN-STRUCT-FLAGS:
     exclude:
+      # core/entitlement's GrantValue is a public result that consumers read by
+      # field name: Offline, PreviousKey and Endpoint are three independent facts
+      # about one grant. A bitfield would break every reader of the first two
+      # (ADR 0040) and replace three documented names with a mask. Scoped to the
+      # one file.
+      - "**/framework/internal/core/entitlement/grant.go"
+      - "framework/internal/core/entitlement/grant.go"
       # service/net/loop's loopHooks are the conformance suite's fault
       # injections, zero in production: fill, shuffle and primaryIdle are
       # three independent knobs the suite sets BY NAME in a composite literal

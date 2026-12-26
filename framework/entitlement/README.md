@@ -88,6 +88,9 @@ No clock skew is added to the bound. The two-minute allowance exists to ADMIT a 
 - [type CIAccount](<#CIAccount>)
   - [func \(CIAccount\) Key\(\) string](<#CIAccount.Key>)
 - [type CIEntitlement](<#CIEntitlement>)
+- [type Endpoint](<#Endpoint>)
+  - [func \(\*Endpoint\) Validate\(\) error](<#Endpoint.Validate>)
+- [type EndpointFetch](<#EndpointFetch>)
 - [type Getter](<#Getter>)
   - [func \(Getter\) Get\(url string\) \(\*http.Response, error\)](<#Getter.Get>)
 - [type Grant](<#Grant>)
@@ -97,6 +100,8 @@ No clock skew is added to the bound. The two-minute allowance exists to ADMIT a 
   - [func \(Identity\) Discover\(\) \(subject string, err error\)](<#Identity.Discover>)
   - [func \(Identity\) Fingerprint\(subject string\) \(fingerprint string, err error\)](<#Identity.Fingerprint>)
   - [func \(Identity\) ProvePossession\(subject string\) error](<#Identity.ProvePossession>)
+- [type MessageSigner](<#MessageSigner>)
+  - [func \(MessageSigner\) SignMessage\(subject string, message \[\]byte\) \(public \[\]byte, signature \[\]byte, err error\)](<#MessageSigner.SignMessage>)
 - [type Origin](<#Origin>)
 - [type PreviousOfferer](<#PreviousOfferer>)
   - [func \(PreviousOfferer\) OfferPrevious\(subject string\) \(previous Identity, ok bool\)](<#PreviousOfferer.OfferPrevious>)
@@ -116,6 +121,7 @@ No clock skew is added to the bound. The two-minute allowance exists to ADMIT a 
   - [func \(\*Service\) WithAnchors\(anchors \[\]\[\]byte\) \*Service](<#Service.WithAnchors>)
   - [func \(\*Service\) WithBearerFetch\(fetch BearerFetch\) \*Service](<#Service.WithBearerFetch>)
   - [func \(\*Service\) WithCache\(dir string\) \*Service](<#Service.WithCache>)
+  - [func \(\*Service\) WithEndpoint\(endpoint EndpointValue\) \*Service](<#Service.WithEndpoint>)
   - [func \(\*Service\) WithOrigins\(origins \[\]coreent.OriginValue\) \*Service](<#Service.WithOrigins>)
   - [func \(\*Service\) WithTimeServers\(servers \[\]RoughtimeServerValue\) \*Service](<#Service.WithTimeServers>)
   - [func \(\*Service\) WithVersion\(version string\) \*Service](<#Service.WithVersion>)
@@ -735,6 +741,69 @@ type CIEntitlement struct {
 }
 ```
 
+<a name="Endpoint"></a>
+## type [Endpoint](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
+
+Endpoint names an access point a [Service](#Service) asks before it reads a roster, and the keys that sign its answers. [Service](#Service).WithEndpoint takes it; none is asked by default.
+
+A signed answer about this machine decides, a refusal included. No answer, or one without a signature that counts, is never a refusal: the last answer signed is used, then the roster. A kept active answer serves for a day at most. A kept refusal does not expire: it gives way to a later answer, or to a roster signed strictly after it that lists the machine, so publish rosters drawn from the same state as the access point.
+
+Call Validate in your own suite, since a wrong address reads as an access point that does not answer. ADR 0276.
+
+```go
+type Endpoint = svcent.EndpointValue
+```
+
+Endpoint is an alias of `github.com/kitsunium/sdk/framework/internal/service/entitlement.EndpointValue`, declared as:
+
+```go
+type Endpoint struct {
+	// Address is where the access point is, over https. The challenge and the grant are
+	// asked under it, at /challenge and /grant. Its origin, in lower case and without
+	// the default port, is the audience a machine signs for, so it comes from the build
+	// and never from the other side.
+	Address      string
+	// Keys are the raw ed25519 keys its answers may be signed with, in order, so one
+	// can be replaced while the other still serves. They are not the roster's.
+	Keys         [][]byte
+	// Installation tells the installations of one subject apart, or is empty. It is
+	// signed and sent as it is, at most 64 bytes of printable ASCII, and nothing here
+	// reads it.
+	Installation string
+	// Fetch performs the requests, or is nil for DefaultEndpointFetch. Only a test
+	// should need it.
+	Fetch        EndpointFetch
+}
+```
+
+<a name="Endpoint.Validate"></a>
+### func \(Endpoint\) [Validate](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/endpoint.go>)
+
+```go
+func (*Endpoint) Validate() error
+```
+
+Validate reports what keeps this access point from ever being asked, joined into one error, and nil for one that can be. A zero value is refused: call this on an access point that is meant to serve. The keys are judged as WithEndpoint keeps them, which is the first four.
+
+The verifier does not refuse a wrong one, it reads the roster instead, so the place to learn of it is the product's own suite.
+
+<a name="EndpointFetch"></a>
+## type [EndpointFetch](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
+
+EndpointFetch performs one request to an access point, for [Endpoint](#Endpoint).Fetch.
+
+Only a test should need one. The default follows no redirect and gives up after three seconds, and a replacement takes both duties on.
+
+```go
+type EndpointFetch = svcent.EndpointFetch
+```
+
+EndpointFetch is an alias of `github.com/kitsunium/sdk/framework/internal/service/entitlement.EndpointFetch`, declared as:
+
+```go
+type EndpointFetch func(method string, url string, body []byte) (resp *http.Response, err error)
+```
+
 <a name="Getter"></a>
 ## type [Getter](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
 
@@ -824,6 +893,12 @@ type Grant struct {
 	// It changes nothing about the grant's authority or its deadline. It exists so
 	// the fact can be SAID: the vendor has not published the new key yet.
 	PreviousKey bool
+	// Endpoint records that an access point decided, and not the roster: a signed
+	// answer about this machine. With Offline, it is the last one it gave, kept here.
+	//
+	// It changes nothing about the grant's authority, and NotAfter already carries the
+	// answer's own end.
+	Endpoint    bool
 }
 ```
 
@@ -934,6 +1009,48 @@ func (Identity) ProvePossession(subject string) error
 ProvePossession demonstrates that this machine holds the private half of the key whose fingerprint Fingerprint returned. A nil error is the proof; there is deliberately no value to inspect, because anything returned here would be a second thing to verify.
 
 It proves possession of whatever material this implementation holds NOW, which is not the same claim as "possession of the key the roster authorised" — nothing the roster said reaches this method. BoundProver is the sibling that carries the missing half; an implementation that can make the stronger claim implements it, and the engine prefers it when present.
+
+<a name="MessageSigner"></a>
+## type [MessageSigner](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
+
+MessageSigner is Identity's sibling for a proof somebody else has to check: it signs a message and returns the public key beside the signature.
+
+Implement it to have [Service](#Service).WithEndpoint ask an access point about this machine:
+
+```
+func (k *MyKeys) SignMessage(subject string, message []byte) (public, signature []byte, err error)
+```
+
+Without it the access point is never asked. An answer kept from an earlier identity still counts, and only leaving out WithEndpoint ends that. The identity of framework/connectors/ssh implements it for ed25519 keys. ADR 0276.
+
+```go
+type MessageSigner = coreent.MessageSigner
+```
+
+MessageSigner is an alias of `github.com/kitsunium/sdk/framework/internal/core/entitlement.MessageSigner`, declared as:
+
+```go
+type MessageSigner interface {
+	// SignMessage signs message with the private half of subject's key, and returns the
+	// raw ed25519 public key beside the signature: 32 and 64 bytes, with no wrapping.
+	//
+	// message is signed as it is given, without a digest or a prefix of the
+	// implementation's own. A key of another kind refuses with an error, which the
+	// engine reads as an access point that could not be asked.
+	SignMessage(subject string, message []byte) (public []byte, signature []byte, err error)
+}
+```
+
+<a name="MessageSigner.SignMessage"></a>
+### func \(MessageSigner\) [SignMessage](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
+
+```go
+func (MessageSigner) SignMessage(subject string, message []byte) (public []byte, signature []byte, err error)
+```
+
+SignMessage signs message with the private half of subject's key, and returns the raw ed25519 public key beside the signature: 32 and 64 bytes, with no wrapping.
+
+message is signed as it is given, without a digest or a prefix of the implementation's own. A key of another kind refuses with an error, which the engine reads as an access point that could not be asked.
 
 <a name="Origin"></a>
 ## type [Origin](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
@@ -1336,6 +1453,21 @@ func (*Service) WithCache(dir string) *Service
 WithCache points the offline fallback at a directory, or disables it with "".
 
 Only NewService sets this in production, and only the test constructors leave it empty: a Service built with an injected getter must not touch a real filesystem unless the test asked it to.
+
+<a name="Service.WithEndpoint"></a>
+### func \(Service\) [WithEndpoint](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/endpoint.go>)
+
+```go
+func (*Service) WithEndpoint(endpoint EndpointValue) *Service
+```
+
+WithEndpoint has the verifier ask an access point before it reads a roster.
+
+Both are read at the same time, so that a slow one is not added to the other. The signed answer decides when it says something of this machine. When it does not answer, or answers without a signature that counts, the last answer it signed is used, then the roster. A kept active answer serves for a day at most; a kept refusal does not expire, and gives way to a later answer or to a roster signed strictly after it that lists the machine.
+
+It needs an Identity that is a MessageSigner. Another one asks nothing, which is not an error here, and is still held to an answer kept before. A CI run uses neither.
+
+Without this call nothing changes. The zero value switches it off again, kept answers included.
 
 <a name="Service.WithOrigins"></a>
 ### func \(Service\) [WithOrigins](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/service.go>)

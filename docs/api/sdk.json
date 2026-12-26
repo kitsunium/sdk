@@ -5504,6 +5504,30 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.Endpoint",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/framework/entitlement",
+      "name": "Endpoint",
+      "spelled": "svcent.EndpointValue",
+      "canonical": "github.com/kitsunium/sdk/framework/internal/service/entitlement.EndpointValue",
+      "owner": "go:github.com/kitsunium/sdk/framework/internal/service/entitlement.EndpointValue",
+      "doc": "Endpoint names an access point a [Service] asks before it reads a roster, and the\nkeys that sign its answers. [Service].WithEndpoint takes it; none is asked by default.\n\nA signed answer about this machine decides, a refusal included. No answer, or one\nwithout a signature that counts, is never a refusal: the last answer signed is used,\nthen the roster. A kept active answer serves for a day at most. A kept refusal does\nnot expire: it gives way to a later answer, or to a roster signed strictly after it\nthat lists the machine, so publish rosters drawn from the same state as the access\npoint.\n\nCall Validate in your own suite, since a wrong address reads as an access point that\ndoes not answer. ADR 0276.\n",
+      "file": "framework/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.EndpointFetch",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/framework/entitlement",
+      "name": "EndpointFetch",
+      "spelled": "svcent.EndpointFetch",
+      "canonical": "github.com/kitsunium/sdk/framework/internal/service/entitlement.EndpointFetch",
+      "owner": "go:github.com/kitsunium/sdk/framework/internal/service/entitlement.EndpointFetch",
+      "doc": "EndpointFetch performs one request to an access point, for [Endpoint].Fetch.\n\nOnly a test should need one. The default follows no redirect and gives up after\nthree seconds, and a replacement takes both duties on.\n",
+      "file": "framework/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/entitlement.ErrAmbiguousLicense",
       "kind": "var",
       "package": "github.com/kitsunium/sdk/framework/entitlement",
@@ -5808,6 +5832,18 @@
       "canonical": "github.com/kitsunium/sdk/framework/internal/core/entitlement.Identity",
       "owner": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.Identity",
       "doc": "Identity is the machine's half of the proof. It aliases the core port.\n",
+      "file": "framework/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.MessageSigner",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/framework/entitlement",
+      "name": "MessageSigner",
+      "spelled": "coreent.MessageSigner",
+      "canonical": "github.com/kitsunium/sdk/framework/internal/core/entitlement.MessageSigner",
+      "owner": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.MessageSigner",
+      "doc": "MessageSigner is Identity's sibling for a proof somebody else has to check: it\nsigns a message and returns the public key beside the signature.\n\nImplement it to have [Service].WithEndpoint ask an access point about this machine:\n\n\tfunc (k *MyKeys) SignMessage(subject string, message []byte) (public, signature []byte, err error)\n\nWithout it the access point is never asked. An answer kept from an earlier identity\nstill counts, and only leaving out WithEndpoint ends that. The identity of\nframework/connectors/ssh implements it for ed25519 keys. ADR 0276.\n",
       "file": "framework/entitlement/entitlement.go",
       "layer": "framework"
     },
@@ -19435,8 +19471,8 @@
       "kind": "type",
       "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
       "name": "GrantValue",
-      "spelled": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool; CI CIAccountValue; PreviousKey bool}",
-      "canonical": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool; CI github.com/kitsunium/sdk/framework/internal/core/entitlement.CIAccountValue; PreviousKey bool}",
+      "spelled": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool; CI CIAccountValue; PreviousKey bool; Endpoint bool}",
+      "canonical": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool; CI github.com/kitsunium/sdk/framework/internal/core/entitlement.CIAccountValue; PreviousKey bool; Endpoint bool}",
       "fields": [
         {
           "name": "Subject",
@@ -19467,6 +19503,11 @@
           "name": "PreviousKey",
           "type": "bool",
           "doc": "PreviousKey records that the roster still names the key this machine is\nreplacing, and that this key, offered by a PreviousOfferer, is the one that\nproved possession.\n\nIt changes nothing about the grant's authority or its deadline. It exists so\nthe fact can be SAID: the vendor has not published the new key yet.\n"
+        },
+        {
+          "name": "Endpoint",
+          "type": "bool",
+          "doc": "Endpoint records that an access point decided, and not the roster: a signed\nanswer about this machine. With Offline, it is the last one it gave, kept here.\n\nIt changes nothing about the grant's authority, and NotAfter already carries the\nanswer's own end.\n"
         }
       ],
       "doc": "GrantValue records a verification that succeeded, and how long that\nverification may be remembered.\n\nThe timestamp alone is not enough to age against, which is the defect this\ntype carried until NotAfter existed. A grant used to expire at\nVerifiedAt+RosterLifetime and nothing else, so a daemon that happened to\nverify late in a roster's window kept serving for a further 24 hours after\nthat window closed — up to 47 hours after the vendor last signed anything,\nin a scheme whose single dial is a 24-hour bound. It outlived the subject's\nOWN term too: a licence expiring at noon left a daemon that verified at\n11:59 serving until the following day.\n",
@@ -19541,6 +19582,29 @@
       "spelled": "func(subject string) error",
       "canonical": "func(subject string) error",
       "doc": "ProvePossession demonstrates that this machine holds the private half of\nthe key whose fingerprint Fingerprint returned. A nil error is the proof;\nthere is deliberately no value to inspect, because anything returned here\nwould be a second thing to verify.\n\nIt proves possession of whatever material this implementation holds NOW,\nwhich is not the same claim as \"possession of the key the roster\nauthorised\" — nothing the roster said reaches this method. BoundProver is\nthe sibling that carries the missing half; an implementation that can make\nthe stronger claim implements it, and the engine prefers it when present.\n",
+      "file": "framework/internal/core/entitlement/entitlement_interface.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.MessageSigner",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "MessageSigner",
+      "spelled": "interface{SignMessage(subject string, message []byte) (public []byte, signature []byte, err error)}",
+      "canonical": "interface{SignMessage(subject string, message []byte) (public []byte, signature []byte, err error)}",
+      "doc": "MessageSigner is Identity's sibling for a proof that somebody else has to check.\n\nThe proof of Identity never leaves the machine: a nil error, and nothing to\nsend. An access point is another party. It needs a signature and the key that made\nit, and both have to come from one read of the key.\n\nThe engine asks only when the verifier has an access point, and hands over nothing\nbut a message whose first line names the product and the purpose. An Identity that\ndoes not implement this never asks the access point. An answer kept before it stopped\nsigning still counts.\n\nA sibling and not a fourth method for the reason BoundProver is one.\n",
+      "file": "framework/internal/core/entitlement/entitlement_interface.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.MessageSigner.SignMessage",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "SignMessage",
+      "recv": "MessageSigner",
+      "spelled": "func(subject string, message []byte) (public []byte, signature []byte, err error)",
+      "canonical": "func(subject string, message []byte) (public []byte, signature []byte, err error)",
+      "doc": "SignMessage signs message with the private half of subject's key, and returns the\nraw ed25519 public key beside the signature: 32 and 64 bytes, with no wrapping.\n\nmessage is signed as it is given, without a digest or a prefix of the\nimplementation's own. A key of another kind refuses with an error, which the\nengine reads as an access point that could not be asked.\n",
       "file": "framework/internal/core/entitlement/entitlement_interface.go",
       "layer": "framework"
     },
@@ -21158,6 +21222,73 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/service/entitlement.DefaultEndpointFetch",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/framework/internal/service/entitlement",
+      "name": "DefaultEndpointFetch",
+      "spelled": "func(method string, url string, body []byte) (resp *http.Response, err error)",
+      "canonical": "func(method string, url string, body []byte) (resp *net/http.Response, err error)",
+      "doc": "DefaultEndpointFetch is the transport an access point is asked with.\n\nIt follows no redirect: a proof is signed for one origin, and a 3xx is an answer\nthat says nothing. It uses http.DefaultTransport, which honours HTTPS_PROXY, for the\nreason the roster fetch does.\n",
+      "file": "framework/internal/service/entitlement/endpoint_wire.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/service/entitlement.EndpointFetch",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/framework/internal/service/entitlement",
+      "name": "EndpointFetch",
+      "spelled": "func(method string, url string, body []byte) (resp *http.Response, err error)",
+      "canonical": "func(method string, url string, body []byte) (resp *net/http.Response, err error)",
+      "doc": "EndpointFetch performs one request to an access point: a GET without a body, or a\nPOST of a JSON document.\n\nA function for the reason BearerFetch is one, and separate from Getter because a\nroster fetch sends nothing. A replacement has two duties the default holds: it\nfollows no redirect, since the proof was signed for one origin, and it ends.\n",
+      "file": "framework/internal/service/entitlement/endpoint.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/service/entitlement.EndpointValue",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/framework/internal/service/entitlement",
+      "name": "EndpointValue",
+      "spelled": "struct{Address string; Keys [][]byte; Installation string; Fetch EndpointFetch}",
+      "canonical": "struct{Address string; Keys [][]byte; Installation string; Fetch github.com/kitsunium/sdk/framework/internal/service/entitlement.EndpointFetch}",
+      "fields": [
+        {
+          "name": "Address",
+          "type": "string",
+          "doc": "Address is where the access point is, over https. The challenge and the grant are\nasked under it, at /challenge and /grant. Its origin, in lower case and without\nthe default port, is the audience a machine signs for, so it comes from the build\nand never from the other side.\n"
+        },
+        {
+          "name": "Keys",
+          "type": "[][]byte",
+          "doc": "Keys are the raw ed25519 keys its answers may be signed with, in order, so one\ncan be replaced while the other still serves. They are not the roster's.\n"
+        },
+        {
+          "name": "Installation",
+          "type": "string",
+          "doc": "Installation tells the installations of one subject apart, or is empty. It is\nsigned and sent as it is, at most 64 bytes of printable ASCII, and nothing here\nreads it.\n"
+        },
+        {
+          "name": "Fetch",
+          "type": "EndpointFetch",
+          "doc": "Fetch performs the requests, or is nil for DefaultEndpointFetch. Only a test\nshould need it.\n"
+        }
+      ],
+      "doc": "EndpointValue names the access point a verifier asks before it reads a roster.\n\nThe zero value is no access point, and a verifier then behaves as if this type did\nnot exist.\n",
+      "file": "framework/internal/service/entitlement/endpoint.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/service/entitlement.(*EndpointValue).Validate",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/framework/internal/service/entitlement",
+      "name": "Validate",
+      "recv": "EndpointValue",
+      "spelled": "func() error",
+      "canonical": "func() error",
+      "doc": "Validate reports what keeps this access point from ever being asked, joined into\none error, and nil for one that can be. A zero value is refused: call this on an\naccess point that is meant to serve. The keys are judged as WithEndpoint keeps them,\nwhich is the first four.\n\nThe verifier does not refuse a wrong one, it reads the roster instead, so the place\nto learn of it is the product's own suite.\n",
+      "file": "framework/internal/service/entitlement/endpoint.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/internal/service/entitlement.Getter",
       "kind": "type",
       "package": "github.com/kitsunium/sdk/framework/internal/service/entitlement",
@@ -21575,6 +21706,18 @@
       "canonical": "func(dir string) *github.com/kitsunium/sdk/framework/internal/service/entitlement.Service",
       "doc": "WithCache points the offline fallback at a directory, or disables it with \"\".\n\nOnly NewService sets this in production, and only the test constructors leave\nit empty: a Service built with an injected getter must not touch a real\nfilesystem unless the test asked it to.\n",
       "file": "framework/internal/service/entitlement/cache.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/service/entitlement.(*Service).WithEndpoint",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/framework/internal/service/entitlement",
+      "name": "WithEndpoint",
+      "recv": "Service",
+      "spelled": "func(endpoint EndpointValue) *Service",
+      "canonical": "func(endpoint github.com/kitsunium/sdk/framework/internal/service/entitlement.EndpointValue) *github.com/kitsunium/sdk/framework/internal/service/entitlement.Service",
+      "doc": "WithEndpoint has the verifier ask an access point before it reads a roster.\n\nBoth are read at the same time, so that a slow one is not added to the other. The\nsigned answer decides when it says something of this machine. When it does not\nanswer, or answers without a signature that counts, the last answer it signed is\nused, then the roster. A kept active answer serves for a day at most; a kept refusal\ndoes not expire, and gives way to a later answer or to a roster signed strictly after\nit that lists the machine.\n\nIt needs an Identity that is a MessageSigner. Another one asks nothing, which is not\nan error here, and is still held to an answer kept before. A CI run uses neither.\n\nWithout this call nothing changes. The zero value switches it off again, kept answers\nincluded.\n",
+      "file": "framework/internal/service/entitlement/endpoint.go",
       "layer": "framework"
     },
     {

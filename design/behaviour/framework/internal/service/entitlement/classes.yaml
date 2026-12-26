@@ -177,6 +177,66 @@ constants:
         type: int
         value: "32"
     name: sha256Size
+  - doc: maxInstallationBytes caps the installation text, which is one line of the proof.
+    items:
+      - name: maxInstallationBytes
+        type: int
+        value: "64"
+    name: maxInstallationBytes
+  - grouped: true
+    items:
+      - doc: answerActive is a license in force.
+        name: answerActive
+        type: string
+        value: "\"active\""
+      - doc: answerExpired is one whose term is over.
+        name: answerExpired
+        type: string
+        value: "\"expired\""
+      - doc: answerRevoked is one that was taken back.
+        name: answerRevoked
+        type: string
+        value: "\"revoked\""
+      - doc: |-
+          answerDevice is the kind of an answer about a machine. Another kind is about
+          something else that bears the same identifier.
+        name: answerDevice
+        type: string
+        value: "\"device\""
+    name: answerActive
+  - grouped: true
+    items:
+      - doc: endpointStage names the access point in the fields of a refusal.
+        name: endpointStage
+        type: string
+        value: "\"endpoint\""
+      - doc: challengePath is where a challenge is asked, under the address.
+        name: challengePath
+        type: string
+        value: "\"/challenge\""
+      - doc: grantPath is where a signed challenge is answered.
+        name: grantPath
+        type: string
+        value: "\"/grant\""
+      - doc: |-
+          proofPurpose follows the product's name on the first line a machine signs, so
+          that a signature made for anything else is no proof, and a proof is nothing else.
+        name: proofPurpose
+        type: string
+        value: "\" licence v1 device proof\""
+      - doc: answerPurpose does the same for what the access point signs.
+        name: answerPurpose
+        type: string
+        value: "\" licence v1 grant\""
+      - doc: maxEndpointBytes caps an answer, which is well under 4 KiB.
+        name: maxEndpointBytes
+        type: int64
+        value: 64 << 10
+      - doc: maxChallengeBytes caps a challenge, which is one line of the proof.
+        name: maxChallengeBytes
+        type: int
+        value: "512"
+    name: endpointStage
   - doc: |-
       maxGitLabTokenLifetime bounds how long a GitLab job token may claim to be
       valid. GitLab sets a token's expiry to its job's timeout, so GitHub's bound
@@ -532,6 +592,7 @@ files:
       - judgeMark
       - (*Service).rememberRoster
       - writeCachedBundle
+      - installCacheFile
       - stageBundle
       - removeBestEffort
       - (*Service).cachedRoster
@@ -596,6 +657,51 @@ files:
     name: crypto.go
   - decls: []
     name: doc.go
+  - decls:
+      - maxInstallationBytes
+      - EndpointFetch
+      - EndpointValue
+      - (*EndpointValue).Validate
+      - (*EndpointValue).location
+      - oneLine
+      - printable
+      - (*Service).WithEndpoint
+      - endpointVerdict
+      - endpointExchange
+      - (*Service).openExchange
+      - (*Service).consultEndpoint
+      - (*Service).judgeAnswer
+      - (*Service).holdsKey
+      - (*endpointVerdict).decides
+      - (*endpointVerdict).withoutRoster
+    name: endpoint.go
+  - decls:
+      - answerActive
+      - endpointEnvelope
+      - endpointAnswer
+      - answerSubject
+      - (*Service).openAnswer
+      - (*endpointAnswer).servesAt
+      - (*endpointAnswer).supersedes
+    name: endpoint_answer.go
+  - decls:
+      - keptAnswerName
+      - (*Service).keepAnswer
+      - (*Service).heldAnswer
+      - (*Service).answerOnDisk
+      - (*Service).reopenAnswer
+    name: endpoint_kept.go
+  - decls:
+      - endpointStage
+      - challengeAnswer
+      - grantRequest
+      - DefaultEndpointFetch
+      - proofMessage
+      - answerMessage
+      - (*Service).askEndpoint
+      - (*Service).endpointRequest
+      - undecided
+    name: endpoint_wire.go
   - decls:
       - maxGitLabTokenLifetime
       - gitLabKeysPath
@@ -735,6 +841,7 @@ files:
       - NewServiceWithGetter
       - NewServiceWithOrigins
       - (*Service).Verify
+      - (*Service).settle
       - (*Service).authorise
       - (*Service).currentRoster
       - (*Service).rosterFrom
@@ -937,7 +1044,13 @@ functions:
     params: dir string, raw []byte
     results: error
   - doc: |-
-      stageBundle writes raw to a file in dir that no other writer can be using,
+      installCacheFile replaces one file of the cache the way writeCachedBundle says: the
+      roster's, or the last answer of an access point.
+    name: installCacheFile
+    params: dir, name string, raw []byte
+    results: error
+  - doc: |-
+      stageBundle writes raw to a file in dir, named after name, that no other writer can be using,
       and returns the path it wrote.
 
       os.CreateTemp creates at 0600, which is the mode this cache wants: owner
@@ -970,7 +1083,7 @@ functions:
       to rename over a cache that is currently valid, so either one removes it and
       refuses.
     name: stageBundle
-    params: dir string, raw []byte
+    params: dir, name string, raw []byte
     results: path string, err error
   - doc: removeBestEffort drops a staging file without masking the caller's error.
     name: removeBestEffort
@@ -1204,6 +1317,46 @@ functions:
     name: sha512Prefix
     params: data []byte, size int
     results: "[]byte"
+  - doc: |-
+      oneLine reports whether text is printable and holds no space, as an origin and a
+      subject have to be.
+    name: oneLine
+    params: text string, limit int
+    results: bool
+  - doc: |-
+      printable reports whether text is one line of printable ASCII, not empty and within
+      limit bytes. A line feed inside would make two lines of a proof.
+    name: printable
+    params: text string, limit int
+    results: bool
+  - doc: |-
+      keptAnswerName is the file of the last answer about subject, beside the roster's.
+
+      One per subject, because the identities of one user share the cache, and an answer to
+      the second must not take away the refusal of the first. The subject is there as a
+      digest: a name somebody else chose is not put in a path.
+    name: keptAnswerName
+    params: subject string
+    results: string
+  - name: DefaultEndpointFetch
+    params: method, url string, body []byte
+    results: resp *http.Response, err error
+  - doc: |-
+      proofMessage is what a machine signs: six lines, each ended by a line feed, which
+      none of them can hold.
+    name: proofMessage
+    params: product, audience, challenge, subject, installation string
+    results: "[]byte"
+  - doc: "answerMessage is what the access point signs: its purpose, then the bytes it sent."
+    name: answerMessage
+    params: product string, grant []byte
+    results: "[]byte"
+  - doc: |-
+      undecided is an access point that says nothing of this machine, and why. It borrows
+      the one sentinel that means "cannot decide", and is never a verdict of its own.
+    name: undecided
+    params: condition string
+    results: error
   - doc: |-
       signedGitLabIssuer returns the roster's entry for the instance the token names
       and that instance's host, refusing a token of any other.
@@ -1839,6 +1992,7 @@ imports:
   fmt: fmt
   fs: io/fs
   hash: github.com/kitsunium/sdk/pkg/v1/crypto/hash
+  hex: encoding/hex
   http: net/http
   io: io
   json: encoding/json
@@ -1957,6 +2111,193 @@ types:
         type: time.Time
     kind: struct
     name: ciProof
+  - kind: named
+    name: EndpointFetch
+    underlying: func(method, url string, body []byte) (resp *http.Response, err error)
+  - fields:
+      - doc: |-
+          Address is where the access point is, over https. The challenge and the grant are
+          asked under it, at /challenge and /grant. Its origin, in lower case and without
+          the default port, is the audience a machine signs for, so it comes from the build
+          and never from the other side.
+        name: Address
+        type: string
+      - doc: |-
+          Keys are the raw ed25519 keys its answers may be signed with, in order, so one
+          can be replaced while the other still serves. They are not the roster's.
+        name: Keys
+        type: "[][]byte"
+      - doc: |-
+          Installation tells the installations of one subject apart, or is empty. It is
+          signed and sent as it is, at most 64 bytes of printable ASCII, and nothing here
+          reads it.
+        name: Installation
+        type: string
+      - doc: |-
+          Fetch performs the requests, or is nil for DefaultEndpointFetch. Only a test
+          should need it.
+        name: Fetch
+        type: EndpointFetch
+    kind: struct
+    methods:
+      - name: Validate
+        recv: e *EndpointValue
+        results: error
+      - doc: |-
+          location is the address in its one spelling: the origin a proof is signed for, and
+          the base the two requests are made under. Both are "" for an address that cannot be
+          asked.
+
+          The origin is in lower case, without the port that https has by default and without
+          a final slash. The other side writes it the same way, and a signature allows no
+          other spelling.
+        name: location
+        recv: e *EndpointValue
+        results: audience, base string
+    name: EndpointValue
+  - doc: |-
+      endpointVerdict is what the access point says of this machine, whether it said it
+      now or before. A nil one is a verifier without an access point.
+    fields:
+      - doc: answer is the signed answer that decides, or nil when none does.
+        name: answer
+        type: "*endpointAnswer"
+      - doc: grant is what an active answer gives.
+        name: grant
+        type: coreent.GrantValue
+      - doc: refusal is what a signed refusal gives, and nil beside a grant.
+        name: refusal
+        type: error
+      - doc: kept is whether the answer was given to an earlier verification.
+        name: kept
+        type: bool
+      - doc: cause is why the access point did not decide now.
+        name: cause
+        type: error
+    kind: struct
+    methods:
+      - doc: |-
+          decides reports whether the access point's answer stands beside roster, which is nil
+          when none could be read.
+        name: decides
+        params: roster *coreent.RosterValue
+        recv: v *endpointVerdict
+        results: bool
+      - doc: |-
+          withoutRoster is the answer when no roster could be read: the access point's, or the
+          roster's failure with what the access point said beside it.
+        name: withoutRoster
+        params: rosterErr error
+        recv: v *endpointVerdict
+        results: grant coreent.GrantValue, err error
+    name: endpointVerdict
+  - doc: endpointExchange is what one exchange with the access point came to.
+    fields:
+      - doc: answer and raw are the authenticated answer and the bytes it came in.
+        name: answer
+        type: "*endpointAnswer"
+      - name: raw
+        type: "[]byte"
+      - doc: err is why there is none.
+        name: err
+        type: error
+    kind: struct
+    name: endpointExchange
+  - doc: "endpointEnvelope is an answer as it travels: the signed bytes and the signature."
+    fields:
+      - doc: Grant is the signed document.
+        name: Grant
+        type: "[]byte"
+      - doc: Signature covers answerMessage of those bytes.
+        name: Signature
+        type: "[]byte"
+    kind: struct
+    name: endpointEnvelope
+  - doc: |-
+      endpointAnswer is the signed document. A member it does not name is ignored, so an
+      access point can add one.
+    fields:
+      - doc: Audience is the service that answers.
+        name: Audience
+        type: string
+      - doc: Challenge is the one it answers.
+        name: Challenge
+        type: string
+      - doc: Subject is who it is about.
+        name: Subject
+        type: answerSubject
+      - doc: Status is what the license is worth.
+        name: Status
+        type: string
+      - doc: ExpiresAt is the end of its term, or zero for none stated.
+        name: ExpiresAt
+        type: time.Time
+      - doc: IssuedAt is when it was signed.
+        name: IssuedAt
+        type: time.Time
+      - doc: ValidUntil is until when it may be used without asking again.
+        name: ValidUntil
+        type: time.Time
+    kind: struct
+    methods:
+      - doc: |-
+          servesAt reports whether an answer that was kept may be judged again. A refusal has
+          no end of its own here: what ends it is a later answer, or a roster signed after it.
+        name: servesAt
+        params: now time.Time
+        recv: a *endpointAnswer
+        results: bool
+      - doc: |-
+          supersedes reports whether an answer replaces the one kept: it was signed later, or
+          at the same instant without giving back what that one refuses. Dates have seconds, so
+          two answers can share one.
+        name: supersedes
+        params: kept *endpointAnswer
+        recv: a *endpointAnswer
+        results: bool
+    name: endpointAnswer
+  - doc: answerSubject is who an answer is about.
+    fields:
+      - doc: Kind is answerDevice.
+        name: Kind
+        type: string
+      - doc: ID is the subject.
+        name: ID
+        type: string
+      - doc: Fingerprint is the enrolled key's, spelled as in a roster.
+        name: Fingerprint
+        type: string
+    kind: struct
+    name: answerSubject
+  - doc: challengeAnswer is what the access point answers first.
+    fields:
+      - doc: Challenge is signed as it is.
+        name: Challenge
+        type: string
+    kind: struct
+    name: challengeAnswer
+  - doc: grantRequest is what a machine sends to be told of its license.
+    fields:
+      - doc: Challenge is the one just given.
+        name: Challenge
+        type: string
+      - doc: DeviceID is the subject that signs.
+        name: DeviceID
+        type: string
+      - doc: SubjectID is the subject asked about, which is the same one.
+        name: SubjectID
+        type: string
+      - doc: Installation is the caller's own text, left out when there is none.
+        name: Installation
+        type: string
+      - doc: PublicKey is the raw key that signed.
+        name: PublicKey
+        type: "[]byte"
+      - doc: Signature covers proofMessage.
+        name: Signature
+        type: "[]byte"
+    kind: struct
+    name: grantRequest
   - doc: |-
       gitLabClaims is the part of a GitLab job token this package reads.
 
@@ -2466,6 +2807,20 @@ types:
           the network for time unless somebody asked it to.
         name: timeServers
         type: "[]RoughtimeServerValue"
+      - doc: |-
+          endpoint is the access point asked before the roster. Its zero value, which
+          every constructor gives, asks nobody.
+        name: endpoint
+        type: EndpointValue
+      - doc: keptMu guards keptRaw, for the reason verifiedMu guards verifiedRaw.
+        name: keptMu
+        type: sync.Mutex
+      - doc: |-
+          keptRaw is the last answer of the access point that decided, as it came, by
+          subject, or nil. It is authenticated again each time it is read, like the cache's
+          copy.
+        name: keptRaw
+        type: map[string][]byte
     kind: struct
     methods:
       - name: WithCache
@@ -2887,6 +3242,88 @@ types:
         params: client Getter, url string
         recv: s *Service
         results: keys map[string]*rsa.PublicKey, err error
+      - name: WithEndpoint
+        params: endpoint EndpointValue
+        recv: s *Service
+        results: "*Service"
+      - doc: |-
+          openExchange starts asking the access point about subject, and returns nil when there
+          is nobody to ask.
+
+          Goroutine lifecycle: one per call performs the exchange. It ends with the transport's
+          own bound, its result never blocks it, and Verify receives it on every path.
+        name: openExchange
+        params: subject string
+        recv: s *Service
+        results: <-chan endpointExchange
+      - doc: |-
+          consultEndpoint waits for the exchange, then falls back to the last answer the access
+          point signed. It returns nil when nobody was asked.
+        name: consultEndpoint
+        params: under <-chan endpointExchange, subject string, now time.Time
+        recv: s *Service
+        results: "*endpointVerdict"
+      - doc: |-
+          judgeAnswer turns an answer that is about subject into a grant or a refusal, or says
+          why it is neither.
+        name: judgeAnswer
+        params: answer *endpointAnswer, subject string, now time.Time
+        recv: s *Service
+        results: verdict *endpointVerdict, err error
+      - doc: holdsKey requires that this machine presents the key an answer names, and holds it.
+        name: holdsKey
+        params: subject, fingerprint string
+        recv: s *Service
+        results: error
+      - doc: |-
+          openAnswer authenticates an answer and requires that it is this access point's,
+          about subject, and good for no longer than a roster. It does not read the clock, nor
+          compare the challenge, which only the verification that asked can do.
+        name: openAnswer
+        params: raw []byte, subject string
+        recv: s *Service
+        results: answer *endpointAnswer, err error
+      - doc: |-
+          keepAnswer remembers an answer that decided, in the process and in the cache.
+
+          The bytes are kept as they came, so that reading them back authenticates them
+          again. A cache that cannot be written costs a log line, as for a roster: the process
+          still has the answer, and the next one asks. A refusal that was not written does not
+          outlive the process.
+        name: keepAnswer
+        params: raw []byte, answer *endpointAnswer, subject string
+        recv: s *Service
+      - doc: |-
+          heldAnswer returns the last answer about subject this machine kept, or nil: the
+          later of the process's and the cache's.
+        name: heldAnswer
+        params: subject string
+        recv: s *Service
+        results: "*endpointAnswer"
+      - doc: answerOnDisk reads the cache's answer. Its caller holds the cache's guard.
+        name: answerOnDisk
+        params: subject string
+        recv: s *Service
+        results: "*endpointAnswer"
+      - doc: |-
+          reopenAnswer authenticates bytes that were kept, and returns nil for none, for ones
+          that no key signs any more, and for another machine's.
+        name: reopenAnswer
+        params: raw []byte, subject string
+        recv: s *Service
+        results: "*endpointAnswer"
+      - doc: |-
+          askEndpoint asks for a challenge, signs it, and returns the answer with the bytes it
+          came in. Every error says "cannot tell".
+        name: askEndpoint
+        params: subject string
+        recv: s *Service
+        results: answer *endpointAnswer, raw []byte, err error
+      - doc: endpointRequest performs one request and returns the body of a 200.
+        name: endpointRequest
+        params: method, path string, body []byte
+        recv: s *Service
+        results: answered []byte, err error
       - doc: |-
           gitLabToken returns the job's ID token, from the variable the product names,
           or the empty string when this is not a GitLab job that declares one.
@@ -2944,6 +3381,13 @@ types:
         results: "*Service"
       - name: Verify
         params: now time.Time
+        recv: s *Service
+        results: grant coreent.GrantValue, err error
+      - doc: |-
+          settle lets the access point's answer decide when it stands beside this roster, and
+          the roster decide otherwise.
+        name: settle
+        params: answered *endpointVerdict, roster *coreent.RosterValue, subject string, discoverErr error, now time.Time
         recv: s *Service
         results: grant coreent.GrantValue, err error
       - doc: |-

@@ -112,3 +112,25 @@ type PreviousOfferer interface {
 	// history. A nil identity is read as none.
 	OfferPrevious(subject string) (previous Identity, ok bool)
 }
+
+// MessageSigner is Identity's sibling for a proof that somebody else has to check.
+//
+// The proof of Identity never leaves the machine: a nil error, and nothing to
+// send. An access point is another party. It needs a signature and the key that made
+// it, and both have to come from one read of the key.
+//
+// The engine asks only when the verifier has an access point, and hands over nothing
+// but a message whose first line names the product and the purpose. An Identity that
+// does not implement this never asks the access point. An answer kept before it stopped
+// signing still counts.
+//
+// A sibling and not a fourth method for the reason BoundProver is one.
+type MessageSigner interface {
+	// SignMessage signs message with the private half of subject's key, and returns the
+	// raw ed25519 public key beside the signature: 32 and 64 bytes, with no wrapping.
+	//
+	// message is signed as it is given, without a digest or a prefix of the
+	// implementation's own. A key of another kind refuses with an error, which the
+	// engine reads as an access point that could not be asked.
+	SignMessage(subject string, message []byte) (public, signature []byte, err error)
+}

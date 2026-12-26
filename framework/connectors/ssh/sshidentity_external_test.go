@@ -3,8 +3,16 @@
 package ssh_test
 
 import (
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
+	"encoding/pem"
 	"errors"
+	"os"
 	"testing"
+
+	"golang.org/x/crypto/ssh"
 
 	sshid "github.com/kitsunium/sdk/framework/connectors/ssh"
 
@@ -96,6 +104,61 @@ func TestProvePossessionForBindsTheProofToTheAuthorisedFingerprint(t *testing.T)
 		err := identity.ProvePossessionFor(boundSubject, "SHA256:whatever")
 		if !errors.Is(err, coreent.ErrNoLicense) {
 			t.Fatalf("ProvePossessionFor() error = %v, want %v", err, coreent.ErrNoLicense)
+		}
+	})
+}
+
+// TestSignMessage pins what an access point receives: the raw key and the raw
+// signature over the message as it was given, checked with the standard library alone.
+func TestSignMessage(t *testing.T) {
+	t.Parallel()
+
+	message := []byte("widget licence v1 device proof\nhttps://licence.example\n")
+
+	t.Run("an ed25519 key signs", func(t *testing.T) {
+		t.Parallel()
+
+		dir := t.TempDir()
+		pub, _ := writeKeyPair(t, dir, boundSubject, ownerOnly)
+		public, signature, err := sshid.NewIdentity(dir).SignMessage(boundSubject, message)
+		if err != nil {
+			t.Fatalf("SignMessage() error = %v, want nil", err)
+		}
+		if len(public) != ed25519.PublicKeySize || !ed25519.Verify(public, message, signature) {
+			t.Error("the signature does not verify over the message under the key returned")
+		}
+		//: The access point derives the roster's fingerprint from those 32 bytes.
+		wrapped, wrapErr := ssh.NewPublicKey(ed25519.PublicKey(public))
+		if wrapErr != nil || sshid.Fingerprint(wrapped) != sshid.Fingerprint(pub) {
+			t.Errorf("the key returned is not the enrolled one (%v)", wrapErr)
+		}
+	})
+
+	t.Run("a key of another kind is refused", func(t *testing.T) {
+		t.Parallel()
+
+		dir := t.TempDir()
+		key, keyErr := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if keyErr != nil {
+			t.Fatalf("generating a key: %v", keyErr)
+		}
+		block, blockErr := ssh.MarshalPrivateKey(key, "")
+		if blockErr != nil {
+			t.Fatalf("marshalling the key: %v", blockErr)
+		}
+		if err := os.WriteFile(sshid.PrivateKeyPath(dir, boundSubject), pem.EncodeToMemory(block), ownerOnly); err != nil {
+			t.Fatalf("writing the key: %v", err)
+		}
+		if _, _, err := sshid.NewIdentity(dir).SignMessage(boundSubject, message); !errors.Is(err, coreent.ErrNoPossession) {
+			t.Errorf("SignMessage() error = %v, want %v", err, coreent.ErrNoPossession)
+		}
+	})
+
+	t.Run("no key signs nothing", func(t *testing.T) {
+		t.Parallel()
+
+		if _, _, err := sshid.NewIdentity(t.TempDir()).SignMessage(boundSubject, message); !errors.Is(err, coreent.ErrNoLicense) {
+			t.Errorf("SignMessage() error = %v, want %v", err, coreent.ErrNoLicense)
 		}
 	})
 }

@@ -17,6 +17,11 @@ runs *before anything reads a date* after three that read dates.
    vendor-signed instant this machine ever authenticated, plus whatever network
    time corroboration is configured. Every deadline below is compared against a
    clock the holder owns, so this cannot run after them.
+   With an access point, and outside CI, it is asked here: a challenge, the
+   machine's signature of it, a signed answer. An answer that counts, or the last
+   one kept while the access point is silent, takes the place of step 6. A roster
+   that has dropped the machine since undoes a kept yes, and one signed after a kept
+   refusal undoes it. Step 3 runs at the same time and step 4 all the same (ADR 0276).
 3. Fetch the roster from each origin in turn. Per origin: **authenticate before
    reading** — the detached ed25519 signature over the raw bytes, against the
    ORDERED LIST of vendor keys pinned at build time — the first that verifies

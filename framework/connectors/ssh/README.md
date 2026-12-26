@@ -71,6 +71,7 @@ They are a copy of framework/internal/service/entitlement's, and deliberately no
   - [func \(\*Identity\) Fingerprint\(subject string\) \(fingerprint string, err error\)](<#Identity.Fingerprint>)
   - [func \(\*Identity\) ProvePossession\(subject string\) error](<#Identity.ProvePossession>)
   - [func \(\*Identity\) ProvePossessionFor\(subject string, authorised string\) error](<#Identity.ProvePossessionFor>)
+  - [func \(\*Identity\) SignMessage\(subject string, message \[\]byte\) \(public \[\]byte, signature \[\]byte, err error\)](<#Identity.SignMessage>)
 
 ## Constants
 
@@ -272,5 +273,16 @@ ProvePossessionFor answers the challenge with the subject's private half, and re
 This is entitlement.BoundProver, and the binding is the whole of what it adds. The engine's own comparison happens between its Fingerprint call and its proof call, so material replaced in that window was signed for and nothing noticed: a rotation mid-verification, a volume remounted, a \`\<uuid>.pub\` swapped by anything that can write the key directory. Re-reading the directory HERE and comparing against the value the roster published closes it, because the comparison and the signature now happen against one read.
 
 It is not a second fingerprint POLICY. Fingerprint's contract is that the roster's spelling is compared by byte equality and never parsed, and this compares the identical rendering to the identical value. A refusal is ErrKeyMismatch — "a local key that does not match the published fingerprint", which is exactly what happened — so the taxonomy does not grow by one entry.
+
+<a name="Identity.SignMessage"></a>
+### func \(Identity\) [SignMessage](<https://github.com/kitsunium/sdk/blob/main/framework/connectors/ssh/sshidentity.go>)
+
+```go
+func (*Identity) SignMessage(subject string, message []byte) (public []byte, signature []byte, err error)
+```
+
+SignMessage signs message with the subject's private half, for an access point to check, and returns the raw public key beside the signature.
+
+This is entitlement.MessageSigner. Both values come from the private half, read once, so they always belong together. It signs with an ed25519 key and refuses any other: the signature is the 64 bytes of the algorithm, without the ssh wrapping, which only that kind has in one form.
 
 Generated from [docs/api](<https://github.com/kitsunium/sdk/blob/main/docs/api>) by tools/genindex.
