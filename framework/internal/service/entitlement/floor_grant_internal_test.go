@@ -49,6 +49,69 @@ func requireFloorRefusal(t *testing.T, err error) *UpdateRequiredError {
 	return refusal
 }
 
+// TestVerify_FloorRefusalSince pins the date a refusal gives: the one of the first raise
+// that left the build behind, whatever was published after it.
+func TestVerify_FloorRefusalSince(t *testing.T) {
+	//: A runner that can mint a token would send Verify down the CI path.
+	t.Setenv(actionsTokenURLEnv, "")
+	t.Setenv(actionsTokenBearerEnv, "")
+
+	now := time.Now().UTC().Truncate(time.Second)
+	day := func(n int) time.Time { return now.AddDate(0, 0, n) }
+	tests := []struct {
+		name   string
+		floors []coreent.FloorValue
+		//: revoked takes the machine out of the roster.
+		revoked bool
+		want    time.Time
+	}{
+		{name: "a roster that records none"},
+		{name: "one raise", floors: []coreent.FloorValue{{Version: "v2.0.0", At: day(-6)}}, want: day(-6)},
+		{
+			name:   "two raises do not move the date",
+			floors: []coreent.FloorValue{{Version: "v1.5.0", At: day(-6)}, {Version: "v2.0.0", At: day(-1)}},
+			want:   day(-6),
+		},
+		{
+			name:   "in any order",
+			floors: []coreent.FloorValue{{Version: "v2.0.0", At: day(-1)}, {Version: "v1.5.0", At: day(-6)}},
+			want:   day(-6),
+		},
+		{
+			name:   "a raise the build is not below",
+			floors: []coreent.FloorValue{{Version: "v1.0.0", At: day(-9)}, {Version: "v2.0.0", At: day(-1)}},
+			want:   day(-1),
+		},
+		{name: "no raise above the build", floors: []coreent.FloorValue{{Version: "v0.9.0", At: day(-9)}}},
+		{name: "a raise without a date", floors: []coreent.FloorValue{{Version: "v2.0.0"}}},
+		{name: "without a date, then with one", floors: []coreent.FloorValue{{Version: "v1.5.0"}, {Version: "v2.0.0", At: day(-1)}}},
+		{name: "with a date, then without one", floors: []coreent.FloorValue{{Version: "v1.5.0", At: day(-6)}, {Version: "v2.0.0"}}},
+		{
+			name:   "a raise that is not a version",
+			floors: []coreent.FloorValue{{Version: "soon"}, {Version: "v2.0.0", At: day(-1)}},
+			want:   day(-1),
+		},
+		{name: "a date in the future, as signed", floors: []coreent.FloorValue{{Version: "v2.0.0", At: day(3)}}, want: day(3)},
+		{name: "a machine that is not entitled", floors: []coreent.FloorValue{{Version: "v2.0.0", At: day(-6)}}, revoked: true, want: day(-6)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			key := ed25519.NewKeyFromSeed([]byte(strings.Repeat("v", ed25519.SeedSize)))
+			roster := flooredRoster(now)
+			roster.Floors = tt.floors
+			if tt.revoked {
+				roster.Subjects = nil
+			}
+			identity := stubIdentity{subject: sampleSubject, fingerprint: replayFingerprint}
+			s := NewServiceWithGetter(stubRoundTripper{bundle: signedBundle(t, key, roster)}, identity, key.Public().(ed25519.PublicKey), &testProduct).WithVersion(belowFloorVersion)
+			_, err := s.Verify(now)
+			if refusal := requireFloorRefusal(t, err); !refusal.Since.Equal(tt.want) {
+				t.Errorf("Since = %v, want %v", refusal.Since, tt.want)
+			}
+		})
+	}
+}
+
 // TestVerify_FloorRefusalCarriesTheGrant pins that a refusal for the version
 // says what the same roster would have granted, and nothing it would not.
 func TestVerify_FloorRefusalCarriesTheGrant(t *testing.T) {

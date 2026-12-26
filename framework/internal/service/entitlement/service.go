@@ -348,8 +348,9 @@ func (s *Service) Verify(now time.Time) (grant coreent.GrantValue, err error) {
 	//: the floor is told to update whatever else is wrong, and what else is
 	//: wrong travels inside that refusal.
 	if RequiresUpdate(s.version, roster.RequiredVersion) {
-		//: Name both versions, and what the version kept from being granted.
-		return coreent.GrantValue{}, floorRefusal(s.version, roster.RequiredVersion, authorised, authErr)
+		since := floorSince(s.version, roster.Floors)
+		//: Name both versions, since when, and what the version kept from being granted.
+		return coreent.GrantValue{}, floorRefusal(s.version, roster.RequiredVersion, since, authorised, authErr)
 	}
 	//: Propagate whatever refused.
 	if authErr != nil {

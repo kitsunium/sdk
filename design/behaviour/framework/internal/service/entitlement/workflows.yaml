@@ -1,0 +1,27 @@
+# Derived from the code by kit design derive. DO NOT EDIT.
+apiVersion: design/behaviour/v1
+workflows:
+  - of: floorSince
+    steps:
+      - var:
+          name: since
+          type: time.Time
+      - loop:
+          do:
+            - opt:
+                do:
+                  - continue: true
+                when: "!RequiresUpdate(current, raised.Version)"
+            - opt:
+                do:
+                  - return: time.Time{}
+                when: raised.At.IsZero()
+            - opt:
+                do:
+                  - set: since
+                    value: raised.At
+                when: since.IsZero() || raised.At.Before(since)
+          key: _
+          range: floors
+          value: raised
+      - return: since

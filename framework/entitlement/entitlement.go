@@ -208,6 +208,10 @@ type Roster = coreent.RosterValue
 // Subject is one entry in a roster: an identity and what it is entitled to.
 type Subject = coreent.SubjectValue
 
+// Floor is one raise of the version floor in a roster: the version, and when it became
+// the minimum. [UpdateRequiredError].Since is read from these (ADR 0277).
+type Floor = coreent.FloorValue
+
 // CIEntitlement is a roster's seat for a continuous-integration account.
 type CIEntitlement = coreent.CIEntitlementValue
 

@@ -4372,6 +4372,8 @@ sequences:
         kind: internal
       - id: s.settle
         kind: internal
+      - id: floorSince
+        kind: internal
     steps:
       - bind: subject, discoverErr
         eval: s.identity.Discover()
@@ -4412,7 +4414,10 @@ sequences:
           when: authErr == nil && !authorised.Endpoint
       - opt:
           do:
-            - return: coreent.GrantValue{}, floorRefusal(s.version, roster.RequiredVersion, authorised, authErr)
+            - bind: since
+              eval: floorSince(s.version, roster.Floors)
+              to: floorSince
+            - return: coreent.GrantValue{}, floorRefusal(s.version, roster.RequiredVersion, since, authorised, authErr)
           when: RequiresUpdate(s.version, roster.RequiredVersion)
       - opt:
           do:
@@ -5041,9 +5046,9 @@ sequences:
     steps:
       - opt:
           do:
-            - return: "&UpdateRequiredError{Current: current, Required: floor, GrantErr: authErr}"
+            - return: "&UpdateRequiredError{Current: current, Required: floor, GrantErr: authErr, Since: since}"
           when: authErr != nil
-      - return: "&UpdateRequiredError{Current: current, Required: floor, Grant: &authorised}"
+      - return: "&UpdateRequiredError{Current: current, Required: floor, Grant: &authorised, Since: since}"
   - of: refuse
     participants:
       - id: caller

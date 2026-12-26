@@ -43,6 +43,7 @@ Package entitlement - the signed roster: the only statement the binary trusts, a
 - [type CIAccountValue](<#CIAccountValue>)
   - [func \(CIAccountValue\) Key\(\) string](<#CIAccountValue.Key>)
 - [type CIEntitlementValue](<#CIEntitlementValue>)
+- [type FloorValue](<#FloorValue>)
 - [type GrantValue](<#GrantValue>)
   - [func \(\*GrantValue\) Deadline\(\) time.Time](<#GrantValue.Deadline>)
   - [func \(\*GrantValue\) Expired\(now time.Time\) bool](<#GrantValue.Expired>)
@@ -525,6 +526,21 @@ type CIEntitlementValue struct {
 }
 ```
 
+<a name="FloorValue"></a>
+## type [FloorValue](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/roster.go>)
+
+FloorValue is one raise of the version floor. A roster keeps several, because each build is late since the first one above it and not since the last.
+
+```go
+type FloorValue struct {
+	// Version is the minimum it set, spelled as RequiredVersion.
+	Version string    `json:"v"`
+	// At is when it became the minimum. The zero value means the vendor gave no date,
+	// so a caller has none to count a delay from.
+	At      time.Time `json:"at,omitzero"`
+}
+```
+
 <a name="GrantValue"></a>
 ## type [GrantValue](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/grant.go>)
 
@@ -813,6 +829,12 @@ type RosterValue struct {
 	// signature is checked first). A version read from an unauthenticated
 	// API would be defeated by one line in /etc/hosts.
 	RequiredVersion string                        `json:"minv,omitempty"`
+	// Floors records the recent raises of RequiredVersion, so that a refusal can say
+	// since when a build is below it. It refuses nobody: RequiredVersion alone does.
+	//
+	// The publisher may drop old raises, as long as it keeps the newest one that is
+	// older than the longest delay any reader gives. Absent, no date is known.
+	Floors          []FloorValue                  `json:"minvs,omitempty"`
 	// CIAccounts maps a CI account's key to what the roster grants its runs. A
 	// run proven to be that account's may be authorised without spending one of
 	// the licence's device seats.

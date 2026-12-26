@@ -875,6 +875,7 @@ files:
       - (*UpdateRequiredError).Unwrap
       - UpdateRefusal
       - floorRefusal
+      - floorSince
     name: version.go
   - decls:
       - fieldSeparator
@@ -1849,10 +1850,17 @@ functions:
     results: error
   - doc: |-
       floorRefusal builds the refusal Verify returns, carrying what authorise
-      answered. A grant is carried only when authorise refused nothing.
+      answered and since, the date floorSince found. A grant is carried only when authorise refused nothing.
     name: floorRefusal
-    params: current, floor string, authorised coreent.GrantValue, authErr error
+    params: current, floor string, since time.Time, authorised coreent.GrantValue, authErr error
     results: error
+  - doc: |-
+      floorSince returns when the first recorded raise above current was made, or the zero
+      time when that is not known. The first and not the last: every release may raise the
+      floor, and a build that is never updated would otherwise never be late.
+    name: floorSince
+    params: current string, floors []coreent.FloorValue
+    results: time.Time
   - doc: |-
       refuse reports a refusal this package reached on its own.
 
@@ -3585,6 +3593,15 @@ types:
           UpdateRefusal built, since no roster was read for it.
         name: GrantErr
         type: error
+      - doc: |-
+          Since is when the roster first asked for more than Current: the earliest date
+          among the recorded raises above it. The zero value means unknown: no raise above
+          it is recorded, or one of them has no date.
+
+          It lifts nothing. A caller that leaves its users some days counts them from here,
+          and judges a date in the future, which is reported as it was signed.
+        name: Since
+        type: time.Time
     kind: struct
     methods:
       - name: Error

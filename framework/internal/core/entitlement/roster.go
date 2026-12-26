@@ -50,6 +50,12 @@ type RosterValue struct {
 	// signature is checked first). A version read from an unauthenticated
 	// API would be defeated by one line in /etc/hosts.
 	RequiredVersion string `json:"minv,omitempty"`
+	// Floors records the recent raises of RequiredVersion, so that a refusal can say
+	// since when a build is below it. It refuses nobody: RequiredVersion alone does.
+	//
+	// The publisher may drop old raises, as long as it keeps the newest one that is
+	// older than the longest delay any reader gives. Absent, no date is known.
+	Floors []FloorValue `json:"minvs,omitempty"`
 	// CIAccounts maps a CI account's key to what the roster grants its runs. A
 	// run proven to be that account's may be authorised without spending one of
 	// the licence's device seats.
@@ -107,6 +113,16 @@ type RosterValue struct {
 	// Absent or empty accepts no GitLab token, which is how every roster
 	// published before this field existed behaves.
 	GitLabIssuers []string `json:"gitlab_issuers,omitempty"`
+}
+
+// FloorValue is one raise of the version floor. A roster keeps several, because each
+// build is late since the first one above it and not since the last.
+type FloorValue struct {
+	// Version is the minimum it set, spelled as RequiredVersion.
+	Version string `json:"v"`
+	// At is when it became the minimum. The zero value means the vendor gave no date,
+	// so a caller has none to count a delay from.
+	At time.Time `json:"at,omitzero"`
 }
 
 // CIEntitlementValue is what the roster grants one account's CI.

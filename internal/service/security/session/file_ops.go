@@ -318,7 +318,9 @@ func (f *fileStore) exists(digest string) bool {
 
 // Load resolves id and slides its idle window, writing the record only when the
 // window moves by at least a step (window.advances). A Load that writes nothing
-// returns the deadline already recorded, which is the one the store will apply.
+// returns the deadline of the record it read and flushes nothing: if the write
+// that published that record failed to flush, a power cut can still bring the
+// record before it back.
 func (f *fileStore) Load(ctx context.Context, id coresession.ID) (session coresession.SessionValue, err error) {
 	//: the zero identifier names nothing and never reaches the filesystem.
 	if id.IsZero() {

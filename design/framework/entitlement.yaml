@@ -64,6 +64,11 @@ packages:
       - doc: "Subject is one entry in a roster: an identity and what it is entitled to."
         name: Subject
         target: coreent.SubjectValue
+      - doc: |-
+          Floor is one raise of the version floor in a roster: the version, and when it became
+          the minimum. [UpdateRequiredError].Since is read from these (ADR 0277).
+        name: Floor
+        target: coreent.FloorValue
       - doc: CIEntitlement is a roster's seat for a continuous-integration account.
         name: CIEntitlement
         target: coreent.CIEntitlementValue
@@ -1830,6 +1835,15 @@ packages:
               tag: json:"minv,omitempty"
               type: string
             - doc: |-
+                Floors records the recent raises of RequiredVersion, so that a refusal can say
+                since when a build is below it. It refuses nobody: RequiredVersion alone does.
+
+                The publisher may drop old raises, as long as it keeps the newest one that is
+                older than the longest delay any reader gives. Absent, no date is known.
+              name: Floors
+              tag: json:"minvs,omitempty"
+              type: "[]FloorValue"
+            - doc: |-
                 CIAccounts maps a CI account's key to what the roster grants its runs. A
                 run proven to be that account's may be authorised without spending one of
                 the licence's device seats.
@@ -1932,6 +1946,22 @@ packages:
                 then claimed by somebody else.
               name: ID
               type: string
+      - doc: |-
+          FloorValue is one raise of the version floor. A roster keeps several, because each
+          build is late since the first one above it and not since the last.
+        name: FloorValue
+        struct:
+          fields:
+            - doc: Version is the minimum it set, spelled as RequiredVersion.
+              name: Version
+              tag: json:"v"
+              type: string
+            - doc: |-
+                At is when it became the minimum. The zero value means the vendor gave no date,
+                so a caller has none to count a delay from.
+              name: At
+              tag: json:"at,omitzero"
+              type: time.Time
       - doc: CIEntitlementValue is what the roster grants one account's CI.
         name: CIEntitlementValue
         struct:
@@ -3279,6 +3309,15 @@ packages:
                 UpdateRefusal built, since no roster was read for it.
               name: GrantErr
               type: error
+            - doc: |-
+                Since is when the roster first asked for more than Current: the earliest date
+                among the recorded raises above it. The zero value means unknown: no raise above
+                it is recorded, or one of them has no date.
+
+                It lifts nothing. A caller that leaves its users some days counts them from here,
+                and judges a date in the future, which is reported as it was signed.
+              name: Since
+              type: time.Time
     variables:
       - doc: |-
           RoughtimeServers is the list this client queries, EMPTY in committed source.

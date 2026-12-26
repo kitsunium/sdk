@@ -101516,7 +101516,7 @@
         {
           "name": "IdleTimeout",
           "type": "time.Duration",
-          "doc": "IdleTimeout is how long a session may go untouched. Refused when\nnon-positive, and when it is not strictly shorter than AbsoluteTimeout.\nA Load records the slide only once it moves the window by a step — the\nsmaller of one minute and a tenth of IdleTimeout — so a session may end\nup to one step early, and never late (ADR 0275).\n"
+          "doc": "IdleTimeout is how long a session may go untouched. Refused when\nnon-positive, and when it is not strictly shorter than AbsoluteTimeout.\nA Load records the slide only once it moves the window by a step — the\nsmaller of one minute and a tenth of IdleTimeout. With its writes flushed,\na session ends at most a step before the earlier of its absolute deadline\nand its last Load plus IdleTimeout. A Load that records nothing flushes\nnothing: after a failed flush, a power cut can bring the previous deadline\nback (ADR 0275).\n"
         },
         {
           "name": "AbsoluteTimeout",
