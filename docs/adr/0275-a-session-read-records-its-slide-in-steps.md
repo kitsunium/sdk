@@ -4,6 +4,7 @@
 - **Date**: 2026-12-25
 - **Deciders**: kitsunium maintainers
 - **Amends**: [ADR 0045](0045-sdk-session-domain.md) §D4 and §D5 — on the file store, a `Load` refreshes the idle window once per step, no longer every time
+- **Amended by**: [ADR 0279](0279-what-a-skipped-slide-write-promises.md) — Decision 2 and §Consequences: what the one-step bound and the flush statement cover
 - **Area**: security
 - **Need**: decision
 - **Related**: [ADR 0073](0073-session-waits-are-abandonable.md) (the two waits before the section, unchanged)
@@ -21,8 +22,7 @@ moment apart therefore write two records whose deadlines are a moment apart.
    the smaller of one minute and a tenth of `IdleTimeout`. The tenth keeps a
    short window alive while it is read.
 
-2. **A skipped write never makes a session expire later, and costs it at most one
-   step.**
+2. **A session never expires later than it did, and at most one step earlier.**
    A `Load` that writes nothing leaves the deadline where the last write put it,
    less than one step before the one it would have written. A clock set back
    still moves the recorded instant back at once: skipping that write would
@@ -39,17 +39,12 @@ moment apart therefore write two records whose deadlines are a moment apart.
 
 ## Consequences / Semantics
 
-- A session left alone after a `Load` that wrote nothing ends at most one step
-  before the earlier of its absolute deadline and `IdleTimeout` after that
-  `Load`: one minute for a window of ten minutes or more, a tenth of it below.
+- A session left alone after a `Load` that wrote nothing ends up to one step
+  before `IdleTimeout` has passed since that `Load`: one minute for a window of
+  ten minutes or more, a tenth of it below.
 - A reader that comes back at least every nine tenths of the window keeps the
   session alive, up to the absolute ceiling.
-- A `Load` that writes nothing flushes nothing either, including after a write
-  whose flush failed: the `Load` that answered `StoreUnavailable` left a visible
-  record, and its retry succeeds without flushing it. A power cut before any
-  other write or removal then brings the previous record back: earlier by the
-  whole last slide, or later if the clock had been set back, and always under
-  the absolute deadline.
+- A `Load` that writes nothing flushes nothing either.
 
 ## Breaking changes
 
