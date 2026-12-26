@@ -23,7 +23,7 @@ reaches the SDK only through `pkg/v1/*` and `internal/kernel/errs`
 |---|---|
 | `service.go` | the `Service` handle, `Verify`, `settle` (access point or roster), the origin fallback, `identify` (which key the roster names) then `matchSubject` (its proof) |
 | `anchors.go` | the ORDERED list of vendor keys this verifier accepts, its bound, and the two readers |
-| `roster_parse.go` | `ParseRoster` — two documents, raw + detached signature |
+| `roster_parse.go` | `ParseRoster` — two documents, raw + detached signature; `minvs`, the history of raises, is read leniently (`readFloors`): what cannot be read is unknown and never refuses the roster, every other member stays strict |
 | `crypto.go` | the crypto domain's operations, asked through `pkg/v1/crypto/sign` and `pkg/v1/crypto/hash` (ADR 0158 §2): `verifiedBy`, the package's one ed25519 check (roster, bundle, Roughtime); `payloadDigest`, the SHA-256 a mark compares; `sha512Prefix`, a Roughtime Merkle node. RS256 is not here — see `oidc.go` |
 | `bundle.go` | `ParseBundle` — the one-document form the cache stores |
 | `cache.go` | the offline copy and the anti-rollback ratchet, over storage AND acceptance; `DefaultCacheDir`, `WithCache` |

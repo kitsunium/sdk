@@ -536,7 +536,7 @@ type FloorValue struct {
 	// Version is the minimum it set, spelled as RequiredVersion.
 	Version string    `json:"v"`
 	// At is when it became the minimum. The zero value means the vendor gave no date,
-	// so a caller has none to count a delay from.
+	// or one that could not be read, so a caller has none to count a delay from.
 	At      time.Time `json:"at,omitzero"`
 }
 ```
