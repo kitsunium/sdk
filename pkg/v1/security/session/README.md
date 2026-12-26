@@ -419,8 +419,11 @@ type FileConfig struct {
 	// IdleTimeout is how long a session may go untouched. Refused when
 	// non-positive, and when it is not strictly shorter than AbsoluteTimeout.
 	// A Load records the slide only once it moves the window by a step — the
-	// smaller of one minute and a tenth of IdleTimeout — so a session may end
-	// up to one step early, and never late (ADR 0275).
+	// smaller of one minute and a tenth of IdleTimeout. With its writes flushed,
+	// a session ends at most a step before the earlier of its absolute deadline
+	// and its last Load plus IdleTimeout. A Load that records nothing flushes
+	// nothing: after a failed flush, a power cut can bring the previous deadline
+	// back (ADR 0275).
 	IdleTimeout     time.Duration
 	// AbsoluteTimeout is the ceiling from the identifier's minting instant.
 	AbsoluteTimeout time.Duration

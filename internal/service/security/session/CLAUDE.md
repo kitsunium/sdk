@@ -91,8 +91,15 @@ Two more rules sit on the same call:
 
 - **The file store records a slide once per step** — the smaller of one minute
   and a tenth of `IdleTimeout` (`window.advances`) — and always when the anchor
-  moves back, as after a clock step. A session therefore never expires later
-  than its last read plus `IdleTimeout`, and at most one step earlier.
+  moves back, as after a clock step. With its writes flushed, a session ends at
+  most one step before the earlier of its absolute deadline and its last read
+  plus `IdleTimeout`.
+- **A failed flush is not redone by the next `Load`.** When a record is
+  published and the directory flush fails, `Load` answers `StoreUnavailable`; a
+  retry reads that record, finds nothing to advance and succeeds without
+  flushing. A power cut before any other write or removal then brings the
+  previous record back: earlier by the whole last slide, or later if the clock
+  had been set back, and always under the absolute deadline.
 - **The value returned carries the RECORDED deadline**, not the slide that was
   skipped: `ExpiresAt` must be the instant the store ends the session.
 - The exclusive lock, the removal of an expired record and every other write are

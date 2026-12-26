@@ -539,7 +539,8 @@ func (f *fileStore) writeLocked(rec record) error {
 func (f *fileStore) flushLocked(op string) error {
 	//: the op field says which change is visible but not yet durable.
 	if syncErr := f.syncDir(); syncErr != nil {
-		//: StoreUnavailable — retryable, and a retry flushes again.
+		//: StoreUnavailable — retryable. A retried removal flushes again; a
+		//: retried Load that records nothing does not (ADR 0275).
 		return wrapAs(coresession.StoreUnavailable, syncErr, kerrs.String("op", op))
 	}
 	//: durable.
