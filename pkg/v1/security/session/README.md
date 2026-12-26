@@ -421,9 +421,10 @@ type FileConfig struct {
 	// A Load records the slide only once it moves the window by a step — the
 	// smaller of one minute and a tenth of IdleTimeout. With its writes flushed,
 	// a session ends at most a step before the earlier of its absolute deadline
-	// and its last Load plus IdleTimeout. A Load that records nothing flushes
-	// nothing: after a failed flush, a power cut can bring the previous deadline
-	// back (ADR 0275).
+	// and its last Load plus IdleTimeout. A Load of a live session that records
+	// nothing flushes nothing: after a failed flush, a power cut can bring the
+	// previous deadline back. One that removes an expired record flushes the
+	// directory (ADR 0279).
 	IdleTimeout     time.Duration
 	// AbsoluteTimeout is the ceiling from the identifier's minting instant.
 	AbsoluteTimeout time.Duration
