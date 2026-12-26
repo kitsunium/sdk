@@ -14591,6 +14591,8 @@ sequences:
         kind: self
       - id: stdnet
         kind: stdlib
+      - id: addressKey
+        kind: internal
     steps:
       - opt:
           do:
@@ -14601,9 +14603,47 @@ sequences:
         to: stdnet
       - opt:
           do:
-            - return: "[]byte(r.RemoteAddr)"
+            - return: addressKey(r.RemoteAddr)
+              to: addressKey
           when: err != nil
-      - return: "[]byte(host)"
+      - return: addressKey(host)
+        to: addressKey
+  - of: addressKey
+    participants:
+      - id: caller
+        kind: actor
+      - id: addressKey
+        kind: self
+      - id: netip
+        kind: stdlib
+      - id: ip.Unmap
+        kind: value
+      - id: ip.AppendTo
+        kind: value
+      - id: netip.PrefixFrom(ip, rateKeyPrefixBits).Masked().AppendTo
+        kind: value
+    steps:
+      - opt:
+          do:
+            - return: "[]byte(address)"
+          when: "!strings.Contains(address, \":\")"
+      - bind: ip, err
+        eval: netip.ParseAddr(address)
+        to: netip
+      - opt:
+          do:
+            - return: "[]byte(address)"
+          when: err != nil
+      - set: ip
+        to: ip.Unmap
+        value: ip.Unmap()
+      - opt:
+          do:
+            - return: ip.AppendTo(make([]byte, 0, rateKeyAddrSize))
+              to: ip.AppendTo
+          when: ip.Is4()
+      - return: netip.PrefixFrom(ip, rateKeyPrefixBits).Masked().AppendTo(make([]byte, 0, rateKeyAddrSize))
+        to: netip.PrefixFrom(ip, rateKeyPrefixBits).Masked().AppendTo
   - of: rateMisconfigured
     participants:
       - id: caller

@@ -3,7 +3,9 @@ package server
 import (
 	stdnet "net"
 	"net/http"
+	"net/netip"
 	"strconv"
+	"strings"
 
 	corenet "github.com/kitsunium/sdk/internal/core/net"
 	"github.com/kitsunium/sdk/internal/kernel/clock"
@@ -20,6 +22,13 @@ const (
 	httpRateKeyHeader
 )
 
+const (
+	// rateKeyPrefixBits is the IPv6 prefix that names one peer.
+	rateKeyPrefixBits int = 64
+	// rateKeyAddrSize holds the longest key an IPv6 address is folded to.
+	rateKeyAddrSize int = len("ffff:ffff:ffff:ffff::/64")
+)
+
 // HTTPRateKeyValue is what RateLimit keys a request on, built by RateKeyRemoteAddr or
 // RateKeyHeader; the zero HTTPRateKeyValue is refused.
 type HTTPRateKeyValue struct {
@@ -29,8 +38,11 @@ type HTTPRateKeyValue struct {
 	header string
 }
 
-// RateKeyRemoteAddr keys a request on its peer address, without the port. Behind a
-// proxy that is the proxy's: then RateKeyHeader, on a field the proxy sets.
+// RateKeyRemoteAddr keys a request on its peer address, without the port: an IPv4
+// address itself, written in IPv6 or not, and the /64 of an IPv6 one, without its
+// zone, since one IPv6 peer usually holds a whole /64. A text that is not an
+// address is the key as it is. Behind a proxy the peer is the proxy: then
+// RateKeyHeader, on a field the proxy sets.
 func RateKeyRemoteAddr() HTTPRateKeyValue {
 	//: a key on the socket's peer.
 	return HTTPRateKeyValue{kind: httpRateKeyRemote}
@@ -91,10 +103,33 @@ func rateKeyOf(r *http.Request, key HTTPRateKeyValue) []byte {
 	//: a transport that gives no port (a unix socket, a test).
 	if err != nil {
 		//: the whole address.
-		return []byte(r.RemoteAddr)
+		return addressKey(r.RemoteAddr)
 	}
 	//: the address alone, so the same client keeps one bucket across connections.
-	return []byte(host)
+	return addressKey(host)
+}
+
+// addressKey returns the bytes a peer at address is keyed on.
+func addressKey(address string) []byte {
+	//: only an IPv6 address has a colon: IPv4 is its own key, never parsed.
+	if !strings.Contains(address, ":") {
+		//: as it is.
+		return []byte(address)
+	}
+	ip, err := netip.ParseAddr(address)
+	//: not an address.
+	if err != nil {
+		//: names itself.
+		return []byte(address)
+	}
+	ip = ip.Unmap()
+	//: an IPv4 address written in IPv6.
+	if ip.Is4() {
+		//: the key of the address itself.
+		return ip.AppendTo(make([]byte, 0, rateKeyAddrSize))
+	}
+	//: the /64, which PrefixFrom takes without the zone.
+	return netip.PrefixFrom(ip, rateKeyPrefixBits).Masked().AppendTo(make([]byte, 0, rateKeyAddrSize))
 }
 
 // rateMisconfigured names what the middleware refused.

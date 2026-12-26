@@ -1705,7 +1705,7 @@ RateKeyHeader keys a request on a field a trusted proxy sets.
 func RateKeyRemoteAddr() HTTPRateKeyValue
 ```
 
-RateKeyRemoteAddr keys a request on its peer address, without the port.
+RateKeyRemoteAddr keys a request on its peer address, without the port: an IPv4 address itself, written in IPv6 or not, and the /64 of an IPv6 one, without its zone. A text that is not an address is the key as it is.
 
 <a name="RateLimit"></a>
 ## func [RateLimit](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/server/gen_facade.go>)

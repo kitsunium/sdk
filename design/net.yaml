@@ -7997,8 +7997,11 @@ packages:
           - type: corenet.Middleware[http.Handler]
           - type: error
       - doc: |-
-          RateKeyRemoteAddr keys a request on its peer address, without the port. Behind a
-          proxy that is the proxy's: then RateKeyHeader, on a field the proxy sets.
+          RateKeyRemoteAddr keys a request on its peer address, without the port: an IPv4
+          address itself, written in IPv6 or not, and the /64 of an IPv6 one, without its
+          zone, since one IPv6 peer usually holds a whole /64. A text that is not an
+          address is the key as it is. Behind a proxy the peer is the proxy: then
+          RateKeyHeader, on a field the proxy sets.
         name: RateKeyRemoteAddr
         out:
           - type: HTTPRateKeyValue
@@ -11735,7 +11738,10 @@ packages:
             - type: HTTPMiddleware
             - type: error
       - func:
-          doc: RateKeyRemoteAddr keys a request on its peer address, without the port.
+          doc: |-
+            RateKeyRemoteAddr keys a request on its peer address, without the port: an IPv4
+            address itself, written in IPv6 or not, and the /64 of an IPv6 one, without its
+            zone. A text that is not an address is the key as it is.
           forward: svcserver.RateKeyRemoteAddr
           name: RateKeyRemoteAddr
           out:

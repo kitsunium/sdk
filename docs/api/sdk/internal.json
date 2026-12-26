@@ -89769,7 +89769,7 @@
       "name": "RateKeyRemoteAddr",
       "spelled": "func() HTTPRateKeyValue",
       "canonical": "func() github.com/kitsunium/sdk/internal/service/net/server.HTTPRateKeyValue",
-      "doc": "RateKeyRemoteAddr keys a request on its peer address, without the port. Behind a\nproxy that is the proxy's: then RateKeyHeader, on a field the proxy sets.\n",
+      "doc": "RateKeyRemoteAddr keys a request on its peer address, without the port: an IPv4\naddress itself, written in IPv6 or not, and the /64 of an IPv6 one, without its\nzone, since one IPv6 peer usually holds a whole /64. A text that is not an\naddress is the key as it is. Behind a proxy the peer is the proxy: then\nRateKeyHeader, on a field the proxy sets.\n",
       "file": "service/net/server/ratelimit.go",
       "layer": "service",
       "family": "net"

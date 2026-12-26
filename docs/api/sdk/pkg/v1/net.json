@@ -4520,7 +4520,7 @@
       "name": "RateKeyRemoteAddr",
       "spelled": "func() HTTPRateKeyValue",
       "canonical": "func() github.com/kitsunium/sdk/pkg/v1/net/server.HTTPRateKeyValue",
-      "doc": "RateKeyRemoteAddr keys a request on its peer address, without the port.\n",
+      "doc": "RateKeyRemoteAddr keys a request on its peer address, without the port: an IPv4\naddress itself, written in IPv6 or not, and the /64 of an IPv6 one, without its\nzone. A text that is not an address is the key as it is.\n",
       "file": "server/gen_facade.go",
       "layer": "public",
       "family": "net"
