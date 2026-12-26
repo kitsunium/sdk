@@ -129,8 +129,9 @@ func (s SessionValue) CreatedAt() time.Time {
 	return s.view().createdAt
 }
 
-// LastSeen reports the instant the idle window last slid, i.e. the most recent
-// successful [Store.Load].
+// LastSeen reports the instant the idle window last slid: the most recent
+// successful [Store.Load], or an earlier one when the store skipped a write
+// that would barely have moved the window.
 func (s SessionValue) LastSeen() time.Time {
 	//: the idle-deadline anchor.
 	return s.view().lastSeen

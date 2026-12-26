@@ -8,9 +8,20 @@ import (
 	coresession "github.com/kitsunium/sdk/internal/core/security/session"
 )
 
+// The step a store that pays for each write records a slide by: the smaller of
+// maxSlideStep and a maxStepsPerWindow-th of the idle window (ADR 0275).
+const (
+	// maxSlideStep is the longest a recorded idle deadline may lag.
+	maxSlideStep time.Duration = time.Minute
+	// maxStepsPerWindow keeps the step a small part of a short window, so a
+	// session read regularly inside it stays alive.
+	maxStepsPerWindow time.Duration = 10
+)
+
 // window is the validated expiry policy: an idle window, an absolute ceiling,
 // and the clock both are read against. Every store embeds one, so the two
-// backends cannot disagree about when a session dies.
+// backends hold a session to the same deadlines; the file store alone records
+// a slide in steps (see [window.advances]), and may end one a step sooner.
 //
 // # When the two deadlines contradict each other
 //
@@ -37,6 +48,16 @@ type window struct {
 	absolute time.Duration
 	// clk reads time. Never waits on it — a store has nothing to wait for.
 	clk clock.Clock
+}
+
+// advances reports whether moving a recorded idle anchor from recorded to next
+// is worth a write. A move of less than a step is not: leaving it out ends the
+// session at most a step early. A move BACK always is — the clock was set back,
+// or the policy changed — because leaving it out would end the session late.
+func (w window) advances(recorded, next time.Time) bool {
+	moved := next.Sub(recorded)
+	//: a zero move is never worth a write, whatever the step rounds to.
+	return moved < 0 || moved > 0 && moved >= min(maxSlideStep, w.idle/maxStepsPerWindow)
 }
 
 // slide returns rec touched at now: its idle deadline restarts from now,

@@ -418,6 +418,9 @@ FileConfig is an alias of `github.com/kitsunium/sdk/internal/service/security/se
 type FileConfig struct {
 	// IdleTimeout is how long a session may go untouched. Refused when
 	// non-positive, and when it is not strictly shorter than AbsoluteTimeout.
+	// A Load records the slide only once it moves the window by a step — the
+	// smaller of one minute and a tenth of IdleTimeout — so a session may end
+	// up to one step early, and never late (ADR 0275).
 	IdleTimeout     time.Duration
 	// AbsoluteTimeout is the ceiling from the identifier's minting instant.
 	AbsoluteTimeout time.Duration
@@ -685,7 +688,7 @@ Keys reports the data keys in sorted order, so a caller iterating them gets the 
 func (Session) LastSeen() time.Time
 ```
 
-LastSeen reports the instant the idle window last slid, i.e. the most recent successful [Store.Load](#Store.Load).
+LastSeen reports the instant the idle window last slid: the most recent successful [Store.Load](#Store.Load), or an earlier one when the store skipped a write that would barely have moved the window.
 
 <a name="Session.LiveAt"></a>
 ### func \(Session\) [LiveAt](<https://github.com/kitsunium/sdk/blob/main/internal/core/security/session/session_value.go>)
@@ -782,7 +785,9 @@ type Store interface {
 	// twice has got what they asked for.
 	Destroy(ctx context.Context, id ID) error
 	// Load resolves id to a live session and SLIDES its idle window — an idle
-	// timeout that is not refreshed on use is not an idle timeout. It returns
+	// timeout that is not refreshed on use is not an idle timeout. A store may
+	// skip a write that would barely move the window: the session returned then
+	// carries the deadline the store holds. It returns
 	// [NotFound] for an identifier that names nothing and [Expired] for one
 	// whose deadline has passed; an expired record is dropped, so the second
 	// call reports [NotFound].
@@ -822,7 +827,7 @@ Destroy removes the session named by id. It is idempotent: destroying an identif
 func (Store) Load(ctx context.Context, id ID) (SessionValue, error)
 ```
 
-Load resolves id to a live session and SLIDES its idle window — an idle timeout that is not refreshed on use is not an idle timeout. It returns [NotFound](#NotFound) for an identifier that names nothing and [Expired](#Expired) for one whose deadline has passed; an expired record is dropped, so the second call reports [NotFound](#NotFound).
+Load resolves id to a live session and SLIDES its idle window — an idle timeout that is not refreshed on use is not an idle timeout. A store may skip a write that would barely move the window: the session returned then carries the deadline the store holds. It returns [NotFound](#NotFound) for an identifier that names nothing and [Expired](#Expired) for one whose deadline has passed; an expired record is dropped, so the second call reports [NotFound](#NotFound).
 
 <a name="Store.New"></a>
 ### func \(Store\) [New](<https://github.com/kitsunium/sdk/blob/main/internal/core/security/session/gen_ports.go>)

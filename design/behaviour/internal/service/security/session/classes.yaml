@@ -235,6 +235,22 @@ constants:
         type: string
         value: "\"kitsunium/sdk/session/cookie/v1|\""
     name: cookieAAD
+  - doc: |-
+      The step a store that pays for each write records a slide by: the smaller of
+      maxSlideStep and a maxStepsPerWindow-th of the idle window (ADR 0275).
+    grouped: true
+    items:
+      - doc: maxSlideStep is the longest a recorded idle deadline may lag.
+        name: maxSlideStep
+        type: time.Duration
+        value: time.Minute
+      - doc: |-
+          maxStepsPerWindow keeps the step a small part of a short window, so a
+          session read regularly inside it stays alive.
+        name: maxStepsPerWindow
+        type: time.Duration
+        value: "10"
+    name: maxSlideStep
 files:
   - decls:
       - kindIndirection
@@ -392,7 +408,9 @@ files:
       - _
     name: session.go
   - decls:
+      - maxSlideStep
       - window
+      - window.advances
       - window.slide
       - window.deadline
       - window.live
@@ -856,6 +874,9 @@ types:
       - doc: |-
           IdleTimeout is how long a session may go untouched. Refused when
           non-positive, and when it is not strictly shorter than AbsoluteTimeout.
+          A Load records the slide only once it moves the window by a step — the
+          smaller of one minute and a tenth of IdleTimeout — so a session may end
+          up to one step early, and never late (ADR 0275).
         name: IdleTimeout
         type: time.Duration
       - doc: AbsoluteTimeout is the ceiling from the identifier's minting instant.
@@ -1058,12 +1079,13 @@ types:
       - doc: |-
           withLock runs fn under the store-wide exclusive lock.
 
-          Every operation — including Load, which slides the idle window and therefore
-          writes — goes through here. Without it, two processes sharing the directory
-          would read the same record, each apply its own change, and each publish a
-          whole record atomically: two atomic writes, one lost update. rename(2) makes
-          the PUBLICATION indivisible; only the lock makes the read-modify-write cycle
-          indivisible, and they are different guarantees.
+          Every operation — including Load, which slides the idle window and writes
+          the record whenever that moves it by a step — goes through here. Without
+          it, two processes sharing the directory would read the same record, each
+          apply its own change, and each publish a whole record atomically: two
+          atomic writes, one lost update. rename(2) makes the PUBLICATION
+          indivisible; only the lock makes the read-modify-write cycle indivisible,
+          and they are different guarantees.
 
           Both waits observe ctx (ADR 0073). The in-process gate is a channel rather
           than a sync.Mutex because a Mutex cannot be abandoned, and the flock is
@@ -1164,7 +1186,10 @@ types:
         params: digest string
         recv: f *fileStore
         results: bool
-      - doc: Load resolves id and slides its idle window.
+      - doc: |-
+          Load resolves id and slides its idle window, writing the record only when the
+          window moves by at least a step (window.advances). A Load that writes nothing
+          returns the deadline already recorded, which is the one the store will apply.
         name: Load
         params: ctx context.Context, id coresession.ID
         recv: f *fileStore
@@ -1458,7 +1483,8 @@ types:
   - doc: |-
       window is the validated expiry policy: an idle window, an absolute ceiling,
       and the clock both are read against. Every store embeds one, so the two
-      backends cannot disagree about when a session dies.
+      backends hold a session to the same deadlines; the file store alone records
+      a slide in steps (see [window.advances]), and may end one a step sooner.
 
       # When the two deadlines contradict each other
 
@@ -1491,6 +1517,15 @@ types:
         type: clock.Clock
     kind: struct
     methods:
+      - doc: |-
+          advances reports whether moving a recorded idle anchor from recorded to next
+          is worth a write. A move of less than a step is not: leaving it out ends the
+          session at most a step early. A move BACK always is — the clock was set back,
+          or the policy changed — because leaving it out would end the session late.
+        name: advances
+        params: recorded, next time.Time
+        recv: w window
+        results: bool
       - doc: |-
           slide returns rec touched at now: its idle deadline restarts from now,
           clamped to the ceiling it may not cross.

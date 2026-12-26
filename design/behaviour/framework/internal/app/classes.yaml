@@ -1437,6 +1437,10 @@ constants:
         name: clientBucketIdle
         type: time.Duration
         value: 10 * time.Minute
+      - doc: clientPrefixBits is the IPv6 prefix that names one client.
+        name: clientPrefixBits
+        type: int
+        value: "64"
     name: maxClientBuckets
   - doc: The marks.
     grouped: true
@@ -4464,6 +4468,7 @@ files:
       - RateLimitPerClient
       - newClientLimiter
       - clientKey
+      - addressKey
     name: ratelimit.go
   - decls:
       - Personal
@@ -8728,6 +8733,14 @@ functions:
   - doc: clientKey names the client a request or a call comes from.
     name: clientKey
     params: ctx context.Context
+    results: string
+  - doc: |-
+      addressKey is what names the client at address: an IPv4 address itself,
+      written in IPv6 or not, and the /64 of an IPv6 one, without its zone, since
+      one IPv6 client usually holds a whole /64. A text that is not an address
+      names itself.
+    name: addressKey
+    params: address string
     results: string
   - doc: marked reports whether a field's tag carries the mark.
     name: marked

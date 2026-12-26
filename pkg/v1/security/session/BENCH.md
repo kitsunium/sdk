@@ -6,22 +6,26 @@ session cookie**, and `Open` runs beside it, so the two together are what an
 authenticated request pays before any of its own work starts. That number was
 unpublished until now, and one row of it decides a deployment.
 
-## The number that shapes a deployment: durability costs 2 700× per request
+## The number that shapes a deployment: durability costs 2 700× per recorded read
 
 | | memory | file | ratio |
 |---|---:|---:|---:|
 | `New` | 1 434 ns | 1 896 292 ns | **1 322×** |
 | `Load` | 624.0 ns | 1 703 065 ns | **2 729×** |
 
-`Load` on the file store is **1.7 milliseconds**, and `Load` is per-request. A
-file-backed session store therefore puts roughly **1.7 ms of `fsync` on every
-authenticated request**, which caps a single process at a few hundred such
-requests per second no matter how fast the handler is.
+These figures predate ADR 0275 and describe a `Load` that writes. Since then the
+file store's `Load` writes only when the idle window moves by a step — the
+smaller of one minute and a tenth of `IdleTimeout` — so the row is the cost of
+that one read per step and per session, and the reads between two steps, which
+write and flush nothing, are not measured here yet.
+
+A `Load` that writes is **1.7 milliseconds** on the file store: roughly 1.7 ms of
+`fsync` on the request that records the slide.
 
 That is not a defect and not a surprise once measured: `Load` **slides the idle
 window**, which is a WRITE — an idle timeout that is not refreshed on use is not
 an idle timeout — and the file store seals, publishes by `rename(2)` and flushes
-for every one. The same figure appears in `internal/service/data/vfs/BENCH.md` (a
+for every one it records. The same figure appears in `internal/service/data/vfs/BENCH.md` (a
 publication is two device round trips, ~3 ms) and in
 `internal/service/data/queue/BENCH.md` (durability costs 1 865× on a round trip).
 Three domains, one device, one answer.

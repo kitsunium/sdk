@@ -87,6 +87,17 @@ Two more rules sit on the same call:
   resolving, the state the order of the steps exists to prevent
   (`TestAFlushFailureAfterTheRetirementIsNotUndone`).
 
+## When a `Load` writes (ADR 0275)
+
+- **The file store records a slide once per step** — the smaller of one minute
+  and a tenth of `IdleTimeout` (`window.advances`) — and always when the anchor
+  moves back, as after a clock step. A session therefore never expires later
+  than its last read plus `IdleTimeout`, and at most one step earlier.
+- **The value returned carries the RECORDED deadline**, not the slide that was
+  skipped: `ExpiresAt` must be the instant the store ends the session.
+- The exclusive lock, the removal of an expired record and every other write are
+  outside the rule. The memory store slides on every `Load`.
+
 ## Rules from ADR 0073
 
 Superseded by ADR 0154 (the charter); ADR 0073 stays as the incident's record, and its rules live here.
@@ -175,6 +186,7 @@ cd internal/service && GOWORK=off go test -race -cover ./security/session
 | `pathsafety_external_test.go` | the four planted-path attacks of §The location, each refused: a link at a record's name inside and outside the directory (`RecordCorrupt`, never read, the LINK swept), a link at the lock file dangling or not, inside or out (`PathRedirected`, nothing created through it), a link at a component of `Dir` over the whole container table — 1777, 0777, at a parent and at `Dir` itself refused, 0770 and 0755 honoured — and a parent swapped after construction moving nothing; plus a FIFO or a directory at a record's or the lock file's name, reported and never opened. Tagged like the store; every mutation named in its doc comments was run |
 | `pathsafety_internal_test.go` | the branches only a race reaches, driven with the swap already made: `assertHeldDir` against a swapped and a vanished `Dir` and a wide held directory; `sameEntry` against a swapped name, a created name that became a link or vanished, and a handle on a directory; `isLinkNow` after `os.Root` refuses an escaping link |
 | `dirsync_internal_test.go` | the directory flush after every rename and unlink, observed through `syncDir` (after the change, once per sweep, again on a retried `Destroy`); a failed flush reported and not rolled back; a failed rotation withdrawing the record it published when the old record's unlink fails, and undoing nothing when only the flush after it does; and the orphan cleanup behind a rename that really fails, over a temporary that was written, synced and closed |
+| `slide_internal_test.go` | when the file store's `Load` writes, counted by its directory flushes: nothing within a step, one record at the step, the returned deadline being the one the session dies at; a 20 s window kept alive by regular reads; a clock set back recorded at once; a recorded slide surviving a reopen |
 | `sealer_external_test.go` | round trip, cookie-safety, nonce freshness, the seven non-oracle failures, one spelling per sealed value, the empty-purpose refusal, and that opening is not authorising |
 | `entropy_internal_test.go` | the collision guard on `New` **and** on `Regenerate`, and the refusal to mint from partial entropy |
 | `encode_internal_test.go` | frame determinism, round trip, nine malformed frames (a panic reported as a failure), and the payload caps. Two of the frames — a `0xffffffff` string length, and a `0xffffffff` entry count with nothing after it — can only fail where `int` is 32 bits: run them with `GOARCH=386 go test`, which CI's `test-386` job now does on every PR |

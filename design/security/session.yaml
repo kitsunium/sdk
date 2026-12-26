@@ -367,7 +367,9 @@ packages:
               - type: error
           - doc: |-
               Load resolves id to a live session and SLIDES its idle window — an idle
-              timeout that is not refreshed on use is not an idle timeout. It returns
+              timeout that is not refreshed on use is not an idle timeout. A store may
+              skip a write that would barely move the window: the session returned then
+              carries the deadline the store holds. It returns
               [NotFound] for an identifier that names nothing and [Expired] for one
               whose deadline has passed; an expired record is dropped, so the second
               call reports [NotFound].
@@ -779,8 +781,9 @@ packages:
               - type: time.Time
             recv: value
           - doc: |-
-              LastSeen reports the instant the idle window last slid, i.e. the most recent
-              successful [Store.Load].
+              LastSeen reports the instant the idle window last slid: the most recent
+              successful [Store.Load], or an earlier one when the store skipped a write
+              that would barely have moved the window.
             name: LastSeen
             out:
               - type: time.Time
@@ -1278,6 +1281,9 @@ packages:
             - doc: |-
                 IdleTimeout is how long a session may go untouched. Refused when
                 non-positive, and when it is not strictly shorter than AbsoluteTimeout.
+                A Load records the slide only once it moves the window by a step — the
+                smaller of one minute and a tenth of IdleTimeout — so a session may end
+                up to one step early, and never late (ADR 0275).
               name: IdleTimeout
               type: time.Duration
             - doc: AbsoluteTimeout is the ceiling from the identifier's minting instant.

@@ -62169,7 +62169,7 @@
       "recv": "SessionValue",
       "spelled": "func() time.Time",
       "canonical": "func() time.Time",
-      "doc": "LastSeen reports the instant the idle window last slid, i.e. the most recent\nsuccessful [Store.Load].\n",
+      "doc": "LastSeen reports the instant the idle window last slid: the most recent\nsuccessful [Store.Load], or an earlier one when the store skipped a write\nthat would barely have moved the window.\n",
       "file": "core/security/session/session_value.go",
       "layer": "core",
       "family": "security"
@@ -62308,7 +62308,7 @@
       "recv": "Store",
       "spelled": "func(ctx context.Context, id ID) (SessionValue, error)",
       "canonical": "func(ctx context.Context, id github.com/kitsunium/sdk/internal/core/security/session.ID) (github.com/kitsunium/sdk/internal/core/security/session.SessionValue, error)",
-      "doc": "Load resolves id to a live session and SLIDES its idle window — an idle\ntimeout that is not refreshed on use is not an idle timeout. It returns\n[NotFound] for an identifier that names nothing and [Expired] for one\nwhose deadline has passed; an expired record is dropped, so the second\ncall reports [NotFound].\n",
+      "doc": "Load resolves id to a live session and SLIDES its idle window — an idle\ntimeout that is not refreshed on use is not an idle timeout. A store may\nskip a write that would barely move the window: the session returned then\ncarries the deadline the store holds. It returns\n[NotFound] for an identifier that names nothing and [Expired] for one\nwhose deadline has passed; an expired record is dropped, so the second\ncall reports [NotFound].\n",
       "file": "core/security/session/gen_ports.go",
       "layer": "core",
       "family": "security"
@@ -101516,7 +101516,7 @@
         {
           "name": "IdleTimeout",
           "type": "time.Duration",
-          "doc": "IdleTimeout is how long a session may go untouched. Refused when\nnon-positive, and when it is not strictly shorter than AbsoluteTimeout.\n"
+          "doc": "IdleTimeout is how long a session may go untouched. Refused when\nnon-positive, and when it is not strictly shorter than AbsoluteTimeout.\nA Load records the slide only once it moves the window by a step — the\nsmaller of one minute and a tenth of IdleTimeout — so a session may end\nup to one step early, and never late (ADR 0275).\n"
         },
         {
           "name": "AbsoluteTimeout",
