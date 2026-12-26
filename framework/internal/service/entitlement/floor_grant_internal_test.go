@@ -58,13 +58,14 @@ func TestVerify_FloorRefusalSince(t *testing.T) {
 
 	now := time.Now().UTC().Truncate(time.Second)
 	day := func(n int) time.Time { return now.AddDate(0, 0, n) }
-	tests := []struct {
+	type tc struct {
 		name   string
 		floors []coreent.FloorValue
 		//: revoked takes the machine out of the roster.
 		revoked bool
 		want    time.Time
-	}{
+	}
+	tests := []tc{
 		{name: "a roster that records none"},
 		{name: "one raise", floors: []coreent.FloorValue{{Version: "v2.0.0", At: day(-6)}}, want: day(-6)},
 		{
@@ -94,21 +95,23 @@ func TestVerify_FloorRefusalSince(t *testing.T) {
 		{name: "a date in the future, as signed", floors: []coreent.FloorValue{{Version: "v2.0.0", At: day(3)}}, want: day(3)},
 		{name: "a machine that is not entitled", floors: []coreent.FloorValue{{Version: "v2.0.0", At: day(-6)}}, revoked: true, want: day(-6)},
 	}
+	runCase := func(t *testing.T, c tc) {
+		t.Helper()
+		key := ed25519.NewKeyFromSeed([]byte(strings.Repeat("v", ed25519.SeedSize)))
+		roster := flooredRoster(now)
+		roster.Floors = c.floors
+		if c.revoked {
+			roster.Subjects = nil
+		}
+		identity := stubIdentity{subject: sampleSubject, fingerprint: replayFingerprint}
+		s := NewServiceWithGetter(stubRoundTripper{bundle: signedBundle(t, key, roster)}, identity, key.Public().(ed25519.PublicKey), &testProduct).WithVersion(belowFloorVersion)
+		_, err := s.Verify(now)
+		if refusal := requireFloorRefusal(t, err); !refusal.Since.Equal(c.want) {
+			t.Errorf("Since = %v, want %v", refusal.Since, c.want)
+		}
+	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			key := ed25519.NewKeyFromSeed([]byte(strings.Repeat("v", ed25519.SeedSize)))
-			roster := flooredRoster(now)
-			roster.Floors = tt.floors
-			if tt.revoked {
-				roster.Subjects = nil
-			}
-			identity := stubIdentity{subject: sampleSubject, fingerprint: replayFingerprint}
-			s := NewServiceWithGetter(stubRoundTripper{bundle: signedBundle(t, key, roster)}, identity, key.Public().(ed25519.PublicKey), &testProduct).WithVersion(belowFloorVersion)
-			_, err := s.Verify(now)
-			if refusal := requireFloorRefusal(t, err); !refusal.Since.Equal(tt.want) {
-				t.Errorf("Since = %v, want %v", refusal.Since, tt.want)
-			}
-		})
+		t.Run(tt.name, func(t *testing.T) { runCase(t, tt) })
 	}
 }
 
