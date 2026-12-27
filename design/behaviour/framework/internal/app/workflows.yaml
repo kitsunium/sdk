@@ -398,6 +398,32 @@ workflows:
           range: values
           value: v
       - return: "\"\""
+  - of: (*EndpointService).checkHeaders
+    steps:
+      - opt:
+          do:
+            - return: nil
+          when: len(e.opts.headers) == 0
+      - defer: |-
+          func() {
+          		if p := recover(); p != nil {
+          			logger.Error(ctx, a.log, "headers check panicked", logger.String("node", e.id), logger.Any("panic", p), logger.String("stack", string(debug.Stack())))
+          			err = NewError(http.StatusInternalServerError, WireInternal, "internal error")
+          		}
+          	}()
+      - loop:
+          do:
+            - opt:
+                do:
+                  - return: err
+                init:
+                  bind: err
+                  eval: check(ctx, r.Header.Clone())
+                when: err != nil
+          key: _
+          range: e.opts.headers
+          value: check
+      - return: nil
   - of: goModuleOf
     steps:
       - bind: mods
@@ -866,6 +892,21 @@ workflows:
           range: s.passwords
           value: p
       - return: nil
+  - of: mechanicsThat
+    steps:
+      - bind: out
+        eval: make([]model.Mechanic, 0, len(policies))
+      - loop:
+          do:
+            - opt:
+                do:
+                  - set: out
+                    value: append(out, p.guard.mechanic())
+                when: take(p)
+          key: _
+          range: policies
+          value: p
+      - return: out
   - of: (*App).heldBinds
     steps:
       - bind: out

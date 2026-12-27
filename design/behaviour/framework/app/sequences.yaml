@@ -69,6 +69,10 @@ sequences:
     of: Name
   - forward: iapp.MaxBody
     of: MaxBody
+  - forward: iapp.BodyTimeout
+    of: BodyTimeout
+  - forward: iapp.CheckHeaders
+    of: CheckHeaders
   - forward: iapp.RateLimit
     of: RateLimit
   - forward: iapp.Timeout

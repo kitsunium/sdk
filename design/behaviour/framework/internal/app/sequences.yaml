@@ -14435,9 +14435,9 @@ sequences:
         kind: self
       - id: reflect.ValueOf(out).Elem
         kind: value
-      - id: d.decodeBody
-        kind: internal
       - id: d.setParams
+        kind: internal
+      - id: d.decodeBody
         kind: internal
     steps:
       - bind: v
@@ -14445,6 +14445,14 @@ sequences:
         to: reflect.ValueOf(out).Elem
       - opt:
           do:
+            - opt:
+                do:
+                  - return: err
+                init:
+                  bind: err
+                  eval: d.setParams(r, v)
+                  to: d.setParams
+                when: err != nil
             - opt:
                 do:
                   - return: err
@@ -14865,6 +14873,16 @@ sequences:
   - of: MaxBody
     steps:
       - return: endpointOption(func(o *endpointOptions) { o.maxBody = bytes })
+  - of: BodyTimeout
+    steps:
+      - return: |-
+          endpointOption(func(o *endpointOptions) {
+          		o.badBodyTimeout = o.badBodyTimeout || d <= 0
+          		o.bodyTimeout = d
+          	})
+  - of: CheckHeaders
+    steps:
+      - return: endpointOption(func(o *endpointOptions) { o.headers = append(o.headers, check) })
   - of: RateLimit
     participants:
       - id: caller
@@ -14946,6 +14964,8 @@ sequences:
         kind: internal
       - id: declarePolicies
         kind: internal
+      - id: e.checkReading
+        kind: internal
       - id: s.problemSaid
         kind: internal
       - id: s.problem
@@ -14993,6 +15013,8 @@ sequences:
         to: s.add
       - eval: declarePolicies(s, &e.nodeBase, e.opts.policies)
         to: declarePolicies
+      - eval: e.checkReading(s, route)
+        to: e.checkReading
       - opt:
           do:
             - eval: s.problemSaid(decl, e.id, problem)
@@ -15053,6 +15075,8 @@ sequences:
         kind: internal
       - id: declarePolicies
         kind: internal
+      - id: e.checkNoReading
+        kind: internal
       - id: s.problem
         kind: internal
       - id: e.pipe.ready
@@ -15098,6 +15122,8 @@ sequences:
         to: s.add
       - eval: declarePolicies(s, &e.nodeBase, e.opts.policies)
         to: declarePolicies
+      - eval: e.checkNoReading(s)
+        to: e.checkNoReading
       - opt:
           do:
             - eval: s.problem(decl, e.id, "implement.nil", "service", s.name)
@@ -15330,20 +15356,24 @@ sequences:
         kind: actor
       - id: (*EndpointService).handle
         kind: self
+      - id: routeBodyOf
+        kind: internal
       - id: e.authenticate
         kind: internal
       - id: sp.user
         kind: internal
-      - id: e.dec.decode
-        kind: internal
-      - id: sp.request
-        kind: internal
-      - id: e.pipe.invoke
+      - id: e.pipe.receive
         kind: internal
     steps:
-      - var:
-          name: req
-          type: Req
+      - bind: body
+        eval: routeBodyOf(r)
+        to: routeBodyOf
+      - defer: |-
+          func() {
+          		if body != nil && !body.begun {
+          			body.boundRest(w, r)
+          		}
+          	}()
       - bind: ctx, err
         eval: e.authenticate(ctx, a, r)
         to: e.authenticate
@@ -15353,22 +15383,22 @@ sequences:
           when: err != nil
       - eval: sp.user(ctx)
         to: sp.user
-      - opt:
-          do:
-            - return: "ctx, outcome[Resp]{err: err}"
-          init:
-            bind: err
-            eval: e.dec.decode(w, r.WithContext(ctx), e.maxBody(), &req)
-            to: e.dec.decode
-          when: err != nil
-      - opt:
-          do:
-            - eval: sp.request(req)
-              to: sp.request
-          when: sp.detailed()
       - bind: resp, err
-        eval: e.pipe.invoke(ctx, a, e, req, nil)
-        to: e.pipe.invoke
+        eval: |-
+          e.pipe.receive(ctx, a, e, func(ctx context.Context) (Req, error) {
+          		var req Req
+          		if err := e.checkHeaders(ctx, a, r); err != nil {
+          			return req, err
+          		}
+          		if err := e.read(ctx, a, w, r, body, &req); err != nil {
+          			return req, err
+          		}
+          		if sp.detailed() {
+          			sp.request(req)
+          		}
+          		return req, nil
+          	})
+        to: e.pipe.receive
       - return: "ctx, outcome[Resp]{resp: resp, err: err}"
   - of: (*EndpointService).operation
     steps:
@@ -15684,19 +15714,67 @@ sequences:
           when: e.authMode() != ""
       - opt:
           do:
+            - return: append(out, e.drawnInProcess()...)
+          when: e.routeless
+      - set: out
+        value: append(out, mechanicsThat(e.opts.policies, (*policy).admits)...)
+      - opt:
+          do:
             - set: out
-              value: |-
-                append(out, model.Mechanic{
-                			Kind: "decode", Label: "json ≤ " + humanBytes(e.maxBody()), Package: "encoding/json/v2",
-                			Config: map[string]string{"maxBytes": strconv.FormatInt(e.maxBody(), 10), "unknownMembers": "rejected"},
-                		})
+              value: "append(out, model.Mechanic{Kind: \"headers\", Label: \"headers checked\", Package: \"net/http\"})"
+          when: len(e.opts.headers) > 0
+      - opt:
+          do:
+            - set: out
+              value: append(out, e.decodeMechanic())
           when: e.dec != nil && e.dec.hasBody
       - opt:
           do:
             - set: out
               value: append(out, validateMechanic())
           when: e.pipe.check != nil
-      - return: append(out, mechanicsOf(e.opts.policies)...)
+      - return: append(out, mechanicsThat(e.opts.policies, (*policy).bounds)...)
+  - of: (*EndpointService).drawnInProcess
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*EndpointService).drawnInProcess
+        kind: self
+      - id: mechanicsOf
+        kind: internal
+    steps:
+      - bind: policies
+        eval: mechanicsOf(e.opts.policies)
+        to: mechanicsOf
+      - opt:
+          do:
+            - return: policies
+          when: e.pipe.check == nil
+      - return: append([]model.Mechanic{validateMechanic()}, policies...)
+  - of: (*EndpointService).decodeMechanic
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*EndpointService).decodeMechanic
+        kind: self
+      - id: e.bodyTimeout
+        kind: internal
+      - id: d.String
+        kind: value
+    steps:
+      - bind: config
+        eval: "map[string]string{\"maxBytes\": strconv.FormatInt(e.maxBody(), 10), \"unknownMembers\": \"rejected\"}"
+      - opt:
+          do:
+            - set: config["timeout"]
+              to: d.String
+              value: d.String()
+          init:
+            bind: d
+            eval: e.bodyTimeout()
+            to: e.bodyTimeout
+          when: d > 0
+      - return: "model.Mechanic{Kind: \"decode\", Label: \"json ≤ \" + humanBytes(e.maxBody()), Package: \"encoding/json/v2\", Config: config}"
   - of: humanBytes
     steps:
       - switch:
@@ -15711,6 +15789,318 @@ sequences:
   - of: NewEndpointService
     steps:
       - return: "&EndpointService[Req, Resp]{}"
+  - of: (*routeBody).Read
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*routeBody).Read
+        kind: self
+      - id: b.ReadCloser.Read
+        kind: value
+    steps:
+      - set: b.begun
+        value: "true"
+      - opt:
+          do:
+            - return: 0, os.ErrDeadlineExceeded
+          when: b.late.Load()
+      - return: b.ReadCloser.Read(p)
+        to: b.ReadCloser.Read
+  - of: routeBodyOf
+    steps:
+      - opt:
+          do:
+            - return: nil
+          when: r.Body == nil || r.Body == http.NoBody || r.ContentLength == 0
+      - bind: b
+        eval: "&routeBody{ReadCloser: r.Body}"
+      - set: r.Body
+        value: b
+      - return: b
+  - of: (*EndpointService).checkReading
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*EndpointService).checkReading
+        kind: self
+      - id: s.problem
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - eval: s.problem(e.decl, e.id, "endpoint.headers-nil", "route", route)
+              to: s.problem
+          when: slices.ContainsFunc(e.opts.headers, func(check headerCheck) bool { return check == nil })
+      - opt:
+          do:
+            - eval: s.problem(e.decl, e.id, "endpoint.body-timeout", "route", route)
+              to: s.problem
+          when: e.opts.badBodyTimeout
+  - of: (*EndpointService).checkNoReading
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*EndpointService).checkNoReading
+        kind: self
+      - id: s.problem
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - eval: s.problem(e.decl, e.id, "implement.request", "name", e.name, "option", "app.CheckHeaders")
+              to: s.problem
+          when: len(e.opts.headers) > 0
+      - opt:
+          do:
+            - eval: s.problem(e.decl, e.id, "implement.request", "name", e.name, "option", "app.BodyTimeout")
+              to: s.problem
+          when: e.opts.bodyTimeout > 0 || e.opts.badBodyTimeout
+  - of: (*EndpointService).bodyTimeout
+    steps:
+      - opt:
+          do:
+            - return: e.opts.bodyTimeout
+          when: e.opts.bodyTimeout > 0
+      - bind: holds
+        eval:
+          closure:
+            params: p *policy
+            results: bool
+            steps:
+              - bind: _, bulkhead
+                eval: p.guard.(*bulkheadGuard)
+              - return: bulkhead
+      - opt:
+          do:
+            - return: DefaultBodyTimeout
+          when: slices.ContainsFunc(e.opts.policies, holds)
+      - return: "0"
+  - of: (*EndpointService).read
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*EndpointService).read
+        kind: self
+      - id: renewWrite
+        kind: internal
+      - id: e.bodyTimeout
+        kind: internal
+      - id: startOf
+        kind: internal
+      - id: body.expire
+        kind: internal
+      - id: e.dec.decode
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - defer: renewWrite(w, r)
+              to: renewWrite
+            - opt:
+                do:
+                  - bind: _, clk
+                    eval: startOf(a)
+                    to: startOf
+                  - bind: stop
+                    eval: body.expire(clk, w, within)
+                    to: body.expire
+                  - defer: |-
+                      func() {
+                      				stop()
+                      				if body.late.Load() {
+                      					closeAfter(w, r)
+                      					err = NewError(http.StatusRequestTimeout, WireTimeout, "the request body did not arrive in time").Wrap(err)
+                      				}
+                      			}()
+                init:
+                  bind: within
+                  eval: e.bodyTimeout()
+                  to: e.bodyTimeout
+                when: within > 0
+          when: e.dec.hasBody && body != nil
+      - return: e.dec.decode(w, r.WithContext(ctx), e.maxBody(), req)
+        to: e.dec.decode
+  - of: (*routeBody).expire
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*routeBody).expire
+        kind: self
+      - id: clk.NewTimer
+        kind: value
+    steps:
+      - bind: timer
+        eval: clk.NewTimer(within)
+        to: clk.NewTimer
+      - bind: read, ended
+        eval: make(chan struct{}), make(chan struct{})
+      - go: |-
+          func() {
+          		defer close(ended)
+          		defer timer.Stop()
+          		select {
+          		case <-timer.C():
+          			b.late.Store(true)
+          			interruptReads(w, read)
+          		case <-read:
+          		}
+          	}()
+      - return:
+          closure:
+            steps:
+              - eval: close(read)
+              - eval: <-ended
+  - of: interruptReads
+    participants:
+      - id: caller
+        kind: actor
+      - id: interruptReads
+        kind: self
+      - id: time
+        kind: stdlib
+      - id: again.Stop
+        kind: value
+    steps:
+      - bind: again
+        eval: time.NewTicker(bodyInterrupt)
+        to: time
+      - defer: again.Stop()
+        to: again.Stop
+      - loop:
+          cond: endReads(w)
+          do:
+            - select:
+                cases:
+                  - comm: <-read
+                    do:
+                      - return: ""
+                  - comm: <-again.C
+  - of: endReads
+    participants:
+      - id: caller
+        kind: actor
+      - id: endReads
+        kind: self
+      - id: readUntil
+        kind: internal
+    steps:
+      - return: readUntil(w, time.Unix(1, 0))
+        to: readUntil
+  - of: readUntil
+    steps:
+      - return: http.NewResponseController(w).SetReadDeadline(at) == nil
+  - of: closeAfter
+    participants:
+      - id: caller
+        kind: actor
+      - id: closeAfter
+        kind: self
+      - id: w.Header().Set
+        kind: value
+      - id: endReads
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: ""
+          when: r.ProtoMajor != 1
+      - eval: w.Header().Set("Connection", "close")
+        to: w.Header().Set
+      - eval: endReads(w)
+        to: endReads
+  - of: (*routeBody).boundRest
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*routeBody).boundRest
+        kind: self
+      - id: serverOf
+        kind: internal
+      - id: renewWrite
+        kind: internal
+      - id: b.readRest
+        kind: internal
+      - id: readUntil
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: ""
+          when: r.ProtoMajor != 1
+      - bind: within
+        eval: httpRead
+      - opt:
+          do:
+            - set: within
+              value: min(within, srv.ReadTimeout)
+          init:
+            bind: srv
+            eval: serverOf(r)
+            to: serverOf
+          when: srv != nil && srv.ReadTimeout > 0
+      - opt:
+          do:
+            - set: within
+              value: min(within, write/2)
+          init:
+            bind: write
+            eval: renewWrite(w, r)
+            to: renewWrite
+          when: write > 0
+      - opt:
+          do:
+            - eval: b.readRest(w, within)
+              to: b.readRest
+            - return: ""
+          when: b.lostOnClose(r)
+      - eval: readUntil(w, time.Now().Add(within))
+        to: readUntil
+  - of: (*routeBody).lostOnClose
+    steps:
+      - return: r.Close && r.ContentLength > 0 && r.ContentLength <= maxRest && r.Header.Get("Expect") == ""
+  - of: (*routeBody).readRest
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*routeBody).readRest
+        kind: self
+      - id: b.expire
+        kind: internal
+      - id: io
+        kind: stdlib
+    steps:
+      - bind: stop
+        eval: b.expire(clock.System, w, within)
+        to: b.expire
+      - defer: stop()
+      - eval: io.CopyN(io.Discard, b, maxRest)
+        to: io
+  - of: serverOf
+    steps:
+      - bind: srv, _
+        eval: r.Context().Value(http.ServerContextKey).(*http.Server)
+      - return: srv
+  - of: renewWrite
+    participants:
+      - id: caller
+        kind: actor
+      - id: renewWrite
+        kind: self
+      - id: serverOf
+        kind: internal
+    steps:
+      - bind: srv
+        eval: serverOf(r)
+        to: serverOf
+      - opt:
+          do:
+            - return: "0"
+          when: srv == nil || srv.WriteTimeout <= 0
+      - opt:
+          do:
+            - return: "0"
+          when: http.NewResponseController(w).SetWriteDeadline(time.Now().Add(srv.WriteTimeout)) != nil
+      - return: srv.WriteTimeout
   - of: (*Error).Error
     steps:
       - return: "e.Code + \": \" + e.Message"
@@ -15968,6 +16358,8 @@ sequences:
         kind: internal
       - id: declarePolicies
         kind: internal
+      - id: e.checkReading
+        kind: internal
       - id: s.problemSaid
         kind: internal
       - id: s.problem
@@ -16010,6 +16402,8 @@ sequences:
         to: s.add
       - eval: declarePolicies(s, &e.nodeBase, e.opts.policies)
         to: declarePolicies
+      - eval: e.checkReading(s, route)
+        to: e.checkReading
       - opt:
           do:
             - eval: s.problemSaid(decl, e.id, problem)
@@ -28122,15 +28516,40 @@ sequences:
           when: err != nil
       - return: p.around(ctx, a, n, req, kind)
         to: p.around
+  - of: (*pipeline).receive
+    steps:
+      - set: err
+        value: |-
+          layered(a, p.policies, (*policy).admits, func(ctx context.Context) error {
+          		req, err := read(ctx)
+          		if err != nil {
+          			return err
+          		}
+          		if err := p.validate(req); err != nil {
+          			return err
+          		}
+          		resp, err = p.within(ctx, a, n, req, nil, (*policy).bounds)
+          		return err
+          	})(ctx)
+      - return: resp, err
   - of: (*pipeline).around
     participants:
       - id: caller
         kind: actor
       - id: (*pipeline).around
         kind: self
-      - id: p.call
+      - id: p.within
         kind: internal
-      - id: pol.run
+    steps:
+      - return: p.within(ctx, a, n, req, kind, nil)
+        to: p.within
+  - of: (*pipeline).within
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*pipeline).within
+        kind: self
+      - id: p.call
         kind: internal
     steps:
       - bind: handle
@@ -28143,40 +28562,19 @@ sequences:
                 to: p.call
                 value: p.call(ctx, a, n, req)
               - return: err
-      - bind: op
-        eval:
-          closure:
-            params: ctx context.Context
-            results: err error
-            steps:
-              - defer: |-
-                  func() {
-                  			if r := recover(); r != nil {
-                  				err = panicked(ctx, a, n.base().id, "handler panicked", r)
-                  			}
-                  		}()
-              - opt:
-                  do:
-                    - return: handle(ctx)
-                  when: kind == nil
-              - return: kind(ctx, req, handle)
-      - loop:
-          do:
-            - bind: next
-              eval: op
-            - set: op
-              value:
-                closure:
-                  params: ctx context.Context
-                  results: error
-                  steps:
-                    - return: pol.run(ctx, a, next)
-                      to: pol.run
-          key: _
-          range: slices.Backward(p.policies)
-          value: pol
       - set: err
-        value: op(ctx)
+        value: |-
+          layered(a, p.policies, take, func(ctx context.Context) (err error) {
+          		defer func() {
+          			if r := recover(); r != nil {
+          				err = panicked(ctx, a, n.base().id, "handler panicked", r)
+          			}
+          		}()
+          		if kind == nil {
+          			return handle(ctx)
+          		}
+          		return kind(ctx, req, handle)
+          	})(ctx)
       - return: resp, err
   - of: (*pipeline).call
     steps:
@@ -31206,6 +31604,51 @@ sequences:
                   - return: next.runner
                 when: p.built.CompareAndSwap(b, next)
           forever: true
+  - of: (*policy).admits
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*policy).admits
+        kind: self
+      - id: p.bounds
+        kind: internal
+    steps:
+      - return: "!p.bounds()"
+        to: p.bounds
+  - of: (*policy).bounds
+    steps:
+      - bind: _, deadline
+        eval: p.guard.(*timeoutGuard)
+      - return: deadline
+  - of: layered
+    participants:
+      - id: caller
+        kind: actor
+      - id: layered
+        kind: self
+      - id: pol.run
+        kind: internal
+    steps:
+      - loop:
+          do:
+            - opt:
+                do:
+                  - continue: true
+                when: take != nil && !take(pol)
+            - bind: next
+              eval: op
+            - set: op
+              value:
+                closure:
+                  params: ctx context.Context
+                  results: error
+                  steps:
+                    - return: pol.run(ctx, a, next)
+                      to: pol.run
+          key: _
+          range: slices.Backward(policies)
+          value: pol
+      - return: op
   - of: startOf
     participants:
       - id: caller
@@ -31250,20 +31693,11 @@ sequences:
         kind: actor
       - id: mechanicsOf
         kind: self
-      - id: p.guard.mechanic
+      - id: mechanicsThat
         kind: internal
     steps:
-      - bind: out
-        eval: make([]model.Mechanic, len(policies))
-      - loop:
-          do:
-            - set: out[i]
-              to: p.guard.mechanic
-              value: p.guard.mechanic()
-          key: i
-          range: policies
-          value: p
-      - return: out
+      - return: mechanicsThat(policies, func(*policy) bool { return true })
+        to: mechanicsThat
   - of: policyOption
     steps:
       - return: |-
