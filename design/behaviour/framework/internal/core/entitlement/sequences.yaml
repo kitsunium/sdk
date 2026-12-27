@@ -221,7 +221,7 @@ sequences:
                 			errs.String("condition", "the account's CI seat has expired"),
                 			errs.String("account_id", accountID),
                 			errs.String("expired_at", recorded.ExpiresAt.UTC().Format(time.RFC3339)))
-          when: "!recorded.ExpiresAt.IsZero() && now.After(recorded.ExpiresAt)"
+          when: TermOf(recorded.ExpiresAt, recorded.GraceEndsAt).Over(now)
       - return: recorded, nil
   - of: (*RosterValue).ciEntry
     participants:
@@ -231,6 +231,10 @@ sequences:
         kind: self
       - id: strings
         kind: stdlib
+      - id: TermOf(legacy.ExpiresAt, legacy.GraceEndsAt).EndsAt
+        kind: internal
+      - id: TermOf(prefixed.ExpiresAt, prefixed.GraceEndsAt).EndsAt
+        kind: internal
     steps:
       - opt:
           do:
@@ -257,12 +261,16 @@ sequences:
                 when: hasLegacy
             - return: prefixed, hasPrefixed
           when: "!hasPrefixed || !hasLegacy"
+      - bind: legacyEnd
+        eval: TermOf(legacy.ExpiresAt, legacy.GraceEndsAt).EndsAt()
+        to: TermOf(legacy.ExpiresAt, legacy.GraceEndsAt).EndsAt
+      - bind: prefixedEnd
+        eval: TermOf(prefixed.ExpiresAt, prefixed.GraceEndsAt).EndsAt()
+        to: TermOf(prefixed.ExpiresAt, prefixed.GraceEndsAt).EndsAt
       - opt:
           do:
             - return: legacy, true
-          when: |-
-            prefixed.ExpiresAt.IsZero() ||
-            		(!legacy.ExpiresAt.IsZero() && legacy.ExpiresAt.Before(prefixed.ExpiresAt))
+          when: prefixedEnd.IsZero() || (!legacyEnd.IsZero() && legacyEnd.Before(prefixedEnd))
       - return: prefixed, true
   - of: (*RosterValue).SubjectFor
     steps:
@@ -292,3 +300,56 @@ sequences:
                 			errs.String("subject", uuid))
           when: "!listed || sv.Fingerprint == \"\""
       - return: sv, nil
+  - of: TermOf
+    participants:
+      - id: caller
+        kind: actor
+      - id: TermOf
+        kind: self
+      - id: graceEndsAt.UTC
+        kind: value
+    steps:
+      - bind: term
+        eval: "TermValue{ExpiresAt: expiresAt.UTC()}"
+      - opt:
+          do:
+            - set: term.GraceEndsAt
+              to: graceEndsAt.UTC
+              value: graceEndsAt.UTC()
+          when: "!expiresAt.IsZero() && graceEndsAt.After(expiresAt)"
+      - return: term
+  - of: TermValue.EndsAt
+    steps:
+      - opt:
+          do:
+            - return: t.ExpiresAt
+          when: t.GraceEndsAt.IsZero()
+      - return: t.GraceEndsAt
+  - of: TermValue.Over
+    participants:
+      - id: caller
+        kind: actor
+      - id: TermValue.Over
+        kind: self
+      - id: t.EndsAt
+        kind: internal
+    steps:
+      - bind: end
+        eval: t.EndsAt()
+        to: t.EndsAt
+      - return: "!end.IsZero() && now.After(end)"
+  - of: TermValue.State
+    steps:
+      - opt:
+          do:
+            - return: TermActive
+          when: t.ExpiresAt.IsZero()
+      - opt:
+          do:
+            - return: TermInGrace
+          when: now.After(t.ExpiresAt)
+      - opt:
+          do:
+            - return: TermExpiringSoon
+          when: notice > 0 && t.ExpiresAt.Sub(now) <= notice
+      - return: TermActive

@@ -22,6 +22,24 @@ constants:
         type: string
         value: coreent.CIProviderGitLab
     name: CIProviderGitLab
+  - doc: TermActive is a term with nothing to announce.
+    items:
+      - name: TermActive
+        type: TermState
+        value: coreent.TermActive
+    name: TermActive
+  - doc: TermExpiringSoon is a term whose end is within the product's notice.
+    items:
+      - name: TermExpiringSoon
+        type: TermState
+        value: coreent.TermExpiringSoon
+    name: TermExpiringSoon
+  - doc: TermInGrace is a term that is over, and that still serves until Grant.GraceEndsAt.
+    items:
+      - name: TermInGrace
+        type: TermState
+        value: coreent.TermInGrace
+    name: TermInGrace
   - doc: CodeNoLicence identifies a machine with no entitlement key at all.
     items:
       - name: CodeNoLicence
@@ -150,6 +168,9 @@ files:
       - RosterLifetime
       - CIProviderGitHub
       - CIProviderGitLab
+      - TermActive
+      - TermExpiringSoon
+      - TermInGrace
       - CodeNoLicence
       - CodeRosterUnsigned
       - CodeRosterStale
@@ -178,6 +199,7 @@ files:
       - CIEntitlement
       - CIAccount
       - Grant
+      - TermState
       - Status
       - Origin
       - Product
@@ -330,6 +352,14 @@ types:
     kind: alias
     name: Grant
     underlying: coreent.GrantValue
+  - alias: true
+    doc: |-
+      TermState says where a license's term stands, in Grant.State and Status.State: active,
+      expiring soon by the notice [Service].WithExpiryNotice sets, or in the grace its
+      vendor signed. It is for telling the user; the deadline alone bounds a grant. ADR 0280.
+    kind: alias
+    name: TermState
+    underlying: coreent.TermState
   - alias: true
     doc: |-
       Status is what the last cached roster says of the key this machine names, as

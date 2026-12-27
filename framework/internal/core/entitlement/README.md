@@ -38,6 +38,7 @@ Package entitlement - the signed roster: the only statement the binary trusts, a
 - [Variables](<#variables>)
 - [func GitLabHost\(issuer string\) \(host string, usable bool\)](<#GitLabHost>)
 - [func GrantDeadline\(verifiedAt time.Time, bounds ...time.Time\) time.Time](<#GrantDeadline>)
+- [func TermOf\(expiresAt time.Time, graceEndsAt time.Time\) TermValue](<#TermOf>)
 - [type BoundProver](<#BoundProver>)
   - [func \(BoundProver\) ProvePossessionFor\(subject string, authorised string\) error](<#BoundProver.ProvePossessionFor>)
 - [type CIAccountValue](<#CIAccountValue>)
@@ -61,6 +62,11 @@ Package entitlement - the signed roster: the only statement the binary trusts, a
   - [func \(\*RosterValue\) SubjectFor\(uuid string\) \(subject SubjectValue, err error\)](<#RosterValue.SubjectFor>)
 - [type StatusValue](<#StatusValue>)
 - [type SubjectValue](<#SubjectValue>)
+- [type TermState](<#TermState>)
+- [type TermValue](<#TermValue>)
+  - [func \(TermValue\) EndsAt\(\) time.Time](<#TermValue.EndsAt>)
+  - [func \(TermValue\) Over\(now time.Time\) bool](<#TermValue.Over>)
+  - [func \(TermValue\) State\(now time.Time, notice time.Duration\) TermState](<#TermValue.State>)
 
 ## Constants
 
@@ -238,6 +244,27 @@ const RosterLifetime time.Duration = 86400000000000
 
 RosterLifetime bounds how long a verified grant survives without a fresh fetch. It is the single dial of the whole scheme: it caps both how long a revoked subject keeps working and how long a hostile endpoint can replay a genuine roster.
 
+<a name="TermActive"></a>
+```go
+const TermActive TermState = 0
+```
+
+TermActive is a term with nothing to announce: its end is not near, or it has none.
+
+<a name="TermExpiringSoon"></a>
+```go
+const TermExpiringSoon TermState = 1
+```
+
+TermExpiringSoon is a term whose end is within the notice the product chose.
+
+<a name="TermInGrace"></a>
+```go
+const TermInGrace TermState = 2
+```
+
+TermInGrace is a term that is over and still serves, until the end of the grace the vendor signed.
+
 ## Variables
 
 <a name="ErrAmbiguousLicense"></a>
@@ -307,7 +334,7 @@ Code `0.2.35.6` · reason `KEY_MISMATCH` · public "the local key does not match
 var ErrLicenseExpired *errs.Error
 ```
 
-ErrLicenseExpired reports that the subject's own validity window has closed, even though the roster itself is fresh and still lists them. Distinct from ErrRosterStale (the whole roster's signing freshness) and from ErrRevoked (removed from the roster entirely): renewal, not rotation or re-enrolment, is what resolves this one.
+ErrLicenseExpired reports that the subject's own validity window has closed, and the grace signed after it when there is one, even though the roster itself is fresh and still lists them. Distinct from ErrRosterStale (the whole roster's signing freshness) and from ErrRevoked (removed from the roster entirely): renewal, not rotation or re-enrolment, is what resolves this one.
 
 Code `0.2.35.5` · reason `LICENCE_EXPIRED` · public "this entitlement has expired"
 
@@ -430,6 +457,17 @@ Variadic rather than a fourth parameter so the two existing call sites compile u
 
 checkTiming allows clockSkew when ADMITTING an Actions token, which is the permissive direction and the right one there: refusing a genuine token over two minutes of drift would break a working runner. Adding the same allowance to a BOUND would run the opposite way — it would extend the grant past the proof — so the bound is the claim as written.
 
+<a name="TermOf"></a>
+## func [TermOf](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/term.go>)
+
+```go
+func TermOf(expiresAt time.Time, graceEndsAt time.Time) TermValue
+```
+
+TermOf reads the two dates a vendor signed.
+
+A grace that does not end after the term adds nothing, and one beside a term without an end has nothing to follow. Both are read as no grace: a grace only ever moves an end later. The dates come back in UTC, so that two readings of one document compare equal.
+
 <a name="BoundProver"></a>
 ## type [BoundProver](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
 
@@ -514,7 +552,7 @@ It returns the empty string for an account that has no unambiguous key — an un
 <a name="CIEntitlementValue"></a>
 ## type [CIEntitlementValue](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/roster.go>)
 
-CIEntitlementValue is what the roster grants one account's CI.
+CIEntitlementValue is what the roster grants one account's CI: a seat without a device, which ends as a subject's license does.
 
 ```go
 type CIEntitlementValue struct {
@@ -522,7 +560,10 @@ type CIEntitlementValue struct {
 	// stops exactly when the devices do. The zero value means no term was
 	// recorded, treated as no expiry rather than an instantly-closed one —
 	// the same rule SubjectValue follows, for the same reason.
-	ExpiresAt time.Time `json:"exp"`
+	ExpiresAt   time.Time `json:"exp"`
+	// GraceEndsAt is until when the seat still serves once ExpiresAt has passed, as for a
+	// subject, so that CI and the devices of one licence stop together.
+	GraceEndsAt time.Time `json:"grace,omitzero"`
 }
 ```
 
@@ -556,8 +597,9 @@ type GrantValue struct {
 	VerifiedAt  time.Time
 	// NotAfter is the instant this grant stops authorising anything: the
 	// EARLIEST of the verification's own lifetime and every document the
-	// verification rested on — the roster's expiry, the subject's term, and
-	// for a CI seat the expiry of the CI token that proved the run.
+	// verification rested on — the roster's expiry, the subject's term with the
+	// grace signed after it, and for a CI seat the expiry of the CI token that
+	// proved the run.
 	// Each bounds something different, so the tightest is the only correct
 	// answer — a grant may not outlive the document that authorised it.
 	//
@@ -601,6 +643,20 @@ type GrantValue struct {
 	// It changes nothing about the grant's authority, and NotAfter already carries the
 	// answer's own end.
 	Endpoint    bool
+	// State is where the licence's term stood at VerifiedAt: active, close to its end as
+	// the product's notice counts it, or over and in its grace.
+	//
+	// It changes nothing about the grant's authority. A grant can outlive the state it was
+	// given with, so a process that runs for long verifies again, or reads the two dates
+	// below.
+	State       TermState
+	// ExpiresAt is the end of the licence's own term, and not of this grant. The zero
+	// value means none was signed.
+	ExpiresAt   time.Time
+	// GraceEndsAt is until when the licence serves after ExpiresAt, and zero when no grace
+	// was signed. It is set before the grace begins, so State and not this field says
+	// whether it has.
+	GraceEndsAt time.Time
 }
 ```
 
@@ -938,6 +994,12 @@ type StatusValue struct {
 	// records no term, which is never an expiry: it is what a caller reads as
 	// "no end date".
 	ExpiresAt       time.Time
+	// GraceEndsAt is until when the license still serves after ExpiresAt, and zero when
+	// the roster gives no grace.
+	GraceEndsAt     time.Time
+	// State is where the term stood at the instant asked about, by the notice the product
+	// chose. It is shown, and gates nothing.
+	State           TermState
 	// RosterIssuedAt is when the vendor signed the roster that says so. It identifies
 	// that roster and gives the age of the answer. It does not say when this machine
 	// last verified online: a cached roster can have been copied from another one.
@@ -968,7 +1030,68 @@ type SubjectValue struct {
 	// instantly-closed one — a subject published before this field existed
 	// must not be locked out by its mere absence.
 	ExpiresAt   time.Time `json:"exp"`
+	// GraceEndsAt is until when this subject still serves once ExpiresAt has passed. The
+	// zero value, and a date that is not after ExpiresAt, is no grace, which is how a
+	// subject published before this field existed behaves. A subject without a term has
+	// none either.
+	//
+	// A reader that predates the field ignores it and refuses at ExpiresAt, which is the
+	// stricter answer. It delays an expiry and nothing else: a subject taken out of the
+	// roster is refused, in its grace as before it.
+	GraceEndsAt time.Time `json:"grace,omitzero"`
 }
 ```
+
+<a name="TermState"></a>
+## type [TermState](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/term.go>)
+
+TermState says where a term stands at the instant it was judged.
+
+It is for telling somebody, and decides nothing: a grant is bounded by its deadline whatever the state. The zero value is TermActive, which a refusal's zero grant also carries.
+
+```go
+type TermState uint8
+```
+
+<a name="TermValue"></a>
+## type [TermValue](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/term.go>)
+
+TermValue is when an entitlement ends, and until when it serves after that. TermOf builds one from the two signed dates, and drops a grace that adds nothing.
+
+```go
+type TermValue struct {
+	// ExpiresAt is the end of the term, or zero for a term without one.
+	ExpiresAt   time.Time
+	// GraceEndsAt is the end of the grace after it, or zero for none.
+	GraceEndsAt time.Time
+}
+```
+
+<a name="TermValue.EndsAt"></a>
+### func \(TermValue\) [EndsAt](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/term.go>)
+
+```go
+func (TermValue) EndsAt() time.Time
+```
+
+EndsAt is the last instant this term serves, grace included, or zero for a term without an end.
+
+<a name="TermValue.Over"></a>
+### func \(TermValue\) [Over](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/term.go>)
+
+```go
+func (TermValue) Over(now time.Time) bool
+```
+
+Over reports whether this term serves no more at now. Its last instant still does.
+
+<a name="TermValue.State"></a>
+### func \(TermValue\) [State](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/term.go>)
+
+```go
+func (TermValue) State(now time.Time, notice time.Duration) TermState
+```
+
+State says where this term stands at now, for a term that is not Over. notice is how long before the end it is said to be near, and zero or less is never.
 
 Generated from [docs/api](<https://github.com/kitsunium/sdk/blob/main/docs/api>) by tools/genindex.

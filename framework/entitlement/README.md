@@ -62,6 +62,12 @@ Verify computes a Grant, hands it back and keeps no reference to it. There is no
 
 So a grant expiring a second after a check keeps authorising until you look again, and how long that is, is your tick rather than a property of this package. What the package owes you is a deadline you can act on WITHOUT polling, and that is Grant.Deadline(): the EFFECTIVE instant, with the zero-NotAfter fallback already resolved. Schedule on it — a timer, a context deadline — and the question gets asked when the answer changes instead of on a cadence. Grant.Expired(now) is the same rule asked the other way round.
 
+### A term may be followed by a signed grace
+
+A roster entry and an access point's answer may carry the end of a grace, after the end of the term. Until then the license still serves, and ErrLicenseExpired comes only after it. Without that date nothing changes: the term's end is the end. A revoked license has no grace.
+
+Grant.State says active, expiring soon or in grace, with the two dates beside it. How long before the end is "soon" is yours to choose, with Service.WithExpiryNotice, and nobody is told anything by default. How long a grace lasts is the vendor's, who signs its last instant.
+
 ### A CI seat is GitHub's or GitLab's
 
 A GitHub Actions run granted \`id-token: write\` proves itself with no configuration but CIAudience. A GitLab job does once Product.GitLabTokenVariable names the variable its \`id\_tokens:\` block declares, and the roster's GitLabIssuers lists its instance: anyone can run one, so which instances count is signed by the vendor. Grant.CI says which account was proven, and no login, email or path of a GitLab token is ever read. A GitLab token may claim up to 3 hours, and its instance must run GitLab 18.4 or later.
@@ -123,11 +129,13 @@ No clock skew is added to the bound. The two-minute allowance exists to ADMIT a 
   - [func \(\*Service\) WithBearerFetch\(fetch BearerFetch\) \*Service](<#Service.WithBearerFetch>)
   - [func \(\*Service\) WithCache\(dir string\) \*Service](<#Service.WithCache>)
   - [func \(\*Service\) WithEndpoint\(endpoint EndpointValue\) \*Service](<#Service.WithEndpoint>)
+  - [func \(\*Service\) WithExpiryNotice\(notice time.Duration\) \*Service](<#Service.WithExpiryNotice>)
   - [func \(\*Service\) WithOrigins\(origins \[\]coreent.OriginValue\) \*Service](<#Service.WithOrigins>)
   - [func \(\*Service\) WithTimeServers\(servers \[\]RoughtimeServerValue\) \*Service](<#Service.WithTimeServers>)
   - [func \(\*Service\) WithVersion\(version string\) \*Service](<#Service.WithVersion>)
 - [type Status](<#Status>)
 - [type Subject](<#Subject>)
+- [type TermState](<#TermState>)
 - [type UpdateRequiredError](<#UpdateRequiredError>)
   - [func \(\*UpdateRequiredError\) Error\(\) string](<#UpdateRequiredError.Error>)
   - [func \(\*UpdateRequiredError\) Unwrap\(\) error](<#UpdateRequiredError.Unwrap>)
@@ -347,6 +355,33 @@ const RosterLifetime time.Duration = 86400000000000
 RosterLifetime is how long a signed roster stays usable. It bounds how long a revoked subject keeps working offline, and how long a captured roster can be replayed — the same bound, read from either side.
 
 Initialised with `github.com/kitsunium/sdk/framework/internal/core/entitlement.RosterLifetime`.
+
+<a name="TermActive"></a>
+```go
+const TermActive TermState = 0
+```
+
+TermActive is a term with nothing to announce.
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/core/entitlement.TermActive`.
+
+<a name="TermExpiringSoon"></a>
+```go
+const TermExpiringSoon TermState = 1
+```
+
+TermExpiringSoon is a term whose end is within the product's notice.
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/core/entitlement.TermExpiringSoon`.
+
+<a name="TermInGrace"></a>
+```go
+const TermInGrace TermState = 2
+```
+
+TermInGrace is a term that is over, and that still serves until Grant.GraceEndsAt.
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/core/entitlement.TermInGrace`.
 
 ## Variables
 
@@ -738,7 +773,10 @@ type CIEntitlement struct {
 	// stops exactly when the devices do. The zero value means no term was
 	// recorded, treated as no expiry rather than an instantly-closed one —
 	// the same rule SubjectValue follows, for the same reason.
-	ExpiresAt time.Time `json:"exp"`
+	ExpiresAt   time.Time `json:"exp"`
+	// GraceEndsAt is until when the seat still serves once ExpiresAt has passed, as for a
+	// subject, so that CI and the devices of one licence stop together.
+	GraceEndsAt time.Time `json:"grace,omitzero"`
 }
 ```
 
@@ -876,8 +914,9 @@ type Grant struct {
 	VerifiedAt  time.Time
 	// NotAfter is the instant this grant stops authorising anything: the
 	// EARLIEST of the verification's own lifetime and every document the
-	// verification rested on — the roster's expiry, the subject's term, and
-	// for a CI seat the expiry of the CI token that proved the run.
+	// verification rested on — the roster's expiry, the subject's term with the
+	// grace signed after it, and for a CI seat the expiry of the CI token that
+	// proved the run.
 	// Each bounds something different, so the tightest is the only correct
 	// answer — a grant may not outlive the document that authorised it.
 	//
@@ -921,6 +960,20 @@ type Grant struct {
 	// It changes nothing about the grant's authority, and NotAfter already carries the
 	// answer's own end.
 	Endpoint    bool
+	// State is where the licence's term stood at VerifiedAt: active, close to its end as
+	// the product's notice counts it, or over and in its grace.
+	//
+	// It changes nothing about the grant's authority. A grant can outlive the state it was
+	// given with, so a process that runs for long verifies again, or reads the two dates
+	// below.
+	State       TermState
+	// ExpiresAt is the end of the licence's own term, and not of this grant. The zero
+	// value means none was signed.
+	ExpiresAt   time.Time
+	// GraceEndsAt is until when the licence serves after ExpiresAt, and zero when no grace
+	// was signed. It is set before the grace begins, so State and not this field says
+	// whether it has.
+	GraceEndsAt time.Time
 }
 ```
 
@@ -1497,6 +1550,17 @@ It needs an Identity that is a MessageSigner. Another one asks nothing, which is
 
 Without this call nothing changes. The zero value switches it off again, kept answers included.
 
+<a name="Service.WithExpiryNotice"></a>
+### func \(Service\) [WithExpiryNotice](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/service.go>)
+
+```go
+func (*Service) WithExpiryNotice(notice time.Duration) *Service
+```
+
+WithExpiryNotice sets how long before the end of a license's term a verification says that the end is near, in Grant.State and Status.State.
+
+It is what the product wants to announce, so it comes from the build. Zero, the default, and a negative notice announce nothing. It changes no decision and no deadline, and a grace is reported without it.
+
 <a name="Service.WithOrigins"></a>
 ### func \(Service\) [WithOrigins](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/service.go>)
 
@@ -1553,6 +1617,12 @@ type Status struct {
 	// records no term, which is never an expiry: it is what a caller reads as
 	// "no end date".
 	ExpiresAt       time.Time
+	// GraceEndsAt is until when the license still serves after ExpiresAt, and zero when
+	// the roster gives no grace.
+	GraceEndsAt     time.Time
+	// State is where the term stood at the instant asked about, by the notice the product
+	// chose. It is shown, and gates nothing.
+	State           TermState
 	// RosterIssuedAt is when the vendor signed the roster that says so. It identifies
 	// that roster and gives the age of the answer. It does not say when this machine
 	// last verified online: a cached roster can have been copied from another one.
@@ -1589,7 +1659,31 @@ type Subject struct {
 	// instantly-closed one — a subject published before this field existed
 	// must not be locked out by its mere absence.
 	ExpiresAt   time.Time `json:"exp"`
+	// GraceEndsAt is until when this subject still serves once ExpiresAt has passed. The
+	// zero value, and a date that is not after ExpiresAt, is no grace, which is how a
+	// subject published before this field existed behaves. A subject without a term has
+	// none either.
+	//
+	// A reader that predates the field ignores it and refuses at ExpiresAt, which is the
+	// stricter answer. It delays an expiry and nothing else: a subject taken out of the
+	// roster is refused, in its grace as before it.
+	GraceEndsAt time.Time `json:"grace,omitzero"`
 }
+```
+
+<a name="TermState"></a>
+## type [TermState](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
+
+TermState says where a license's term stands, in Grant.State and Status.State: active, expiring soon by the notice [Service](#Service).WithExpiryNotice sets, or in the grace its vendor signed. It is for telling the user; the deadline alone bounds a grant. ADR 0280.
+
+```go
+type TermState = coreent.TermState
+```
+
+TermState is an alias of `github.com/kitsunium/sdk/framework/internal/core/entitlement.TermState`, declared as:
+
+```go
+type TermState uint8
 ```
 
 <a name="UpdateRequiredError"></a>

@@ -1159,6 +1159,8 @@ sequences:
         kind: internal
       - id: roster.CIEntitlementFor
         kind: value
+      - id: coreent
+        kind: package
     steps:
       - bind: provider
         eval: s.provider()
@@ -1206,12 +1208,18 @@ sequences:
                 			errs.String("token_exp", proof.expiresAt.UTC().Format(time.RFC3339)),
                 			errs.String("now", now.UTC().Format(time.RFC3339)))
           when: "!proof.expiresAt.After(now)"
+      - bind: term
+        eval: coreent.TermOf(entitlement.ExpiresAt, entitlement.GraceEndsAt)
+        to: coreent
       - return: |-
           coreent.GrantValue{
-          		Subject:    "ci:" + proof.subject,
-          		VerifiedAt: now,
-          		NotAfter:   coreent.GrantDeadline(now, roster.ExpiresAt, entitlement.ExpiresAt, proof.expiresAt),
-          		CI:         proof.account,
+          		Subject:     "ci:" + proof.subject,
+          		VerifiedAt:  now,
+          		NotAfter:    coreent.GrantDeadline(now, roster.ExpiresAt, term.EndsAt(), proof.expiresAt),
+          		CI:          proof.account,
+          		State:       term.State(now, s.expiryNotice),
+          		ExpiresAt:   term.ExpiresAt,
+          		GraceEndsAt: term.GraceEndsAt,
           	}, nil
   - of: (*Service).githubProof
     participants:
@@ -1547,8 +1555,11 @@ sequences:
                     			errs.String("expired_at", answer.ExpiresAt.UTC().Format(time.RFC3339)))}, nil
             - case: answerActive
               do:
+                - bind: term
+                  eval: coreent.TermOf(answer.ExpiresAt, answer.GraceEndsAt)
+                  to: coreent
                 - bind: deadline
-                  eval: coreent.GrantDeadline(now, answer.ValidUntil, answer.ExpiresAt)
+                  eval: coreent.GrantDeadline(now, answer.ValidUntil, term.EndsAt())
                   to: coreent
                 - opt:
                     do:
@@ -1565,6 +1576,7 @@ sequences:
                 - return: |-
                     &endpointVerdict{answer: answer, grant: coreent.GrantValue{
                     			Subject: subject, VerifiedAt: now, NotAfter: deadline, Endpoint: true,
+                    			State: term.State(now, s.expiryNotice), ExpiresAt: term.ExpiresAt, GraceEndsAt: term.GraceEndsAt,
                     		}}, nil
           "on": answer.Status
       - return: nil, undecided("a status this build does not know")
@@ -4376,6 +4388,11 @@ sequences:
       - set: s.version
         value: version
       - return: s
+  - of: (*Service).WithExpiryNotice
+    steps:
+      - set: s.expiryNotice
+        value: notice
+      - return: s
   - of: (*Service).WithAnchors
     participants:
       - id: caller
@@ -4551,9 +4568,12 @@ sequences:
           coreent.GrantValue{
           		Subject:    subject,
           		VerifiedAt: now,
-          		NotAfter:   coreent.GrantDeadline(now, roster.ExpiresAt, matched.record.ExpiresAt),
+          		NotAfter:   coreent.GrantDeadline(now, roster.ExpiresAt, matched.term.EndsAt()),
           		//: Which of the machine's keys the roster names, for the operator.
           		PreviousKey: matched.previous,
+          		State:       matched.term.State(now, s.expiryNotice),
+          		ExpiresAt:   matched.term.ExpiresAt,
+          		GraceEndsAt: matched.term.GraceEndsAt,
           	}, nil
   - of: (*Service).currentRoster
     participants:
@@ -4695,6 +4715,8 @@ sequences:
         kind: self
       - id: roster.SubjectFor
         kind: value
+      - id: coreent
+        kind: package
       - id: s.identity.Fingerprint
         kind: value
       - id: s.previousIdentity
@@ -4707,13 +4729,16 @@ sequences:
           do:
             - return: subjectMatch{}, lookupErr
           when: lookupErr != nil
+      - bind: term
+        eval: coreent.TermOf(want.ExpiresAt, want.GraceEndsAt)
+        to: coreent
       - opt:
           do:
             - return: |-
                 subjectMatch{}, refuse(coreent.ErrLicenseExpired,
                 			errs.String("subject", subject),
                 			errs.String("expired_at", want.ExpiresAt.UTC().Format(time.RFC3339)))
-          when: "!want.ExpiresAt.IsZero() && now.After(want.ExpiresAt)"
+          when: term.Over(now)
       - bind: got, printErr
         eval: s.identity.Fingerprint(subject)
         to: s.identity.Fingerprint
@@ -4723,11 +4748,11 @@ sequences:
           when: printErr != nil
       - opt:
           do:
-            - return: "subjectMatch{record: want, holder: s.identity}, nil"
+            - return: "subjectMatch{record: want, term: term, holder: s.identity}, nil"
           when: got == want.Fingerprint
       - opt:
           do:
-            - return: "subjectMatch{record: want, holder: previous, previous: true}, nil"
+            - return: "subjectMatch{record: want, term: term, holder: previous, previous: true}, nil"
           init:
             bind: previous, ok
             eval: s.previousIdentity(subject, want.Fingerprint)
@@ -4955,7 +4980,9 @@ sequences:
       - return: |-
           coreent.StatusValue{
           		Subject:         subject,
-          		ExpiresAt:       match.record.ExpiresAt,
+          		ExpiresAt:       match.term.ExpiresAt,
+          		GraceEndsAt:     match.term.GraceEndsAt,
+          		State:           match.term.State(now, s.expiryNotice),
           		RosterIssuedAt:  roster.IssuedAt,
           		RosterExpiresAt: roster.ExpiresAt,
           		RequiredVersion: roster.RequiredVersion,
