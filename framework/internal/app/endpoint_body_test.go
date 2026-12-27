@@ -377,25 +377,35 @@ func TestACallerStillSendingReadsTheRefusal(t *testing.T) {
 	}
 	body := strings.Repeat("x", 32<<20)
 	c := dial(t, a, "/parcels", body, body[:1024])
-	sent := make(chan int64, 1)
+	answered, sent := make(chan struct{}), make(chan int, 1)
 	go func() {
-		// The connection closes under the sender: how far it got is what says
-		// it was still sending.
-		n, sendErr := io.Copy(c, strings.NewReader(body[1024:]))
-		if sendErr == nil {
-			n = int64(len(body))
+		// A piece at a time: some systems take a whole body in one write,
+		// whatever the other side reads. The connection closes under it.
+		n := 1024
+		for n < len(body) {
+			select {
+			case <-answered:
+				sent <- n
+				return
+			case <-time.After(time.Millisecond):
+			}
+			wrote, sendErr := io.WriteString(c, body[n:min(n+16<<10, len(body))])
+			if n += wrote; sendErr != nil {
+				break
+			}
 		}
 		sent <- n
 	}()
 	resp := answerOn(t, c)
 	answer, readErr := io.ReadAll(resp.Body)
+	close(answered)
 	if readErr != nil || resp.StatusCode != http.StatusTooManyRequests || !strings.Contains(string(answer), app.WireRateLimited) {
 		t.Errorf("answered %d %q, %v; want the whole 429", resp.StatusCode, answer, readErr)
 	}
 	if after, _ := strconv.Atoi(resp.Header.Get("Retry-After")); after < 1 || !resp.Close {
 		t.Errorf("Retry-After %q, close %v", resp.Header.Get("Retry-After"), resp.Close)
 	}
-	if n := <-sent; n == int64(len(body)) {
+	if n := <-sent; n == len(body) {
 		t.Error("the whole body was sent: the caller was not refused while it sent")
 	}
 }
