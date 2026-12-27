@@ -42,11 +42,12 @@ func MaxBody(bytes int64) EndpointOption {
 }
 
 // BodyTimeout bounds how long the endpoint waits for a whole request body to
-// arrive, on the app's clock: past d the request is answered 408 and its
-// connection closed. Without it, only an endpoint with a [Bulkhead] bounds the
-// whole body, at [DefaultBodyTimeout], because the call holds its place while
-// its body arrives; any other bounds each read of it, as the server does. A d
-// that is not positive is ignored.
+// arrive, on the app's clock: past d the request is answered 408, its handler
+// does not run and, over HTTP/1, its connection closes. Without it, only an
+// endpoint with a [Bulkhead] bounds the whole body, at [DefaultBodyTimeout],
+// because the call holds its place while its body arrives; any other bounds each
+// read of it, as the server does. A d that is not positive stops the start, and
+// so does a bound given to [Service.Implement], which has no request.
 func BodyTimeout(d time.Duration) EndpointOption {
 	//: the implementation is framework/internal/app's; this facade only forwards.
 	return iapp.BodyTimeout(d)
@@ -59,8 +60,11 @@ func BodyTimeout(d time.Duration) EndpointOption {
 // bound what it costs; its context carries the caller ([UserID], [ClientIP]).
 // Given more than once, the checks run in the order they were given.
 //
-// check reads a copy of the headers. A call made in process has none and is
-// not checked: a rule that holds for every caller belongs to the operation.
+// check reads a copy of the headers. Neither [Timeout] nor the caller's
+// departure ends it: a check that calls a service gives that call a deadline of
+// its own. A call made in process has no headers and is not checked: a rule that
+// holds for every caller belongs to the operation, and a check given to
+// [Service.Implement] stops the start.
 func CheckHeaders(check func(ctx context.Context, headers http.Header) error) EndpointOption {
 	//: the implementation is framework/internal/app's; this facade only forwards.
 	return iapp.CheckHeaders(check)
@@ -118,7 +122,10 @@ func Timeout(d time.Duration) TimeoutOption {
 // queue is full or the wait ran out. It is the SDK's resilience bulkhead.
 //
 // On a route, it refuses before the request's body is read, and the place is held
-// while the body arrives, [BodyTimeout] at most, then while the handler runs.
+// while [CheckHeaders] runs, while the body arrives, [BodyTimeout] at most, then
+// while the handler runs. As many slow callers as there are places hold them all
+// for that long: [RateLimitPerClient], given before it, bounds how often one
+// client takes a place.
 //
 // The values are the defaults of the operation's settings
 // <service>-<kind>-<operation>-bulkhead, -bulkhead-queue and -bulkhead-wait, which

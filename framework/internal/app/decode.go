@@ -209,14 +209,18 @@ func paramKind(t reflect.Type) bool {
 	return false
 }
 
-// decode builds the request value. The body is decoded first, strictly —
-// unknown members, duplicate names and trailing data are refused — and then
-// every path, query, header and cookie field is set from its own source, or
-// zeroed when the source is absent. A body therefore never decides a field
+// decode builds the request value. The body is decoded strictly — unknown
+// members, duplicate names and trailing data are refused —, once every path,
+// query, header and cookie field was read, so that a wrong one refuses the
+// request before its body (ADR 0282); then each of these fields is set again
+// from its own source, or zeroed when the source is absent. A body therefore never decides a field
 // the route owns: PUT /todos/A with {"ID":"B"} still addresses A.
 func (d *decoder) decode[T any](w http.ResponseWriter, r *http.Request, maxBody int64, out *T) error {
 	v := reflect.ValueOf(out).Elem()
 	if d.hasBody && r.Body != nil && r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if err := d.setParams(r, v); err != nil {
+			return err
+		}
 		if err := d.decodeBody(w, r, maxBody, out); err != nil {
 			return err
 		}

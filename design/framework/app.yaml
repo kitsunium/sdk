@@ -1393,11 +1393,12 @@ packages:
           - type: EndpointConfigurer
       - doc: |-
           BodyTimeout bounds how long the endpoint waits for a whole request body to
-          arrive, on the app's clock: past d the request is answered 408 and its
-          connection closed. Without it, only an endpoint with a [Bulkhead] bounds the
-          whole body, at [DefaultBodyTimeout], because the call holds its place while
-          its body arrives; any other bounds each read of it, as the server does. A d
-          that is not positive is ignored.
+          arrive, on the app's clock: past d the request is answered 408, its handler
+          does not run and, over HTTP/1, its connection closes. Without it, only an
+          endpoint with a [Bulkhead] bounds the whole body, at [DefaultBodyTimeout],
+          because the call holds its place while its body arrives; any other bounds each
+          read of it, as the server does. A d that is not positive stops the start, and
+          so does a bound given to [Service.Implement], which has no request.
         in:
           - name: d
             type: time.Duration
@@ -1412,8 +1413,11 @@ packages:
           bound what it costs; its context carries the caller ([UserID], [ClientIP]).
           Given more than once, the checks run in the order they were given.
 
-          check reads a copy of the headers. A call made in process has none and is
-          not checked: a rule that holds for every caller belongs to the operation.
+          check reads a copy of the headers. Neither [Timeout] nor the caller's
+          departure ends it: a check that calls a service gives that call a deadline of
+          its own. A call made in process has no headers and is not checked: a rule that
+          holds for every caller belongs to the operation, and a check given to
+          [Service.Implement] stops the start.
         in:
           - name: check
             type: func(ctx context.Context, headers http.Header) error
@@ -1482,7 +1486,10 @@ packages:
           queue is full or the wait ran out. It is the SDK's resilience bulkhead.
 
           On a route, it refuses before the request's body is read, and the place is held
-          while the body arrives, [BodyTimeout] at most, then while the handler runs.
+          while [CheckHeaders] runs, while the body arrives, [BodyTimeout] at most, then
+          while the handler runs. As many slow callers as there are places hold them all
+          for that long: [RateLimitPerClient], given before it, bounds how often one
+          client takes a place.
 
           The values are the defaults of the operation's settings
           <service>-<kind>-<operation>-bulkhead, -bulkhead-queue and -bulkhead-wait, which
@@ -5228,13 +5235,13 @@ packages:
               Endpoint declares an HTTP endpoint on route — "METHOD /path/{param}" — run
               by handler. The request is decoded from the path, the query, the headers
               (fields tagged `path:"…"`, `query:"…"`, `header:"…"`) and the JSON body
-              (every other field), then checked against its `validate` tags, then handed
-              to the policies ([RateLimit], [Timeout], [Bulkhead]) and the handler. The
-              response is JSON; when it is [EmptyValue], it is 204 No Content, or the
-              redirect the handler asked for ([Redirect]).
+              (every other field), then checked against its `validate` tags. The response
+              is JSON; when it is [EmptyValue], it is 204 No Content, or the redirect the
+              handler asked for ([Redirect]).
 
-              [RateLimit], [RateLimitPerClient], [Bulkhead] and [CheckHeaders] refuse a
-              request before its body is read, and [Timeout] bounds the handler alone.
+              [RateLimit], [RateLimitPerClient] and [Bulkhead], in the order they are given,
+              then [CheckHeaders], refuse a request before its body is read; [Timeout]
+              bounds the handler alone.
 
               An endpoint is for what HTTP itself is about — a webhook a third party
               calls. A business operation is a command or a query, exposed on its route
@@ -11967,12 +11974,13 @@ packages:
           open on purpose — [Anyone], [AnyUser]. The start refuses an exposure
           that says none.
         - [Service].Endpoint: a typed HTTP endpoint, for what HTTP itself is
-          about — a webhook a third party calls. The request is decoded
-          strictly — path, query and header fields by tag, the rest from a JSON
-          body — validated from its `validate` tags, then run through the
-          endpoint's mechanics ([RateLimit], [RateLimitPerClient], [Timeout],
-          [Bulkhead]). [Endpoint].Call runs it in-process; a port calls its
-          implementation ([Service].Implement) so.
+          about — a webhook a third party calls. A request passes the endpoint's
+          limits ([RateLimit], [RateLimitPerClient], [Bulkhead]) and the check of
+          its headers ([CheckHeaders]), then is decoded strictly — path, query and
+          header fields by tag, the rest from a JSON body —, validated from its
+          `validate` tags, and handled within the endpoint's [Timeout].
+          [Endpoint].Call runs it in-process; a port calls its implementation
+          ([Service].Implement) so.
         - [Service].Store: a typed, keyed collection, persisted atomically when
           the app has a data directory, or in a table of the database that
           keeps it.
@@ -12523,11 +12531,12 @@ packages:
           - type: EndpointOption
       - doc: |-
           BodyTimeout bounds how long the endpoint waits for a whole request body to
-          arrive, on the app's clock: past d the request is answered 408 and its
-          connection closed. Without it, only an endpoint with a [Bulkhead] bounds the
-          whole body, at [DefaultBodyTimeout], because the call holds its place while
-          its body arrives; any other bounds each read of it, as the server does. A d
-          that is not positive is ignored.
+          arrive, on the app's clock: past d the request is answered 408, its handler
+          does not run and, over HTTP/1, its connection closes. Without it, only an
+          endpoint with a [Bulkhead] bounds the whole body, at [DefaultBodyTimeout],
+          because the call holds its place while its body arrives; any other bounds each
+          read of it, as the server does. A d that is not positive stops the start, and
+          so does a bound given to [Service.Implement], which has no request.
         in:
           - name: d
             type: time.Duration
@@ -12542,8 +12551,11 @@ packages:
           bound what it costs; its context carries the caller ([UserID], [ClientIP]).
           Given more than once, the checks run in the order they were given.
 
-          check reads a copy of the headers. A call made in process has none and is
-          not checked: a rule that holds for every caller belongs to the operation.
+          check reads a copy of the headers. Neither [Timeout] nor the caller's
+          departure ends it: a check that calls a service gives that call a deadline of
+          its own. A call made in process has no headers and is not checked: a rule that
+          holds for every caller belongs to the operation, and a check given to
+          [Service.Implement] stops the start.
         in:
           - name: check
             type: func(ctx context.Context, headers http.Header) error
@@ -12612,7 +12624,10 @@ packages:
           queue is full or the wait ran out. It is the SDK's resilience bulkhead.
 
           On a route, it refuses before the request's body is read, and the place is held
-          while the body arrives, [BodyTimeout] at most, then while the handler runs.
+          while [CheckHeaders] runs, while the body arrives, [BodyTimeout] at most, then
+          while the handler runs. As many slow callers as there are places hold them all
+          for that long: [RateLimitPerClient], given before it, bounds how often one
+          client takes a place.
 
           The values are the defaults of the operation's settings
           <service>-<kind>-<operation>-bulkhead, -bulkhead-queue and -bulkhead-wait, which

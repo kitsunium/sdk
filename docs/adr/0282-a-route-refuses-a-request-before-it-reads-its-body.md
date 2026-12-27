@@ -20,14 +20,16 @@ refuse it.
 
 1. **What can refuse without the body refuses before it.** A route runs:
    authentication, the limits (`RateLimit`, `RateLimitPerClient`, `Bulkhead`, in the
-   order they are declared), the headers' checks, the body, the `validate` tags, the
-   `Timeout`, the handler. The graph draws that order.
+   order they are declared), the headers' checks, the parameters (path, query, headers,
+   cookies), the body, the `validate` tags, the `Timeout`, the handler. The graph draws
+   that order, the parameters and the body as one step.
 
 2. **`CheckHeaders(check)` judges a request's headers**, with or without `Auth`. It
    gets a copy of the headers, and a context that carries the caller. Its error is
    answered as a handler's. It runs after the limits, which therefore bound what it
    costs, as they did when a handler made the same check; a request it refuses has
-   taken its token.
+   taken its token. The implementation of a port has no request: given one, or a
+   `BodyTimeout`, it stops the start.
 
 3. **`Timeout` bounds the handler, and starts once the request is read and
    checked.** That is what it measured before. The time a body takes depends on its
@@ -40,14 +42,26 @@ refuse it.
    could then refuse a request already read. A place held while a body arrives needs
    a bound on the whole body, because the server bounds each read only:
    `BodyTimeout(d)`, and `DefaultBodyTimeout`, one minute, on an endpoint that has a
-   `Bulkhead` and gives none. Past it the request is answered 408, and the place is
-   free. An endpoint without a `Bulkhead` has no such bound unless it asks for one.
+   `Bulkhead` and gives none. Past it the request is answered 408, its connection
+   closes, and the place is free. The bound is judged once the body was decoded: one
+   that expired as the last byte came is a 408 too, because the interruption of the
+   read may have cancelled the context of the connection, which its next requests
+   share. An endpoint without a `Bulkhead` has no such bound unless it asks for one; a
+   bound that is not positive stops the start.
 
-5. **A body left unread stays unread.** Over HTTP/1, `net/http` reads what is left of
-   a body, up to 256 KiB, before it sends the answer, to use the connection again.
-   A request refused before its body, or whose body ran out of time, is answered with
-   `Connection: close` instead. This includes a refusal by the authentication. Over
-   HTTP/2 only the stream ends.
+5. **An answer does not wait for ever for a body nobody reads.** Over HTTP/1,
+   `net/http` reads what is left of a body, up to 256 KiB, before it sends the answer,
+   to use the connection again. The server's bound on each read is set by the reads
+   of the handler, so nothing bounded that one. When an endpoint answers without
+   having read the body, whatever refused the request, the authentication included,
+   the rest is given one read bound of the server, 30 seconds, in all. A caller that
+   finishes sending gets its answer on a connection it keeps; past the bound the
+   answer is sent and the connection closes. `net/http` clears the bound at the
+   body's end: the next request of the connection does not have it.
+
+   The server counts its write bound, one minute, from the end of the headers. It is
+   counted again from the end of the body, or from the refusal: otherwise the 408 of
+   the default bound, and the answer to a body that took longer, could not be sent.
 
 6. **An operation keeps its own policies where they were.** Those declared on a
    command or a query run on its input, by `Dispatch`, by `Ask` and through an
@@ -63,21 +77,31 @@ refuse it.
   A limit on the command protects its handler from every caller.
 - A request whose body is malformed, too large or against its `validate` tags takes a
   token. It cost the route a read, which is what the limit counts.
+- Slow callers hold places: as many of them as a `Bulkhead` has places hold them all
+  while their bodies arrive, `BodyTimeout` at most, and the others are answered 503. A
+  route open to everyone declares `RateLimitPerClient` before its `Bulkhead`, which
+  bounds how often one client takes a place, and a `BodyTimeout` near what its bodies
+  need.
+- A headers' check that calls a service gives that call its own deadline. `Timeout`
+  bounds the handler alone, and the caller's departure is not seen before its body is
+  read, so neither ends the check, which holds its place meanwhile.
 - A caller that leaves while its request waits for a token or a place (`MaxWait`) is
-  noticed at the end of the wait when its body is still to be read: `net/http` watches
-  a connection only once the body is read.
+  noticed only when its body is read, after the wait: `net/http` watches a connection
+  only then. It keeps its turn in the queue until that moment, and one refused at the
+  end of its wait is recorded with that refusal, 429 or 503, not as a caller that left.
+- A wrong parameter refuses the request before its body, so a request wrong in both is
+  told of its parameter first.
 - A caller that asked for `100 Continue` and is refused is never told to send its
   body.
-- A caller still sending its body when it is refused reads the whole answer,
-  `Retry-After` included, if it reads while it sends, as Go's client does:
-  `net/http` sends the answer, closes its side, and waits half a second before it
-  closes the connection. This is not guaranteed to every caller. One that reads only
-  after it has sent everything, and is still sending half a second later, may get a
-  connection reset instead of the answer. So may one that asked for
-  `Connection: close` itself, for which `net/http` does not wait. A body past
-  `MaxBody` had the first of these limits already.
+- A caller refused while it sends a body of more than 256 KiB reads the whole answer,
+  `Retry-After` included, if it reads while it sends, as Go's client does: `net/http`
+  sends the answer at once, closes its side, and waits half a second before it closes
+  the connection. One that reads only after it has sent everything may get a
+  connection reset instead. A body past `MaxBody` had the same limits already.
 - The body's bound runs on the app's clock, so a test drives it. The read it ends is
-  a socket's, interrupted by a deadline of the connection.
+  a socket's, interrupted by a deadline of the connection: a host that wraps the
+  app's handler in a writer of its own gives that deadline by an `Unwrap` method, as
+  `http.ResponseController` asks, or the bound cannot end a read in progress.
 
 ## Breaking changes
 
@@ -90,8 +114,8 @@ a route changes for a user of the SDK:
 - on an endpoint with a `Bulkhead`, a body that takes more than a minute to arrive is
   answered 408: an endpoint that accepts long uploads gives its own `BodyTimeout`;
 - a `Timeout` declared before a limit with `MaxWait` no longer counts that wait;
-- over HTTP/1, a request with a body that is refused before it is read closes its
-  connection;
+- a caller that leaves during a wait for a token or a place is no longer seen to leave
+  before the wait ends;
 - the graph lists the limits before `decode` and `validate`.
 
 `Dispatch`, `Ask`, `Call`, queued commands and ports do not change.
@@ -110,8 +134,9 @@ a route changes for a user of the SDK:
   The exposure already takes the same options.
 - **The headers' checks before the limits.** A costly check would then be free to
   repeat.
-- **Reading the rest of a refused body to keep the connection.** The answer would wait
-  for the caller, which decides how long that takes.
+- **Closing the connection on every refusal.** The answer would leave at once, but a
+  caller that reads its answer after it has sent its body, which reads it today, could
+  get a connection reset instead, and every refused request would cost a connection.
 
 ## Deferred
 

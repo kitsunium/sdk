@@ -67,8 +67,13 @@ func send(t *testing.T, a *app.App, path, body string, headers ...string) (statu
 // announces a body, then sent of it.
 func dial(t *testing.T, a *app.App, path, body, sent string) net.Conn {
 	t.Helper()
-	host := strings.TrimPrefix(a.URL(), "http://")
-	c, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", host)
+	return dialAt(t, strings.TrimPrefix(a.URL(), "http://"), a, path, body, sent)
+}
+
+// dialAt is dial on the server at address, which serves a.
+func dialAt(t *testing.T, address string, a *app.App, path, body, sent string) net.Conn {
+	t.Helper()
+	c, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", address)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,23 +81,64 @@ func dial(t *testing.T, a *app.App, path, body, sent string) net.Conn {
 	if err := c.SetDeadline(time.Now().Add(20 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	head := "POST " + path + " HTTP/1.1\r\nHost: " + host + "\r\nContent-Type: application/json\r\nContent-Length: " +
-		strconv.Itoa(len(body)) + "\r\n\r\n"
-	if _, err := io.WriteString(c, head+sent); err != nil {
+	writeOn(t, c, head(a, path, body)+sent)
+	return c
+}
+
+// head is the head of a request to a that announces body.
+func head(a *app.App, path, body string, headers ...string) string {
+	h := "POST " + path + " HTTP/1.1\r\nHost: " + strings.TrimPrefix(a.URL(), "http://") +
+		"\r\nContent-Type: application/json\r\nContent-Length: " + strconv.Itoa(len(body)) + "\r\n"
+	for i := 0; i+1 < len(headers); i += 2 {
+		h += headers[i] + ": " + headers[i+1] + "\r\n"
+	}
+	return h + "\r\n"
+}
+
+// writeOn sends text on c.
+func writeOn(t *testing.T, c net.Conn, text string) {
+	t.Helper()
+	if _, err := io.WriteString(c, text); err != nil {
 		t.Fatal(err)
 	}
-	return c
+}
+
+// served serves a by a server whose write bound is within, and returns its
+// address: the framework's own bounds are too long for a test.
+func served(t *testing.T, a *app.App, within time.Duration) string {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(a.Handler())
+	srv.Config.WriteTimeout = within
+	srv.Start()
+	t.Cleanup(srv.Close)
+	return srv.Listener.Addr().String()
 }
 
 // answerOn reads the answer that comes on c.
 func answerOn(t *testing.T, c net.Conn) *http.Response {
 	t.Helper()
-	resp, err := http.ReadResponse(bufio.NewReader(c), nil)
+	return nextAnswer(t, bufio.NewReader(c))
+}
+
+// nextAnswer reads the next answer of a connection.
+func nextAnswer(t *testing.T, r *bufio.Reader) *http.Response {
+	t.Helper()
+	resp, err := http.ReadResponse(r, nil)
 	if err != nil {
 		t.Fatalf("no answer: %v", err)
 	}
 	t.Cleanup(func() { resp.Body.Close() })
 	return resp
+}
+
+// whole reads the whole body of an answer.
+func whole(t *testing.T, resp *http.Response) string {
+	t.Helper()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("a cut answer: %v", err)
+	}
+	return string(b)
 }
 
 // Whatever refuses a request without its body refuses it before a byte of
@@ -109,6 +155,7 @@ func TestARefusedRequestLeavesItsBodyUnread(t *testing.T) {
 		{"the rate limit", 1, http.StatusTooManyRequests, []app.EndpointConfigurer{app.RateLimit(tooSlow, 1)}},
 		{"the rate limit per client", 1, http.StatusTooManyRequests, []app.EndpointConfigurer{app.RateLimitPerClient(tooSlow, 1)}},
 		{"a check of the headers", 0, http.StatusForbidden, []app.EndpointConfigurer{app.CheckHeaders(refuse)}},
+		{"the authentication", 0, http.StatusUnauthorized, []app.EndpointConfigurer{app.Auth()}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			runs := 0
@@ -117,7 +164,7 @@ func TestARefusedRequestLeavesItsBodyUnread(t *testing.T) {
 				runs++
 				return app.EmptyValue{}, nil
 			}, append(tc.opts, app.Name("take"))...)
-			a, err := startPolicies(t, []*app.Service{s})
+			a, err := startPolicies(t, []*app.Service{s, Staff})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -164,18 +211,154 @@ func TestAFullBulkheadLeavesTheBodyUnread(t *testing.T) {
 	}
 }
 
-// The answer of a refused request does not wait for its body: the caller of
-// this one never sends it. The connection closes after the answer.
-func TestARefusalDoesNotWaitForTheBody(t *testing.T) {
+// A check of the headers runs once the caller is known and the limits passed:
+// it reads the user, and a request it refuses has taken its token.
+func TestTheHeadersAreCheckedAfterTheUserAndTheLimits(t *testing.T) {
+	var asked []app.UID
 	s := app.NewService("post", "Parcels.")
-	s.Endpoint("POST /parcels", take, app.CheckHeaders(func(context.Context, http.Header) error { return app.Forbidden("no") }))
+	s.Endpoint("POST /parcels", take, app.Auth(), app.RateLimit(tooSlow, 1), app.CheckHeaders(func(ctx context.Context, _ http.Header) error {
+		id, _ := app.UserID(ctx)
+		asked = append(asked, id)
+		return app.Forbidden("no")
+	}))
+	a, err := startPolicies(t, []*app.Service{s, Staff})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		badge  string
+		status int
+	}{
+		{"nobody", http.StatusUnauthorized},
+		{"alice", http.StatusForbidden},
+		{"alice", http.StatusTooManyRequests},
+	} {
+		if status, read := send(t, a, "/parcels", parcelBody, "X-Badge", tc.badge); status != tc.status || read != 0 {
+			t.Errorf("%s: %d, %d bytes read; want %d and none", tc.badge, status, read, tc.status)
+		}
+	}
+	if want := []app.UID{"alice"}; !slices.Equal(asked, want) {
+		t.Errorf("the check ran for %v, want %v", asked, want)
+	}
+}
+
+// addressed is a request with a field of its path beside its body.
+type addressed struct {
+	ID   int    `path:"id"`
+	Note string `json:"note"`
+}
+
+// A wrong parameter refuses the request before its body, and the body never
+// decides a parameter.
+func TestAWrongParameterLeavesTheBodyUnread(t *testing.T) {
+	var got []addressed
+	s := app.NewService("post", "Parcels.")
+	s.Endpoint("POST /parcels/{id}", func(_ context.Context, in addressed) (app.EmptyValue, error) {
+		got = append(got, in)
+		return app.EmptyValue{}, nil
+	}, app.Name("take"))
 	a, err := startPolicies(t, []*app.Service{s})
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp := answerOn(t, dial(t, a, "/parcels", parcelBody, ""))
-	if resp.StatusCode != http.StatusForbidden || !resp.Close {
-		t.Errorf("answered %d, close %v; want 403 on a connection that closes", resp.StatusCode, resp.Close)
+	if status, read := send(t, a, "/parcels/seven", parcelBody); status != http.StatusBadRequest || read != 0 {
+		t.Errorf("a wrong parameter: %d, %d bytes read; want 400 and none", status, read)
+	}
+	if status, read := send(t, a, "/parcels/7", parcelBody); status != http.StatusNoContent || read != len(parcelBody) {
+		t.Errorf("a right one: %d, %d bytes read", status, read)
+	}
+	if want := []addressed{{ID: 7, Note: "fragile"}}; !slices.Equal(got, want) {
+		t.Errorf("the handler got %+v, want %+v", got, want)
+	}
+}
+
+// The answer of a refused request waits a bounded time for its body: the
+// caller of these never sends it. It is answered whole, then its connection
+// closes.
+func TestARefusalWaitsABoundedTimeForTheBody(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		opt    app.EndpointConfigurer
+	}{
+		{"the authentication", http.StatusUnauthorized, app.Auth()},
+		{"a check of the headers", http.StatusForbidden, app.CheckHeaders(func(context.Context, http.Header) error { return app.Forbidden("no") })},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := app.NewService("post", "Parcels.")
+			s.Endpoint("POST /parcels", take, tc.opt)
+			a, err := startPolicies(t, []*app.Service{s, Staff})
+			if err != nil {
+				t.Fatal(err)
+			}
+			started := time.Now()
+			r := bufio.NewReader(dialAt(t, served(t, a, time.Second), a, "/parcels", parcelBody, ""))
+			resp := nextAnswer(t, r)
+			answer := whole(t, resp)
+			if resp.StatusCode != tc.status || !strings.Contains(answer, `"code"`) || !resp.Close {
+				t.Errorf("answered %d %q, close %v; want the whole %d on a connection that closes", resp.StatusCode, answer, resp.Close, tc.status)
+			}
+			if _, err := r.ReadByte(); !errors.Is(err, io.EOF) {
+				t.Errorf("after the answer: %v, want the connection closed", err)
+			}
+			t.Logf("answered then closed in %v", time.Since(started).Round(time.Millisecond))
+		})
+	}
+}
+
+// A caller that finishes sending the body of a refused request keeps its
+// connection, and what bounded that body does not reach the next request: not
+// its read, not its context.
+func TestARefusalsBoundIsNotTheNextRequests(t *testing.T) {
+	const write, bound = 3 * time.Second, 3 * time.Second / 2
+	for _, tc := range []struct {
+		name string
+		// slow is how long the second body takes, busy its handler.
+		slow, busy time.Duration
+	}{
+		{"its read", bound + 300*time.Millisecond, 0},
+		{"its context", 0, bound + 300*time.Millisecond},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ended := make(chan error, 1)
+			s := app.NewService("post", "Parcels.")
+			s.Endpoint("POST /parcels", func(ctx context.Context, _ parcel) (app.EmptyValue, error) {
+				select {
+				case <-ctx.Done():
+				case <-time.After(tc.busy):
+				}
+				ended <- ctx.Err()
+				return app.EmptyValue{}, nil
+			}, app.Name("take"), app.CheckHeaders(func(_ context.Context, h http.Header) error {
+				if h.Get("X-Seal") == "" {
+					return app.Forbidden("no")
+				}
+				return nil
+			}))
+			a, err := startPolicies(t, []*app.Service{s})
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := dialAt(t, served(t, a, write), a, "/parcels", parcelBody, parcelBody[:4])
+			r := bufio.NewReader(c)
+			for _, part := range []string{parcelBody[4:8], parcelBody[8:]} {
+				time.Sleep(100 * time.Millisecond)
+				writeOn(t, c, part)
+			}
+			refused := nextAnswer(t, r)
+			if whole(t, refused); refused.StatusCode != http.StatusForbidden || refused.Close {
+				t.Fatalf("the refusal: %d, close %v; want 403 on a connection kept", refused.StatusCode, refused.Close)
+			}
+			writeOn(t, c, head(a, "/parcels", parcelBody, "X-Seal", "whole")+parcelBody[:4])
+			time.Sleep(tc.slow)
+			writeOn(t, c, parcelBody[4:])
+			if resp := nextAnswer(t, r); resp.StatusCode != http.StatusNoContent || resp.Close {
+				t.Errorf("the next request: %d, close %v; want 204 on a connection kept", resp.StatusCode, resp.Close)
+			}
+			if err := <-ended; err != nil {
+				t.Errorf("the next request's context: %v", err)
+			}
+		})
 	}
 }
 
@@ -272,47 +455,32 @@ func TestARefusedBodyHasTakenItsToken(t *testing.T) {
 }
 
 // A caller that sends its body too slowly gives its place in the bulkhead
-// back once the body is out of time, and is answered 408.
+// back once the body is out of time, one minute unless the endpoint says
+// otherwise, and is answered 408.
 func TestASlowBodyGivesItsPlaceBack(t *testing.T) {
 	clk := clock.NewManualClock(time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC))
-	admitted := make(chan struct{}, 2)
 	s := app.NewService("post", "Parcels.")
-	s.Endpoint("POST /parcels", take, app.Bulkhead(1), app.CheckHeaders(func(context.Context, http.Header) error {
-		admitted <- struct{}{}
-		return nil
-	}))
+	s.Endpoint("POST /parcels", take, app.Name("take"), app.Bulkhead(1))
 	a, err := startPolicies(t, []*app.Service{s}, app.Clock(clk))
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, m := range a.Graph().Node("post/endpoint/take").Endpoint.Pipeline {
+		if m.Kind == "decode" && m.Config["timeout"] != "1m0s" {
+			t.Errorf("the body's bound is drawn as %q", m.Config["timeout"])
+		}
+	}
+	base := clk.Pending()
 	c := dial(t, a, "/parcels", parcelBody, parcelBody[:4])
-	<-admitted
+	armed(t, clk, base+1)
+	clk.Advance(time.Minute - time.Millisecond)
+	// A bound that ended would give the place back.
+	time.Sleep(50 * time.Millisecond)
 	if status, read := send(t, a, "/parcels", parcelBody); status != http.StatusServiceUnavailable || read != 0 {
 		t.Fatalf("while the place is held: %d, %d bytes read", status, read)
 	}
-	answered := make(chan struct{})
-	ticking := make(chan struct{})
-	go func() {
-		defer close(ticking)
-		// The body's timer starts after the headers' check: the clock is
-		// advanced until the answer comes.
-		for {
-			select {
-			case <-answered:
-				return
-			case <-time.After(5 * time.Millisecond):
-				clk.Advance(app.DefaultBodyTimeout)
-			}
-		}
-	}()
-	resp, readErr := http.ReadResponse(bufio.NewReader(c), nil)
-	close(answered)
-	<-ticking
-	if readErr != nil {
-		t.Fatalf("no answer to the slow body: %v", readErr)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusRequestTimeout || !resp.Close {
+	clk.Advance(time.Millisecond)
+	if resp := answerOn(t, c); resp.StatusCode != http.StatusRequestTimeout || !resp.Close {
 		t.Errorf("the slow body: %d, close %v; want 408 on a connection that closes", resp.StatusCode, resp.Close)
 	}
 	if status, _ := send(t, a, "/parcels", parcelBody); status != http.StatusNoContent {
@@ -320,8 +488,120 @@ func TestASlowBodyGivesItsPlaceBack(t *testing.T) {
 	}
 }
 
+// sealed is a request whose one field runs unseal while it is decoded.
+type sealed struct {
+	Note seal `json:"note"`
+}
+
+// seal is a field with a decoder of its own.
+type seal string
+
+// unseal is what decoding a seal runs, set by the test.
+var unseal func()
+
+// UnmarshalJSON runs unseal.
+func (*seal) UnmarshalJSON([]byte) error {
+	unseal()
+	return nil
+}
+
+// A body whose last byte came while its bound expired is out of time: the
+// bound's interruption cancelled the connection's context, so the handler does
+// not run on it, and no other request does.
+func TestABodyThatEndsAsItsBoundExpiresIsLate(t *testing.T) {
+	clk := clock.NewManualClock(time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC))
+	var asked context.Context
+	unseal = func() {
+		clk.Advance(app.DefaultBodyTimeout)
+		select {
+		case <-asked.Done():
+		case <-time.After(5 * time.Second):
+			t.Error("the bound did not reach the connection")
+		}
+	}
+	runs := 0
+	s := app.NewService("post", "Parcels.")
+	s.Endpoint("POST /parcels", func(context.Context, sealed) (app.EmptyValue, error) {
+		runs++
+		return app.EmptyValue{}, nil
+	}, app.Name("take"), app.Bulkhead(1), app.CheckHeaders(func(ctx context.Context, _ http.Header) error {
+		asked = ctx
+		return nil
+	}))
+	a, err := startPolicies(t, []*app.Service{s}, app.Clock(clk))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp := answerOn(t, dial(t, a, "/parcels", parcelBody, parcelBody))
+	if resp.StatusCode != http.StatusRequestTimeout || !resp.Close {
+		t.Errorf("answered %d, close %v; want 408 on a connection that closes", resp.StatusCode, resp.Close)
+	}
+	if runs != 0 {
+		t.Errorf("the handler ran %d times", runs)
+	}
+}
+
+// A decoder that panics ends the body's bound with it: nothing waits on the
+// clock, and the connection's next request is served past that bound.
+func TestAPanicWhileDecodingEndsTheBodysBound(t *testing.T) {
+	clk := clock.NewManualClock(time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC))
+	unseal = func() { panic("a private detail") }
+	s := app.NewService("post", "Parcels.")
+	s.Endpoint("POST /sealed", func(context.Context, sealed) (app.EmptyValue, error) { return app.EmptyValue{}, nil },
+		app.Name("open"), app.Bulkhead(1))
+	s.Endpoint("POST /parcels", take)
+	a, err := startPolicies(t, []*app.Service{s}, app.Clock(clk))
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := clk.Pending()
+	c := dial(t, a, "/sealed", parcelBody, parcelBody)
+	r := bufio.NewReader(c)
+	resp := nextAnswer(t, r)
+	if answer := whole(t, resp); resp.StatusCode != http.StatusInternalServerError || strings.Contains(answer, "private") {
+		t.Fatalf("the panic: %d %q", resp.StatusCode, answer)
+	}
+	armed(t, clk, base)
+	clk.Advance(app.DefaultBodyTimeout)
+	writeOn(t, c, head(a, "/parcels", parcelBody)+parcelBody)
+	if resp := nextAnswer(t, r); resp.StatusCode != http.StatusNoContent {
+		t.Errorf("the connection's next request: %d", resp.StatusCode)
+	}
+}
+
+// The time a body takes is not the answer's: a body that ends, or is cut,
+// past the write bound of the server is answered all the same.
+func TestAnAnswerHasItsTimeAfterTheBody(t *testing.T) {
+	const write = 300 * time.Millisecond
+	for _, tc := range []struct {
+		name   string
+		bound  time.Duration
+		rest   string
+		status int
+	}{
+		{"a body out of time", 3 * write, "", http.StatusRequestTimeout},
+		{"a body in time", 20 * time.Second, parcelBody[4:], http.StatusNoContent},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := app.NewService("post", "Parcels.")
+			s.Endpoint("POST /parcels", take, app.BodyTimeout(tc.bound))
+			a, err := startPolicies(t, []*app.Service{s})
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := dialAt(t, served(t, a, write), a, "/parcels", parcelBody, parcelBody[:4])
+			time.Sleep(2 * write)
+			writeOn(t, c, tc.rest)
+			resp := answerOn(t, c)
+			if whole(t, resp); resp.StatusCode != tc.status {
+				t.Errorf("answered %d, want %d", resp.StatusCode, tc.status)
+			}
+		})
+	}
+}
+
 // A handler's deadline starts once the request is read: the time its body
-// took is not the handler's.
+// took is not the handler's. Without a bulkhead, nothing bounds the whole body.
 func TestATimeoutLeavesOutTheBody(t *testing.T) {
 	clk := clock.NewManualClock(time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC))
 	admitted := make(chan struct{}, 1)
@@ -334,12 +614,15 @@ func TestATimeoutLeavesOutTheBody(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	base := clk.Pending()
 	c := dial(t, a, "/parcels", parcelBody, parcelBody[:4])
 	<-admitted
-	clk.Advance(time.Minute)
-	if _, err := io.WriteString(c, parcelBody[4:]); err != nil {
-		t.Fatal(err)
+	time.Sleep(50 * time.Millisecond)
+	if n := clk.Pending(); n != base {
+		t.Errorf("%d timers wait while the body arrives, want none", n-base)
 	}
+	clk.Advance(time.Minute)
+	writeOn(t, c, parcelBody[4:])
 	if resp := answerOn(t, c); resp.StatusCode != http.StatusNoContent || resp.Close {
 		t.Errorf("answered %d, close %v; want 204 on a connection kept", resp.StatusCode, resp.Close)
 	}
@@ -395,16 +678,39 @@ func TestTheHeadersAreCheckedBeforeTheBody(t *testing.T) {
 	}
 }
 
-// A nil check stops the start, on an endpoint and on an exposure.
-func TestANilHeadersCheckIsRefused(t *testing.T) {
-	endpoint := app.NewService("post", "Parcels.")
-	endpoint.Endpoint("POST /parcels", take, app.CheckHeaders(nil))
-	exposure := app.NewService("post", "Parcels.")
-	exposure.Command("take", take).Expose("POST /parcels", app.Anyone(), app.CheckHeaders(nil))
-	for name, s := range map[string]*app.Service{"an endpoint": endpoint, "an exposure": exposure} {
-		if _, err := startPolicies(t, []*app.Service{s}); err == nil || !strings.Contains(err.Error(), "nil headers check") {
-			t.Errorf("%s: %v", name, err)
-		}
+// What judges a request is refused at the start when it cannot: a nil check, a
+// bound that is not positive, on an endpoint and on an exposure, and either
+// given to an implementation, which has no request.
+func TestWhatCannotJudgeARequestIsRefused(t *testing.T) {
+	pass := func(context.Context, http.Header) error { return nil }
+	endpoint := func(opts ...app.EndpointConfigurer) func(*app.Service) {
+		return func(s *app.Service) { s.Endpoint("POST /parcels", take, opts...) }
+	}
+	implementation := func(opt app.EndpointConfigurer) func(*app.Service) {
+		return func(s *app.Service) { s.Implement(Quote, fixedPrice, opt) }
+	}
+	for _, tc := range []struct {
+		name    string
+		declare func(*app.Service)
+		want    string
+	}{
+		{"a nil check", endpoint(app.CheckHeaders(nil)), "nil headers check"},
+		{"a nil check of an exposure", func(s *app.Service) {
+			s.Command("take", take).Expose("POST /parcels", app.Anyone(), app.CheckHeaders(nil))
+		}, "nil headers check"},
+		{"no bound", endpoint(app.BodyTimeout(0)), "BodyTimeout that is not positive"},
+		{"no bound after one", endpoint(app.BodyTimeout(5*time.Second), app.BodyTimeout(0)), "BodyTimeout that is not positive"},
+		{"no bound before one", endpoint(app.BodyTimeout(-1), app.BodyTimeout(5*time.Second)), "BodyTimeout that is not positive"},
+		{"an implementation's check", implementation(app.CheckHeaders(pass)), "is given app.CheckHeaders"},
+		{"an implementation's bound", implementation(app.BodyTimeout(time.Second)), "is given app.BodyTimeout"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := app.NewService("post", "Parcels.")
+			tc.declare(s)
+			if _, err := startPolicies(t, []*app.Service{s}); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("Start = %v, want %q", err, tc.want)
+			}
+		})
 	}
 }
 

@@ -33,11 +33,12 @@ type Operation[Req, Resp any] interface {
 	edgeKind() model.EdgeKind
 }
 
-// pipeline is what an operation runs around its handler, whoever calls it:
-// the Studio's mock on its node first, then the request's validate tags,
+// pipeline is what an operation runs around its handler. A call in process
+// runs the Studio's mock on its node first, then the request's validate tags,
 // then the policies ([RateLimit], [Timeout], [Bulkhead]) around the steps of
 // its kind and the handler — or a test's replacement —; a panic is answered
-// as an internal error and logged with its stack.
+// as an internal error and logged with its stack. A request on a route runs
+// its limits before it is read ([pipeline.receive]).
 type pipeline[Req, Resp any] struct {
 	handler  func(context.Context, Req) (Resp, error)
 	check    validation.Constraint[Req]
