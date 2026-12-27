@@ -153,7 +153,8 @@ has the map): before writing something generic here, look for it there.
   (`policy.bounds`) → handler (`pipeline.receive`). `drawn` lists that order;
   changing one changes the other. net/http reads the rest of a body nobody
   read before the answer leaves, with no bound of its own: `boundRest` gives it
-  one. A body out of time is a 408 even when it was decoded, since the bound
+  one. It reads that body itself (`readRest`) when the request closes its
+  connection, since net/http then closes on the unread bytes, which resets it. A body out of time is a 408 even when it was decoded, since the bound
   may have cancelled the connection's context, and `closeAfter` closes it. A
   bulkhead holds its place during
   the read, so `bodyTimeout` bounds the whole body wherever there is one. In

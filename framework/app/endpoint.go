@@ -60,11 +60,13 @@ func BodyTimeout(d time.Duration) EndpointOption {
 // bound what it costs; its context carries the caller ([UserID], [ClientIP]).
 // Given more than once, the checks run in the order they were given.
 //
-// check reads a copy of the headers. Neither [Timeout] nor the caller's
-// departure ends it: a check that calls a service gives that call a deadline of
-// its own. A call made in process has no headers and is not checked: a rule that
-// holds for every caller belongs to the operation, and a check given to
-// [Service.Implement] stops the start.
+// check reads a copy of the headers, and refuses by its error alone: [Redirect]
+// refuses nothing there. [Timeout] does not end it, nor does the departure of a
+// caller whose request has a body, seen once that body is read: a check that
+// calls a service gives that call a deadline of its own. Without a body, the
+// check's context ends when the caller leaves. A call made in process has no
+// headers and is not checked: a rule that holds for every caller belongs to the
+// operation, and a check given to [Service.Implement] stops the start.
 func CheckHeaders(check func(ctx context.Context, headers http.Header) error) EndpointOption {
 	//: the implementation is framework/internal/app's; this facade only forwards.
 	return iapp.CheckHeaders(check)

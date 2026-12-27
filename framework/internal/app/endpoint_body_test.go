@@ -73,6 +73,12 @@ func dial(t *testing.T, a *app.App, path, body, sent string) net.Conn {
 // dialAt is dial on the server at address, which serves a.
 func dialAt(t *testing.T, address string, a *app.App, path, body, sent string) net.Conn {
 	t.Helper()
+	return dialText(t, address, head(a, path, body)+sent)
+}
+
+// dialText opens a connection to address and writes text on it.
+func dialText(t *testing.T, address, text string) net.Conn {
+	t.Helper()
 	c, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", address)
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +87,7 @@ func dialAt(t *testing.T, address string, a *app.App, path, body, sent string) n
 	if err := c.SetDeadline(time.Now().Add(20 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	writeOn(t, c, head(a, path, body)+sent)
+	writeOn(t, c, text)
 	return c
 }
 
@@ -141,6 +147,18 @@ func whole(t *testing.T, resp *http.Response) string {
 	return string(b)
 }
 
+// awaited is what comes on c, which a test never waits for without end.
+func awaited[T any](t *testing.T, c <-chan T, what string) T {
+	t.Helper()
+	select {
+	case v := <-c:
+		return v
+	case <-time.After(20 * time.Second):
+		t.Fatalf("timed out waiting for %s", what)
+		panic("unreachable")
+	}
+}
+
 // Whatever refuses a request without its body refuses it before a byte of
 // the body is read, and the handler never runs; the request admitted before
 // it is read and answered as ever.
@@ -185,7 +203,7 @@ func TestARefusedRequestLeavesItsBodyUnread(t *testing.T) {
 
 // A full bulkhead refuses before the body too.
 func TestAFullBulkheadLeavesTheBodyUnread(t *testing.T) {
-	entered, leave := make(chan struct{}), make(chan struct{})
+	entered, leave := make(chan struct{}, 2), make(chan struct{})
 	s := app.NewService("post", "Parcels.")
 	s.Endpoint("POST /parcels", func(context.Context, parcel) (app.EmptyValue, error) {
 		entered <- struct{}{}
@@ -201,12 +219,12 @@ func TestAFullBulkheadLeavesTheBodyUnread(t *testing.T) {
 		status, _ := send(t, a, "/parcels", parcelBody)
 		first <- status
 	}()
-	<-entered
+	awaited(t, entered, "the first request")
 	if status, read := send(t, a, "/parcels", parcelBody); status != http.StatusServiceUnavailable || read != 0 {
 		t.Errorf("the overflow: %d, %d bytes read; want 503 and none", status, read)
 	}
 	close(leave)
-	if status := <-first; status != http.StatusNoContent {
+	if status := awaited(t, first, "its answer"); status != http.StatusNoContent {
 		t.Errorf("the request that held the place: %d", status)
 	}
 }
@@ -306,6 +324,124 @@ func TestARefusalWaitsABoundedTimeForTheBody(t *testing.T) {
 	}
 }
 
+// A refusal that comes late still has its time: the answer of a check that took
+// most of the server's write bound waits for the body, then is sent whole.
+func TestALateRefusalHasItsTime(t *testing.T) {
+	const write = time.Second
+	s := app.NewService("post", "Parcels.")
+	s.Endpoint("POST /parcels", take, app.CheckHeaders(func(context.Context, http.Header) error {
+		time.Sleep(write * 8 / 10)
+		return app.Forbidden("no")
+	}))
+	a, err := startPolicies(t, []*app.Service{s})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp := answerOn(t, dialAt(t, served(t, a, write), a, "/parcels", parcelBody, ""))
+	if answer := whole(t, resp); resp.StatusCode != http.StatusForbidden || !strings.Contains(answer, app.WireForbidden) {
+		t.Errorf("answered %d %q, want the whole 403", resp.StatusCode, answer)
+	}
+}
+
+// closing is a request's head that closes its connection: said by HTTP/1.1,
+// implied by HTTP/1.0.
+var closing = map[string]func(head string) string{
+	"Connection: close": func(h string) string { return strings.Replace(h, "\r\n\r\n", "\r\nConnection: close\r\n\r\n", 1) },
+	"HTTP/1.0":          func(h string) string { return strings.Replace(h, "HTTP/1.1", "HTTP/1.0", 1) },
+}
+
+// A caller whose request closes its connection sends its whole body before it
+// reads the answer: the refusal is there, not a connection reset.
+func TestACallerThatClosesReadsItsRefusal(t *testing.T) {
+	body := `{"note":"` + strings.Repeat("x", 200<<10) + `"}`
+	for name, closes := range closing {
+		t.Run(name, func(t *testing.T) {
+			s := app.NewService("post", "Parcels.")
+			s.Endpoint("POST /parcels", take, app.RateLimit(tooSlow, 1))
+			a, err := startPolicies(t, []*app.Service{s})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if status, _ := send(t, a, "/parcels", parcelBody); status != http.StatusNoContent {
+				t.Fatalf("the request that takes the token: %d", status)
+			}
+			c := dialText(t, strings.TrimPrefix(a.URL(), "http://"), closes(head(a, "/parcels", body)))
+			// In pieces: the body is still on its way when the request is refused.
+			for piece := range slices.Chunk([]byte(body), 16<<10) {
+				writeOn(t, c, string(piece))
+				time.Sleep(2 * time.Millisecond)
+			}
+			time.Sleep(50 * time.Millisecond)
+			r := bufio.NewReader(c)
+			resp := nextAnswer(t, r)
+			if answer := whole(t, resp); resp.StatusCode != http.StatusTooManyRequests || !strings.Contains(answer, app.WireRateLimited) || resp.Header.Get("Retry-After") == "" {
+				t.Errorf("answered %d %q, Retry-After %q; want the whole 429", resp.StatusCode, answer, resp.Header.Get("Retry-After"))
+			}
+			if _, err := r.ReadByte(); !errors.Is(err, io.EOF) {
+				t.Errorf("after the answer: %v, want the connection closed", err)
+			}
+		})
+	}
+}
+
+// rearmed is a body whose every read has a bound of its own, as the
+// framework's server gives it.
+type rearmed struct {
+	io.ReadCloser
+	to *http.ResponseController
+}
+
+// Read bounds the read, then reads.
+func (b rearmed) Read(p []byte) (int, error) {
+	if err := b.to.SetReadDeadline(time.Now().Add(20 * time.Second)); err != nil {
+		return 0, err
+	}
+	return b.ReadCloser.Read(p)
+}
+
+// What a refusal reads of a body whose request closes its connection is bounded
+// as a whole: a caller that sends a little at a time does not hold its answer.
+func TestARefusalReadsForABoundedTime(t *testing.T) {
+	s := app.NewService("post", "Parcels.")
+	s.Endpoint("POST /parcels", take, app.CheckHeaders(func(context.Context, http.Header) error { return app.Forbidden("no") }))
+	a, err := startPolicies(t, []*app.Service{s})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = rearmed{r.Body, http.NewResponseController(w)}
+		a.Handler().ServeHTTP(w, r)
+	}))
+	// The write bound allows the rest thirty seconds: the server's read bound
+	// is what ends it.
+	srv.Config.WriteTimeout, srv.Config.ReadTimeout = time.Minute, time.Second
+	srv.Start()
+	t.Cleanup(srv.Close)
+	body := strings.Repeat("x", 64<<10)
+	started := time.Now()
+	c := dialText(t, srv.Listener.Addr().String(), closing["Connection: close"](head(a, "/parcels", body)))
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(50 * time.Millisecond):
+			}
+			if _, err := io.WriteString(c, "x"); err != nil {
+				return
+			}
+		}
+	}()
+	resp := answerOn(t, c)
+	close(stop)
+	awaited(t, stopped, "the sender")
+	if took := time.Since(started); resp.StatusCode != http.StatusForbidden || took > 5*time.Second {
+		t.Errorf("answered %d after %v, want 403 after a second", resp.StatusCode, took)
+	}
+}
+
 // A caller that finishes sending the body of a refused request keeps its
 // connection, and what bounded that body does not reach the next request: not
 // its read, not its context.
@@ -355,7 +491,7 @@ func TestARefusalsBoundIsNotTheNextRequests(t *testing.T) {
 			if resp := nextAnswer(t, r); resp.StatusCode != http.StatusNoContent || resp.Close {
 				t.Errorf("the next request: %d, close %v; want 204 on a connection kept", resp.StatusCode, resp.Close)
 			}
-			if err := <-ended; err != nil {
+			if err := awaited(t, ended, "the handler"); err != nil {
 				t.Errorf("the next request's context: %v", err)
 			}
 		})
@@ -405,7 +541,7 @@ func TestACallerStillSendingReadsTheRefusal(t *testing.T) {
 	if after, _ := strconv.Atoi(resp.Header.Get("Retry-After")); after < 1 || !resp.Close {
 		t.Errorf("Retry-After %q, close %v", resp.Header.Get("Retry-After"), resp.Close)
 	}
-	if n := <-sent; n == len(body) {
+	if n := awaited(t, sent, "the sender"); n == len(body) {
 		t.Error("the whole body was sent: the caller was not refused while it sent")
 	}
 }
@@ -490,8 +626,13 @@ func TestASlowBodyGivesItsPlaceBack(t *testing.T) {
 		t.Fatalf("while the place is held: %d, %d bytes read", status, read)
 	}
 	clk.Advance(time.Millisecond)
-	if resp := answerOn(t, c); resp.StatusCode != http.StatusRequestTimeout || !resp.Close {
+	r := bufio.NewReader(c)
+	resp := nextAnswer(t, r)
+	if whole(t, resp); resp.StatusCode != http.StatusRequestTimeout || !resp.Close {
 		t.Errorf("the slow body: %d, close %v; want 408 on a connection that closes", resp.StatusCode, resp.Close)
+	}
+	if _, err := r.ReadByte(); !errors.Is(err, io.EOF) {
+		t.Errorf("after the 408: %v, want the connection closed", err)
 	}
 	if status, _ := send(t, a, "/parcels", parcelBody); status != http.StatusNoContent {
 		t.Errorf("the next request: %d, want the place given back", status)
@@ -626,7 +767,7 @@ func TestATimeoutLeavesOutTheBody(t *testing.T) {
 	}
 	base := clk.Pending()
 	c := dial(t, a, "/parcels", parcelBody, parcelBody[:4])
-	<-admitted
+	awaited(t, admitted, "the check of the headers")
 	time.Sleep(50 * time.Millisecond)
 	if n := clk.Pending(); n != base {
 		t.Errorf("%d timers wait while the body arrives, want none", n-base)

@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/kitsunium/sdk/pkg/v1/clock"
 	"github.com/kitsunium/sdk/pkg/v1/observe/logger"
 )
 
@@ -22,6 +23,10 @@ import (
 // again: the server sets a deadline of its own before each read, which may
 // land just after the interruption.
 const bodyInterrupt time.Duration = 10 * time.Millisecond
+
+// maxRest is how much of a body nobody read is read before its answer, as
+// net/http bounds it for a connection it keeps.
+const maxRest int64 = 256 << 10
 
 // headerCheck is a check [CheckHeaders] gave.
 type headerCheck func(ctx context.Context, headers http.Header) error
@@ -44,9 +49,9 @@ func (b *routeBody) Read(p []byte) (int, error) {
 	return b.ReadCloser.Read(p)
 }
 
-// bodyOf puts the body of r, when it has one, behind a routeBody: nil when
+// routeBodyOf puts the body of r, when it has one, behind a routeBody: nil when
 // there is nothing to read.
-func bodyOf(r *http.Request) *routeBody {
+func routeBodyOf(r *http.Request) *routeBody {
 	if r.Body == nil || r.Body == http.NoBody || r.ContentLength == 0 {
 		return nil
 	}
@@ -119,13 +124,14 @@ func (e *EndpointService[Req, Resp]) bodyTimeout() time.Duration {
 // a body that did not arrive in time is a 408, even when its last byte came
 // while the bound expired. The bound interrupts the connection, which net/http
 // may then hold for lost, and its context with it: neither this request nor
-// another may run on it. body is what bodyOf made of the body of r.
+// another may run on it. body is what routeBodyOf made of the body of r.
 func (e *EndpointService[Req, Resp]) read(ctx context.Context, a *App, w http.ResponseWriter, r *http.Request, body *routeBody, req *Req) (err error) {
 	if e.dec.hasBody && body != nil {
 		// The time the body took is not the answer's.
 		defer renewWrite(w, r)
 		if within := e.bodyTimeout(); within > 0 {
-			stop := body.expire(a, w, within)
+			_, clk := startOf(a)
+			stop := body.expire(clk, w, within)
 			// Deferred: a decoder that panics must not leave the bound running
 			// against the connection's next request.
 			defer func() {
@@ -140,14 +146,13 @@ func (e *EndpointService[Req, Resp]) read(ctx context.Context, a *App, w http.Re
 	return e.dec.decode(w, r.WithContext(ctx), e.maxBody(), req)
 }
 
-// expire marks the body late once within has passed on the app's clock, and
+// expire marks the body late once within has passed on clk, and
 // interrupts the read that waits for it, until stop is called; stop returns
 // once nothing of it runs.
 //
 // Goroutine lifecycle: one goroutine waits for the timer or for stop, which
 // closes read; it closes ended, which stop waits for.
-func (b *routeBody) expire(a *App, w http.ResponseWriter, within time.Duration) (stop func()) {
-	_, clk := startOf(a)
+func (b *routeBody) expire(clk clock.Timed, w http.ResponseWriter, within time.Duration) (stop func()) {
 	timer := clk.NewTimer(within)
 	read, ended := make(chan struct{}), make(chan struct{})
 	go func() {
@@ -202,31 +207,63 @@ func closeAfter(w http.ResponseWriter, r *http.Request) {
 	endReads(w)
 }
 
-// boundRest bounds what net/http does with a body nobody read: over HTTP/1 it
-// reads up to 256 KiB of it before it sends the answer, to use the connection
-// again, and nothing else bounds that read, since the server's bound is set
-// by the reads of the handler. The rest is given one read bound of the server
-// in all; past it the answer is sent and the connection closes. net/http
-// clears the bound at the body's end, so the connection's next request does
-// not have it.
-func boundRest(w http.ResponseWriter, r *http.Request) {
+// boundRest bounds what is read of a body the route left unread: over HTTP/1
+// net/http reads up to 256 KiB of it before it sends the answer, to use the
+// connection again, and nothing else bounds that read, since the server's
+// bound is set by the reads of the handler. The rest is given one read bound
+// of the server in all; past it the answer is sent and the connection closes.
+// net/http clears the bound at the body's end, so the connection's next
+// request does not have it.
+func (b *routeBody) boundRest(w http.ResponseWriter, r *http.Request) {
 	if r.ProtoMajor != 1 {
 		return
 	}
 	within := httpRead
+	if srv := serverOf(r); srv != nil && srv.ReadTimeout > 0 {
+		within = min(within, srv.ReadTimeout)
+	}
 	if write := renewWrite(w, r); write > 0 {
 		// The answer still has time to be written.
 		within = min(within, write/2)
 	}
+	if b.lostOnClose(r) {
+		b.readRest(w, within)
+		return
+	}
 	readUntil(w, time.Now().Add(within))
+}
+
+// lostOnClose says whether the answer would be lost to a caller that sends
+// its body before it reads: net/http neither reads the rest of a body of a
+// known length whose request closes its connection, nor waits before it closes
+// it, and a connection closed on unread bytes is reset. A body too large to be
+// read here is left as it is, and so is one the caller waits to be asked for.
+func (b *routeBody) lostOnClose(r *http.Request) bool {
+	return r.Close && r.ContentLength > 0 && r.ContentLength <= maxRest && r.Header.Get("Expect") == ""
+}
+
+// readRest reads what remains of the body, for within in all: the server's
+// bound on each read alone would let the caller choose how long it takes.
+func (b *routeBody) readRest(w http.ResponseWriter, within time.Duration) {
+	stop := b.expire(clock.System, w, within)
+	defer stop()
+	// The body's end, its bound and a caller that left all end it alike: the
+	// connection closes after the answer.
+	io.CopyN(io.Discard, b, maxRest)
+}
+
+// serverOf is the server that serves r, nil when none does.
+func serverOf(r *http.Request) *http.Server {
+	srv, _ := r.Context().Value(http.ServerContextKey).(*http.Server)
+	return srv
 }
 
 // renewWrite gives the answer the whole write bound of the server that serves
 // r, which net/http counts from the end of the request's headers, and returns
-// it: 0 when there is none.
+// it: 0 when there is none. HTTP/2 does not take back a bound that expired.
 func renewWrite(w http.ResponseWriter, r *http.Request) time.Duration {
-	srv, ok := r.Context().Value(http.ServerContextKey).(*http.Server)
-	if !ok || srv.WriteTimeout <= 0 {
+	srv := serverOf(r)
+	if srv == nil || srv.WriteTimeout <= 0 {
 		return 0
 	}
 	if http.NewResponseController(w).SetWriteDeadline(time.Now().Add(srv.WriteTimeout)) != nil {
