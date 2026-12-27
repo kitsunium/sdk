@@ -128,7 +128,7 @@ func (e *EndpointService[Req, Resp]) bodyTimeout() time.Duration {
 func (e *EndpointService[Req, Resp]) read(ctx context.Context, a *App, w http.ResponseWriter, r *http.Request, body *routeBody, req *Req) (err error) {
 	if e.dec.hasBody && body != nil {
 		// The time the body took is not the answer's.
-		defer renewWrite(w, r)
+		defer renewWrite(r.Context(), w)
 		if within := e.bodyTimeout(); within > 0 {
 			_, clk := startOf(a)
 			stop := body.expire(clk, w, within)
@@ -219,10 +219,10 @@ func (b *routeBody) boundRest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	within := httpRead
-	if srv := serverOf(r); srv != nil && srv.ReadTimeout > 0 {
+	if srv := serverOf(r.Context()); srv != nil && srv.ReadTimeout > 0 {
 		within = min(within, srv.ReadTimeout)
 	}
-	if write := renewWrite(w, r); write > 0 {
+	if write := renewWrite(r.Context(), w); write > 0 {
 		// The answer still has time to be written.
 		within = min(within, write/2)
 	}
@@ -252,21 +252,20 @@ func (b *routeBody) readRest(w http.ResponseWriter, within time.Duration) {
 	io.CopyN(io.Discard, b, maxRest)
 }
 
-// serverOf is the server that serves r, nil when none does.
-func serverOf(r *http.Request) *http.Server {
-	srv, _ := r.Context().Value(http.ServerContextKey).(*http.Server)
+// serverOf is the server that serves the request of ctx, nil when none does.
+func serverOf(ctx context.Context) *http.Server {
+	srv, _ := ctx.Value(http.ServerContextKey).(*http.Server)
 	return srv
 }
 
 // renewWrite gives the answer the whole write bound of the server that serves
-// r, which net/http counts from the end of the request's headers, and returns
-// it: 0 when there is none. HTTP/2 does not take back a bound that expired.
-func renewWrite(w http.ResponseWriter, r *http.Request) time.Duration {
-	srv := serverOf(r)
-	if srv == nil || srv.WriteTimeout <= 0 {
-		return 0
-	}
-	if http.NewResponseController(w).SetWriteDeadline(time.Now().Add(srv.WriteTimeout)) != nil {
+// the request of ctx, which net/http counts from the end of the request's
+// headers, and returns it: 0 when there is none. HTTP/2 does not take back a
+// bound that expired.
+func renewWrite(ctx context.Context, w http.ResponseWriter) time.Duration {
+	srv := serverOf(ctx)
+	if srv == nil || srv.WriteTimeout <= 0 ||
+		http.NewResponseController(w).SetWriteDeadline(time.Now().Add(srv.WriteTimeout)) != nil {
 		return 0
 	}
 	return srv.WriteTimeout

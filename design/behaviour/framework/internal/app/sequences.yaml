@@ -15894,7 +15894,7 @@ sequences:
     steps:
       - opt:
           do:
-            - defer: renewWrite(w, r)
+            - defer: renewWrite(r.Context(), w)
               to: renewWrite
             - opt:
                 do:
@@ -16035,7 +16035,7 @@ sequences:
               value: min(within, srv.ReadTimeout)
           init:
             bind: srv
-            eval: serverOf(r)
+            eval: serverOf(r.Context())
             to: serverOf
           when: srv != nil && srv.ReadTimeout > 0
       - opt:
@@ -16044,7 +16044,7 @@ sequences:
               value: min(within, write/2)
           init:
             bind: write
-            eval: renewWrite(w, r)
+            eval: renewWrite(r.Context(), w)
             to: renewWrite
           when: write > 0
       - opt:
@@ -16078,7 +16078,7 @@ sequences:
   - of: serverOf
     steps:
       - bind: srv, _
-        eval: r.Context().Value(http.ServerContextKey).(*http.Server)
+        eval: ctx.Value(http.ServerContextKey).(*http.Server)
       - return: srv
   - of: renewWrite
     participants:
@@ -16090,16 +16090,14 @@ sequences:
         kind: internal
     steps:
       - bind: srv
-        eval: serverOf(r)
+        eval: serverOf(ctx)
         to: serverOf
       - opt:
           do:
             - return: "0"
-          when: srv == nil || srv.WriteTimeout <= 0
-      - opt:
-          do:
-            - return: "0"
-          when: http.NewResponseController(w).SetWriteDeadline(time.Now().Add(srv.WriteTimeout)) != nil
+          when: |-
+            srv == nil || srv.WriteTimeout <= 0 ||
+            		http.NewResponseController(w).SetWriteDeadline(time.Now().Add(srv.WriteTimeout)) != nil
       - return: srv.WriteTimeout
   - of: (*Error).Error
     steps:

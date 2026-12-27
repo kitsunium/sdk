@@ -7364,16 +7364,17 @@ functions:
       what remains of its body. HTTP/2 ends the stream alone, by itself.
     name: closeAfter
     params: w http.ResponseWriter, r *http.Request
-  - doc: serverOf is the server that serves r, nil when none does.
+  - doc: serverOf is the server that serves the request of ctx, nil when none does.
     name: serverOf
-    params: r *http.Request
+    params: ctx context.Context
     results: "*http.Server"
   - doc: |-
       renewWrite gives the answer the whole write bound of the server that serves
-      r, which net/http counts from the end of the request's headers, and returns
-      it: 0 when there is none. HTTP/2 does not take back a bound that expired.
+      the request of ctx, which net/http counts from the end of the request's
+      headers, and returns it: 0 when there is none. HTTP/2 does not take back a
+      bound that expired.
     name: renewWrite
-    params: w http.ResponseWriter, r *http.Request
+    params: ctx context.Context, w http.ResponseWriter
     results: time.Duration
   - name: Invalid
     params: message string
