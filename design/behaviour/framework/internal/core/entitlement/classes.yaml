@@ -65,6 +65,12 @@ constants:
         type: string
         value: "\"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-\""
     name: hostLabelBytes
+  - doc: noRights is the list that names nothing, as NewRightsValue writes it.
+    items:
+      - name: noRights
+        type: string
+        value: "\"[]\""
+    name: noRights
   - doc: |-
       RosterLifetime bounds how long a verified grant survives without a fresh
       fetch. It is the single dial of the whole scheme: it caps both how long a
@@ -136,10 +142,18 @@ files:
       - GrantDeadline
       - (*GrantValue).Deadline
       - (*GrantValue).Expired
+      - (*GrantValue).HasRight
     name: grant.go
   - decls:
       - OriginValue
     name: origin.go
+  - decls:
+      - noRights
+      - RightsValue
+      - NewRightsValue
+      - RightsValue.Has
+      - RightsValue.Names
+    name: rights.go
   - decls:
       - RosterLifetime
       - ciEntitlementStage
@@ -197,11 +211,16 @@ functions:
   - name: GrantDeadline
     params: verifiedAt time.Time, bounds ...time.Time
     results: time.Time
+  - name: NewRightsValue
+    params: names ...string
+    results: RightsValue
   - name: TermOf
     params: expiresAt, graceEndsAt time.Time
     results: TermValue
 imports:
   errs: github.com/kitsunium/sdk/internal/kernel/errs
+  json: encoding/json
+  slices: slices
   strings: strings
   time: time
 package:
@@ -386,6 +405,18 @@ types:
           whether it has.
         name: GraceEndsAt
         type: time.Time
+      - doc: |-
+          Rights is the list of rights signed for this license, and its zero value when none
+          was signed, which restricts nothing. Only an access point signs one: a grant the
+          roster decided, a CI seat included, has no list. Ask HasRight.
+        name: Rights
+        type: RightsValue
+      - doc: |-
+          Seats is how many seats the vendor signed for this license, and zero when no number
+          is known: none was signed, or one that is no positive whole number. Nothing here
+          counts seats or refuses one, and zero is not a promise that there is no limit.
+        name: Seats
+        type: int
     kind: struct
     methods:
       - name: Deadline
@@ -393,6 +424,10 @@ types:
         results: time.Time
       - name: Expired
         params: now time.Time
+        recv: g *GrantValue
+        results: bool
+      - name: HasRight
+        params: name string
         recv: g *GrantValue
         results: bool
     name: GrantValue
@@ -412,6 +447,22 @@ types:
         type: string
     kind: struct
     name: OriginValue
+  - fields:
+      - doc: |-
+          names is the JSON array of the sorted names, or empty for no list. A text and not
+          a slice, so that a grant stays comparable; JSON, so that no name can spell two.
+        name: names
+        type: string
+    kind: struct
+    methods:
+      - name: Has
+        params: name string
+        recv: r RightsValue
+        results: bool
+      - name: Names
+        recv: r RightsValue
+        results: names []string, listed bool
+    name: RightsValue
   - fields:
       - doc: IssuedAt is when the vendor signed this roster.
         name: IssuedAt

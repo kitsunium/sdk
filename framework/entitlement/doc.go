@@ -125,6 +125,14 @@
 // and nobody is told anything by default. How long a grace lasts is the vendor's, who
 // signs its last instant.
 //
+// # A license may list its rights
+//
+// The answer of an access point may carry a list of named rights and a number of
+// seats, signed. Grant.HasRight says whether a right is granted. Without a list every
+// right is, so a service that knows none takes nothing away; the roster never has one.
+// A list that is empty, or that cannot be read, grants none. What a right opens, and
+// what a seat is, are yours: nothing here knows a name or counts a seat.
+//
 // # A CI seat is GitHub's or GitLab's
 //
 // A GitHub Actions run granted `id-token: write` proves itself with no

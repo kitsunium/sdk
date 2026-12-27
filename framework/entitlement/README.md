@@ -68,6 +68,10 @@ A roster entry and an access point's answer may carry the end of a grace, after 
 
 Grant.State says active, expiring soon or in grace, with the two dates beside it. How long before the end is "soon" is yours to choose, with Service.WithExpiryNotice, and nobody is told anything by default. How long a grace lasts is the vendor's, who signs its last instant.
 
+### A license may list its rights
+
+The answer of an access point may carry a list of named rights and a number of seats, signed. Grant.HasRight says whether a right is granted. Without a list every right is, so a service that knows none takes nothing away; the roster never has one. A list that is empty, or that cannot be read, grants none. What a right opens, and what a seat is, are yours: nothing here knows a name or counts a seat.
+
 ### A CI seat is GitHub's or GitLab's
 
 A GitHub Actions run granted \`id-token: write\` proves itself with no configuration but CIAudience. A GitLab job does once Product.GitLabTokenVariable names the variable its \`id\_tokens:\` block declares, and the roster's GitLabIssuers lists its instance: anyone can run one, so which instances count is signed by the vendor. Grant.CI says which account was proven, and no login, email or path of a GitLab token is ever read. A GitLab token may claim up to 3 hours, and its instance must run GitLab 18.4 or later.
@@ -86,6 +90,7 @@ No clock skew is added to the bound. The two-minute allowance exists to ADMIT a 
 - [func NewWithAnchors\(identity Identity, anchors \[\]\[\]byte, product \*Product\) \*Service](<#NewWithAnchors>)
 - [func NewWithGetter\(client Getter, identity Identity, vendor \[\]byte, product \*Product\) \*Service](<#NewWithGetter>)
 - [func RequiresUpdate\(current string, floor string\) bool](<#RequiresUpdate>)
+- [func RightsOf\(names ...string\) Rights](<#RightsOf>)
 - [func UpdateRefusal\(current string, floor string\) error](<#UpdateRefusal>)
 - [type BearerFetch](<#BearerFetch>)
 - [type BoundProver](<#BoundProver>)
@@ -103,6 +108,7 @@ No clock skew is added to the bound. The two-minute allowance exists to ADMIT a 
 - [type Grant](<#Grant>)
   - [func \(\*Grant\) Deadline\(\) time.Time](<#Grant.Deadline>)
   - [func \(\*Grant\) Expired\(now time.Time\) bool](<#Grant.Expired>)
+  - [func \(\*Grant\) HasRight\(name string\) bool](<#Grant.HasRight>)
 - [type Identity](<#Identity>)
   - [func \(Identity\) Discover\(\) \(subject string, err error\)](<#Identity.Discover>)
   - [func \(Identity\) Fingerprint\(subject string\) \(fingerprint string, err error\)](<#Identity.Fingerprint>)
@@ -117,6 +123,9 @@ No clock skew is added to the bound. The two-minute allowance exists to ADMIT a 
   - [func \(\*Product\) Label\(\) string](<#Product.Label>)
   - [func \(\*Product\) PublishedOrigins\(\) \[\]coreent.OriginValue](<#Product.PublishedOrigins>)
   - [func \(\*Product\) Validate\(\) error](<#Product.Validate>)
+- [type Rights](<#Rights>)
+  - [func \(Rights\) Has\(name string\) bool](<#Rights.Has>)
+  - [func \(Rights\) Names\(\) \(names \[\]string, listed bool\)](<#Rights.Names>)
 - [type Roster](<#Roster>)
   - [func \(\*Roster\) CIEntitlementFor\(accountID string, now time.Time\) \(entitlement CIEntitlementValue, err error\)](<#Roster.CIEntitlementFor>)
   - [func \(\*Roster\) SubjectFor\(uuid string\) \(subject SubjectValue, err error\)](<#Roster.SubjectFor>)
@@ -613,6 +622,17 @@ RequiresUpdate reports whether current is below the floor a roster mandates.
 
 It takes the running build's version and the minimum the roster requires — an empty floor requires nothing — and reports whether the build is below it.
 
+<a name="RightsOf"></a>
+## func [RightsOf](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
+
+```go
+func RightsOf(names ...string) Rights
+```
+
+RightsOf builds a list of rights, for a consumer's own tests.
+
+It takes names, the rights to list. With none it is the list that grants nothing, which is not the zero [Rights](#Rights), where no list was signed and everything is granted.
+
 <a name="UpdateRefusal"></a>
 ## func [UpdateRefusal](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
 
@@ -974,6 +994,14 @@ type Grant struct {
 	// was signed. It is set before the grace begins, so State and not this field says
 	// whether it has.
 	GraceEndsAt time.Time
+	// Rights is the list of rights signed for this license, and its zero value when none
+	// was signed, which restricts nothing. Only an access point signs one: a grant the
+	// roster decided, a CI seat included, has no list. Ask HasRight.
+	Rights      RightsValue
+	// Seats is how many seats the vendor signed for this license, and zero when no number
+	// is known: none was signed, or one that is no positive whole number. Nothing here
+	// counts seats or refuses one, and zero is not a promise that there is no limit.
+	Seats       int
 }
 ```
 
@@ -1016,6 +1044,19 @@ Said here rather than only in an ADR, because a consumer reading this method is 
 A POINTER receiver on a read-only method, which is unusual and deliberate: the struct outgrew KTN-VAR-BIGSTRUCT's by-value threshold when Offline was added, and every caller passes this as a METHOD VALUE (\`licenseStillValidFrom(svc, refusal, grant.Expired)\`) that would otherwise copy the whole struct into the closure on every watchdog tick.
 
 It is a method-set change and therefore a source-level API change, named here rather than left to be discovered: Expired is no longer in GrantValue's VALUE method set, so a NON-ADDRESSABLE grant — a map entry, a composite literal used inline — stops compiling against it. Every caller in this repository holds an addressable grant, and pkg/license has no consumer outside the module, which is what makes the trade payable; a released SDK would not.
+
+<a name="Grant.HasRight"></a>
+### func \(Grant\) [HasRight](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/grant.go>)
+
+```go
+func (*Grant) HasRight(name string) bool
+```
+
+HasRight reports whether this grant includes a right, by the name the vendor signs.
+
+A verified grant without a list of rights includes all of them: an access point or a roster that knows no rights takes nothing away. With a list, a right it does not name is refused, and an empty list includes none.
+
+The zero grant, which comes beside every refusal, includes none. The deadline is not looked at: a right lasts as long as the grant, and Expired says how long that is.
 
 <a name="Identity"></a>
 ## type [Identity](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
@@ -1286,6 +1327,39 @@ Four things are checked, and the last is the one that is easy to get wrong:
   - at least two DISTINCT hosts. Independent publication paths within one repository do count — that is what survives a ruleset refusing the signing bot's push to the default branch — but they must not all resolve to the same host.
 
 It returns a joined error naming every failure rather than the first, because a caller fixing an origin list wants the whole list.
+
+<a name="Rights"></a>
+## type [Rights](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)
+
+Rights is the list of rights signed for a license, in Grant.Rights, or that none was signed. Ask [Grant](#Grant).HasRight for one; Names gives them all, and says whether there is a list. The names are the vendor's and the product's: nothing here knows one. ADR 0281.
+
+```go
+type Rights = coreent.RightsValue
+```
+
+Rights is an alias of `github.com/kitsunium/sdk/framework/internal/core/entitlement.RightsValue`, declared as:
+
+```go
+type Rights struct{}
+```
+
+<a name="Rights.Has"></a>
+### func \(Rights\) [Has](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/rights.go>)
+
+```go
+func (Rights) Has(name string) bool
+```
+
+Has reports whether these rights include name, byte for byte. Without a list every name is included.
+
+<a name="Rights.Names"></a>
+### func \(Rights\) [Names](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/rights.go>)
+
+```go
+func (Rights) Names() (names []string, listed bool)
+```
+
+Names returns the rights signed, sorted, and whether a list was signed at all. The slice is the caller's.
 
 <a name="Roster"></a>
 ## type [Roster](<https://github.com/kitsunium/sdk/blob/main/framework/entitlement/entitlement.go>)

@@ -179,6 +179,87 @@ sequences:
     steps:
       - return: now.After(g.Deadline())
         to: now.After
+  - of: (*GrantValue).HasRight
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*GrantValue).HasRight
+        kind: self
+      - id: g.Rights.Has
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: "false"
+          when: g == nil || g.VerifiedAt.IsZero()
+      - return: g.Rights.Has(name)
+        to: g.Rights.Has
+  - of: NewRightsValue
+    participants:
+      - id: caller
+        kind: actor
+      - id: NewRightsValue
+        kind: self
+      - id: slices
+        kind: stdlib
+      - id: json
+        kind: stdlib
+    steps:
+      - bind: kept
+        eval: slices.DeleteFunc(slices.Clone(names), func(name string) bool { return name == "" })
+        to: slices
+      - eval: slices.Sort(kept)
+        to: slices
+      - set: kept
+        to: slices
+        value: slices.Compact(kept)
+      - opt:
+          do:
+            - return: "RightsValue{names: noRights}"
+          when: len(kept) == 0
+      - bind: encoded, encodeErr
+        eval: json.Marshal(kept)
+        to: json
+      - opt:
+          do:
+            - return: "RightsValue{names: noRights}"
+          when: encodeErr != nil
+      - return: "RightsValue{names: string(encoded)}"
+  - of: RightsValue.Has
+    participants:
+      - id: caller
+        kind: actor
+      - id: RightsValue.Has
+        kind: self
+      - id: r.Names
+        kind: internal
+    steps:
+      - bind: names, listed
+        eval: r.Names()
+        to: r.Names
+      - return: "!listed || slices.Contains(names, name)"
+  - of: RightsValue.Names
+    participants:
+      - id: caller
+        kind: actor
+      - id: RightsValue.Names
+        kind: self
+      - id: json
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - return: nil, false
+          when: r.names == ""
+      - opt:
+          do:
+            - return: nil, true
+          init:
+            bind: decodeErr
+            eval: json.Unmarshal([]byte(r.names), &names)
+            to: json
+          when: decodeErr != nil
+      - return: names, true
   - of: (*RosterValue).CIEntitlementFor
     participants:
       - id: caller

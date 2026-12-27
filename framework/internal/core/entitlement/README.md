@@ -38,6 +38,7 @@ Package entitlement - the signed roster: the only statement the binary trusts, a
 - [Variables](<#variables>)
 - [func GitLabHost\(issuer string\) \(host string, usable bool\)](<#GitLabHost>)
 - [func GrantDeadline\(verifiedAt time.Time, bounds ...time.Time\) time.Time](<#GrantDeadline>)
+- [func NewRightsValue\(names ...string\) RightsValue](<#NewRightsValue>)
 - [func TermOf\(expiresAt time.Time, graceEndsAt time.Time\) TermValue](<#TermOf>)
 - [type BoundProver](<#BoundProver>)
   - [func \(BoundProver\) ProvePossessionFor\(subject string, authorised string\) error](<#BoundProver.ProvePossessionFor>)
@@ -48,6 +49,7 @@ Package entitlement - the signed roster: the only statement the binary trusts, a
 - [type GrantValue](<#GrantValue>)
   - [func \(\*GrantValue\) Deadline\(\) time.Time](<#GrantValue.Deadline>)
   - [func \(\*GrantValue\) Expired\(now time.Time\) bool](<#GrantValue.Expired>)
+  - [func \(\*GrantValue\) HasRight\(name string\) bool](<#GrantValue.HasRight>)
 - [type Identity](<#Identity>)
   - [func \(Identity\) Discover\(\) \(subject string, err error\)](<#Identity.Discover>)
   - [func \(Identity\) Fingerprint\(subject string\) \(fingerprint string, err error\)](<#Identity.Fingerprint>)
@@ -57,6 +59,9 @@ Package entitlement - the signed roster: the only statement the binary trusts, a
 - [type OriginValue](<#OriginValue>)
 - [type PreviousOfferer](<#PreviousOfferer>)
   - [func \(PreviousOfferer\) OfferPrevious\(subject string\) \(previous Identity, ok bool\)](<#PreviousOfferer.OfferPrevious>)
+- [type RightsValue](<#RightsValue>)
+  - [func \(RightsValue\) Has\(name string\) bool](<#RightsValue.Has>)
+  - [func \(RightsValue\) Names\(\) \(names \[\]string, listed bool\)](<#RightsValue.Names>)
 - [type RosterValue](<#RosterValue>)
   - [func \(\*RosterValue\) CIEntitlementFor\(accountID string, now time.Time\) \(entitlement CIEntitlementValue, err error\)](<#RosterValue.CIEntitlementFor>)
   - [func \(\*RosterValue\) SubjectFor\(uuid string\) \(subject SubjectValue, err error\)](<#RosterValue.SubjectFor>)
@@ -457,6 +462,15 @@ Variadic rather than a fourth parameter so the two existing call sites compile u
 
 checkTiming allows clockSkew when ADMITTING an Actions token, which is the permissive direction and the right one there: refusing a genuine token over two minutes of drift would break a working runner. Adding the same allowance to a BOUND would run the opposite way — it would extend the grant past the proof — so the bound is the claim as written.
 
+<a name="NewRightsValue"></a>
+## func [NewRightsValue](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/rights.go>)
+
+```go
+func NewRightsValue(names ...string) RightsValue
+```
+
+NewRightsValue is the list of the rights named, and with no name the list that grants nothing. An empty name is left out, and one given twice counts once.
+
 <a name="TermOf"></a>
 ## func [TermOf](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/term.go>)
 
@@ -657,6 +671,14 @@ type GrantValue struct {
 	// was signed. It is set before the grace begins, so State and not this field says
 	// whether it has.
 	GraceEndsAt time.Time
+	// Rights is the list of rights signed for this license, and its zero value when none
+	// was signed, which restricts nothing. Only an access point signs one: a grant the
+	// roster decided, a CI seat included, has no list. Ask HasRight.
+	Rights      RightsValue
+	// Seats is how many seats the vendor signed for this license, and zero when no number
+	// is known: none was signed, or one that is no positive whole number. Nothing here
+	// counts seats or refuses one, and zero is not a promise that there is no limit.
+	Seats       int
 }
 ```
 
@@ -699,6 +721,19 @@ Said here rather than only in an ADR, because a consumer reading this method is 
 A POINTER receiver on a read-only method, which is unusual and deliberate: the struct outgrew KTN-VAR-BIGSTRUCT's by-value threshold when Offline was added, and every caller passes this as a METHOD VALUE (\`licenseStillValidFrom(svc, refusal, grant.Expired)\`) that would otherwise copy the whole struct into the closure on every watchdog tick.
 
 It is a method-set change and therefore a source-level API change, named here rather than left to be discovered: Expired is no longer in GrantValue's VALUE method set, so a NON-ADDRESSABLE grant — a map entry, a composite literal used inline — stops compiling against it. Every caller in this repository holds an addressable grant, and pkg/license has no consumer outside the module, which is what makes the trade payable; a released SDK would not.
+
+<a name="GrantValue.HasRight"></a>
+### func \(GrantValue\) [HasRight](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/grant.go>)
+
+```go
+func (*GrantValue) HasRight(name string) bool
+```
+
+HasRight reports whether this grant includes a right, by the name the vendor signs.
+
+A verified grant without a list of rights includes all of them: an access point or a roster that knows no rights takes nothing away. With a list, a right it does not name is refused, and an empty list includes none.
+
+The zero grant, which comes beside every refusal, includes none. The deadline is not looked at: a right lasts as long as the grant, and Expired says how long that is.
 
 <a name="Identity"></a>
 ## type [Identity](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/entitlement_interface.go>)
@@ -854,6 +889,37 @@ func (PreviousOfferer) OfferPrevious(subject string) (previous Identity, ok bool
 OfferPrevious returns the identity this machine presented for subject before the current one, and whether there is one.
 
 It is asked for its Fingerprint and its proof, never for Discover, and an earlier identity it may offer in turn is ignored: one step back, not a history. A nil identity is read as none.
+
+<a name="RightsValue"></a>
+## type [RightsValue](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/rights.go>)
+
+RightsValue is the list of rights a vendor signed for a license, or that none was signed.
+
+A right is a name, and what it opens is the product's to say. The zero value is no list, which restricts nothing: a license from before rights existed keeps all of them. A list that names nothing is another thing, and grants nothing.
+
+Two values compare equal when they name the same rights, whatever their order.
+
+```go
+type RightsValue struct{}
+```
+
+<a name="RightsValue.Has"></a>
+### func \(RightsValue\) [Has](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/rights.go>)
+
+```go
+func (RightsValue) Has(name string) bool
+```
+
+Has reports whether these rights include name, byte for byte. Without a list every name is included.
+
+<a name="RightsValue.Names"></a>
+### func \(RightsValue\) [Names](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/rights.go>)
+
+```go
+func (RightsValue) Names() (names []string, listed bool)
+```
+
+Names returns the rights signed, sorted, and whether a list was signed at all. The slice is the caller's.
 
 <a name="RosterValue"></a>
 ## type [RosterValue](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/entitlement/roster.go>)

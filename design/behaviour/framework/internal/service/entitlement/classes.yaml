@@ -681,6 +681,8 @@ files:
       - endpointAnswer
       - answerSubject
       - (*Service).openAnswer
+      - readRights
+      - readSeats
       - (*endpointAnswer).servesAt
       - (*endpointAnswer).supersedes
     name: endpoint_answer.go
@@ -1334,6 +1336,18 @@ functions:
     name: printable
     params: text string, limit int
     results: bool
+  - doc: |-
+      readRights reads the list of rights an answer carries. Absent is no list. Anything else
+      is one: null, or what is not a list of texts, names nothing and so grants nothing.
+    name: readRights
+    params: signed json.RawMessage
+    results: coreent.RightsValue
+  - doc: |-
+      readSeats reads the number of seats an answer carries, or zero when no positive whole
+      number is there.
+    name: readSeats
+    params: signed json.RawMessage
+    results: int
   - doc: |-
       keptAnswerName is the file of the last answer about subject, beside the roster's.
 
@@ -2257,6 +2271,14 @@ types:
           beside answerActive alone: an answer that refuses is not undone by a date.
         name: GraceEndsAt
         type: time.Time
+      - doc: |-
+          Rights is the list of rights, held apart so that one that cannot be read refuses
+          rights and not the answer. The roster would decide in its place, and it lists none.
+        name: Rights
+        type: json.RawMessage
+      - doc: Seats is the number of seats, held apart for the same reason.
+        name: Seats
+        type: json.RawMessage
       - doc: IssuedAt is when it was signed.
         name: IssuedAt
         type: time.Time

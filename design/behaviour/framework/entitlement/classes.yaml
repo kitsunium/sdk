@@ -199,6 +199,7 @@ files:
       - CIEntitlement
       - CIAccount
       - Grant
+      - Rights
       - TermState
       - Status
       - Origin
@@ -215,6 +216,7 @@ files:
       - UpdateRequiredError
       - NewWithGetter
       - RequiresUpdate
+      - RightsOf
       - UpdateRefusal
     name: entitlement.go
 functions:
@@ -230,6 +232,9 @@ functions:
   - name: RequiresUpdate
     params: current, floor string
     results: bool
+  - name: RightsOf
+    params: names ...string
+    results: Rights
   - name: UpdateRefusal
     params: current, floor string
     results: error
@@ -352,6 +357,14 @@ types:
     kind: alias
     name: Grant
     underlying: coreent.GrantValue
+  - alias: true
+    doc: |-
+      Rights is the list of rights signed for a license, in Grant.Rights, or that none was
+      signed. Ask [Grant].HasRight for one; Names gives them all, and says whether there is a
+      list. The names are the vendor's and the product's: nothing here knows one. ADR 0281.
+    kind: alias
+    name: Rights
+    underlying: coreent.RightsValue
   - alias: true
     doc: |-
       TermState says where a license's term stands, in Grant.State and Status.State: active,
