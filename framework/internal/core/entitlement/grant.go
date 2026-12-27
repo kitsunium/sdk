@@ -20,8 +20,9 @@ type GrantValue struct {
 	VerifiedAt time.Time
 	// NotAfter is the instant this grant stops authorising anything: the
 	// EARLIEST of the verification's own lifetime and every document the
-	// verification rested on — the roster's expiry, the subject's term, and
-	// for a CI seat the expiry of the CI token that proved the run.
+	// verification rested on — the roster's expiry, the subject's term with the
+	// grace signed after it, and for a CI seat the expiry of the CI token that
+	// proved the run.
 	// Each bounds something different, so the tightest is the only correct
 	// answer — a grant may not outlive the document that authorised it.
 	//
@@ -65,6 +66,20 @@ type GrantValue struct {
 	// It changes nothing about the grant's authority, and NotAfter already carries the
 	// answer's own end.
 	Endpoint bool
+	// State is where the licence's term stood at VerifiedAt: active, close to its end as
+	// the product's notice counts it, or over and in its grace.
+	//
+	// It changes nothing about the grant's authority. A grant can outlive the state it was
+	// given with, so a process that runs for long verifies again, or reads the two dates
+	// below.
+	State TermState
+	// ExpiresAt is the end of the licence's own term, and not of this grant. The zero
+	// value means none was signed.
+	ExpiresAt time.Time
+	// GraceEndsAt is until when the licence serves after ExpiresAt, and zero when no grace
+	// was signed. It is set before the grace begins, so State and not this field says
+	// whether it has.
+	GraceEndsAt time.Time
 }
 
 // GrantDeadline computes NotAfter from the verification's own lifetime and

@@ -132,6 +132,9 @@ type CIEntitlementValue struct {
 	// recorded, treated as no expiry rather than an instantly-closed one —
 	// the same rule SubjectValue follows, for the same reason.
 	ExpiresAt time.Time `json:"exp"`
+	// GraceEndsAt is until when the seat still serves once ExpiresAt has passed, as for a
+	// subject, so that CI and the devices of one licence stop together.
+	GraceEndsAt time.Time `json:"grace,omitzero"`
 }
 
 // CIEntitlementFor returns what the roster grants an account's CI runs.
@@ -180,9 +183,9 @@ func (r *RosterValue) CIEntitlementFor(accountID string, now time.Time) (entitle
 			errs.String("condition", "no entry for this account id"),
 			errs.String("account_id", accountID))
 	}
-	//: A term that has closed stops CI as surely as it stops a device. Zero
-	//: means none was recorded, not one that closed in 1970.
-	if !recorded.ExpiresAt.IsZero() && now.After(recorded.ExpiresAt) {
+	//: A term that has closed, its grace included, stops CI as surely as it stops
+	//: a device.
+	if TermOf(recorded.ExpiresAt, recorded.GraceEndsAt).Over(now) {
 		//: Report the expired entitlement. The deadline is a field for the
 		//: same reason the account is: it is a fact about the licence, and a
 		//: refusal is not where an unentitled caller learns facts about it.
@@ -223,10 +226,11 @@ func (r *RosterValue) ciEntry(accountID string) (entry CIEntitlementValue, liste
 		//: The prefixed entry, or nothing.
 		return prefixed, hasPrefixed
 	}
-	//: Both: the tightest term, and a zero one is "none recorded" rather than
-	//: the earliest.
-	if prefixed.ExpiresAt.IsZero() ||
-		(!legacy.ExpiresAt.IsZero() && legacy.ExpiresAt.Before(prefixed.ExpiresAt)) {
+	legacyEnd := TermOf(legacy.ExpiresAt, legacy.GraceEndsAt).EndsAt()
+	prefixedEnd := TermOf(prefixed.ExpiresAt, prefixed.GraceEndsAt).EndsAt()
+	//: Both: the tightest term, grace included, and a zero one is "none recorded"
+	//: rather than the earliest.
+	if prefixedEnd.IsZero() || (!legacyEnd.IsZero() && legacyEnd.Before(prefixedEnd)) {
 		//: The legacy entry ends first, or is the only one with a term.
 		return legacy, true
 	}
@@ -247,6 +251,15 @@ type SubjectValue struct {
 	// instantly-closed one — a subject published before this field existed
 	// must not be locked out by its mere absence.
 	ExpiresAt time.Time `json:"exp"`
+	// GraceEndsAt is until when this subject still serves once ExpiresAt has passed. The
+	// zero value, and a date that is not after ExpiresAt, is no grace, which is how a
+	// subject published before this field existed behaves. A subject without a term has
+	// none either.
+	//
+	// A reader that predates the field ignores it and refuses at ExpiresAt, which is the
+	// stricter answer. It delays an expiry and nothing else: a subject taken out of the
+	// roster is refused, in its grace as before it.
+	GraceEndsAt time.Time `json:"grace,omitzero"`
 }
 
 // SubjectFor returns the roster's record for a subject. A missing entry

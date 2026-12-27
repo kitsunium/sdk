@@ -9,9 +9,9 @@ import (
 )
 
 const (
-	// answerActive is a license in force.
+	// answerActive is a license in force, or one in the grace that follows its term.
 	answerActive string = "active"
-	// answerExpired is one whose term is over.
+	// answerExpired is one whose term is over, and its grace too.
 	answerExpired string = "expired"
 	// answerRevoked is one that was taken back.
 	answerRevoked string = "revoked"
@@ -41,6 +41,9 @@ type endpointAnswer struct {
 	Status string `json:"status"`
 	// ExpiresAt is the end of its term, or zero for none stated.
 	ExpiresAt time.Time `json:"expiresAt"`
+	// GraceEndsAt is until when it serves after that, or zero for no grace. It is read
+	// beside answerActive alone: an answer that refuses is not undone by a date.
+	GraceEndsAt time.Time `json:"graceEndsAt,omitzero"`
 	// IssuedAt is when it was signed.
 	IssuedAt time.Time `json:"issuedAt"`
 	// ValidUntil is until when it may be used without asking again.

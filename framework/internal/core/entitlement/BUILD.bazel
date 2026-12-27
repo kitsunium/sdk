@@ -13,6 +13,7 @@ go_library(
         "origin.go",
         "roster.go",
         "status.go",
+        "term.go",
     ],
     importpath = "github.com/kitsunium/sdk/framework/internal/core/entitlement",
     visibility = [
@@ -39,6 +40,7 @@ go_test(
         "grant_internal_test.go",
         "port_internal_test.go",
         "roster_internal_test.go",
+        "term_internal_test.go",
     ],
     embed = [":entitlement"],
     deps = ["//internal/kernel/errs"],

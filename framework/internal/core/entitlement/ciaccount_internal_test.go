@@ -156,10 +156,16 @@ func Test_RosterValue_CIEntitlementFor_namesTheForge(t *testing.T) {
 type rosterOfV06215 struct {
 	IssuedAt        time.Time                     `json:"iat"`
 	ExpiresAt       time.Time                     `json:"exp"`
-	Subjects        map[string]SubjectValue       `json:"subjects"`
+	Subjects        map[string]subjectOfV06215    `json:"subjects"`
 	RequiredVersion string                        `json:"minv,omitempty"`
 	CIAccounts      map[string]CIEntitlementValue `json:"ci,omitempty"`
 	CIRelaxed       bool                          `json:"cilax,omitempty"`
+}
+
+// subjectOfV06215 is SubjectValue as the same release shipped it.
+type subjectOfV06215 struct {
+	Fingerprint string    `json:"fp"`
+	ExpiresAt   time.Time `json:"exp"`
 }
 
 // Test_RosterValue_isReadByTheDecoderOfV06215 pins that the roster only gained a
@@ -171,7 +177,7 @@ func Test_RosterValue_isReadByTheDecoderOfV06215(t *testing.T) {
 	written := RosterValue{
 		IssuedAt:        issued,
 		ExpiresAt:       issued.Add(RosterLifetime),
-		Subjects:        map[string]SubjectValue{"subject": {Fingerprint: "SHA256:x", ExpiresAt: issued}},
+		Subjects:        map[string]SubjectValue{"subject": {Fingerprint: "SHA256:x", ExpiresAt: issued, GraceEndsAt: issued.Add(time.Hour)}},
 		RequiredVersion: "v1.2.3",
 		Floors:          []FloorValue{{Version: "v1.2.3", At: issued}},
 		CIAccounts: map[string]CIEntitlementValue{
@@ -193,7 +199,7 @@ func Test_RosterValue_isReadByTheDecoderOfV06215(t *testing.T) {
 	}
 	if !read.IssuedAt.Equal(written.IssuedAt) || !read.ExpiresAt.Equal(written.ExpiresAt) ||
 		read.RequiredVersion != written.RequiredVersion || !read.CIRelaxed ||
-		read.Subjects["subject"].Fingerprint != "SHA256:x" {
+		read.Subjects["subject"] != (subjectOfV06215{Fingerprint: "SHA256:x", ExpiresAt: issued}) {
 		t.Errorf("the v0.62.15 shape read %+v, want the fields of %+v", read, written)
 	}
 	//: That binary looks the bare number up, so the legacy entry is the one it

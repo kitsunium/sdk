@@ -31,6 +31,7 @@ Every code keeps its value (ADR 0160).
 | `New` | func | delegates verbatim to `svcent.NewService` — one anchor, which IS the one-element list |
 | `NewWithAnchors` | func | several vendor keys, ordered, so a signing key can be rotated in band (ADR 0091) |
 | `Status` | type alias | `= coreent.StatusValue` — what `Service.CachedStatus` reports from the cached roster; the service itself uses no network, no write and no proof, the caller's `Identity` answers for its own methods; never a `Grant` (ADR 0273) |
+| `TermState`, `TermActive`, `TermExpiringSoon`, `TermInGrace` | type alias, constants | `Grant.State` and `Status.State`: where the licence's term stands. "Soon" is what `Service.WithExpiryNotice` was given, nothing by default; the grace is a date the vendor signs. For telling the user, never for gating (ADR 0280) |
 | `RosterLifetime` | const | 24 h — the window a signed roster stays usable |
 | `Code*` | const | the seventeen codes, for `errs.HasCode` |
 | `Err*` | var | the sixteen sentinels, for `errors.Is`; `ErrRosterNotCached` and `ErrRosterCacheUnreadable` are `CachedStatus`'s alone |
@@ -165,6 +166,14 @@ a grant a consumer seeds from a bare timestamp at start-up (the case the
 has a genuinely zero `NotAfter`, and the deadline the SDK applies is
 `VerifiedAt + RosterLifetime`. `Expired` used to be the only place that
 fallback existed.
+
+## A term, then a signed grace
+
+`Subject.GraceEndsAt`, `CIEntitlement.GraceEndsAt` and `graceEndsAt` in an access point's
+`active` answer move the end of a term later, and nothing else: absent, zero or not after
+the term, the term's end is the end. `ErrLicenseExpired` comes after the grace. A revoked
+machine has none, and a signed `expired` refuses whatever date is beside it. The SDK
+names no length, neither of the grace nor of the notice (ADR 0280).
 
 ## What is NOT answered
 
