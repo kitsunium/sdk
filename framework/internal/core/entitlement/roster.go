@@ -125,7 +125,8 @@ type FloorValue struct {
 	At time.Time `json:"at,omitzero"`
 }
 
-// CIEntitlementValue is what the roster grants one account's CI.
+// CIEntitlementValue is what the roster grants one account's CI: a seat without a device,
+// which ends as a subject's license does.
 type CIEntitlementValue struct {
 	// ExpiresAt closes the entitlement, and is the licence's own term so CI
 	// stops exactly when the devices do. The zero value means no term was

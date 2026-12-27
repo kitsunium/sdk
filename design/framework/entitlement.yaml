@@ -1773,7 +1773,8 @@ packages:
         name: TermState
         underlying: uint8
       - doc: |-
-          TermValue is when an entitlement ends, and until when it serves after that.
+          TermValue is when an entitlement ends, and until when it serves after that. TermOf
+          builds one from the two signed dates, and drops a grace that adds nothing.
         methods:
           - doc: |-
               EndsAt is the last instant this term serves, grace included, or zero for a term
@@ -2108,7 +2109,9 @@ packages:
               name: At
               tag: json:"at,omitzero"
               type: time.Time
-      - doc: CIEntitlementValue is what the roster grants one account's CI.
+      - doc: |-
+          CIEntitlementValue is what the roster grants one account's CI: a seat without a device,
+          which ends as a subject's license does.
         name: CIEntitlementValue
         struct:
           fields:

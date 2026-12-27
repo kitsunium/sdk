@@ -19,7 +19,8 @@ const (
 // carries.
 type TermState uint8
 
-// TermValue is when an entitlement ends, and until when it serves after that.
+// TermValue is when an entitlement ends, and until when it serves after that. TermOf
+// builds one from the two signed dates, and drops a grace that adds nothing.
 type TermValue struct {
 	// ExpiresAt is the end of the term, or zero for a term without one.
 	ExpiresAt time.Time
