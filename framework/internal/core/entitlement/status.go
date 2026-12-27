@@ -15,6 +15,12 @@ type StatusValue struct {
 	// records no term, which is never an expiry: it is what a caller reads as
 	// "no end date".
 	ExpiresAt time.Time
+	// GraceEndsAt is until when the license still serves after ExpiresAt, and zero when
+	// the roster gives no grace.
+	GraceEndsAt time.Time
+	// State is where the term stood at the instant asked about, by the notice the product
+	// chose. It is shown, and gates nothing.
+	State TermState
 	// RosterIssuedAt is when the vendor signed the roster that says so. It identifies
 	// that roster and gives the age of the answer. It does not say when this machine
 	// last verified online: a cached roster can have been copied from another one.

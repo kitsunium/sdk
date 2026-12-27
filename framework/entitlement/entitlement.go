@@ -19,6 +19,15 @@ const CIProviderGitHub string = coreent.CIProviderGitHub
 // CIProviderGitLab is the CIAccount provider of a GitLab job.
 const CIProviderGitLab string = coreent.CIProviderGitLab
 
+// TermActive is a term with nothing to announce.
+const TermActive TermState = coreent.TermActive
+
+// TermExpiringSoon is a term whose end is within the product's notice.
+const TermExpiringSoon TermState = coreent.TermExpiringSoon
+
+// TermInGrace is a term that is over, and that still serves until Grant.GraceEndsAt.
+const TermInGrace TermState = coreent.TermInGrace
+
 // CodeNoLicence identifies a machine with no entitlement key at all.
 const CodeNoLicence errs.Code = coreent.CodeNoLicence
 
@@ -230,6 +239,11 @@ type CIAccount = coreent.CIAccountValue
 //
 // Honouring it is YOURS. See the package comment.
 type Grant = coreent.GrantValue
+
+// TermState says where a license's term stands, in Grant.State and Status.State: active,
+// expiring soon by the notice [Service].WithExpiryNotice sets, or in the grace its
+// vendor signed. It is for telling the user; the deadline alone bounds a grant. ADR 0280.
+type TermState = coreent.TermState
 
 // Status is what the last cached roster says of the key this machine names, as
 // Service.CachedStatus reports it: the subject, its own term, the roster's signed

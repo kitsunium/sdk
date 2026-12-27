@@ -25,9 +25,11 @@ else (framework/CLAUDE.md rule 1).
 | `ciaccount.go` | `CIAccountValue` and its roster `Key` (`github:<id>`, `gitlab:<host>:<id>`), `GitLabHost` — which issuers name an instance (ADR 0264) |
 | `grant.go` | `GrantValue` (+ `Deadline` / `Expired`) — what a successful verification hands back — and `GrantDeadline` |
 | `status.go` | `StatusValue` — what a cached roster says, never a grant (ADR 0273) |
+| `term.go` | `TermValue`, read by `TermOf` from the two signed dates — the end of a term and of its grace — and `TermState`, where it stands at an instant (ADR 0280); the only place the two dates are combined |
 | `origin.go` | `OriginValue` — one place a roster is published |
 | `gen_codes.go` | the range (seventeen codes) and its sixteen sentinels — written by kit gen from `design/framework/entitlement.yaml` (ADR 0164) |
 | `grant_internal_test.go` | the three dates a grant is bounded by |
+| `term_internal_test.go` | what a grace adds, the notice, and a CI seat in its grace |
 | `roster_internal_test.go` | the public/private split of both roster lookups |
 | `port_internal_test.go` | the freeze, guarded by a compile rather than by a comment |
 
@@ -139,7 +141,16 @@ else (framework/CLAUDE.md rule 1).
 - **`RosterValue` only gains fields.** `Test_RosterValue_isReadByTheDecoderOfV06215`
   holds a frozen copy of the shape installed binaries decode with.
 
+- **A grace is a second date, and `TermOf` alone reads it** (ADR 0280). One that is not
+  after the term, or that has no term to follow, is dropped there, so no caller can end a
+  licence earlier or give an end to one without a term. The state is computed from the
+  dates and feeds no decision.
+
 ## Do NOT
+
+- Compare a subject's or a seat's `ExpiresAt` to a clock outside `TermValue`: the grace would be
+  forgotten on that path, and a machine would be served by one source and refused by
+  another.
 
 - Loosen `GitLabHost` to accept a path, or a GitLab id that is not a decimal
   number: either lets two accounts share one key.

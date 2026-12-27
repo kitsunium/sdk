@@ -133,11 +133,16 @@ func (s *Service) ciSeat(roster *coreent.RosterValue, now time.Time) (grant core
 			errs.String("now", now.UTC().Format(time.RFC3339)))
 	}
 
+	term := coreent.TermOf(entitlement.ExpiresAt, entitlement.GraceEndsAt)
+	//: Entitled as CI, for as long as all three documents hold.
 	return coreent.GrantValue{
-		Subject:    "ci:" + proof.subject,
-		VerifiedAt: now,
-		NotAfter:   coreent.GrantDeadline(now, roster.ExpiresAt, entitlement.ExpiresAt, proof.expiresAt),
-		CI:         proof.account,
+		Subject:     "ci:" + proof.subject,
+		VerifiedAt:  now,
+		NotAfter:    coreent.GrantDeadline(now, roster.ExpiresAt, term.EndsAt(), proof.expiresAt),
+		CI:          proof.account,
+		State:       term.State(now, s.expiryNotice),
+		ExpiresAt:   term.ExpiresAt,
+		GraceEndsAt: term.GraceEndsAt,
 	}, nil
 }
 

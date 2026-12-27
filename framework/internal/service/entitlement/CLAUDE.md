@@ -156,6 +156,8 @@ it.
   fault of the current key must be reported, not worked around (ADR 0272).
 - Read a "no" in an access point's answer that is not signed, whatever its HTTP
   status, or let a roster not signed after a kept refusal undo it (ADR 0276).
+- Read `graceEndsAt` beside a signed `expired` or `revoked`, or give a length of days to a
+  grace or a notice here: the first is the vendor's, the second the product's (ADR 0280).
 - Give `CachedStatus` a check of its own, the cache guard, `keepVerifiedBundle` or a
   proof. It shares `readCappedFile`, `judgeClock`, `parseBundleAnyAnchor` and
   `identify` with `Verify`, and `Test_Service_CachedStatus_touchesNothing` compares
