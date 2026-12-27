@@ -23,13 +23,15 @@ else (framework/CLAUDE.md rule 1).
 | `entitlement_interface.go` | the `Identity` port and its siblings: `BoundProver` (ADR 0092), `PreviousOfferer`, which offers the key a machine is replacing (ADR 0272), `MessageSigner`, which signs for an access point (ADR 0276) |
 | `roster.go` | `RosterValue` (+ its lookups `SubjectFor` / `CIEntitlementFor`), `SubjectValue`, `CIEntitlementValue`, `RosterLifetime` |
 | `ciaccount.go` | `CIAccountValue` and its roster `Key` (`github:<id>`, `gitlab:<host>:<id>`), `GitLabHost` — which issuers name an instance (ADR 0264) |
-| `grant.go` | `GrantValue` (+ `Deadline` / `Expired`) — what a successful verification hands back — and `GrantDeadline` |
+| `grant.go` | `GrantValue` (+ `Deadline` / `Expired` / `HasRight`) — what a successful verification hands back — and `GrantDeadline` |
 | `status.go` | `StatusValue` — what a cached roster says, never a grant (ADR 0273) |
 | `term.go` | `TermValue`, read by `TermOf` from the two signed dates — the end of a term and of its grace — and `TermState`, where it stands at an instant (ADR 0280); the only place the two dates are combined |
+| `rights.go` | `RightsValue`, built by `NewRightsValue`: the rights signed, or that no list was (ADR 0281) |
 | `origin.go` | `OriginValue` — one place a roster is published |
 | `gen_codes.go` | the range (seventeen codes) and its sixteen sentinels — written by kit gen from `design/framework/entitlement.yaml` (ADR 0164) |
 | `grant_internal_test.go` | the three dates a grant is bounded by |
 | `term_internal_test.go` | what a grace adds, the notice, and a CI seat in its grace |
+| `rights_internal_test.go` | what a list grants, and that no list is not an empty one |
 | `roster_internal_test.go` | the public/private split of both roster lookups |
 | `port_internal_test.go` | the freeze, guarded by a compile rather than by a comment |
 
@@ -146,7 +148,13 @@ else (framework/CLAUDE.md rule 1).
   licence earlier or give an end to one without a term. The state is computed from the
   dates and feeds no decision.
 
+- **No list of rights and an empty one are two values** (ADR 0281). The zero
+  `RightsValue` grants everything; `NewRightsValue()` grants nothing. It holds a text, not a
+  slice, so that `GrantValue` stays comparable.
+
 ## Do NOT
+
+- Return the zero `RightsValue` for a list that could not be read: that grants everything.
 
 - Compare a subject's or a seat's `ExpiresAt` to a clock outside `TermValue`: the grace would be
   forgotten on that path, and a machine would be served by one source and refused by

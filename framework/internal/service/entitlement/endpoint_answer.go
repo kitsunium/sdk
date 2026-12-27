@@ -44,6 +44,11 @@ type endpointAnswer struct {
 	// GraceEndsAt is until when it serves after that, or zero for no grace. It is read
 	// beside answerActive alone: an answer that refuses is not undone by a date.
 	GraceEndsAt time.Time `json:"graceEndsAt,omitzero"`
+	// Rights is the list of rights, held apart so that one that cannot be read refuses
+	// rights and not the answer. The roster would decide in its place, and it lists none.
+	Rights json.RawMessage `json:"rights,omitempty"`
+	// Seats is the number of seats, held apart for the same reason.
+	Seats json.RawMessage `json:"seats,omitempty"`
 	// IssuedAt is when it was signed.
 	IssuedAt time.Time `json:"issuedAt"`
 	// ValidUntil is until when it may be used without asking again.
@@ -100,6 +105,37 @@ func (s *Service) openAnswer(raw []byte, subject string) (answer *endpointAnswer
 	}
 	//: Authentic, and about this machine.
 	return answer, nil
+}
+
+// readRights reads the list of rights an answer carries. Absent is no list. Anything else
+// is one: null, or what is not a list of texts, names nothing and so grants nothing.
+func readRights(signed json.RawMessage) coreent.RightsValue {
+	//: A service that knows no rights.
+	if signed == nil {
+		//: Nothing is restricted.
+		return coreent.RightsValue{}
+	}
+	var names []string
+	//: The vendor meant to restrict, and what it named cannot be told.
+	if listErr := json.Unmarshal(signed, &names); listErr != nil {
+		//: Not the names read before the wrong one.
+		return coreent.NewRightsValue()
+	}
+	//: As signed. A null leaves no name.
+	return coreent.NewRightsValue(names...)
+}
+
+// readSeats reads the number of seats an answer carries, or zero when no positive whole
+// number is there.
+func readSeats(signed json.RawMessage) int {
+	var seats int
+	//: Absent, or not a whole number.
+	if seatsErr := json.Unmarshal(signed, &seats); seatsErr != nil || seats < 0 {
+		//: Not known.
+		return 0
+	}
+	//: As signed.
+	return seats
 }
 
 // servesAt reports whether an answer that was kept may be judged again. A refusal has

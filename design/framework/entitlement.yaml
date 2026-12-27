@@ -91,6 +91,12 @@ packages:
         name: Grant
         target: coreent.GrantValue
       - doc: |-
+          Rights is the list of rights signed for a license, in Grant.Rights, or that none was
+          signed. Ask [Grant].HasRight for one; Names gives them all, and says whether there is a
+          list. The names are the vendor's and the product's: nothing here knows one. ADR 0281.
+        name: Rights
+        target: coreent.RightsValue
+      - doc: |-
           TermState says where a license's term stands, in Grant.State and Status.State: active,
           expiring soon by the notice [Service].WithExpiryNotice sets, or in the grace its
           vendor signed. It is for telling the user; the deadline alone bounds a grant. ADR 0280.
@@ -437,6 +443,14 @@ packages:
       and nobody is told anything by default. How long a grace lasts is the vendor's, who
       signs its last instant.
 
+      # A license may list its rights
+
+      The answer of an access point may carry a list of named rights and a number of
+      seats, signed. Grant.HasRight says whether a right is granted. Without a list every
+      right is, so a service that knows none takes nothing away; the roster never has one.
+      A list that is empty, or that cannot be read, grants none. What a right opens, and
+      what a seat is, are yours: nothing here knows a name or counts a seat.
+
       # A CI seat is GitHub's or GitLab's
 
       A GitHub Actions run granted `id-token: write` proves itself with no
@@ -559,6 +573,18 @@ packages:
         name: UpdateRefusal
         out:
           - type: error
+      - doc: |-
+          RightsOf builds a list of rights, for a consumer's own tests.
+
+          It takes names, the rights to list. With none it is the list that grants nothing, which
+          is not the zero [Rights], where no list was signed and everything is granted.
+        in:
+          - name: names
+            type: string
+        name: RightsOf
+        out:
+          - type: Rights
+        variadic: true
     imports:
       coreent: github.com/kitsunium/sdk/framework/internal/core/entitlement
       errs: github.com/kitsunium/sdk/internal/kernel/errs
@@ -1195,6 +1221,16 @@ packages:
         name: TermOf
         out:
           - type: TermValue
+      - doc: |-
+          NewRightsValue is the list of the rights named, and with no name the list that grants
+          nothing. An empty name is left out, and one given twice counts once.
+        in:
+          - name: names
+            type: string
+        name: NewRightsValue
+        out:
+          - type: RightsValue
+        variadic: true
     imports:
       errs: github.com/kitsunium/sdk/internal/kernel/errs
     path: github.com/kitsunium/sdk/framework/internal/core/entitlement
@@ -1677,6 +1713,22 @@ packages:
             out:
               - type: bool
             recv: pointer
+          - doc: |-
+              HasRight reports whether this grant includes a right, by the name the vendor signs.
+
+              A verified grant without a list of rights includes all of them: an access point or a
+              roster that knows no rights takes nothing away. With a list, a right it does not name
+              is refused, and an empty list includes none.
+
+              The zero grant, which comes beside every refusal, includes none. The deadline is not
+              looked at: a right lasts as long as the grant, and Expired says how long that is.
+            in:
+              - name: name
+                type: string
+            name: HasRight
+            out:
+              - type: bool
+            recv: pointer
         name: GrantValue
         struct:
           fields:
@@ -1764,6 +1816,51 @@ packages:
                 whether it has.
               name: GraceEndsAt
               type: time.Time
+            - doc: |-
+                Rights is the list of rights signed for this license, and its zero value when none
+                was signed, which restricts nothing. Only an access point signs one: a grant the
+                roster decided, a CI seat included, has no list. Ask HasRight.
+              name: Rights
+              type: RightsValue
+            - doc: |-
+                Seats is how many seats the vendor signed for this license, and zero when no number
+                is known: none was signed, or one that is no positive whole number. Nothing here
+                counts seats or refuses one, and zero is not a promise that there is no limit.
+              name: Seats
+              type: int
+      - doc: |-
+          RightsValue is the list of rights a vendor signed for a license, or that none was
+          signed.
+
+          A right is a name, and what it opens is the product's to say. The zero value is no
+          list, which restricts nothing: a license from before rights existed keeps all of them.
+          A list that names nothing is another thing, and grants nothing.
+
+          Two values compare equal when they name the same rights, whatever their order.
+        methods:
+          - doc: |-
+              Has reports whether these rights include name, byte for byte. Without a list every
+              name is included.
+            in:
+              - name: name
+                type: string
+            name: Has
+            out:
+              - type: bool
+            recv: value
+          - doc: |-
+              Names returns the rights signed, sorted, and whether a list was signed at all. The
+              slice is the caller's.
+            name: Names
+            out:
+              - name: names
+                type: "[]string"
+              - name: listed
+                type: bool
+            recv: value
+        name: RightsValue
+        struct:
+          unexported: true
       - doc: |-
           TermState says where a term stands at the instant it was judged.
 

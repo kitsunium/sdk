@@ -158,6 +158,9 @@ it.
   status, or let a roster not signed after a kept refusal undo it (ADR 0276).
 - Read `graceEndsAt` beside a signed `expired` or `revoked`, or give a length of days to a
   grace or a notice here: the first is the vendor's, the second the product's (ADR 0280).
+- Decode `rights` or `seats` with the rest of an answer: a wrong one would lose the whole
+  answer, and the roster that decides next has no list. `readRights` turns it into a list
+  that grants nothing (ADR 0281).
 - Give `CachedStatus` a check of its own, the cache guard, `keepVerifiedBundle` or a
   proof. It shares `readCappedFile`, `judgeClock`, `parseBundleAnyAnchor` and
   `identify` with `Verify`, and `Test_Service_CachedStatus_touchesNothing` compares
