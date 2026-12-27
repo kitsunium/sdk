@@ -32,6 +32,7 @@ Every code keeps its value (ADR 0160).
 | `NewWithAnchors` | func | several vendor keys, ordered, so a signing key can be rotated in band (ADR 0091) |
 | `Status` | type alias | `= coreent.StatusValue` — what `Service.CachedStatus` reports from the cached roster; the service itself uses no network, no write and no proof, the caller's `Identity` answers for its own methods; never a `Grant` (ADR 0273) |
 | `TermState`, `TermActive`, `TermExpiringSoon`, `TermInGrace` | type alias, constants | `Grant.State` and `Status.State`: where the licence's term stands. "Soon" is what `Service.WithExpiryNotice` was given, nothing by default; the grace is a date the vendor signs. For telling the user, never for gating (ADR 0280) |
+| `Rights`, `RightsOf` | type alias, func | `Grant.Rights`: the rights an access point signed, or that it signed no list. Ask `Grant.HasRight`: no list grants everything, an empty or unreadable one nothing, a refusal's zero grant nothing. `Grant.Seats` is the number signed beside it, 0 when unknown; nothing here counts (ADR 0281) |
 | `RosterLifetime` | const | 24 h — the window a signed roster stays usable |
 | `Code*` | const | the seventeen codes, for `errs.HasCode` |
 | `Err*` | var | the sixteen sentinels, for `errors.Is`; `ErrRosterNotCached` and `ErrRosterCacheUnreadable` are `CachedStatus`'s alone |
@@ -174,6 +175,13 @@ fallback existed.
 the term, the term's end is the end. `ErrLicenseExpired` comes after the grace. A revoked
 machine has none, and a signed `expired` refuses whatever date is beside it. The SDK
 names no length, neither of the grace nor of the notice (ADR 0280).
+
+## Named rights and seats
+
+Only an access point's `active` answer carries them (`rights`, `seats`). A grant the
+roster decided, a CI seat included, has no list, so it includes every right:
+`Grant.Endpoint` says who decided. The names and what a seat is are the product's and
+the vendor's; no name, price or offer is ever written here (ADR 0281).
 
 ## What is NOT answered
 
