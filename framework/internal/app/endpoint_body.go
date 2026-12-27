@@ -108,6 +108,9 @@ func (e *EndpointService[Req, Resp]) read(ctx context.Context, a *App, w http.Re
 // expire marks the body late once within has passed on the app's clock, and
 // interrupts the read that waits for it, until stop is called; stop returns
 // once nothing of it runs.
+//
+// Goroutine lifecycle: one goroutine waits for the timer or for stop, which
+// closes read; it closes ended, which stop waits for.
 func (b *timedBody) expire(a *App, w http.ResponseWriter, within time.Duration) (stop func()) {
 	_, clk := startOf(a)
 	timer := clk.NewTimer(within)

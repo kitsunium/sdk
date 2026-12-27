@@ -684,36 +684,45 @@ func (e *EndpointService[Req, Resp]) describe(a *App, out *model.Node) []model.E
 
 // drawn is the endpoint's pipeline, in the order a request runs it: the
 // user, the limits, the headers' checks, the body, the validate tags, the
-// handler's deadline. An implementation has no request: its policies come
-// after its validate tags, as its port runs them.
+// handler's deadline.
 func (e *EndpointService[Req, Resp]) drawn(a *App) []model.Mechanic {
 	var out []model.Mechanic
 	if e.authMode() != "" {
 		out = append(out, authMechanic(a, e.authMode()))
 	}
 	if e.routeless {
-		if e.pipe.check != nil {
-			out = append(out, validateMechanic())
-		}
-		return append(out, mechanicsOf(e.opts.policies)...)
+		return append(out, e.drawnInProcess()...)
 	}
 	out = append(out, mechanicsThat(e.opts.policies, (*policy).admits)...)
 	if len(e.opts.headers) > 0 {
 		out = append(out, model.Mechanic{Kind: "headers", Label: "headers checked", Package: "net/http"})
 	}
 	if e.dec != nil && e.dec.hasBody {
-		config := map[string]string{"maxBytes": strconv.FormatInt(e.maxBody(), 10), "unknownMembers": "rejected"}
-		if d := e.bodyTimeout(); d > 0 {
-			config["timeout"] = d.String()
-		}
-		out = append(out, model.Mechanic{
-			Kind: "decode", Label: "json ≤ " + humanBytes(e.maxBody()), Package: "encoding/json/v2", Config: config,
-		})
+		out = append(out, e.decodeMechanic())
 	}
 	if e.pipe.check != nil {
 		out = append(out, validateMechanic())
 	}
 	return append(out, mechanicsThat(e.opts.policies, (*policy).bounds)...)
+}
+
+// drawnInProcess is the pipeline of an implementation, which has no request:
+// its validate tags, then its policies, as its port runs them.
+func (e *EndpointService[Req, Resp]) drawnInProcess() []model.Mechanic {
+	policies := mechanicsOf(e.opts.policies)
+	if e.pipe.check == nil {
+		return policies
+	}
+	return append([]model.Mechanic{validateMechanic()}, policies...)
+}
+
+// decodeMechanic is the step that reads the body, with its bounds.
+func (e *EndpointService[Req, Resp]) decodeMechanic() model.Mechanic {
+	config := map[string]string{"maxBytes": strconv.FormatInt(e.maxBody(), 10), "unknownMembers": "rejected"}
+	if d := e.bodyTimeout(); d > 0 {
+		config["timeout"] = d.String()
+	}
+	return model.Mechanic{Kind: "decode", Label: "json ≤ " + humanBytes(e.maxBody()), Package: "encoding/json/v2", Config: config}
 }
 
 // humanBytes spells n bytes in the largest unit that divides it.

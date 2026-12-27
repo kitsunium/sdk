@@ -492,7 +492,7 @@ packages:
           request body, unless the endpoint says otherwise with [BodyTimeout].
         name: DefaultBodyTimeout
         type: time.Duration
-        value: time.Minute
+        value: "60000000000"
       - blockDoc: |-
           The wire codes a caller branches on: an [Error]'s Code, snake_case, kept
           byte-for-byte from the platform's former runtime (ADR 0147 §6). They are named Wire*,
@@ -11323,7 +11323,7 @@ packages:
           request body, unless the endpoint says otherwise with [BodyTimeout].
         name: DefaultBodyTimeout
         type: time.Duration
-        value: time.Minute
+        value: "60000000000"
       - doc: WireInvalid is WireInvalid.
         name: WireInvalid
         type: string
