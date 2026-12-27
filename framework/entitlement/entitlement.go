@@ -240,6 +240,11 @@ type CIAccount = coreent.CIAccountValue
 // Honouring it is YOURS. See the package comment.
 type Grant = coreent.GrantValue
 
+// Rights is the list of rights signed for a license, in Grant.Rights, or that none was
+// signed. Ask [Grant].HasRight for one; Names gives them all, and says whether there is a
+// list. The names are the vendor's and the product's: nothing here knows one. ADR 0281.
+type Rights = coreent.RightsValue
+
 // TermState says where a license's term stands, in Grant.State and Status.State: active,
 // expiring soon by the notice [Service].WithExpiryNotice sets, or in the grace its
 // vendor signed. It is for telling the user; the deadline alone bounds a grant. ADR 0280.
@@ -390,6 +395,15 @@ func NewWithGetter(client Getter, identity Identity, vendor []byte, product *Pro
 func RequiresUpdate(current, floor string) bool {
 	//: delegate verbatim to the service implementation.
 	return svcent.RequiresUpdate(current, floor)
+}
+
+// RightsOf builds a list of rights, for a consumer's own tests.
+//
+// It takes names, the rights to list. With none it is the list that grants nothing, which
+// is not the zero [Rights], where no list was signed and everything is granted.
+func RightsOf(names ...string) Rights {
+	//: delegate verbatim to the core value.
+	return coreent.RightsOf(names...)
 }
 
 // UpdateRefusal builds the typed refusal for a build below the roster's floor.
