@@ -2037,7 +2037,7 @@ a := app.NewApp("shop", posts.Service).With(app.Mount(moderation.Module, app.Bin
 func BodyTimeout(d time.Duration) EndpointOption
 ```
 
-BodyTimeout bounds how long the endpoint waits for a whole request body to arrive, on the app's clock: past d the request is answered 408, its handler does not run and, over HTTP/1, its connection closes. Without it, only an endpoint with a [Bulkhead](#Bulkhead) bounds the whole body, at [DefaultBodyTimeout](#DefaultBodyTimeout), because the call holds its place while its body arrives; any other bounds each read of it, as the server does. A d that is not positive stops the start, and so does a bound given to [Service.Implement](#Service.Implement), which has no request.
+BodyTimeout bounds how long the endpoint waits for a whole request body to arrive, on the app's clock: past d the request is answered 408, its handler does not run and, over HTTP/1, its connection closes. Without it, only an endpoint with a [Bulkhead](#Bulkhead) bounds the whole body, at [DefaultBodyTimeout](#DefaultBodyTimeout), because the call holds its place while its body arrives; any other bounds each read of it, as the server does. A d that is not positive stops the start, and so does a bound given to [Service](#Service).Implement, which has no request.
 
 <a name="Breaker"></a>
 ## func [Breaker](<https://github.com/kitsunium/sdk/blob/main/framework/app/port_policy.go>)
@@ -2122,7 +2122,7 @@ func CheckHeaders(check func(ctx context.Context, headers http.Header) error) En
 
 CheckHeaders gives the endpoint a check of a request's headers, made before a byte of its body is read: an error refuses the request, answered as a handler's is. It runs after the authentication, when the endpoint asks for one, and after [RateLimit](#RateLimit), [RateLimitPerClient](#RateLimitPerClient) and [Bulkhead](#Bulkhead), so that they bound what it costs; its context carries the caller ([UserID](#UserID), [ClientIP](#ClientIP)). Given more than once, the checks run in the order they were given.
 
-check reads a copy of the headers, and refuses by its error alone: [Redirect](#Redirect) refuses nothing there. [Timeout](#Timeout) does not end it, nor does the departure of a caller whose request has a body, seen once that body is read: a check that calls a service gives that call a deadline of its own. Without a body, the check's context ends when the caller leaves. A call made in process has no headers and is not checked: a rule that holds for every caller belongs to the operation, and a check given to [Service.Implement](#Service.Implement) stops the start.
+check reads a copy of the headers, and refuses by its error alone: [Redirect](#Redirect) refuses nothing there. [Timeout](#Timeout) does not end it, nor does the departure of a caller whose request has a body, seen once that body is read: a check that calls a service gives that call a deadline of its own. Without a body, the check's context ends when the caller leaves. A call made in process has no headers and is not checked: a rule that holds for every caller belongs to the operation, and a check given to [Service](#Service).Implement stops the start.
 
 <a name="ClearCookie"></a>
 ## func [ClearCookie](<https://github.com/kitsunium/sdk/blob/main/framework/app/request.go>)

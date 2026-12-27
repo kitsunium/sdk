@@ -47,7 +47,7 @@ func MaxBody(bytes int64) EndpointOption {
 // endpoint with a [Bulkhead] bounds the whole body, at [DefaultBodyTimeout],
 // because the call holds its place while its body arrives; any other bounds each
 // read of it, as the server does. A d that is not positive stops the start, and
-// so does a bound given to [Service.Implement], which has no request.
+// so does a bound given to [Service].Implement, which has no request.
 func BodyTimeout(d time.Duration) EndpointOption {
 	//: the implementation is framework/internal/app's; this facade only forwards.
 	return iapp.BodyTimeout(d)
@@ -66,7 +66,7 @@ func BodyTimeout(d time.Duration) EndpointOption {
 // calls a service gives that call a deadline of its own. Without a body, the
 // check's context ends when the caller leaves. A call made in process has no
 // headers and is not checked: a rule that holds for every caller belongs to the
-// operation, and a check given to [Service.Implement] stops the start.
+// operation, and a check given to [Service].Implement stops the start.
 func CheckHeaders(check func(ctx context.Context, headers http.Header) error) EndpointOption {
 	//: the implementation is framework/internal/app's; this facade only forwards.
 	return iapp.CheckHeaders(check)
