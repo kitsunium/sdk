@@ -179,6 +179,44 @@ func TestARefusalDoesNotWaitForTheBody(t *testing.T) {
 	}
 }
 
+// A caller still sending its body reads the whole answer that refuses it, with
+// when to come back, although the connection closes: it reads while it sends,
+// as an HTTP client does.
+func TestACallerStillSendingReadsTheRefusal(t *testing.T) {
+	s := app.NewService("post", "Parcels.")
+	s.Endpoint("POST /parcels", take, app.RateLimit(tooSlow, 1))
+	a, err := startPolicies(t, []*app.Service{s})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := send(t, a, "/parcels", parcelBody); status != http.StatusNoContent {
+		t.Fatalf("the request that takes the token: %d", status)
+	}
+	body := strings.Repeat("x", 32<<20)
+	c := dial(t, a, "/parcels", body, body[:1024])
+	sent := make(chan int64, 1)
+	go func() {
+		// The connection closes under the sender: how far it got is what says
+		// it was still sending.
+		n, sendErr := io.Copy(c, strings.NewReader(body[1024:]))
+		if sendErr == nil {
+			n = int64(len(body))
+		}
+		sent <- n
+	}()
+	resp := answerOn(t, c)
+	answer, readErr := io.ReadAll(resp.Body)
+	if readErr != nil || resp.StatusCode != http.StatusTooManyRequests || !strings.Contains(string(answer), app.WireRateLimited) {
+		t.Errorf("answered %d %q, %v; want the whole 429", resp.StatusCode, answer, readErr)
+	}
+	if after, _ := strconv.Atoi(resp.Header.Get("Retry-After")); after < 1 || !resp.Close {
+		t.Errorf("Retry-After %q, close %v", resp.Header.Get("Retry-After"), resp.Close)
+	}
+	if n := <-sent; n == int64(len(body)) {
+		t.Error("the whole body was sent: the caller was not refused while it sent")
+	}
+}
+
 // An exposed command has two buckets, its exposure's and its own: a request
 // takes one token of each, and a dispatch in process one of the command's
 // alone. The command's limit judges an input that was read.

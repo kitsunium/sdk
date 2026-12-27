@@ -68,6 +68,14 @@ refuse it.
   a connection only once the body is read.
 - A caller that asked for `100 Continue` and is refused is never told to send its
   body.
+- A caller still sending its body when it is refused reads the whole answer,
+  `Retry-After` included, if it reads while it sends, as Go's client does:
+  `net/http` sends the answer, closes its side, and waits half a second before it
+  closes the connection. This is not guaranteed to every caller. One that reads only
+  after it has sent everything, and is still sending half a second later, may get a
+  connection reset instead of the answer. So may one that asked for
+  `Connection: close` itself, for which `net/http` does not wait. A body past
+  `MaxBody` had the first of these limits already.
 - The body's bound runs on the app's clock, so a test drives it. The read it ends is
   a socket's, interrupted by a deadline of the connection.
 
