@@ -345,6 +345,7 @@ jobs:
         run: |
           node docs/migration/primitives/graph.mjs
           node docs/migration/primitives/run.mjs
+          node docs/migration/network/run.mjs
 
       # These scenarios moved from the codec and compression libraries to
       # their clients. Keep the four independent codec test processes.

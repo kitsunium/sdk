@@ -856,7 +856,7 @@ constants:
     name: sysSendmmsg
   - grouped: true
     items:
-      - doc: defaultDrainTimeout bounds Shutdown when the caller sets no budget.
+      - doc: defaultDrainTimeout bounds the drain Serve runs after cancellation.
         name: defaultDrainTimeout
         type: time.Duration
         value: 15 * time.Second
@@ -1342,6 +1342,7 @@ files:
   - decls:
       - drainPollInterval
       - (*Server).Start
+      - (*Server).startListeners
       - groupDeclErr
       - (*StreamGroup).startRefusal
       - (*Server).bindEverything
@@ -1360,6 +1361,7 @@ files:
       - (*Server).adoptStreamSockets
       - (*Server).bindShards
       - acceptDelay
+      - (*Server).startAcceptor
       - (*Server).acceptLoop
       - (*Server).backOff
       - (*Server).serve
@@ -1370,8 +1372,12 @@ files:
       - (*Server).waitGrace
       - (*Server).shutdownHTTP
       - (*Server).closeHTTP
+      - (*Server).trackReader
+      - (*Server).waitReaders
       - (*Server).waitIdle
+      - (*Server).interruptBind
       - (*Server).Close
+      - (*Server).closeNow
       - (*Server).closeListeners
       - (*Server).closeStreamListeners
     name: lifecycle.go
@@ -1760,6 +1766,7 @@ files:
   - decls:
       - Option
       - GroupOption
+      - WithoutEnvironment
       - WithDrainTimeout
       - WithDrainGrace
       - WithLogger
@@ -1974,6 +1981,7 @@ files:
       - packetHonours
       - (*Server).foldProxyRefused
       - (*Server).recordDeclError
+      - (*Server).BoundAddresses
       - (*Server).State
       - (*Server).recordFallback
     name: server.go
@@ -3260,6 +3268,8 @@ functions:
     name: kqueueAuto
     params: goos string
     results: bool
+  - name: WithoutEnvironment
+    results: Option
   - name: WithDrainTimeout
     params: d time.Duration
     results: Option
@@ -7750,6 +7760,25 @@ types:
       - doc: states mirrors listeners for reporting, including any degradation.
         name: states
         type: "[]corenet.ListenerStateValue"
+      - doc: |-
+          binding is closed after all readers start or startup rolls back.
+          abortBind lets a concurrent stop interrupt that work under mu.
+        name: binding
+        type: <-chan struct{}
+      - name: abortBind
+        type: context.CancelFunc
+      - doc: draining tells raw handlers to finish before the run context expires.
+        name: draining
+        type: chan struct{}
+      - doc: drainOnce permits repeated Shutdown calls on the same instance.
+        name: drainOnce
+        type: sync.Once
+      - doc: |-
+          readers records each accept or packet loop until the last shutdown.
+          An accept can still create a handler after its listener closes, and
+          a packet callback runs on the reader itself, outside active.
+        name: readers
+        type: "[]<-chan struct{}"
       - doc: drainTimeout bounds Shutdown.
         name: drainTimeout
         type: time.Duration
@@ -7843,7 +7872,7 @@ types:
           before the drain has had its budget.
         name: runCtx
         type: context.Context
-      - doc: lookup reads the operator's variables; os.LookupEnv unless a test says.
+      - doc: lookup reads the operator's variables unless this instance opts out.
         name: lookup
         type: lookupFunc
       - doc: operator is what they said, read once by New, before any probe.
@@ -8029,6 +8058,13 @@ types:
         recv: s *Server
         results: error
       - doc: |-
+          startListeners starts the declared groups and either publishes the complete
+          result or rolls it back. The caller owns the startup cancellation handle.
+        name: startListeners
+        params: bindCtx context.Context, groups []*StreamGroup, packetGroups []*PacketGroup
+        recv: s *Server
+        results: error
+      - doc: |-
           bindEverything binds both natures, streams first so a mixed server's ports
           come up in declaration order.
         name: bindEverything
@@ -8109,6 +8145,14 @@ types:
         recv: s *Server
         results: error
       - doc: |-
+          startAcceptor registers the listener before it can create work.
+
+          Goroutine lifecycle: one per stream listener until its accept loop exits.
+          The completion signal belongs to the server's bounded drain.
+        name: startAcceptor
+        params: bound *boundListener, group *StreamGroup, handler corenet.ConnHandler
+        recv: s *Server
+      - doc: |-
           acceptLoop accepts connections until its listener is closed.
 
           An Accept that fails for any reason but the listener closing — the process
@@ -8170,14 +8214,40 @@ types:
           Close's contract rather than Shutdown's.
         name: closeHTTP
         recv: s *Server
-      - doc: waitIdle blocks until no connection is in flight or ctx expires.
+      - doc: |-
+          trackReader registers one completion per listener, never per message.
+          Retain the signals across calls so a second shutdown with a fresh budget
+          can wait for a callback that outlived the first one.
+        name: trackReader
+        params: done <-chan struct{}
+        recv: s *Server
+      - doc: |-
+          waitReaders waits for outstanding accepts and packet callbacks within the
+          drain budget. Once every accept loop has ended, active can only decrease.
+        name: waitReaders
+        params: ctx context.Context
+        recv: s *Server
+        results: error
+      - doc: waitIdle blocks until no reader or connection is in flight or ctx expires.
         name: waitIdle
         params: ctx context.Context
         recv: s *Server
         results: error
+      - doc: |-
+          interruptBind orders a stop against startup. The binding goroutine owns
+          rollback, including any listeners it has yet to put in the server's lists.
+        name: interruptBind
+        params: hard bool
+        recv: s *Server
+        results: phase corenet.Phase, binding <-chan struct{}
       - name: Close
         recv: s *Server
         results: error
+      - doc: |-
+          closeNow tears down the sockets owned by the caller without waiting for
+          startup. During rollback, Start itself is that caller.
+        name: closeNow
+        recv: s *Server
       - doc: |-
           closeListeners closes and forgets every bound listener.
 
@@ -8477,6 +8547,10 @@ types:
         name: recordDeclError
         params: err error
         recv: s *Server
+      - name: BoundAddresses
+        params: group string
+        recv: s *Server
+        results: "[]string"
       - name: State
         recv: s *Server
         results: corenet.StateValue

@@ -260,22 +260,11 @@ func (a *LoopHandler) sniff(io corenet.LoopIO, ref corenet.LoopConnRef, e *connE
 	default:
 		//: a version the group does not serve: 400, closed.
 		e.kind = kindRefused
-		a.writeClose(io, ref, refusalPreface, true)
+		swallowErr(io.Write(ref, refusalPreface))
+		swallowErr(io.Close(ref))
 		//: nothing more is read.
 		return false, len(buf)
 	}
-}
-
-// writeClose writes p and closes ref when closing, or when the write is
-// refused.
-func (*LoopHandler) writeClose(io corenet.LoopIO, ref corenet.LoopConnRef, p []byte, closing bool) {
-	//: a refused write ends the connection, as a refused http1 answer does.
-	if err := io.Write(ref, p); err == nil && !closing {
-		//: written, kept open.
-		return
-	}
-	//: a stale reference is the only refusal, and means already closed.
-	swallowErr(io.Close(ref))
 }
 
 // OnTimeout implements corenet.LoopHandler. The adapter arms no deadline, so

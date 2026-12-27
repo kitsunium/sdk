@@ -1,0 +1,10 @@
+# The two adapters compile in an external Go module with run.mjs.
+# gazelle:exclude testdata
+
+filegroup(
+    name = "network_test_sources",
+    srcs = [
+        "testdata/peer_test.go",
+        "testdata/transport_test.go",
+    ],
+)

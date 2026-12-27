@@ -546,34 +546,38 @@ func (st *laneState) writeAll(io corenet.LoopIO) {
 	}
 }
 
-// closeIfDone closes ref when its output was refused, a protocol error ended
-// it, or a GOAWAY went out and no stream is left open (ends).
-func (a *LoopHandler) closeIfDone(io corenet.LoopIO, ref corenet.LoopConnRef, st *laneState) {
-	e := st.entry(ref)
-	//: closed meanwhile.
-	if !e.live() || e.gen != ref.Gen {
-		//: nothing to close.
-		return
-	}
-	//: ended, or nothing more to serve.
-	if e.flags&entryEnded != 0 || a.ends(st, e) {
-		//: a stale reference is the only refusal, and means already closed.
-		swallowErr(io.Close(ref))
-	}
+// gracefulCloser is the native loop's optional half-close capability. The
+// portable engine already lingers on a handler's own Close.
+type gracefulCloser interface {
+	CloseGracefully(corenet.LoopConnRef) error
 }
 
-// ends reports whether the adapter closes e's connection itself: a
-// connection error ended it, or a GOAWAY went out and no stream is left open
-// while the group serves. Once the drain has begun, a connection with nothing
-// more to serve is the engine's to close, as Draining's contract has it: its
-// close is the drain's, which shuts the writing side first and reads on
-// (lingers), so the GOAWAY is read whenever the client reads. Closed here, the
-// close raced the engine's drain: run before the engine knew of it, by the
-// announcement Draining posts, it closed at once, and a client frame arriving
-// after it reset the connection with the GOAWAY unread (#1609).
-func (a *LoopHandler) ends(st *laneState, e *connEntry) bool {
-	//: an error's end at once; a done connection, unless the drain closes it.
-	return st.lane.Closing(&e.conn) || (st.lane.Done(&e.conn) && !a.draining.Load())
+// closeIfDone applies one decision to a flushed batch and a late worker.
+// Once draining, the engine owns a successful close even before its loop
+// has processed the announcement (#1609, #1623).
+func (a *LoopHandler) closeIfDone(io corenet.LoopIO, ref corenet.LoopConnRef, st *laneState) {
+	e := st.entry(ref)
+	//: an old generation must never close its successor.
+	if !e.live() || e.gen != ref.Gen {
+		//: already gone.
+		return
+	}
+	//: refused output or a connection error cannot be recovered by waiting.
+	if e.flags&entryEnded != 0 || st.lane.Closing(&e.conn) {
+		swallowErr(io.Close(ref))
+		//: the protocol ended with an error.
+		return
+	}
+	//: a healthy GOAWAY lets all streams finish before the half-close.
+	if st.lane.Done(&e.conn) && !a.draining.Load() {
+		//: a late peer frame must not reset the last response (#1624).
+		if closer, ok := io.(gracefulCloser); ok {
+			swallowErr(closer.CloseGracefully(ref))
+			//: the engine owns the linger deadline.
+			return
+		}
+		swallowErr(io.Close(ref))
+	}
 }
 
 // endBatch ends the lane's batch: the output and scratches cleared, the

@@ -124,6 +124,29 @@ workflows:
           range: capabilityRegistry
           value: entry
       - return: capabilityEntry{}, false
+  - of: (*Server).BoundAddresses
+    steps:
+      - lock:
+          mutex: s.mu
+          read: true
+      - opt:
+          do:
+            - return: nil
+          when: corenet.Phase(s.phase.Load()) != corenet.PhaseServing
+      - var:
+          name: addresses
+          type: "[]string"
+      - loop:
+          do:
+            - opt:
+                do:
+                  - set: addresses
+                    value: append(addresses, row.Address)
+                when: row.Group == group
+          key: _
+          range: s.states
+          value: row
+      - return: addresses
   - of: unixAddr
     steps:
       - bind: sa

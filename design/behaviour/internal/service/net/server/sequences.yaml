@@ -3799,17 +3799,15 @@ sequences:
         kind: package
       - id: groupDeclErr
         kind: internal
+      - id: ctx.Err
+        kind: value
+      - id: context
+        kind: stdlib
       - id: s.phase.Store
         kind: value
       - id: slices
         kind: stdlib
-      - id: context
-        kind: stdlib
-      - id: s.bindEverything
-        kind: internal
-      - id: s.Close
-        kind: internal
-      - id: s.startStallWatch
+      - id: s.startListeners
         kind: internal
     steps:
       - eval: s.mu.Lock()
@@ -3837,6 +3835,27 @@ sequences:
             eval: groupDeclErr(s.groups)
             to: groupDeclErr
           when: err != nil
+      - opt:
+          do:
+            - eval: s.mu.Unlock()
+              to: s.mu.Unlock
+            - return: err
+          init:
+            bind: err
+            eval: ctx.Err()
+            to: ctx.Err
+          when: err != nil
+      - bind: bindCtx, abort
+        eval: context.WithCancel(ctx)
+        to: context
+      - defer: abort()
+      - bind: binding
+        eval: make(chan struct{})
+      - set: s.binding
+        value: binding
+      - set: s.abortBind
+        value: abort
+      - defer: close(binding)
       - eval: s.phase.Store(uint32(corenet.PhaseStarting))
         to: s.phase.Store
       - bind: groups
@@ -3847,37 +3866,69 @@ sequences:
         to: slices
       - eval: s.mu.Unlock()
         to: s.mu.Unlock
+      - return: s.startListeners(bindCtx, groups, packetGroups)
+        to: s.startListeners
+  - of: (*Server).startListeners
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).startListeners
+        kind: self
+      - id: context
+        kind: stdlib
+      - id: corenet
+        kind: package
+      - id: s.bindEverything
+        kind: internal
+      - id: s.startStallWatch
+        kind: internal
+      - id: s.mu.Lock
+        kind: value
+      - id: bindCtx.Err
+        kind: value
+      - id: s.phase.Store
+        kind: value
+      - id: s.mu.Unlock
+        kind: value
+      - id: s.closeNow
+        kind: internal
+    steps:
       - bind: runCtx, cancel
-        eval: context.WithCancel(context.WithoutCancel(ctx))
+        eval: context.WithCancel(context.WithoutCancel(bindCtx))
         to: context
       - set: s.runCtx
-        value: runCtx
+        to: corenet
+        value: corenet.WithDrainSignal(runCtx, s.draining)
       - set: s.stop
         value: cancel
+      - bind: err
+        eval: s.bindEverything(bindCtx, groups, packetGroups)
+        to: s.bindEverything
       - opt:
           do:
+            - eval: s.startStallWatch()
+              to: s.startStallWatch
+            - eval: s.mu.Lock()
+              to: s.mu.Lock
+            - set: err
+              to: bindCtx.Err
+              value: bindCtx.Err()
             - opt:
                 do:
-                  - return: |-
-                      errs.Wrap(corenet.ListenFailed, errs.WrapParams{},
-                      				errs.String("cause", err.Error()), errs.String("cleanup", cerr.Error()))
-                    to: errs
-                init:
-                  bind: cerr
-                  eval: s.Close()
-                  to: s.Close
-                when: cerr != nil
-            - return: err
-          init:
-            bind: err
-            eval: s.bindEverything(ctx, groups, packetGroups)
-            to: s.bindEverything
+                  - set: s.abortBind
+                    value: nil
+                  - eval: s.phase.Store(uint32(corenet.PhaseServing))
+                    to: s.phase.Store
+                when: err == nil
+            - eval: s.mu.Unlock()
+              to: s.mu.Unlock
+          when: err == nil
+      - opt:
+          do:
+            - eval: s.closeNow()
+              to: s.closeNow
           when: err != nil
-      - eval: s.phase.Store(uint32(corenet.PhaseServing))
-        to: s.phase.Store
-      - eval: s.startStallWatch()
-        to: s.startStallWatch
-      - return: nil
+      - return: err
   - of: groupDeclErr
     participants:
       - id: caller
@@ -4550,9 +4601,7 @@ sequences:
         kind: value
       - id: s.mu.Unlock
         kind: value
-      - id: s.inFlight.Add
-        kind: value
-      - id: s.acceptLoop
+      - id: s.startAcceptor
         kind: internal
     steps:
       - loop:
@@ -4601,10 +4650,8 @@ sequences:
                       			})
                   - eval: s.mu.Unlock()
                     to: s.mu.Unlock
-                  - eval: s.inFlight.Add(1)
-                    to: s.inFlight.Add
-                  - go: s.acceptLoop(bound, group, handler)
-                    to: s.acceptLoop
+                  - eval: s.startAcceptor(bound, group, handler)
+                    to: s.startAcceptor
                 key: _
                 range: listeners
                 value: raw
@@ -4632,9 +4679,7 @@ sequences:
         kind: internal
       - id: s.mu.Unlock
         kind: value
-      - id: s.inFlight.Add
-        kind: value
-      - id: s.acceptLoop
+      - id: s.startAcceptor
         kind: internal
     steps:
       - bind: count, degraded, reason
@@ -4708,10 +4753,8 @@ sequences:
               to: s.mu.Unlock
             - op: ++
               set: opened
-            - eval: s.inFlight.Add(1)
-              to: s.inFlight.Add
-            - go: s.acceptLoop(bound, group, handler)
-              to: s.acceptLoop
+            - eval: s.startAcceptor(bound, group, handler)
+              to: s.startAcceptor
           range: count
       - return: nil
   - of: acceptDelay
@@ -4725,6 +4768,28 @@ sequences:
     steps:
       - return: "kbackoff.Value{BaseDelay: 5 * time.Millisecond, MaxDelay: time.Second, Multiplier: 2}.Delay(failures)"
         to: "kbackoff.Value{BaseDelay: 5 * time.Millisecond, MaxDelay: time.Second, Multiplier: 2}.Delay"
+  - of: (*Server).startAcceptor
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).startAcceptor
+        kind: self
+      - id: s.trackReader
+        kind: internal
+      - id: s.inFlight.Add
+        kind: value
+    steps:
+      - bind: done
+        eval: make(chan struct{})
+      - eval: s.trackReader(done)
+        to: s.trackReader
+      - eval: s.inFlight.Add(1)
+        to: s.inFlight.Add
+      - go: |-
+          func() {
+          		defer close(done)
+          		s.acceptLoop(bound, group, handler)
+          	}()
   - of: (*Server).acceptLoop
     participants:
       - id: caller
@@ -4991,6 +5056,10 @@ sequences:
         kind: actor
       - id: (*Server).Shutdown
         kind: self
+      - id: s.interruptBind
+        kind: internal
+      - id: errs
+        kind: package
       - id: s.phase.Store
         kind: value
       - id: s.stopStallWatch
@@ -4999,6 +5068,8 @@ sequences:
         kind: internal
       - id: s.waitGrace
         kind: internal
+      - id: s.drainOnce.Do
+        kind: value
       - id: s.closeStreamListeners
         kind: internal
       - id: s.handoverPackets
@@ -5016,12 +5087,27 @@ sequences:
       - id: s.inFlight.Wait
         kind: value
     steps:
+      - bind: phase, binding
+        eval: s.interruptBind(false)
+        to: s.interruptBind
       - opt:
           do:
             - return: nil
-          when: corenet.Phase(s.phase.Load()) == corenet.PhaseNew
+          when: phase == corenet.PhaseNew
+      - opt:
+          do:
+            - select:
+                cases:
+                  - comm: <-binding
+                    do:
+                      - return: nil
+                  - comm: <-ctx.Done()
+                    do:
+                      - return: errs.Wrap(corenet.DrainTimeout, errs.WrapParams{}, errs.Int64("active", s.active.Load()))
+                        to: errs
+          when: binding != nil
       - bind: stopped
-        eval: corenet.Phase(s.phase.Load()) == corenet.PhaseStopped
+        eval: phase == corenet.PhaseStopped
       - eval: s.phase.Store(uint32(corenet.PhaseDraining))
         to: s.phase.Store
       - eval: s.stopStallWatch()
@@ -5033,6 +5119,14 @@ sequences:
             - eval: s.waitGrace(ctx)
               to: s.waitGrace
           when: "!stopped"
+      - eval: |-
+          s.drainOnce.Do(func() {
+          		//: a server built by New always carries a signal.
+          		if s.draining != nil {
+          			close(s.draining)
+          		}
+          	})
+        to: s.drainOnce.Do
       - eval: s.closeStreamListeners()
         to: s.closeStreamListeners
       - eval: s.handoverPackets(ctx)
@@ -5161,12 +5255,70 @@ sequences:
           key: _
           range: groups
           value: group
+  - of: (*Server).trackReader
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).trackReader
+        kind: self
+      - id: s.mu.Lock
+        kind: value
+      - id: s.mu.Unlock
+        kind: value
+    steps:
+      - eval: s.mu.Lock()
+        to: s.mu.Lock
+      - set: s.readers
+        value: append(s.readers, done)
+      - eval: s.mu.Unlock()
+        to: s.mu.Unlock
+  - of: (*Server).waitReaders
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).waitReaders
+        kind: self
+      - id: s.mu.RLock
+        kind: value
+      - id: s.mu.RUnlock
+        kind: value
+      - id: errs
+        kind: package
+    steps:
+      - eval: s.mu.RLock()
+        to: s.mu.RLock
+      - bind: readers
+        eval: s.readers
+      - eval: s.mu.RUnlock()
+        to: s.mu.RUnlock
+      - loop:
+          do:
+            - select:
+                cases:
+                  - comm: <-done
+                  - comm: <-ctx.Done()
+                    do:
+                      - select:
+                          cases:
+                            - comm: <-done
+                              do:
+                                - continue: true
+                            - default: true
+                              do:
+                                - return: errs.Wrap(corenet.DrainTimeout, errs.WrapParams{}, errs.Int64("active", s.active.Load()))
+                                  to: errs
+          key: _
+          range: readers
+          value: done
+      - return: nil
   - of: (*Server).waitIdle
     participants:
       - id: caller
         kind: actor
       - id: (*Server).waitIdle
         kind: self
+      - id: s.waitReaders
+        kind: internal
       - id: time
         kind: stdlib
       - id: ticker.Stop
@@ -5174,17 +5326,26 @@ sequences:
       - id: errs
         kind: package
     steps:
+      - opt:
+          do:
+            - return: err
+          init:
+            bind: err
+            eval: s.waitReaders(ctx)
+            to: s.waitReaders
+          when: err != nil
+      - opt:
+          do:
+            - return: nil
+          when: s.active.Load() == 0
       - bind: ticker
         eval: time.NewTicker(drainPollInterval)
         to: time
       - defer: ticker.Stop()
         to: ticker.Stop
       - loop:
+          cond: s.active.Load() != 0
           do:
-            - opt:
-                do:
-                  - return: nil
-                when: s.active.Load() == 0
             - select:
                 cases:
                   - comm: <-ctx.Done()
@@ -5194,12 +5355,63 @@ sequences:
                           				errs.Int64("active", s.active.Load()))
                         to: errs
                   - comm: <-ticker.C
-          forever: true
+      - return: nil
+  - of: (*Server).interruptBind
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).interruptBind
+        kind: self
+      - id: corenet
+        kind: package
+      - id: s.phase.Store
+        kind: value
+    steps:
+      - lock:
+          mutex: s.mu
+      - set: phase
+        to: corenet
+        value: corenet.Phase(s.phase.Load())
+      - opt:
+          do:
+            - eval: s.phase.Store(uint32(corenet.PhaseStopped))
+              to: s.phase.Store
+          when: hard && phase == corenet.PhaseNew
+      - opt:
+          do:
+            - return: phase, nil
+          when: phase != corenet.PhaseStarting
+      - eval: s.abortBind()
+      - return: phase, s.binding
   - of: (*Server).Close
     participants:
       - id: caller
         kind: actor
       - id: (*Server).Close
+        kind: self
+      - id: s.interruptBind
+        kind: internal
+      - id: s.closeNow
+        kind: internal
+    steps:
+      - alt:
+          - do:
+              - eval: <-binding
+            init:
+              bind: _, binding
+              eval: s.interruptBind(true)
+              to: s.interruptBind
+            when: binding != nil
+          - do:
+              - eval: s.closeNow()
+                to: s.closeNow
+            else: true
+      - return: nil
+  - of: (*Server).closeNow
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).closeNow
         kind: self
       - id: s.stopStallWatch
         kind: internal
@@ -5234,7 +5446,6 @@ sequences:
         to: s.closeLive
       - eval: s.phase.Store(uint32(corenet.PhaseStopped))
         to: s.phase.Store
-      - return: nil
   - of: (*Server).closeListeners
     participants:
       - id: caller
@@ -11758,6 +11969,19 @@ sequences:
           init: rest := uint64(*s)
           post: rest &= rest - 1
       - return: out
+  - of: WithoutEnvironment
+    steps:
+      - return:
+          closure:
+            params: s *Server
+            steps:
+              - set: s.lookup
+                value:
+                  closure:
+                    params: string
+                    results: string, bool
+                    steps:
+                      - return: "\"\", false"
   - of: WithDrainTimeout
     steps:
       - return:
@@ -12561,6 +12785,8 @@ sequences:
         kind: actor
       - id: (*Server).startReader
         kind: self
+      - id: s.trackReader
+        kind: internal
       - id: s.inFlight.Add
         kind: value
       - id: s.readLoop
@@ -12574,6 +12800,8 @@ sequences:
               value: append(group.lanes, bound)
             - return: ""
           when: group.loopHandler != nil
+      - eval: s.trackReader(bound.done)
+        to: s.trackReader
       - eval: s.inFlight.Add(1)
         to: s.inFlight.Add
       - go: s.readLoop(bound, group, handler)
@@ -12587,6 +12815,8 @@ sequences:
       - id: st.OnStart
         kind: value
       - id: s.laneAllowed
+        kind: internal
+      - id: s.trackReader
         kind: internal
       - id: s.inFlight.Add
         kind: value
@@ -12606,6 +12836,8 @@ sequences:
         to: s.laneAllowed
       - loop:
           do:
+            - eval: s.trackReader(bound.done)
+              to: s.trackReader
             - opt:
                 do:
                   - continue: true
@@ -14969,6 +15201,7 @@ sequences:
           		packetByName: make(map[string]*PacketGroup, expectedGroups),
           		live:         make(map[uint64]stdnet.Conn, expectedLiveConns),
           		drainTimeout: defaultDrainTimeout,
+          		draining:     make(chan struct{}),
           		connPool:     recycler.NewPool(newPooledConn),
           		clk:          clock.System,
           		lookup:       lookup,

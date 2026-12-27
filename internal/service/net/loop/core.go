@@ -593,16 +593,12 @@ func (r *ring) settleAfterWrite(slot int32) {
 	}
 }
 
-// drainClose reports whether c is a close of r's drain: the drain's own, or
-// the handler's clean close while the loop drains — above all an HTTP/1.1
-// answer's Connection: close; the HTTP/2 adapter leaves a drained
-// connection's close to the drain itself since #1609 and closes only on a
-// connection error —, whose output the peer has yet to read just the same. The loop's drain, not the
-// ring's: io_uring's accept watchdog stops a ring accepting (ring.draining)
-// with no drain begun, and only a drain's closeSettled ends a linger.
+// drainClose keeps receives active for a clean close requested by the
+// protocol or by the loop's drain. A ring that has only stopped accepting
+// must still finish ordinary closes promptly (#1609).
 func (r *ring) drainClose(c *connCtl) bool {
-	//: closing, by the drain or by its handler while the loop drains.
-	return c.state == stClosing && (c.reason == rDrain || (c.reason == rNone && r.lp.draining))
+	//: a clean protocol close may precede the server's own drain (#1624).
+	return c.state == stClosing && (c.reason == rDrain || (c.reason == rNone && (r.lp.draining || c.linger != lingerNone)))
 }
 
 // lingers reports whether slot, its output gone, still lingers before its
@@ -613,18 +609,24 @@ func (r *ring) drainClose(c *connCtl) bool {
 // while the loop drains — an HTTP/1.1 Connection: close (#1609). So such a
 // close shuts the writing side first — the peer reads every answer, then
 // the end — and the slot keeps reading, and dropping, until the peer ends or
-// drainLinger passed (closeSettled looks).
+// drainLinger passed. The same applies to a protocol's explicit graceful
+// close (#1624), with the timer wheel enforcing the bound outside a drain.
 func (r *ring) lingers(slot int32) bool {
 	c := &r.conns[slot]
-	//: not a drain's close, or a peer that already ended: no reset to fear.
+	//: only the peer that may still write needs a lingering close.
 	if !r.drainClose(c) || c.flags&fPeerDone != 0 {
 		//: closed now.
 		return false
 	}
 	//: the first time its output is gone: the writing side shut.
-	if c.linger == lingerNone {
+	if c.linger != lingerHalf {
 		c.linger = lingerHalf
 		c.lastIO = r.lp.tick
+		//: outside a drain there is no closeSettled walk to reclaim a
+		//: silent peer. Replace any previous deadline with a fixed bound.
+		if !r.lp.draining {
+			r.wheel.arm(slot, c.lastIO+drainLingerTicks)
+		}
 		r.dropSpill(c)
 		r.drv.halfClose(r, slot)
 		//: lingering.
@@ -766,6 +768,13 @@ func (r *ring) armTimer(slot int32) {
 // an idle connection, and re-arms what is still due later.
 func (r *ring) expire(slot int32) {
 	c := &r.conns[slot]
+	//: settle checks the peer and the linger bound without notifying a
+	//: handler which has already finished its response.
+	if c.state == stClosing && c.linger == lingerHalf {
+		r.markDirty(slot)
+		//: finish alongside other closes at the end of the batch.
+		return
+	}
 	//: a slot that closed since it was found due.
 	if c.state != stOpen {
 		//: nothing to do.
@@ -1043,6 +1052,19 @@ func (lp *loop) growOut(c *connCtl, n int) bool {
 // Close implements corenet.LoopIO: the connection closes once its output has
 // left.
 func (lp *loop) Close(ref corenet.LoopConnRef) error {
+	//: ordinary closes need no read-back outside a drain.
+	return lp.closeAfterWrite(ref, lingerNone)
+}
+
+// CloseGracefully lets a protocol finish a successful GOAWAY while the
+// loop keeps serving. Late input is discarded for at most drainLinger.
+func (lp *loop) CloseGracefully(ref corenet.LoopConnRef) error {
+	//: keep the writing side open until the last byte has left.
+	return lp.closeAfterWrite(ref, lingerPending)
+}
+
+// closeAfterWrite schedules the close on the owning loop, once per slot.
+func (lp *loop) closeAfterWrite(ref corenet.LoopConnRef, linger uint8) error {
 	//: the loop's thread only, checked under loopdebug.
 	if lp.threadOK != nil && !lp.threadOK() {
 		//: refused.
@@ -1055,6 +1077,7 @@ func (lp *loop) Close(ref corenet.LoopConnRef) error {
 		return corenet.LoopStaleRef
 	}
 	r.conns[slot].state = stClosing
+	r.conns[slot].linger = linger
 	r.markDirty(slot)
 	//: finished at the end of the batch.
 	return nil

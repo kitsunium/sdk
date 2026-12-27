@@ -13,8 +13,17 @@ type Option func(*Server)
 // GroupOption configures a StreamGroup.
 type GroupOption func(*StreamGroup)
 
-// WithDrainTimeout bounds how long Shutdown waits for in-flight connections
-// before closing them hard.
+// WithoutEnvironment isolates this server from EnvEngine and EnvDisable.
+// Its groups still validate each explicit engine and socket option.
+func WithoutEnvironment() Option {
+	//: only this instance ignores process-wide deployment settings.
+	return func(s *Server) {
+		s.lookup = func(string) (string, bool) { return "", false }
+	}
+}
+
+// WithDrainTimeout sets the drain budget Serve uses after the readiness
+// grace. An explicit Shutdown uses the deadline of its own context.
 func WithDrainTimeout(d time.Duration) Option {
 	//: the option is applied by the constructor, in declaration order.
 	return func(s *Server) {

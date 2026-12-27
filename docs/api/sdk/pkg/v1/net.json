@@ -1685,6 +1685,32 @@
       "family": "net"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/net/server.Admission",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/net/server",
+      "name": "Admission",
+      "spelled": "svcserver.Admission",
+      "canonical": "github.com/kitsunium/sdk/internal/service/net/server.Admission",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/net/server.Admission",
+      "doc": "Admission bounds concurrent handshakes by peer address.\n",
+      "file": "server/gen_facade.go",
+      "layer": "public",
+      "family": "net"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/net/server.AdmissionConfig",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/net/server",
+      "name": "AdmissionConfig",
+      "spelled": "svcserver.AdmissionConfig",
+      "canonical": "github.com/kitsunium/sdk/internal/service/net/server.AdmissionConfig",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/net/server.AdmissionConfig",
+      "doc": "AdmissionConfig sets the ordinary and reserved peer budgets.\n",
+      "file": "server/gen_facade.go",
+      "layer": "public",
+      "family": "net"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/pkg/v1/net/server.Adopt",
       "kind": "func",
       "package": "github.com/kitsunium/sdk/pkg/v1/net/server",
@@ -2188,7 +2214,7 @@
       "name": "DrainSignal",
       "spelled": "func(ctx context.Context) <-chan struct{}",
       "canonical": "func(ctx context.Context) <-chan struct{}",
-      "doc": "DrainSignal returns the channel closed when the server serving this request\nbegins draining, or nil when none is published.\n\nIt is how a handler that holds a connection open indefinitely — an event\nstream, a long poll — learns that finishing now is the cooperative thing to\ndo. Without it such a handler holds the drain open until the budget expires\nand its socket is severed under it, on every shutdown.\n\nA nil channel blocks forever, so a select that watches it needs no nil check\nand behaves correctly on a server that publishes nothing.\n",
+      "doc": "DrainSignal returns the channel closed when the server serving this request\nbegins draining, or nil when none is published.\n\nShutdown signals raw connection and datagram handlers after the readiness\ngrace. A packet handler should return promptly, as its socket may close\nduring handover. Watch ctx.Done as well for immediate Close or expiry.\n\nIt is how a handler that holds a connection open indefinitely — an event\nstream, a long poll — learns that finishing now is the cooperative thing to\ndo. Without it such a handler holds the drain open until the budget expires\nand its socket is severed under it, on every shutdown.\n\nA nil channel blocks forever, so a select that watches it needs no nil check\nand behaves correctly on a server that publishes nothing.\n",
       "file": "server/gen_facade.go",
       "layer": "public",
       "family": "net"
@@ -3646,6 +3672,18 @@
       "family": "net"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/net/server.NewAdmission",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/net/server",
+      "name": "NewAdmission",
+      "spelled": "func(cfg AdmissionConfig) *Admission",
+      "canonical": "func(cfg github.com/kitsunium/sdk/pkg/v1/net/server.AdmissionConfig) *github.com/kitsunium/sdk/pkg/v1/net/server.Admission",
+      "doc": "NewAdmission returns an independent budget shared only by its callers.\n",
+      "file": "server/gen_facade.go",
+      "layer": "public",
+      "family": "net"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/pkg/v1/net/server.NewLoopLayer",
       "kind": "func",
       "package": "github.com/kitsunium/sdk/pkg/v1/net/server",
@@ -4429,6 +4467,18 @@
       "family": "net"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/net/server.PreHandshake",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/net/server",
+      "name": "PreHandshake",
+      "spelled": "func(a *Admission) GroupOption",
+      "canonical": "func(a *github.com/kitsunium/sdk/pkg/v1/net/server.Admission) github.com/kitsunium/sdk/pkg/v1/net/server.GroupOption",
+      "doc": "PreHandshake applies a budget before a stream group reads any TLS bytes.\n",
+      "file": "server/gen_facade.go",
+      "layer": "public",
+      "family": "net"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/pkg/v1/net/server.Protocols",
       "kind": "func",
       "package": "github.com/kitsunium/sdk/pkg/v1/net/server",
@@ -4761,7 +4811,7 @@
       "name": "WithDrainTimeout",
       "spelled": "func(d time.Duration) Option",
       "canonical": "func(d time.Duration) github.com/kitsunium/sdk/pkg/v1/net/server.Option",
-      "doc": "WithDrainTimeout bounds how long Shutdown waits for in-flight connections\nbefore severing them.\n",
+      "doc": "WithDrainTimeout sets the drain budget Serve uses after the readiness\ngrace. An explicit Shutdown uses the deadline of its own context.\n",
       "file": "server/gen_facade.go",
       "layer": "public",
       "family": "net"
@@ -4774,6 +4824,18 @@
       "spelled": "func(l corelogger.Logger) Option",
       "canonical": "func(l github.com/kitsunium/sdk/internal/core/observe/logger.Logger) github.com/kitsunium/sdk/pkg/v1/net/server.Option",
       "doc": "WithLogger gives the server the logger that carries what net/http reports\nthrough http.Server.ErrorLog — a recovered handler panic, an HTTP/2 stream\nerror, a superfluous WriteHeader, a failed accept — and every failed TLS\nhandshake as warn records with source=net/http (net/server on a group\nnet/http does not serve), at most ten a second; State counts the rest in\nSuppressedLogs. Without a logger, or with a nil one, nothing is written to\nstderr or anywhere else, and every line is counted there.\n",
+      "file": "server/gen_facade.go",
+      "layer": "public",
+      "family": "net"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/net/server.WithoutEnvironment",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/net/server",
+      "name": "WithoutEnvironment",
+      "spelled": "func() Option",
+      "canonical": "func() github.com/kitsunium/sdk/pkg/v1/net/server.Option",
+      "doc": "WithoutEnvironment isolates this server from EnvEngine and EnvDisable.\nIts groups still validate each explicit engine and socket option.\n",
       "file": "server/gen_facade.go",
       "layer": "public",
       "family": "net"
@@ -5245,6 +5307,19 @@
       "family": "net"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/net/tlsid.FilesConfig",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/net/tlsid",
+      "name": "FilesConfig",
+      "spelled": "svctlsid.FilesConfig",
+      "canonical": "github.com/kitsunium/sdk/internal/service/net/tlsid.FilesConfig",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/net/tlsid.FilesConfig",
+      "doc": "FilesConfig names the certificate, private key and trusted roots to reload.\n",
+      "file": "tlsid/gen_facade.go",
+      "layer": "public",
+      "family": "net"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/pkg/v1/net/tlsid.HandshakeFailed",
       "kind": "var",
       "package": "github.com/kitsunium/sdk/pkg/v1/net/tlsid",
@@ -5288,6 +5363,18 @@
       "family": "net"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/net/tlsid.LoadReloadable",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/net/tlsid",
+      "name": "LoadReloadable",
+      "spelled": "func(f FilesConfig) (*PeerCredentials, error)",
+      "canonical": "func(f github.com/kitsunium/sdk/pkg/v1/net/tlsid.FilesConfig) (*github.com/kitsunium/sdk/pkg/v1/net/tlsid.PeerCredentials, error)",
+      "doc": "LoadReloadable accepts renewals with the same public key and URI.\nIt retains the previous credentials on failure and merges trusted roots.\n",
+      "file": "tlsid/gen_facade.go",
+      "layer": "public",
+      "family": "net"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/pkg/v1/net/tlsid.MaterialInvalid",
       "kind": "var",
       "package": "github.com/kitsunium/sdk/pkg/v1/net/tlsid",
@@ -5318,6 +5405,18 @@
       "family": "net"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/net/tlsid.NewPeerCredentials",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/net/tlsid",
+      "name": "NewPeerCredentials",
+      "spelled": "func(get func() (*tls.Certificate, error), roots *x509.CertPool) (*PeerCredentials, error)",
+      "canonical": "func(get func() (*crypto/tls.Certificate, error), roots *crypto/x509.CertPool) (*github.com/kitsunium/sdk/pkg/v1/net/tlsid.PeerCredentials, error)",
+      "doc": "NewPeerCredentials obtains certificates from get on each handshake.\nThe caller supplies explicit roots and keeps the pool immutable.\n",
+      "file": "tlsid/gen_facade.go",
+      "layer": "public",
+      "family": "net"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/pkg/v1/net/tlsid.Params",
       "kind": "alias",
       "package": "github.com/kitsunium/sdk/pkg/v1/net/tlsid",
@@ -5326,6 +5425,57 @@
       "canonical": "github.com/kitsunium/sdk/internal/core/net.IdentityParams",
       "owner": "go:github.com/kitsunium/sdk/internal/core/net.IdentityParams",
       "doc": "Params carries TLS material already held in memory.\n",
+      "file": "tlsid/gen_facade.go",
+      "layer": "public",
+      "family": "net"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/net/tlsid.PeerCredentials",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/net/tlsid",
+      "name": "PeerCredentials",
+      "spelled": "svctlsid.Identity",
+      "canonical": "github.com/kitsunium/sdk/internal/service/net/tlsid.Identity",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/net/tlsid.Identity",
+      "doc": "PeerCredentials holds the local certificate source and explicit roots\nfor mutual TLS between peers. Use a pointer and keep it private to the\ntransport. Its Certificate method grants access to the private key.\nSupply a Verify callback to enforce the expected peer identity after\nchain and usage verification. ClientConfig does not match DNS names.\n",
+      "file": "tlsid/gen_facade.go",
+      "layer": "public",
+      "family": "net"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/net/tlsid.PeerIdentity",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/net/tlsid",
+      "name": "PeerIdentity",
+      "spelled": "svctlsid.PeerIdentityValue",
+      "canonical": "github.com/kitsunium/sdk/internal/service/net/tlsid.PeerIdentityValue",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/net/tlsid.PeerIdentityValue",
+      "doc": "PeerIdentity describes a peer certificate and the verified chain when available.\n",
+      "file": "tlsid/gen_facade.go",
+      "layer": "public",
+      "family": "net"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/net/tlsid.PeerOf",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/pkg/v1/net/tlsid",
+      "name": "PeerOf",
+      "spelled": "func(cs tls.ConnectionState) (PeerIdentity, bool)",
+      "canonical": "func(cs crypto/tls.ConnectionState) (github.com/kitsunium/sdk/pkg/v1/net/tlsid.PeerIdentity, bool)",
+      "doc": "PeerOf reads the peer of a completed handshake. It performs no\nvalidation itself. Only a verified chain can populate Chain.\n",
+      "file": "tlsid/gen_facade.go",
+      "layer": "public",
+      "family": "net"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/pkg/v1/net/tlsid.Verify",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/pkg/v1/net/tlsid",
+      "name": "Verify",
+      "spelled": "svctlsid.Verify",
+      "canonical": "github.com/kitsunium/sdk/internal/service/net/tlsid.Verify",
+      "owner": "go:github.com/kitsunium/sdk/internal/service/net/tlsid.Verify",
+      "doc": "Verify checks the peer identity after chain and usage verification.\n",
       "file": "tlsid/gen_facade.go",
       "layer": "public",
       "family": "net"

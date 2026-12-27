@@ -88923,6 +88923,19 @@
       "family": "net"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/internal/service/net/server.(*Server).BoundAddresses",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/internal/service/net/server",
+      "name": "BoundAddresses",
+      "recv": "Server",
+      "spelled": "func(group string) []string",
+      "canonical": "func(group string) []string",
+      "doc": "BoundAddresses returns a copy of the addresses bound for group while serving.\nIt reports no addresses before startup completes or once draining begins.\n",
+      "file": "service/net/server/server.go",
+      "layer": "service",
+      "family": "net"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/internal/service/net/server.(*Server).Close",
       "kind": "method",
       "package": "github.com/kitsunium/sdk/internal/service/net/server",
@@ -89034,7 +89047,7 @@
       "recv": "Server",
       "spelled": "func(ctx context.Context) error",
       "canonical": "func(ctx context.Context) error",
-      "doc": "Start binds every group's listeners and begins accepting.\n\nIt returns once every listener is bound, so a caller that gets a nil error\nknows the ports are open — which is what makes a test able to dial\nimmediately, and a supervisor able to report readiness honestly.\n",
+      "doc": "Start binds every group's listeners and begins accepting.\n\nIt returns once every listener is bound, so a caller that gets a nil error\nknows the ports are open — which is what makes a test able to dial\nimmediately, and a supervisor able to report readiness honestly.\nA context already cancelled prevents binding and allows a retry. After\nstartup, use Shutdown to drain or Serve to follow cancellation.\n",
       "file": "service/net/server/lifecycle.go",
       "layer": "service",
       "family": "net"
@@ -89260,7 +89273,7 @@
       "name": "WithDrainTimeout",
       "spelled": "func(d time.Duration) Option",
       "canonical": "func(d time.Duration) github.com/kitsunium/sdk/internal/service/net/server.Option",
-      "doc": "WithDrainTimeout bounds how long Shutdown waits for in-flight connections\nbefore closing them hard.\n",
+      "doc": "WithDrainTimeout sets the drain budget Serve uses after the readiness\ngrace. An explicit Shutdown uses the deadline of its own context.\n",
       "file": "service/net/server/options.go",
       "layer": "service",
       "family": "net"
@@ -89273,6 +89286,18 @@
       "spelled": "func(l corelogger.Logger) Option",
       "canonical": "func(l github.com/kitsunium/sdk/internal/core/observe/logger.Logger) github.com/kitsunium/sdk/internal/service/net/server.Option",
       "doc": "WithLogger gives the server the logger that carries what net/http reports\nthrough http.Server.ErrorLog — a recovered handler panic, an HTTP/2 stream\nerror, a superfluous WriteHeader, a failed accept — which would otherwise\nreach the process's standard logger: plain text on stderr, outside the\nstructured stream (#846, ADR 0030). Each line becomes one warn record with\nsource=net/http and the group's name, the lines after the first — a panic's\nstack — in a detail attribute clipped at 2048 bytes. The engine negotiates\nTLS before net/http sees a connection, so a failed handshake is the\nengine's to record, in net/http's words: one warn record naming the peer\nand crypto/tls's reason, source=net/http on an HTTP group and\nsource=net/server on any other.\n\nAt most ten records a second are written, across the server's groups;\nState counts the rest in SuppressedLogs. Without a logger, or with a nil one,\nnothing is written, and every line is counted there the same way: net/http's\nown log is never stderr's.\n",
+      "file": "service/net/server/options.go",
+      "layer": "service",
+      "family": "net"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/net/server.WithoutEnvironment",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/internal/service/net/server",
+      "name": "WithoutEnvironment",
+      "spelled": "func() Option",
+      "canonical": "func() github.com/kitsunium/sdk/internal/service/net/server.Option",
+      "doc": "WithoutEnvironment isolates this server from EnvEngine and EnvDisable.\nIts groups still validate each explicit engine and socket option.\n",
       "file": "service/net/server/options.go",
       "layer": "service",
       "family": "net"
@@ -89892,6 +89917,19 @@
       "family": "net"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/internal/service/net/tlsid.(*Identity).GoString",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/internal/service/net/tlsid",
+      "name": "GoString",
+      "recv": "Identity",
+      "spelled": "func() string",
+      "canonical": "func() string",
+      "doc": "GoString redacts the local peer credentials for Go syntax formatting.\n",
+      "file": "service/net/tlsid/identity.go",
+      "layer": "service",
+      "family": "net"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/internal/service/net/tlsid.(*Identity).Leaf",
       "kind": "method",
       "package": "github.com/kitsunium/sdk/internal/service/net/tlsid",
@@ -89939,6 +89977,19 @@
       "spelled": "func(check Verify) *tls.Config",
       "canonical": "func(check github.com/kitsunium/sdk/internal/service/net/tlsid.Verify) *crypto/tls.Config",
       "doc": "ServerConfig accepts only a client whose chain verifies against the roots\nwith clientAuth, then passes check, on every handshake.\n",
+      "file": "service/net/tlsid/identity.go",
+      "layer": "service",
+      "family": "net"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/internal/service/net/tlsid.(*Identity).String",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/internal/service/net/tlsid",
+      "name": "String",
+      "recv": "Identity",
+      "spelled": "func() string",
+      "canonical": "func() string",
+      "doc": "String redacts the local peer credentials for ordinary formatting.\n",
       "file": "service/net/tlsid/identity.go",
       "layer": "service",
       "family": "net"

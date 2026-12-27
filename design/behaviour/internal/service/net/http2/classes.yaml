@@ -865,7 +865,6 @@ files:
       - (*LoopHandler).OnOpen
       - (*LoopHandler).OnData
       - (*LoopHandler).sniff
-      - (*LoopHandler).writeClose
       - (*LoopHandler).OnTimeout
       - (*LoopHandler).OnWritable
       - (*LoopHandler).OnClose
@@ -989,8 +988,8 @@ files:
       - (*LoopHandler).flush
       - (*laneState).credit
       - (*laneState).writeAll
+      - gracefulCloser
       - (*LoopHandler).closeIfDone
-      - (*LoopHandler).ends
       - (*laneState).endBatch
     name: loop_serve.go
 functions:
@@ -2319,12 +2318,6 @@ types:
         params: io corenet.LoopIO, ref corenet.LoopConnRef, e *connEntry, buf []byte
         recv: a *LoopHandler
         results: bool, int
-      - doc: |-
-          writeClose writes p and closes ref when closing, or when the write is
-          refused.
-        name: writeClose
-        params: io corenet.LoopIO, ref corenet.LoopConnRef, p []byte, closing bool
-        recv: "*LoopHandler"
       - name: OnTimeout
         params: io corenet.LoopIO, ref corenet.LoopConnRef
         recv: "*LoopHandler"
@@ -2359,7 +2352,7 @@ types:
         recv: a *LoopHandler
       - doc: |-
           answerSlot writes a worker's answer on its stream, closes the connection
-          when the adapter ends it (ends: a connection error, or a GOAWAY with no
+          when the adapter ends it (a connection error, or a GOAWAY with no
           stream left open while the group serves; during the drain, the engine's
           drain closes it), and frees the slot. On a connection the batch fed, the
           answer joins the batch's output, which the batch's end writes (flush) and
@@ -2417,25 +2410,12 @@ types:
         params: io corenet.LoopIO, st *laneState
         recv: a *LoopHandler
       - doc: |-
-          closeIfDone closes ref when its output was refused, a protocol error ended
-          it, or a GOAWAY went out and no stream is left open (ends).
+          closeIfDone applies one decision to a flushed batch and a late worker.
+          Once draining, the engine owns a successful close even before its loop
+          has processed the announcement (#1609, #1623).
         name: closeIfDone
         params: io corenet.LoopIO, ref corenet.LoopConnRef, st *laneState
         recv: a *LoopHandler
-      - doc: |-
-          ends reports whether the adapter closes e's connection itself: a
-          connection error ended it, or a GOAWAY went out and no stream is left open
-          while the group serves. Once the drain has begun, a connection with nothing
-          more to serve is the engine's to close, as Draining's contract has it: its
-          close is the drain's, which shuts the writing side first and reads on
-          (lingers), so the GOAWAY is read whenever the client reads. Closed here, the
-          close raced the engine's drain: run before the engine knew of it, by the
-          announcement Draining posts, it closed at once, and a client frame arriving
-          after it reset the connection with the GOAWAY unread (#1609).
-        name: ends
-        params: st *laneState, e *connEntry
-        recv: a *LoopHandler
-        results: bool
     name: LoopHandler
   - doc: |-
       connEntry is one connection of a lane. An idle HTTP/2 connection holds this
@@ -3071,6 +3051,15 @@ types:
         name: goAway
         recv: c *h2Call
     name: h2Call
+  - doc: |-
+      gracefulCloser is the native loop's optional half-close capability. The
+      portable engine already lingers on a handler's own Close.
+    kind: named
+    name: gracefulCloser
+    underlying: |-
+      interface {
+      	CloseGracefully(corenet.LoopConnRef) error
+      }
 vars:
   - doc: clientPrefaceBytes is the client connection preface, RFC 9113 §3.4.
     items:

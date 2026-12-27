@@ -184,15 +184,17 @@ constants:
       - doc: fDrained is a connection whose handler the drain has told once.
         name: fDrained
     name: fPressure
-  - doc: "How far a drain's close went (connCtl.linger, #1385)."
+  - doc: "Progress of a bounded half-close (connCtl.linger, #1385, #1624)."
     grouped: true
     items:
       - doc: lingerNone is a slot whose writing side is open.
         name: lingerNone
         type: uint8
         value: iota
+      - doc: lingerPending asks for a half-close once the queued output has left.
+        name: lingerPending
       - doc: |-
-          lingerHalf is a slot whose writing side the drain shut: it reads until
+          lingerHalf is a slot whose writing side is shut: it reads until
           its peer ends or drainLinger passed, then closes.
         name: lingerHalf
     name: lingerNone
@@ -1893,6 +1895,8 @@ files:
       - (*loop).queue
       - (*loop).growOut
       - (*loop).Close
+      - (*loop).CloseGracefully
+      - (*loop).closeAfterWrite
       - (*loop).SetDeadline
       - deadlineTick
       - (*loop).Pressure
@@ -3708,7 +3712,8 @@ types:
         name: reason
         type: uint8
       - doc: |-
-          linger is a drain's close half done (lingerHalf): the slot's output
+          linger records a requested graceful close or the half-close of
+          either a protocol or a drain (lingerHalf): the slot's output
           left, its writing side is shut, and it reads, and drops, what the peer
           still sends until the peer's end or drainLinger, so its output is never
           aborted by the reset a close with input unread sends (#1385).
@@ -4013,13 +4018,9 @@ types:
         params: slot int32
         recv: r *ring
       - doc: |-
-          drainClose reports whether c is a close of r's drain: the drain's own, or
-          the handler's clean close while the loop drains — above all an HTTP/1.1
-          answer's Connection: close; the HTTP/2 adapter leaves a drained
-          connection's close to the drain itself since #1609 and closes only on a
-          connection error —, whose output the peer has yet to read just the same. The loop's drain, not the
-          ring's: io_uring's accept watchdog stops a ring accepting (ring.draining)
-          with no drain begun, and only a drain's closeSettled ends a linger.
+          drainClose keeps receives active for a clean close requested by the
+          protocol or by the loop's drain. A ring that has only stopped accepting
+          must still finish ordinary closes promptly (#1609).
         name: drainClose
         params: c *connCtl
         recv: r *ring
@@ -4033,7 +4034,8 @@ types:
           while the loop drains — an HTTP/1.1 Connection: close (#1609). So such a
           close shuts the writing side first — the peer reads every answer, then
           the end — and the slot keeps reading, and dropping, until the peer ends or
-          drainLinger passed (closeSettled looks).
+          drainLinger passed. The same applies to a protocol's explicit graceful
+          close (#1624), with the timer wheel enforcing the bound outside a drain.
         name: lingers
         params: slot int32
         recv: r *ring
@@ -4501,6 +4503,18 @@ types:
           left.
         name: Close
         params: ref corenet.LoopConnRef
+        recv: lp *loop
+        results: error
+      - doc: |-
+          CloseGracefully lets a protocol finish a successful GOAWAY while the
+          loop keeps serving. Late input is discarded for at most drainLinger.
+        name: CloseGracefully
+        params: ref corenet.LoopConnRef
+        recv: lp *loop
+        results: error
+      - doc: closeAfterWrite schedules the close on the owning loop, once per slot.
+        name: closeAfterWrite
+        params: ref corenet.LoopConnRef, linger uint8
         recv: lp *loop
         results: error
       - doc: SetDeadline implements corenet.LoopIO, on the loop's timer wheel.

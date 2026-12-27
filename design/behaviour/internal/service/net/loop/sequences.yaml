@@ -1071,13 +1071,15 @@ sequences:
           when: (c.state == stClosing || c.flags&fPeerDone != 0) && !c.sending()
   - of: (*ring).drainClose
     steps:
-      - return: c.state == stClosing && (c.reason == rDrain || (c.reason == rNone && r.lp.draining))
+      - return: c.state == stClosing && (c.reason == rDrain || (c.reason == rNone && (r.lp.draining || c.linger != lingerNone)))
   - of: (*ring).lingers
     participants:
       - id: caller
         kind: actor
       - id: (*ring).lingers
         kind: self
+      - id: r.wheel.arm
+        kind: internal
       - id: r.dropSpill
         kind: internal
       - id: r.drv.halfClose
@@ -1095,12 +1097,17 @@ sequences:
               value: lingerHalf
             - set: c.lastIO
               value: r.lp.tick
+            - opt:
+                do:
+                  - eval: r.wheel.arm(slot, c.lastIO+drainLingerTicks)
+                    to: r.wheel.arm
+                when: "!r.lp.draining"
             - eval: r.dropSpill(c)
               to: r.dropSpill
             - eval: r.drv.halfClose(r, slot)
               to: r.drv.halfClose
             - return: "true"
-          when: c.linger == lingerNone
+          when: c.linger != lingerHalf
       - return: r.lp.tick-c.lastIO < drainLingerTicks
   - of: (*ring).dropSpill
     steps:
@@ -1299,6 +1306,8 @@ sequences:
         kind: actor
       - id: (*ring).expire
         kind: self
+      - id: r.markDirty
+        kind: internal
       - id: r.finish
         kind: internal
       - id: r.armTimer
@@ -1308,6 +1317,12 @@ sequences:
     steps:
       - bind: c
         eval: "&r.conns[slot]"
+      - opt:
+          do:
+            - eval: r.markDirty(slot)
+              to: r.markDirty
+            - return: ""
+          when: c.state == stClosing && c.linger == lingerHalf
       - opt:
           do:
             - return: ""
@@ -1693,6 +1708,28 @@ sequences:
         kind: actor
       - id: (*loop).Close
         kind: self
+      - id: lp.closeAfterWrite
+        kind: internal
+    steps:
+      - return: lp.closeAfterWrite(ref, lingerNone)
+        to: lp.closeAfterWrite
+  - of: (*loop).CloseGracefully
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*loop).CloseGracefully
+        kind: self
+      - id: lp.closeAfterWrite
+        kind: internal
+    steps:
+      - return: lp.closeAfterWrite(ref, lingerPending)
+        to: lp.closeAfterWrite
+  - of: (*loop).closeAfterWrite
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*loop).closeAfterWrite
+        kind: self
       - id: lp.lookup
         kind: internal
       - id: r.markDirty
@@ -1711,6 +1748,8 @@ sequences:
           when: "!ok"
       - set: r.conns[slot].state
         value: stClosing
+      - set: r.conns[slot].linger
+        value: linger
       - eval: r.markDirty(slot)
         to: r.markDirty
       - return: nil

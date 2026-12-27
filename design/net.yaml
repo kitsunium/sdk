@@ -8176,8 +8176,14 @@ packages:
         out:
           - type: GroupOption
       - doc: |-
-          WithDrainTimeout bounds how long Shutdown waits for in-flight connections
-          before closing them hard.
+          WithoutEnvironment isolates this server from EnvEngine and EnvDisable.
+          Its groups still validate each explicit engine and socket option.
+        name: WithoutEnvironment
+        out:
+          - type: Option
+      - doc: |-
+          WithDrainTimeout sets the drain budget Serve uses after the readiness
+          grace. An explicit Shutdown uses the deadline of its own context.
         in:
           - name: d
             type: time.Duration
@@ -8725,6 +8731,8 @@ packages:
               It returns once every listener is bound, so a caller that gets a nil error
               knows the ports are open — which is what makes a test able to dial
               immediately, and a supervisor able to report readiness honestly.
+              A context already cancelled prevents binding and allows a retry. After
+              startup, use Shutdown to drain or Serve to follow cancellation.
             in:
               - name: ctx
                 type: context.Context
@@ -8871,6 +8879,16 @@ packages:
               - type: "*PacketGroup"
             recv: pointer
             variadic: true
+          - doc: |-
+              BoundAddresses returns a copy of the addresses bound for group while serving.
+              It reports no addresses before startup completes or once draining begins.
+            in:
+              - name: group
+                type: string
+            name: BoundAddresses
+            out:
+              - type: "[]string"
+            recv: pointer
           - doc: State returns a snapshot of the server's lifecycle and listeners.
             name: State
             out:
@@ -9659,6 +9677,16 @@ packages:
           Identity is a node's own TLS identity and the roots it trusts, reloadable
           in place. It is safe for concurrent use.
         methods:
+          - doc: String redacts the local peer credentials for ordinary formatting.
+            name: String
+            out:
+              - type: string
+            recv: pointer
+          - doc: GoString redacts the local peer credentials for Go syntax formatting.
+            name: GoString
+            out:
+              - type: string
+            recv: pointer
           - doc: Certificate returns the identity's current certificate.
             name: Certificate
             out:
@@ -12958,6 +12986,10 @@ packages:
             DrainSignal returns the channel closed when the server serving this request
             begins draining, or nil when none is published.
 
+            Shutdown signals raw connection and datagram handlers after the readiness
+            grace. A packet handler should return promptly, as its socket may close
+            during handover. Watch ctx.Done as well for immediate Close or expiry.
+
             It is how a handler that holds a connection open indefinitely — an event
             stream, a long poll — learns that finishing now is the cooperative thing to
             do. Without it such a handler holds the drain open until the budget expires
@@ -13123,8 +13155,41 @@ packages:
             - type: GroupOption
       - func:
           doc: |-
-            WithDrainTimeout bounds how long Shutdown waits for in-flight connections
-            before severing them.
+            WithoutEnvironment isolates this server from EnvEngine and EnvDisable.
+            Its groups still validate each explicit engine and socket option.
+          forward: svcserver.WithoutEnvironment
+          name: WithoutEnvironment
+          out:
+            - type: Option
+      - alias:
+          - doc: Admission bounds concurrent handshakes by peer address.
+            name: Admission
+            target: svcserver.Admission
+          - doc: AdmissionConfig sets the ordinary and reserved peer budgets.
+            name: AdmissionConfig
+            target: svcserver.AdmissionConfig
+      - func:
+          doc: NewAdmission returns an independent budget shared only by its callers.
+          forward: svcserver.NewAdmission
+          in:
+            - name: cfg
+              type: AdmissionConfig
+          name: NewAdmission
+          out:
+            - type: "*Admission"
+      - func:
+          doc: PreHandshake applies a budget before a stream group reads any TLS bytes.
+          forward: svcserver.PreHandshake
+          in:
+            - name: a
+              type: "*Admission"
+          name: PreHandshake
+          out:
+            - type: GroupOption
+      - func:
+          doc: |-
+            WithDrainTimeout sets the drain budget Serve uses after the readiness
+            grace. An explicit Shutdown uses the deadline of its own context.
           forward: svcserver.WithDrainTimeout
           in:
             - name: d
@@ -14042,9 +14107,67 @@ packages:
               type: Identity
             - name: err
               type: error
+      - alias:
+          - doc: |-
+              PeerCredentials holds the local certificate source and explicit roots
+              for mutual TLS between peers. Use a pointer and keep it private to the
+              transport. Its Certificate method grants access to the private key.
+              Supply a Verify callback to enforce the expected peer identity after
+              chain and usage verification. ClientConfig does not match DNS names.
+            name: PeerCredentials
+            target: svctlsid.Identity
+          - doc: PeerIdentity describes a peer certificate and the verified chain when available.
+            name: PeerIdentity
+            target: svctlsid.PeerIdentityValue
+          - doc: Verify checks the peer identity after chain and usage verification.
+            name: Verify
+            target: svctlsid.Verify
+          - doc: FilesConfig names the certificate, private key and trusted roots to reload.
+            name: FilesConfig
+            target: svctlsid.FilesConfig
+      - func:
+          doc: |-
+            NewPeerCredentials obtains certificates from get on each handshake.
+            The caller supplies explicit roots and keeps the pool immutable.
+          forward: svctlsid.NewIdentity
+          in:
+            - name: get
+              type: func() (*tls.Certificate, error)
+            - name: roots
+              type: "*x509.CertPool"
+          name: NewPeerCredentials
+          out:
+            - type: "*PeerCredentials"
+            - type: error
+      - func:
+          doc: |-
+            LoadReloadable accepts renewals with the same public key and URI.
+            It retains the previous credentials on failure and merges trusted roots.
+          forward: svctlsid.LoadReloadable
+          in:
+            - name: f
+              type: FilesConfig
+          name: LoadReloadable
+          out:
+            - type: "*PeerCredentials"
+            - type: error
+      - func:
+          doc: |-
+            PeerOf reads the peer of a completed handshake. It performs no
+            validation itself. Only a verified chain can populate Chain.
+          forward: svctlsid.PeerOf
+          in:
+            - name: cs
+              type: tls.ConnectionState
+          name: PeerOf
+          out:
+            - type: PeerIdentity
+            - type: bool
     imports:
       corenet: github.com/kitsunium/sdk/internal/core/net
       svctlsid: github.com/kitsunium/sdk/internal/service/net/tlsid
+      tls: crypto/tls
+      x509: crypto/x509
     path: github.com/kitsunium/sdk/pkg/v1/net/tlsid
   - doc: |-
       Package websocket is the server side of RFC 6455: an HTTP request upgraded

@@ -20,6 +20,8 @@ const drainPollInterval time.Duration = 10 * time.Millisecond
 // It returns once every listener is bound, so a caller that gets a nil error
 // knows the ports are open — which is what makes a test able to dial
 // immediately, and a supervisor able to report readiness honestly.
+// A context already cancelled prevents binding and allows a retry. After
+// startup, use Shutdown to drain or Serve to follow cancellation.
 func (s *Server) Start(ctx context.Context) error {
 	s.mu.Lock()
 	//: a second Start would bind a second set of listeners on the same ports.
@@ -42,32 +44,55 @@ func (s *Server) Start(ctx context.Context) error {
 		//: surface the first group's recorded mistake.
 		return err
 	}
+	//: a cancelled owner must not acquire even a numeric loopback address.
+	if err := ctx.Err(); err != nil {
+		s.mu.Unlock()
+		//: no bind was attempted, so a fresh context may retry this instance.
+		return err
+	}
+	//: a stop racing the last listener must be able to prevent publication.
+	bindCtx, abort := context.WithCancel(ctx)
+	defer abort()
+	binding := make(chan struct{})
+	s.binding = binding
+	s.abortBind = abort
+	defer close(binding)
 	s.phase.Store(uint32(corenet.PhaseStarting))
 	groups := slices.Clone(s.groups)
 	packetGroups := slices.Clone(s.packetGroups)
 	s.mu.Unlock()
+	//: only this goroutine owns the bind and its completion signal.
+	return s.startListeners(bindCtx, groups, packetGroups)
+}
 
+// startListeners starts the declared groups and either publishes the complete
+// result or rolls it back. The caller owns the startup cancellation handle.
+func (s *Server) startListeners(bindCtx context.Context, groups []*StreamGroup, packetGroups []*PacketGroup) error {
 	//: the run context outlives the caller's ctx so cancelling the caller does
 	//: not tear down handlers before the drain has had its budget.
-	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	s.runCtx = runCtx
+	runCtx, cancel := context.WithCancel(context.WithoutCancel(bindCtx))
+	s.runCtx = corenet.WithDrainSignal(runCtx, s.draining)
 	s.stop = cancel
 	//: a failed bind must not leave earlier listeners open.
-	if err := s.bindEverything(ctx, groups, packetGroups); err != nil {
-		//: closing here is best-effort cleanup; the bind error is what matters.
-		if cerr := s.Close(); cerr != nil {
-			//: report both, so a cleanup failure never hides the bind failure.
-			return errs.Wrap(corenet.ListenFailed, errs.WrapParams{},
-				errs.String("cause", err.Error()), errs.String("cleanup", cerr.Error()))
+	err := s.bindEverything(bindCtx, groups, packetGroups)
+	//: the watcher must be armed before a stop can observe PhaseServing.
+	if err == nil {
+		s.startStallWatch()
+		s.mu.Lock()
+		err = bindCtx.Err()
+		//: commit startup and retire the cancellation handle atomically.
+		if err == nil {
+			s.abortBind = nil
+			s.phase.Store(uint32(corenet.PhaseServing))
 		}
-		//: report the bind failure that aborted startup.
-		return err
+		s.mu.Unlock()
 	}
-	s.phase.Store(uint32(corenet.PhaseServing))
-	//: a loop group whose every ring drains is a stall Serve returns (R1).
-	s.startStallWatch()
-	//: every listener is bound and accepting.
-	return nil
+	//: Start owns partial bindings until it has unwound every socket.
+	if err != nil {
+		s.closeNow()
+	}
+	//: every listener is bound, or startup has rolled back.
+	return err
 }
 
 // groupDeclErr returns the first declaration error recorded on a group, or the
@@ -580,8 +605,7 @@ func (s *Server) adoptStreamSockets(group *StreamGroup, handler corenet.ConnHand
 				SendBuffer:     sndbuf,
 			})
 			s.mu.Unlock()
-			s.inFlight.Add(1)
-			go s.acceptLoop(bound, group, handler)
+			s.startAcceptor(bound, group, handler)
 		}
 	}
 	//: every named socket was taken over.
@@ -655,8 +679,7 @@ func (s *Server) bindShards(ctx context.Context, group *StreamGroup, addr corene
 		}
 		s.mu.Unlock()
 		opened++
-		s.inFlight.Add(1)
-		go s.acceptLoop(bound, group, handler)
+		s.startAcceptor(bound, group, handler)
 	}
 	//: every shard for this address is accepting.
 	return nil
@@ -668,6 +691,20 @@ func (s *Server) bindShards(ctx context.Context, group *StreamGroup, addr corene
 func acceptDelay(failures int) time.Duration {
 	//: base, ceiling and growth as net/http has them; no jitter.
 	return kbackoff.Value{BaseDelay: 5 * time.Millisecond, MaxDelay: time.Second, Multiplier: 2}.Delay(failures)
+}
+
+// startAcceptor registers the listener before it can create work.
+//
+// Goroutine lifecycle: one per stream listener until its accept loop exits.
+// The completion signal belongs to the server's bounded drain.
+func (s *Server) startAcceptor(bound *boundListener, group *StreamGroup, handler corenet.ConnHandler) {
+	done := make(chan struct{})
+	s.trackReader(done)
+	s.inFlight.Add(1)
+	go func() {
+		defer close(done)
+		s.acceptLoop(bound, group, handler)
+	}()
 }
 
 // acceptLoop accepts connections until its listener is closed.
@@ -854,14 +891,29 @@ func (s *Server) Serve(ctx context.Context) error {
 // backend outside Unix, as on Windows, nor behind TLS —, and each connection
 // finishes its work. ctx bounds the grace and the drain together.
 func (s *Server) Shutdown(ctx context.Context) error {
-	//: shutting down a server that never started is a no-op, not an error.
-	if corenet.Phase(s.phase.Load()) == corenet.PhaseNew {
-		//: never started, so there is nothing to drain.
+	//: only Start can unwind a partial bind. Join it within the budget.
+	phase, binding := s.interruptBind(false)
+	//: nothing was ever started.
+	if phase == corenet.PhaseNew {
+		//: no-op, so the server can still be started.
 		return nil
+	}
+	//: do not snapshot readers while another listener can still register.
+	if binding != nil {
+		select {
+		//: startup rolled back every socket.
+		case <-binding:
+			//: nothing left to drain.
+			return nil
+		//: even a blocked user OnStart must respect the caller's budget.
+		case <-ctx.Done():
+			//: Start will roll back as soon as the callback returns.
+			return errs.Wrap(corenet.DrainTimeout, errs.WrapParams{}, errs.Int64("active", s.active.Load()))
+		}
 	}
 	//: a server already stopped serves nothing: a second Shutdown owes no
 	//: grace to whoever routes on its readiness.
-	stopped := corenet.Phase(s.phase.Load()) == corenet.PhaseStopped
+	stopped := phase == corenet.PhaseStopped
 	s.phase.Store(uint32(corenet.PhaseDraining))
 	//: a drain stops every ring on purpose: no stall is watched from here.
 	s.stopStallWatch()
@@ -872,6 +924,13 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		s.widenBacklogs()
 		s.waitGrace(ctx)
 	}
+	//: raw handlers may finish from here, while the run context stays live.
+	s.drainOnce.Do(func() {
+		//: a server built by New always carries a signal.
+		if s.draining != nil {
+			close(s.draining)
+		}
+	})
 	//: closing the stream listeners is what ends the accept loops; first, so
 	//: the datagram handover below never keeps them accepting.
 	s.closeStreamListeners()
@@ -965,17 +1024,61 @@ func (s *Server) closeHTTP() {
 	}
 }
 
-// waitIdle blocks until no connection is in flight or ctx expires.
+// trackReader registers one completion per listener, never per message.
+// Retain the signals across calls so a second shutdown with a fresh budget
+// can wait for a callback that outlived the first one.
+func (s *Server) trackReader(done <-chan struct{}) {
+	s.mu.Lock()
+	s.readers = append(s.readers, done)
+	s.mu.Unlock()
+}
+
+// waitReaders waits for outstanding accepts and packet callbacks within the
+// drain budget. Once every accept loop has ended, active can only decrease.
+func (s *Server) waitReaders(ctx context.Context) error {
+	s.mu.RLock()
+	//: registration is append-only and startup has finished. The stored
+	//: channels stay immutable even if a second Shutdown waits on them.
+	readers := s.readers
+	s.mu.RUnlock()
+	//: every socket has already been asked to stop.
+	for _, done := range readers {
+		select {
+		//: its last callback has returned or its last accept has been counted.
+		case <-done:
+		//: a packet callback may be blocked on something other than its socket.
+		case <-ctx.Done():
+			//: a completed reader wins even if the deadline also fired.
+			select {
+			case <-done:
+				continue
+			default:
+				//: never wait unconditionally on a still-running reader.
+				return errs.Wrap(corenet.DrainTimeout, errs.WrapParams{}, errs.Int64("active", s.active.Load()))
+			}
+		}
+	}
+	//: no reader can create any new work.
+	return nil
+}
+
+// waitIdle blocks until no reader or connection is in flight or ctx expires.
 func (s *Server) waitIdle(ctx context.Context) error {
+	//: a packet callback holds a reader token even when active is zero.
+	if err := s.waitReaders(ctx); err != nil {
+		//: let Shutdown cancel the run context and sever any live sockets.
+		return err
+	}
+	//: most stops finish when the last reader exits. Avoid allocating
+	//: a timer and its channel on that path.
+	if s.active.Load() == 0 {
+		//: all handlers have already finished.
+		return nil
+	}
 	ticker := time.NewTicker(drainPollInterval)
 	defer ticker.Stop()
 	//: poll until idle or out of budget.
-	for {
-		//: every connection has finished on its own — the clean outcome.
-		if s.active.Load() == 0 {
-			//: nothing in flight — the clean outcome.
-			return nil
-		}
+	for s.active.Load() != 0 {
 		select {
 		//: the budget expired with work still in flight.
 		case <-ctx.Done():
@@ -986,11 +1089,46 @@ func (s *Server) waitIdle(ctx context.Context) error {
 		case <-ticker.C:
 		}
 	}
+	//: the last stream has handed its socket back.
+	return nil
+}
+
+// interruptBind orders a stop against startup. The binding goroutine owns
+// rollback, including any listeners it has yet to put in the server's lists.
+func (s *Server) interruptBind(hard bool) (phase corenet.Phase, binding <-chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	phase = corenet.Phase(s.phase.Load())
+	//: an immediate close before Start permanently retires the instance.
+	if hard && phase == corenet.PhaseNew {
+		s.phase.Store(uint32(corenet.PhaseStopped))
+	}
+	//: a completed startup can be drained without joining Start.
+	if phase != corenet.PhaseStarting {
+		//: the registered readers now form a complete set.
+		return phase, nil
+	}
+	s.abortBind()
+	//: joining is outside the lock so Start can unwind the sockets.
+	return phase, s.binding
 }
 
 // Close releases every listener and severs every live connection immediately,
 // without draining.
 func (s *Server) Close() error {
+	//: startup owns any listeners that have yet to be registered.
+	if _, binding := s.interruptBind(true); binding != nil {
+		<-binding
+	} else {
+		s.closeNow()
+	}
+	//: cleanup is best effort, including when a bind was interrupted.
+	return nil
+}
+
+// closeNow tears down the sockets owned by the caller without waiting for
+// startup. During rollback, Start itself is that caller.
+func (s *Server) closeNow() {
 	s.stopStallWatch()
 	//: GRO off before the close, so a successor inheriting the socket finds
 	//: nothing coalesced from here on; no drain is waited for.
@@ -1010,8 +1148,6 @@ func (s *Server) Close() error {
 	//: drain with no budget.
 	s.closeLive()
 	s.phase.Store(uint32(corenet.PhaseStopped))
-	//: closing is best-effort by contract; there is nothing actionable to report.
-	return nil
 }
 
 // closeListeners closes and forgets every bound listener.

@@ -102,8 +102,10 @@ The same is true of anything else a handler hijacks: once the socket is taken ov
 - [func MaxPacketSize\(n int\) GroupOption](<#MaxPacketSize>)
 - [func Name\(name string\) GroupOption](<#Name>)
 - [func New\(opts ...Option\) \*Server](<#New>)
+- [func NewAdmission\(cfg AdmissionConfig\) \*Admission](<#NewAdmission>)
 - [func NewLoopLayer\(next LoopHandler\) LoopLayer](<#NewLoopLayer>)
 - [func Plaintext\(\) GroupOption](<#Plaintext>)
+- [func PreHandshake\(a \*Admission\) GroupOption](<#PreHandshake>)
 - [func Protocols\(protos ...string\) GroupOption](<#Protocols>)
 - [func ProxyProtocol\(v corenet.ProxyProtocolValue\) GroupOption](<#ProxyProtocol>)
 - [func RateKeyHeader\(name string\) HTTPRateKeyValue](<#RateKeyHeader>)
@@ -122,7 +124,13 @@ The same is true of anything else a handler hijacks: once the socket is taken ov
 - [func WithDrainGrace\(d time.Duration\) Option](<#WithDrainGrace>)
 - [func WithDrainTimeout\(d time.Duration\) Option](<#WithDrainTimeout>)
 - [func WithLogger\(l corelogger.Logger\) Option](<#WithLogger>)
+- [func WithoutEnvironment\(\) Option](<#WithoutEnvironment>)
 - [func WriteTimeout\(d time.Duration\) GroupOption](<#WriteTimeout>)
+- [type Admission](<#Admission>)
+  - [func \(\*Admission\) Admit\(remote stdnet.Addr\) \(release func\(\), ok bool\)](<#Admission.Admit>)
+  - [func \(\*Admission\) Refused\(\) int64](<#Admission.Refused>)
+  - [func \(\*Admission\) SetReserved\(addrs \[\]string\)](<#Admission.SetReserved>)
+- [type AdmissionConfig](<#AdmissionConfig>)
 - [type CORSValue](<#CORSValue>)
 - [type Capability](<#Capability>)
 - [type CapabilityValue](<#CapabilityValue>)
@@ -254,6 +262,7 @@ The same is true of anything else a handler hijacks: once the socket is taken ov
 - [type PostFunc](<#PostFunc>)
 - [type ProxyProtocolValue](<#ProxyProtocolValue>)
 - [type Server](<#Server>)
+  - [func \(\*Server\) BoundAddresses\(group string\) \[\]string](<#Server.BoundAddresses>)
   - [func \(\*Server\) Close\(\) error](<#Server.Close>)
   - [func \(\*Server\) Group\(name string, opts ...GroupOption\) \*StreamGroup](<#Server.Group>)
   - [func \(\*Server\) HTTP\(addr string, h any, opts ...GroupOption\) \*StreamGroup](<#Server.HTTP>)
@@ -1516,6 +1525,8 @@ func DrainSignal(ctx context.Context) <-chan struct{}
 
 DrainSignal returns the channel closed when the server serving this request begins draining, or nil when none is published.
 
+Shutdown signals raw connection and datagram handlers after the readiness grace. A packet handler should return promptly, as its socket may close during handover. Watch ctx.Done as well for immediate Close or expiry.
+
 It is how a handler that holds a connection open indefinitely — an event stream, a long poll — learns that finishing now is the cooperative thing to do. Without it such a handler holds the drain open until the budget expires and its socket is severed under it, on every shutdown.
 
 A nil channel blocks forever, so a select that watches it needs no nil check and behaves correctly on a server that publishes nothing.
@@ -1649,6 +1660,15 @@ func New(opts ...Option) *Server
 
 New builds a server.
 
+<a name="NewAdmission"></a>
+## func [NewAdmission](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/server/gen_facade.go>)
+
+```go
+func NewAdmission(cfg AdmissionConfig) *Admission
+```
+
+NewAdmission returns an independent budget shared only by its callers.
+
 <a name="NewLoopLayer"></a>
 ## func [NewLoopLayer](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/server/gen_facade.go>)
 
@@ -1666,6 +1686,15 @@ func Plaintext() GroupOption
 ```
 
 Plaintext declares that the group serves no TLS. Every engine honours it. A group given both Plaintext and TLS, in either order, fails Start with PlaintextWithTLS. An HTTP group without TLS must give it, or fails Start with PlaintextRequired.
+
+<a name="PreHandshake"></a>
+## func [PreHandshake](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/server/gen_facade.go>)
+
+```go
+func PreHandshake(a *Admission) GroupOption
+```
+
+PreHandshake applies a budget before a stream group reads any TLS bytes.
 
 <a name="Protocols"></a>
 ## func [Protocols](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/server/gen_facade.go>)
@@ -1830,7 +1859,7 @@ WithDrainGrace sets how long Shutdown keeps accepting and serving once readiness
 func WithDrainTimeout(d time.Duration) Option
 ```
 
-WithDrainTimeout bounds how long Shutdown waits for in-flight connections before severing them.
+WithDrainTimeout sets the drain budget Serve uses after the readiness grace. An explicit Shutdown uses the deadline of its own context.
 
 <a name="WithLogger"></a>
 ## func [WithLogger](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/server/gen_facade.go>)
@@ -1841,6 +1870,15 @@ func WithLogger(l corelogger.Logger) Option
 
 WithLogger gives the server the logger that carries what net/http reports through http.Server.ErrorLog — a recovered handler panic, an HTTP/2 stream error, a superfluous WriteHeader, a failed accept — and every failed TLS handshake as warn records with source=net/http (net/server on a group net/http does not serve), at most ten a second; State counts the rest in SuppressedLogs. Without a logger, or with a nil one, nothing is written to stderr or anywhere else, and every line is counted there.
 
+<a name="WithoutEnvironment"></a>
+## func [WithoutEnvironment](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/server/gen_facade.go>)
+
+```go
+func WithoutEnvironment() Option
+```
+
+WithoutEnvironment isolates this server from EnvEngine and EnvDisable. Its groups still validate each explicit engine and socket option.
+
 <a name="WriteTimeout"></a>
 ## func [WriteTimeout](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/server/gen_facade.go>)
 
@@ -1849,6 +1887,70 @@ func WriteTimeout(d time.Duration) GroupOption
 ```
 
 WriteTimeout bounds one write to the peer, refreshed per write.
+
+<a name="Admission"></a>
+## type [Admission](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/server/gen_facade.go>)
+
+Admission bounds concurrent handshakes by peer address.
+
+```go
+type Admission = svcserver.Admission
+```
+
+Admission is an alias of `github.com/kitsunium/sdk/internal/service/net/server.Admission`, declared as:
+
+```go
+type Admission struct{}
+```
+
+<a name="Admission.Admit"></a>
+### func \(Admission\) [Admit](<https://github.com/kitsunium/sdk/blob/main/internal/service/net/server/admission.go>)
+
+```go
+func (*Admission) Admit(remote stdnet.Addr) (release func(), ok bool)
+```
+
+Admit counts a new connection from remote against its address's budget. It returns ok false, counted, when the budget is spent: the caller closes the connection before reading a byte. Otherwise release, idempotent, gives the slot back once the handshake completes or the connection ends.
+
+<a name="Admission.Refused"></a>
+### func \(Admission\) [Refused](<https://github.com/kitsunium/sdk/blob/main/internal/service/net/server/admission.go>)
+
+```go
+func (*Admission) Refused() int64
+```
+
+Refused counts the connections refused before their handshake.
+
+<a name="Admission.SetReserved"></a>
+### func \(Admission\) [SetReserved](<https://github.com/kitsunium/sdk/blob/main/internal/service/net/server/admission.go>)
+
+```go
+func (*Admission) SetReserved(addrs []string)
+```
+
+SetReserved replaces the reserved addresses. Each is a host or a host:port, resolved now; one that does not resolve is given no reserved budget, never an unkeyed one.
+
+<a name="AdmissionConfig"></a>
+## type [AdmissionConfig](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/server/gen_facade.go>)
+
+AdmissionConfig sets the ordinary and reserved peer budgets.
+
+```go
+type AdmissionConfig = svcserver.AdmissionConfig
+```
+
+AdmissionConfig is an alias of `github.com/kitsunium/sdk/internal/service/net/server.AdmissionConfig`, declared as:
+
+```go
+type AdmissionConfig struct {
+	// PerAddress caps the connections one IPv4 address, or one IPv6 /64, may
+	// hold before their handshake completes. Default 4.
+	PerAddress int
+	// Reserved is the budget of the addresses declared with SetReserved.
+	// Default 8.
+	Reserved   int
+}
+```
 
 <a name="CORSValue"></a>
 ## type [CORSValue](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/server/gen_facade.go>)
@@ -4095,6 +4197,15 @@ Server is an alias of `github.com/kitsunium/sdk/internal/service/net/server.Serv
 type Server struct{}
 ```
 
+<a name="Server.BoundAddresses"></a>
+### func \(Server\) [BoundAddresses](<https://github.com/kitsunium/sdk/blob/main/internal/service/net/server/server.go>)
+
+```go
+func (*Server) BoundAddresses(group string) []string
+```
+
+BoundAddresses returns a copy of the addresses bound for group while serving. It reports no addresses before startup completes or once draining begins.
+
 <a name="Server.Close"></a>
 ### func \(Server\) [Close](<https://github.com/kitsunium/sdk/blob/main/internal/service/net/server/lifecycle.go>)
 
@@ -4182,7 +4293,7 @@ func (*Server) Start(ctx context.Context) error
 
 Start binds every group's listeners and begins accepting.
 
-It returns once every listener is bound, so a caller that gets a nil error knows the ports are open — which is what makes a test able to dial immediately, and a supervisor able to report readiness honestly.
+It returns once every listener is bound, so a caller that gets a nil error knows the ports are open — which is what makes a test able to dial immediately, and a supervisor able to report readiness honestly. A context already cancelled prevents binding and allows a retry. After startup, use Shutdown to drain or Serve to follow cancellation.
 
 <a name="Server.State"></a>
 ### func \(Server\) [State](<https://github.com/kitsunium/sdk/blob/main/internal/service/net/server/server.go>)

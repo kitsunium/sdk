@@ -372,6 +372,12 @@ sequences:
             - return: nil, materialInvalid("certificate", err.Error())
           when: err != nil
       - return: leaf, nil
+  - of: (*Identity).String
+    steps:
+      - return: "\"<redacted>\""
+  - of: (*Identity).GoString
+    steps:
+      - return: "\"<redacted>\""
   - of: (*Identity).Roots
     participants:
       - id: caller

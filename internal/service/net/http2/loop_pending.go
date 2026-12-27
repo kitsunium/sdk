@@ -108,7 +108,7 @@ func (a *LoopHandler) OnDone(io corenet.LoopIO, job corenet.LoopJobValue) {
 }
 
 // answerSlot writes a worker's answer on its stream, closes the connection
-// when the adapter ends it (ends: a connection error, or a GOAWAY with no
+// when the adapter ends it (a connection error, or a GOAWAY with no
 // stream left open while the group serves; during the drain, the engine's
 // drain closes it), and frees the slot. On a connection the batch fed, the
 // answer joins the batch's output, which the batch's end writes (flush) and
@@ -134,7 +134,10 @@ func (a *LoopHandler) answerSlot(io corenet.LoopIO, st *laneState, e *connEntry,
 	st.out = st.lane.AppendCredits(&e.conn, st.out)
 	out := st.out[off:]
 	//: written from the lane's thread, the connection's order kept by the loop.
-	a.writeClose(io, slot.ref, out, a.ends(st, e))
+	if err := io.Write(slot.ref, out); err != nil {
+		e.flags |= entryEnded
+	}
+	a.closeIfDone(io, slot.ref, st)
 	st.out = st.out[:off]
 }
 

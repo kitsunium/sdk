@@ -130,8 +130,8 @@ func TestCloseSettled_judgesAfterTheBatchsAnswers(t *testing.T) {
 // TestLingers_aHandlersCloseLingersInTheLoopsDrain pins whose drain a
 // handler's close lingers in (#1609 review): the loop's. io_uring's accept
 // watchdog stops a ring accepting (ring.draining) with no drain begun, and
-// only a drain's closeSettled ends a linger: a handler's close lingering
-// there, its peer never ending, held its descriptor and its count in live
+// an ordinary close there must not linger. Before explicit graceful closes
+// gained a deadline (#1624), a silent peer held its descriptor and live count
 // for good. Lingering, the slot's spill is returned: what it reads is
 // dropped, never handed to the handler after its close.
 func TestLingers_aHandlersCloseLingersInTheLoopsDrain(t *testing.T) {
@@ -184,5 +184,41 @@ func TestLingers_aHandlersCloseLingersInTheLoopsDrain(t *testing.T) {
 	}
 	for _, c := range []tc{{name: "the ring's watchdog alone"}, {name: "the loop's drain", loopDrains: true}} {
 		t.Run(c.name, func(t *testing.T) { runCase(t, c) })
+	}
+}
+
+// TestGracefulClose_withoutDrain holds a silent peer past the handler's
+// deadline. Late reads cannot renew the bound or call the handler again.
+func TestGracefulClose_withoutDrain(t *testing.T) {
+	t.Parallel()
+	lp, r, d := newTestLoop(&scriptH{}, corenet.LoopValue{}, 0)
+	slot := accept(t, r)
+	ref := r.ref(slot)
+	if err := lp.SetDeadline(ref, tickEvery); err != nil {
+		t.Fatal(err)
+	}
+	if err := lp.Write(ref, []byte("last")); err != nil {
+		t.Fatal(err)
+	}
+	if err := lp.CloseGracefully(ref); err != nil {
+		t.Fatal(err)
+	}
+	lp.endBatch()
+	until := lp.tick + drainLingerTicks
+	if len(d.halfClosed) != 1 || d.sentAtHalf != 4 || r.wheel.armed(slot) != until {
+		t.Fatalf("half-close %v at %d bytes, bound %d, want %d", d.halfClosed, d.sentAtHalf, r.wheel.armed(slot), until)
+	}
+	lp.tick = until - 1
+	r.deliver(slot, []byte("late"))
+	r.wheel.advance(lp.tick, r.expire)
+	lp.endBatch()
+	if len(d.closed) != 0 || r.wheel.armed(slot) != until {
+		t.Fatal("late input changed the deadline or closed the slot early")
+	}
+	lp.tick = until
+	r.wheel.advance(lp.tick, r.expire)
+	lp.endBatch()
+	if len(d.closed) != 1 || d.closed[0] != slot || r.live != 0 || r.st.timeouts != 0 {
+		t.Fatalf("closed %v, live %d, timeouts %d", d.closed, r.live, r.st.timeouts)
 	}
 }

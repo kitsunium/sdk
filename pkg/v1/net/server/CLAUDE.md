@@ -40,7 +40,10 @@ in the dimension that motivated the domain, whatever else it gained.
 | `ShareAddress` | every socket of the group's addresses bound with `SO_REUSEPORT` and no probe, so another process that shares too joins them — a progressive restart (#1330, ADR 0196 §D4); `State` says `Shared`; refused on a Unix socket's address and, with `UnsupportedPlatform`, where the platform has no `SO_REUSEPORT` (Windows, Solaris, illumos) |
 | `ReadBufferSize`, `MaxPacketSize`, `BatchSize` | the per-connection scratch buffer; the datagram size cap and batch |
 | `Option`, `GroupOption` | what `New` takes, and what `Server.Group` / `Server.PacketGroup` take |
-| `WithDrainTimeout` | server option |
+| `WithoutEnvironment` | isolate one server from the engine and feature overrides without modifying the process |
+| `Server.BoundAddresses` | actual addresses of a named group while serving, in a caller-owned slice |
+| `NewAdmission`, `Admission`, `AdmissionConfig`, `PreHandshake` | per-address budgets shared explicitly with the peer transport |
+| `WithDrainTimeout` | drain budget for Serve, after the readiness grace |
 | `DrainSignal` | the shutdown signal a handler holding a connection open watches |
 | `ListenFailed` … `ConnLimitReached` | sentinels |
 | `Group.HandleLoop` | serves a plaintext group on the loop engine (ADR 0186, §D9 step 11): io_uring or epoll on Linux, the portable backend elsewhere; TLS, `Use` and every option given — its zero value included — that neither the engine nor the handler honours are refused at `Start` (ADR 0187 §D2). `TestHandleLoopServesInPublic` serves one with this package alone |

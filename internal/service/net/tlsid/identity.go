@@ -300,6 +300,18 @@ func (id *Identity) Leaf() (*x509.Certificate, error) {
 	return leaf, nil
 }
 
+// String redacts the local peer credentials for ordinary formatting.
+func (*Identity) String() string {
+	//: the receiver may contain the cached key pair and private file names.
+	return "<redacted>"
+}
+
+// GoString redacts the local peer credentials for Go syntax formatting.
+func (*Identity) GoString() string {
+	//: diagnostic formatting must not reveal credential state.
+	return "<redacted>"
+}
+
 // Roots returns the trusted roots: the union of every roots file read.
 func (id *Identity) Roots() *x509.CertPool { return id.roots.Load() }
 

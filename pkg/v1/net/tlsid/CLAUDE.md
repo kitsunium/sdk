@@ -3,9 +3,9 @@
 
 ## Purpose
 
-Public façade for TLS and mutual-TLS identities (ADR 0029). Aliases onto
-`internal/core/net` plus two thin delegating constructors — `New` for material
-already in memory, `Load` for material on disk. No logic lives here.
+Public façade for TLS and mutual-TLS identities (ADRs 0029 and 0174).
+The opaque HTTP identity and the reloadable peer credentials have separate
+lifetimes. Constructors delegate to the core and service packages.
 
 Shared by **both** faces of the network domain: `pkg/v1/net/client` uses an Identity
 for outbound mTLS, `pkg/v1/net/server` uses the same type for inbound. One identity
@@ -15,6 +15,8 @@ type means the validation and redaction rules cannot drift between them.
 
 | Symbol | Role |
 |---|---|
+| `PeerCredentials`, `NewPeerCredentials`, `LoadReloadable`, `FilesConfig` | private to a peer transport, passed by pointer, reloadable in place |
+| `Verify`, `PeerIdentity`, `PeerOf` | caller-owned identity constraints after chain verification, plus access to the peer of a completed handshake |
 | `Identity` | alias of `corenet.IdentityValue` — opaque, redacting |
 | `Params` | alias of `corenet.IdentityParams` — in-memory material |
 | `FileParams` | alias of `corenet.IdentityFileParams` — on-disk material; `Load` reads it through `internal/service/net/tlsid` |
@@ -49,7 +51,11 @@ or PEM bytes.
 ## Do NOT
 
 - Add validation here. It belongs in `internal/core/net`.
-- Expose the certificate chain, private key, or PEM bytes.
+- Add raw-material accessors to the opaque HTTP identity. Keep peer
+  credentials private to the transport. Their Certificate method returns a
+  certificate with its key. Never log the result or mutate shared roots.
+- Rely on PeerOf to validate identity. The peer transport must pass a Verify
+  callback enforcing its peer policy during the handshake.
 - Hand-edit `README.md` — regenerate it.
 - Log an `Identity` expecting redaction to be enough justification for logging
   it at all; it renders `"<redacted>"` under every verb, so it carries no

@@ -3841,7 +3841,7 @@ sequences:
         kind: internal
       - id: a.h1.OnOpen
         kind: value
-      - id: a.writeClose
+      - id: swallowErr
         kind: internal
     steps:
       - bind: "n"
@@ -3876,30 +3876,11 @@ sequences:
               do:
                 - set: e.kind
                   value: kindRefused
-                - eval: a.writeClose(io, ref, refusalPreface, true)
-                  to: a.writeClose
+                - eval: swallowErr(io.Write(ref, refusalPreface))
+                  to: swallowErr
+                - eval: swallowErr(io.Close(ref))
+                  to: swallowErr
                 - return: false, len(buf)
-  - of: (*LoopHandler).writeClose
-    participants:
-      - id: caller
-        kind: actor
-      - id: (*LoopHandler).writeClose
-        kind: self
-      - id: io.Write
-        kind: value
-      - id: swallowErr
-        kind: internal
-    steps:
-      - opt:
-          do:
-            - return: ""
-          init:
-            bind: err
-            eval: io.Write(ref, p)
-            to: io.Write
-          when: err == nil && !closing
-      - eval: swallowErr(io.Close(ref))
-        to: swallowErr
   - of: (*LoopHandler).OnTimeout
     participants:
       - id: caller
@@ -4386,7 +4367,9 @@ sequences:
         kind: internal
       - id: st.lane.AppendCredits
         kind: internal
-      - id: a.writeClose
+      - id: io.Write
+        kind: value
+      - id: a.closeIfDone
         kind: internal
     steps:
       - bind: c
@@ -4415,8 +4398,18 @@ sequences:
         value: st.lane.AppendCredits(&e.conn, st.out)
       - bind: out
         eval: st.out[off:]
-      - eval: a.writeClose(io, slot.ref, out, a.ends(st, e))
-        to: a.writeClose
+      - opt:
+          do:
+            - op: "|="
+              set: e.flags
+              value: entryEnded
+          init:
+            bind: err
+            eval: io.Write(slot.ref, out)
+            to: io.Write
+          when: err != nil
+      - eval: a.closeIfDone(io, slot.ref, st)
+        to: a.closeIfDone
       - set: st.out
         value: st.out[:off]
   - of: (*laneState).finishSlot
@@ -6143,10 +6136,22 @@ sequences:
           do:
             - eval: swallowErr(io.Close(ref))
               to: swallowErr
-          when: e.flags&entryEnded != 0 || a.ends(st, e)
-  - of: (*LoopHandler).ends
-    steps:
-      - return: st.lane.Closing(&e.conn) || (st.lane.Done(&e.conn) && !a.draining.Load())
+            - return: ""
+          when: e.flags&entryEnded != 0 || st.lane.Closing(&e.conn)
+      - opt:
+          do:
+            - opt:
+                do:
+                  - eval: swallowErr(closer.CloseGracefully(ref))
+                    to: swallowErr
+                  - return: ""
+                init:
+                  bind: closer, ok
+                  eval: io.(gracefulCloser)
+                when: ok
+            - eval: swallowErr(io.Close(ref))
+              to: swallowErr
+          when: st.lane.Done(&e.conn) && !a.draining.Load()
   - of: (*laneState).endBatch
     participants:
       - id: caller

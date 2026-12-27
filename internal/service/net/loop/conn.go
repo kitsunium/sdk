@@ -43,11 +43,13 @@ const (
 	fDrained
 )
 
-// How far a drain's close went (connCtl.linger, #1385).
+// Progress of a bounded half-close (connCtl.linger, #1385, #1624).
 const (
 	// lingerNone is a slot whose writing side is open.
 	lingerNone uint8 = iota
-	// lingerHalf is a slot whose writing side the drain shut: it reads until
+	// lingerPending asks for a half-close once the queued output has left.
+	lingerPending
+	// lingerHalf is a slot whose writing side is shut: it reads until
 	// its peer ends or drainLinger passed, then closes.
 	lingerHalf
 )
@@ -119,7 +121,8 @@ type connCtl struct {
 	flags uint8
 	// reason is why the connection closed; errno its errno when it is rErrno.
 	reason uint8
-	// linger is a drain's close half done (lingerHalf): the slot's output
+	// linger records a requested graceful close or the half-close of
+	// either a protocol or a drain (lingerHalf): the slot's output
 	// left, its writing side is shut, and it reads, and drops, what the peer
 	// still sends until the peer's end or drainLinger, so its output is never
 	// aborted by the reset a close with input unread sends (#1385).

@@ -702,9 +702,23 @@ func TestLoopHTTP2_drainLatePreface(t *testing.T) {
 // writing side first and reads on (lingers), so nothing is unread at the
 // close.
 func TestLoopHTTP2_drainLateReader(t *testing.T) {
+	checkLateReader(t, false)
+}
+
+// TestLoopHTTP2_closeLateReader exercises #1624 while the server keeps
+// accepting connections. A late PING must not reset the response tail.
+func TestLoopHTTP2_closeLateReader(t *testing.T) {
+	checkLateReader(t, true)
+}
+
+// checkLateReader sends a frame after either a drain or a clean response
+// requested GOAWAY. The client must see all bytes before a clean EOF.
+func checkLateReader(t *testing.T, closeByHandler bool) {
+	t.Helper()
 	const size = 256 << 10
 	big := corenet.HTTP1HandlerFunc(func(_ *corenet.HTTP1RequestValue, res *corenet.HTTP1ResponseValue) {
 		res.Body = bytes.Repeat([]byte("b"), size)
+		res.Close = closeByHandler
 	})
 	runCase := func(t *testing.T, b corenet.LoopBackend) {
 		srv, addr := startLoopServer(t, b, http2.HandleLoop(big, http1.Parser{}), Plaintext(), Loop(corenet.LoopValue{Backend: b, OutputCap: 2 * size}))
@@ -730,32 +744,52 @@ func TestLoopHTTP2_drainLateReader(t *testing.T) {
 		c.send(corehttp2.FrameSettings, 0, 0, []byte{0, 4, 0x7f, 0xff, 0xff, 0xff})
 		c.send(corehttp2.FrameWindowUpdate, 0, 0, binary.BigEndian.AppendUint32(nil, 1<<30))
 		c.get(1, "/big")
-		time.Sleep(200 * time.Millisecond)
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		shut := make(chan error, 1)
-		go func() { shut <- srv.Shutdown(ctx) }()
+		var shut chan error
+		if !closeByHandler {
+			time.Sleep(200 * time.Millisecond)
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			shut = make(chan error, 1)
+			go func() { shut <- srv.Shutdown(ctx) }()
+		}
 		//: the GOAWAY queued behind the answer and the close decided, the
 		//: client sends one more frame, then reads.
 		time.Sleep(200 * time.Millisecond)
 		c.write(frameBytes(corehttp2.FramePing, 0, 0, []byte("latelate")))
-		got, sawGoAway := 0, false
+		got, goAways, ended := 0, 0, false
 		for {
 			ev, err := c.next()
 			//: the end: clean, and after the whole answer and the GOAWAY.
 			if err != nil {
-				if err != io.EOF || got != size || !sawGoAway {
-					t.Fatalf("after %d of %d bytes, GOAWAY read %v: %v, want EOF after both", got, size, sawGoAway, err)
+				if err != io.EOF || got != size || goAways != 1 || !ended {
+					t.Fatalf("after %d of %d bytes, GOAWAY count %d, end %t: %v", got, size, goAways, ended, err)
 				}
 				break
 			}
 			//: the answer's bytes, and the drain's word.
 			switch ev.h.Type {
 			case corehttp2.FrameData:
+				if ev.h.StreamID != 1 || !bytes.Equal(ev.payload, bytes.Repeat([]byte("b"), len(ev.payload))) {
+					t.Fatal("unexpected response data")
+				}
 				got += len(ev.payload)
 			case corehttp2.FrameGoAway:
-				sawGoAway = true
+				if len(ev.payload) < 8 || binary.BigEndian.Uint32(ev.payload[4:8]) != 0 {
+					t.Fatal("expected GOAWAY(NO_ERROR)")
+				}
+				goAways++
+			case corehttp2.FrameRSTStream:
+				t.Fatal("response reset")
 			}
+			if ev.h.StreamID == 1 && ev.h.Flags&corehttp2.FlagEndStream != 0 {
+				ended = true
+			}
+		}
+		if closeByHandler {
+			if srv.State().Phase != corenet.PhaseServing {
+				t.Fatal("the server itself drained")
+			}
+			return
 		}
 		//: the drain itself.
 		if err := awaitHelper(t, shut, "Shutdown"); err != nil {

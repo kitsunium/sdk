@@ -331,7 +331,14 @@ Reference moved out of `CLAUDE.md` (ADR 0253), unchanged and under the same sect
 - **The accept loop exits on `net.ErrClosed` and continues on anything else.**
   Closing the listener is the only signal that reliably interrupts a blocking
   `Accept`; a transient accept error must not stop the server.
-- **The drain has teeth.** `waitIdle` polls the active count against the
+- **A stop during startup cancels the bind.** Start rolls back every
+  partial listener before releasing the binding signal. Shutdown bounds the
+  wait for a synchronous startup callback with its own deadline.
+- **The drain has teeth.** After the readiness grace, raw stream and packet
+  handlers see the server's drain signal. `waitReaders` first joins acceptors
+  and packet readers within the same budget. An accept can register a final
+  stream, and a packet handler can block even with no active streams.
+  `waitIdle` then polls the active count against the
   caller's budget. When the budget expires the engine severs the live sockets
   through the `live` registry and returns `DRAIN_TIMEOUT` **without** waiting on
   the WaitGroup. The first implementation did wait, which made the budget

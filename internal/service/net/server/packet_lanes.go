@@ -73,6 +73,7 @@ func (s *Server) startReader(bound *boundPacketConn, group *PacketGroup, handler
 		//: gathered.
 		return
 	}
+	s.trackReader(bound.done)
 	s.inFlight.Add(1)
 	go s.readLoop(bound, group, handler)
 }
@@ -92,6 +93,8 @@ func (s *Server) startPacketLanes(group *PacketGroup) {
 	try := s.laneAllowed()
 	//: each lane.
 	for _, bound := range group.lanes {
+		//: only track lanes that actually start, after every bind succeeded.
+		s.trackReader(bound.done)
 		//: io_uring, as the environment allows.
 		if try && s.startURingLane(bound, group) {
 			continue

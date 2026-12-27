@@ -397,11 +397,77 @@ func TestLoopHandler_oneGoAwayAConnectionThroughTheDrain(t *testing.T) {
 				t.Fatalf("%d jobs sent to the worker, want 1", len(jobs.jobs))
 			}
 			a.Worker().Work(0, jobs.jobs[0])
+			if !a.InFlight(0, ref) {
+				t.Fatal("the worker has not returned its answer yet")
+			}
 			a.OnDone(io, jobs.jobs[0])
+			// Check before the next batch can intervene. Only the engine may
+			// close the drained connection once the worker has answered (#1623).
+			if io.closed[ref] || a.InFlight(0, ref) {
+				t.Fatal("the completed answer must leave the close to the drain")
+			}
+			if !hasFrame(io.out[ref], corehttp2.FrameHeaders, 1) || !hasFrame(io.out[ref], corehttp2.FrameData, 1) {
+				t.Fatalf("missing worker answer in %v", frameTypes(io.out[ref]))
+			}
 			a.OnBatchEnd(io)
 			return io.out[ref]
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) { runCase(t, c) })
+	}
+}
+
+// pressureIO asks for a clean close only when pressure is raised. Record
+// the request separately from an immediate close after a refused write.
+type pressureIO struct {
+	*batchIO
+	pressure bool
+	graceful bool
+}
+
+func (p *pressureIO) Pressure(corenet.LoopConnRef) bool { return p.pressure }
+
+func (p *pressureIO) CloseGracefully(ref corenet.LoopConnRef) error {
+	p.graceful = true
+	return p.Close(ref)
+}
+
+// TestLoopHandler_pressureClose covers both ways to return an answer to a
+// live server. A late worker has no batch left to decide how to close.
+func TestLoopHandler_pressureClose(t *testing.T) {
+	for _, mode := range []string{"batch", "worker"} {
+		t.Run(mode, func(t *testing.T) {
+			worker := mode == "worker"
+			var h corenet.HTTP1Handler = corenet.HTTP1HandlerFunc(func(_ *corenet.HTTP1RequestValue, res *corenet.HTTP1ResponseValue) {
+				res.Body = []byte("ok")
+			})
+			if worker {
+				h = workerH{}
+			}
+			a := http2.HandleLoop(h, http1.Parser{})
+			a.OnStart(1)
+			jobs := &sentJobs{}
+			a.OnOutbound(corenet.LoopOutboundValue{Lanes: []corenet.LoopOutbound{jobs}, OutputCap: 1 << 20})
+			io := &pressureIO{batchIO: newBatchIO(), pressure: !worker}
+			ref := corenet.LoopConnRef{Slot: 1, Gen: 1}
+			a.OnOpen(io, ref)
+			req := h2Request()
+			if got := a.OnData(io, ref, req); got != len(req) {
+				t.Fatalf("consumed %d of %d", got, len(req))
+			}
+			a.OnBatchEnd(io)
+			if worker {
+				if len(jobs.jobs) != 1 || io.closed[ref] {
+					t.Fatal("expected one outstanding answer")
+				}
+				io.pressure = true
+				a.Worker().Work(0, jobs.jobs[0])
+				a.OnDone(io, jobs.jobs[0])
+			}
+			if !io.graceful || !hasFrame(io.out[ref], corehttp2.FrameData, 1) ||
+				!slices.Equal(goAwayCodes(io.out[ref]), []corehttp2.ErrCode{corehttp2.ErrCodeNoError}) {
+				t.Fatalf("graceful=%v, frames %v", io.graceful, frameTypes(io.out[ref]))
+			}
+		})
 	}
 }

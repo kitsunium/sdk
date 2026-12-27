@@ -57,8 +57,12 @@ ln := tls.NewListener(raw, id.ServerConfig())
 
 - [Variables](<#variables>)
 - [func Load\(p FileParams\) \(id Identity, err error\)](<#Load>)
+- [func LoadReloadable\(f FilesConfig\) \(\*PeerCredentials, error\)](<#LoadReloadable>)
 - [func New\(p Params\) \(id Identity, err error\)](<#New>)
+- [func NewPeerCredentials\(get func\(\) \(\*tls.Certificate, error\), roots \*x509.CertPool\) \(\*PeerCredentials, error\)](<#NewPeerCredentials>)
+- [func PeerOf\(cs tls.ConnectionState\) \(PeerIdentity, bool\)](<#PeerOf>)
 - [type FileParams](<#FileParams>)
+- [type FilesConfig](<#FilesConfig>)
 - [type Identity](<#Identity>)
   - [func \(Identity\) ClientConfig\(\) \*tls.Config](<#Identity.ClientConfig>)
   - [func \(Identity\) GoString\(\) string](<#Identity.GoString>)
@@ -66,6 +70,17 @@ ln := tls.NewListener(raw, id.ServerConfig())
   - [func \(Identity\) ServerConfig\(\) \*tls.Config](<#Identity.ServerConfig>)
   - [func \(Identity\) String\(\) string](<#Identity.String>)
 - [type Params](<#Params>)
+- [type PeerCredentials](<#PeerCredentials>)
+  - [func \(\*PeerCredentials\) Certificate\(\) \(\*tls.Certificate, error\)](<#PeerCredentials.Certificate>)
+  - [func \(\*PeerCredentials\) ClientConfig\(check Verify\) \*tls.Config](<#PeerCredentials.ClientConfig>)
+  - [func \(\*PeerCredentials\) GoString\(\) string](<#PeerCredentials.GoString>)
+  - [func \(\*PeerCredentials\) Leaf\(\) \(\*x509.Certificate, error\)](<#PeerCredentials.Leaf>)
+  - [func \(\*PeerCredentials\) ReloadFailures\(\) int64](<#PeerCredentials.ReloadFailures>)
+  - [func \(\*PeerCredentials\) Roots\(\) \*x509.CertPool](<#PeerCredentials.Roots>)
+  - [func \(\*PeerCredentials\) ServerConfig\(check Verify\) \*tls.Config](<#PeerCredentials.ServerConfig>)
+  - [func \(\*PeerCredentials\) String\(\) string](<#PeerCredentials.String>)
+- [type PeerIdentity](<#PeerIdentity>)
+- [type Verify](<#Verify>)
 
 ## Variables
 
@@ -100,6 +115,15 @@ func Load(p FileParams) (id Identity, err error)
 
 Load reads the named TLS material from disk and returns the opaque identity. A configured-but-unreadable file is an error, never a silently skipped one.
 
+<a name="LoadReloadable"></a>
+## func [LoadReloadable](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/tlsid/gen_facade.go>)
+
+```go
+func LoadReloadable(f FilesConfig) (*PeerCredentials, error)
+```
+
+LoadReloadable accepts renewals with the same public key and URI. It retains the previous credentials on failure and merges trusted roots.
+
 <a name="New"></a>
 ## func [New](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/tlsid/gen_facade.go>)
 
@@ -108,6 +132,24 @@ func New(p Params) (id Identity, err error)
 ```
 
 New validates TLS material held in memory and returns the opaque identity. It applies exactly the same rules as Load; only the source of the bytes differs.
+
+<a name="NewPeerCredentials"></a>
+## func [NewPeerCredentials](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/tlsid/gen_facade.go>)
+
+```go
+func NewPeerCredentials(get func() (*tls.Certificate, error), roots *x509.CertPool) (*PeerCredentials, error)
+```
+
+NewPeerCredentials obtains certificates from get on each handshake. The caller supplies explicit roots and keeps the pool immutable.
+
+<a name="PeerOf"></a>
+## func [PeerOf](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/tlsid/gen_facade.go>)
+
+```go
+func PeerOf(cs tls.ConnectionState) (PeerIdentity, bool)
+```
+
+PeerOf reads the peer of a completed handshake. It performs no validation itself. Only a verified chain can populate Chain.
 
 <a name="FileParams"></a>
 ## type [FileParams](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/tlsid/gen_facade.go>)
@@ -151,6 +193,30 @@ type FileParams struct {
 	NextProtos        []string `json:"next_protos"`
 	// RequireClientCert turns a server identity into mutual TLS.
 	RequireClientCert bool     `json:"require_client_cert"`
+}
+```
+
+<a name="FilesConfig"></a>
+## type [FilesConfig](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/tlsid/gen_facade.go>)
+
+FilesConfig names the certificate, private key and trusted roots to reload.
+
+```go
+type FilesConfig = svctlsid.FilesConfig
+```
+
+FilesConfig is an alias of `github.com/kitsunium/sdk/internal/service/net/tlsid.FilesConfig`, declared as:
+
+```go
+type FilesConfig struct {
+	// CertFile holds the certificate, its chain may follow it.
+	CertFile  string
+	// KeyFile holds its private key.
+	KeyFile   string
+	// RootsFile holds the roots, trusted as RootCAs AND ClientCAs.
+	RootsFile string
+	// Every bounds how often the files are looked at; 0 is one second.
+	Every     time.Duration
 }
 ```
 
@@ -253,6 +319,136 @@ type Params struct {
 	// present a certificate that chains to ClientCAPEM.
 	RequireClientCert bool
 }
+```
+
+<a name="PeerCredentials"></a>
+## type [PeerCredentials](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/tlsid/gen_facade.go>)
+
+PeerCredentials holds the local certificate source and explicit roots for mutual TLS between peers. Use a pointer and keep it private to the transport. Its Certificate method grants access to the private key. Supply a Verify callback to enforce the expected peer identity after chain and usage verification. ClientConfig does not match DNS names.
+
+```go
+type PeerCredentials = svctlsid.Identity
+```
+
+PeerCredentials is an alias of `github.com/kitsunium/sdk/internal/service/net/tlsid.Identity`, declared as:
+
+```go
+type PeerCredentials struct{}
+```
+
+<a name="PeerCredentials.Certificate"></a>
+### func \(PeerCredentials\) [Certificate](<https://github.com/kitsunium/sdk/blob/main/internal/service/net/tlsid/identity.go>)
+
+```go
+func (*PeerCredentials) Certificate() (*tls.Certificate, error)
+```
+
+Certificate returns the identity's current certificate.
+
+<a name="PeerCredentials.ClientConfig"></a>
+### func \(PeerCredentials\) [ClientConfig](<https://github.com/kitsunium/sdk/blob/main/internal/service/net/tlsid/identity.go>)
+
+```go
+func (*PeerCredentials) ClientConfig(check Verify) *tls.Config
+```
+
+ClientConfig dials only a server whose chain verifies against the roots with serverAuth, then passes check, on every handshake. The standard verification is replaced by this one, not skipped: it would look for a DNS name, and an identity may name a URI only.
+
+<a name="PeerCredentials.GoString"></a>
+### func \(PeerCredentials\) [GoString](<https://github.com/kitsunium/sdk/blob/main/internal/service/net/tlsid/identity.go>)
+
+```go
+func (*PeerCredentials) GoString() string
+```
+
+GoString redacts the local peer credentials for Go syntax formatting.
+
+<a name="PeerCredentials.Leaf"></a>
+### func \(PeerCredentials\) [Leaf](<https://github.com/kitsunium/sdk/blob/main/internal/service/net/tlsid/identity.go>)
+
+```go
+func (*PeerCredentials) Leaf() (*x509.Certificate, error)
+```
+
+Leaf returns the current certificate, parsed.
+
+<a name="PeerCredentials.ReloadFailures"></a>
+### func \(PeerCredentials\) [ReloadFailures](<https://github.com/kitsunium/sdk/blob/main/internal/service/net/tlsid/identity.go>)
+
+```go
+func (*PeerCredentials) ReloadFailures() int64
+```
+
+ReloadFailures counts the reloads refused so far.
+
+<a name="PeerCredentials.Roots"></a>
+### func \(PeerCredentials\) [Roots](<https://github.com/kitsunium/sdk/blob/main/internal/service/net/tlsid/identity.go>)
+
+```go
+func (*PeerCredentials) Roots() *x509.CertPool
+```
+
+Roots returns the trusted roots: the union of every roots file read.
+
+<a name="PeerCredentials.ServerConfig"></a>
+### func \(PeerCredentials\) [ServerConfig](<https://github.com/kitsunium/sdk/blob/main/internal/service/net/tlsid/identity.go>)
+
+```go
+func (*PeerCredentials) ServerConfig(check Verify) *tls.Config
+```
+
+ServerConfig accepts only a client whose chain verifies against the roots with clientAuth, then passes check, on every handshake.
+
+<a name="PeerCredentials.String"></a>
+### func \(PeerCredentials\) [String](<https://github.com/kitsunium/sdk/blob/main/internal/service/net/tlsid/identity.go>)
+
+```go
+func (*PeerCredentials) String() string
+```
+
+String redacts the local peer credentials for ordinary formatting.
+
+<a name="PeerIdentity"></a>
+## type [PeerIdentity](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/tlsid/gen_facade.go>)
+
+PeerIdentity describes a peer certificate and the verified chain when available.
+
+```go
+type PeerIdentity = svctlsid.PeerIdentityValue
+```
+
+PeerIdentity is an alias of `github.com/kitsunium/sdk/internal/service/net/tlsid.PeerIdentityValue`, declared as:
+
+```go
+type PeerIdentity struct {
+	// Leaf is the peer's verified certificate.
+	Leaf     *x509.Certificate
+	// Chain is the chain the standard verifier built, leaf first; empty
+	// when tls.ConnectionState.VerifiedChains is, as under the identity's
+	// own VerifyConnection, which verifies the chain itself (see PeerOf).
+	Chain    []*x509.Certificate
+	// SPKI is the SHA-256 of the leaf's SubjectPublicKeyInfo.
+	SPKI     [32]byte
+	// URIs are the leaf's URI SANs.
+	URIs     []*url.URL
+	// NotAfter is when the leaf expires: a connection is closed by then.
+	NotAfter time.Time
+}
+```
+
+<a name="Verify"></a>
+## type [Verify](<https://github.com/kitsunium/sdk/blob/main/pkg/v1/net/tlsid/gen_facade.go>)
+
+Verify checks the peer identity after chain and usage verification.
+
+```go
+type Verify = svctlsid.Verify
+```
+
+Verify is an alias of `github.com/kitsunium/sdk/internal/service/net/tlsid.Verify`, declared as:
+
+```go
+type Verify func(peer PeerIdentityValue) error
 ```
 
 Generated from [docs/api](<https://github.com/kitsunium/sdk/blob/main/docs/api>) by tools/genindex.

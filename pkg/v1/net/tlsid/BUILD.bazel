@@ -31,5 +31,6 @@ go_test(
     deps = [
         ":tlsid",
         "//internal/core/net",
+        "//internal/service/net/tlsid",
     ],
 )

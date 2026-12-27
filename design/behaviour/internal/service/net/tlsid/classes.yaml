@@ -21,6 +21,8 @@ files:
       - (*Identity).reloadRoots
       - (*Identity).Certificate
       - (*Identity).Leaf
+      - (*Identity).String
+      - (*Identity).GoString
       - (*Identity).Roots
       - (*Identity).ReloadFailures
       - (*Identity).verifyPeer
@@ -203,6 +205,12 @@ types:
       - name: Leaf
         recv: id *Identity
         results: "*x509.Certificate, error"
+      - name: String
+        recv: "*Identity"
+        results: string
+      - name: GoString
+        recv: "*Identity"
+        results: string
       - name: Roots
         recv: id *Identity
         results: "*x509.CertPool"

@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	// defaultDrainTimeout bounds Shutdown when the caller sets no budget.
+	// defaultDrainTimeout bounds the drain Serve runs after cancellation.
 	defaultDrainTimeout time.Duration = 15 * time.Second
 	// expectedGroups pre-sizes the group table. Servers declare a handful of
 	// groups, not hundreds; the hint avoids a rehash on the common shapes.
@@ -59,6 +59,18 @@ type Server struct {
 	loopEngines []loopEngine
 	// states mirrors listeners for reporting, including any degradation.
 	states []corenet.ListenerStateValue
+	// binding is closed after all readers start or startup rolls back.
+	// abortBind lets a concurrent stop interrupt that work under mu.
+	binding   <-chan struct{}
+	abortBind context.CancelFunc
+	// draining tells raw handlers to finish before the run context expires.
+	draining chan struct{}
+	// drainOnce permits repeated Shutdown calls on the same instance.
+	drainOnce sync.Once
+	// readers records each accept or packet loop until the last shutdown.
+	// An accept can still create a handler after its listener closes, and
+	// a packet callback runs on the reader itself, outside active.
+	readers []<-chan struct{}
 	// drainTimeout bounds Shutdown.
 	drainTimeout time.Duration
 	// drainGrace is how long Shutdown keeps serving, readiness false, before
@@ -121,7 +133,7 @@ type Server struct {
 	// start context so cancelling that context does not tear handlers down
 	// before the drain has had its budget.
 	runCtx context.Context
-	// lookup reads the operator's variables; os.LookupEnv unless a test says.
+	// lookup reads the operator's variables unless this instance opts out.
 	lookup lookupFunc
 	// operator is what they said, read once by New, before any probe.
 	operator operatorEnv
@@ -177,6 +189,7 @@ func newServer(lookup lookupFunc, opts ...Option) *Server {
 		packetByName: make(map[string]*PacketGroup, expectedGroups),
 		live:         make(map[uint64]stdnet.Conn, expectedLiveConns),
 		drainTimeout: defaultDrainTimeout,
+		draining:     make(chan struct{}),
 		connPool:     recycler.NewPool(newPooledConn),
 		clk:          clock.System,
 		lookup:       lookup,
@@ -347,6 +360,28 @@ func (s *Server) recordDeclError(err error) {
 	if s.declErr == nil {
 		s.declErr = err
 	}
+}
+
+// BoundAddresses returns a copy of the addresses bound for group while serving.
+// It reports no addresses before startup completes or once draining begins.
+func (s *Server) BoundAddresses(group string) []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	//: a partial startup or an old listener row is not a usable endpoint.
+	if corenet.Phase(s.phase.Load()) != corenet.PhaseServing {
+		//: callers may only publish addresses after a successful Start.
+		return nil
+	}
+	var addresses []string
+	//: a group can bind several endpoints, including ephemeral ports.
+	for _, row := range s.states {
+		//: never expose another group's listener.
+		if row.Group == group {
+			addresses = append(addresses, row.Address)
+		}
+	}
+	//: caller-owned, in listener declaration order.
+	return addresses
 }
 
 // State returns a snapshot of the server's lifecycle and listeners.
