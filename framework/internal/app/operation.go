@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"reflect"
 	"runtime/debug"
-	"slices"
 
 	"github.com/kitsunium/sdk/framework/model"
 	"github.com/kitsunium/sdk/pkg/v1/errs"
@@ -111,15 +110,40 @@ func (p *pipeline[Req, Resp]) run(ctx context.Context, a *App, n node, req Req, 
 	return p.around(ctx, a, n, req, kind)
 }
 
+// receive runs the operation on a request still to be read: the policies that
+// admit it — the limits — around read, the validate tags, then the handler
+// inside its deadline (ADR 0282). A request they refuse is never read, and
+// each policy runs once.
+func (p *pipeline[Req, Resp]) receive(ctx context.Context, a *App, n node, read func(context.Context) (Req, error)) (resp Resp, err error) {
+	err = layered(a, p.policies, (*policy).admits, func(ctx context.Context) error {
+		req, err := read(ctx)
+		if err != nil {
+			return err
+		}
+		if err := p.validate(req); err != nil {
+			return err
+		}
+		resp, err = p.within(ctx, a, n, req, nil, (*policy).bounds)
+		return err
+	})(ctx)
+	return resp, err
+}
+
 // around runs the policies around the steps of the operation's kind and the
 // handler: what a queued command's consumer runs, its input checked when it
 // was dispatched.
-func (p *pipeline[Req, Resp]) around(ctx context.Context, a *App, n node, req Req, kind steps[Req]) (resp Resp, err error) {
+func (p *pipeline[Req, Resp]) around(ctx context.Context, a *App, n node, req Req, kind steps[Req]) (Resp, error) {
+	return p.within(ctx, a, n, req, kind, nil)
+}
+
+// within runs the policies take accepts — every one for a nil take — around
+// the steps of the operation's kind and the handler.
+func (p *pipeline[Req, Resp]) within(ctx context.Context, a *App, n node, req Req, kind steps[Req], take func(*policy) bool) (resp Resp, err error) {
 	handle := func(ctx context.Context) (err error) {
 		resp, err = p.call(ctx, a, n, req)
 		return err
 	}
-	op := func(ctx context.Context) (err error) {
+	err = layered(a, p.policies, take, func(ctx context.Context) (err error) {
 		defer func() {
 			if r := recover(); r != nil {
 				err = panicked(ctx, a, n.base().id, "handler panicked", r)
@@ -129,12 +153,7 @@ func (p *pipeline[Req, Resp]) around(ctx context.Context, a *App, n node, req Re
 			return handle(ctx)
 		}
 		return kind(ctx, req, handle)
-	}
-	for _, pol := range slices.Backward(p.policies) {
-		next := op
-		op = func(ctx context.Context) error { return pol.run(ctx, a, next) }
-	}
-	err = op(ctx)
+	})(ctx)
 	return resp, err
 }
 

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"net/http"
 	"time"
 
 	iapp "github.com/kitsunium/sdk/framework/internal/app"
@@ -39,11 +41,41 @@ func MaxBody(bytes int64) EndpointOption {
 	return iapp.MaxBody(bytes)
 }
 
+// BodyTimeout bounds how long the endpoint waits for a whole request body to
+// arrive, on the app's clock: past d the request is answered 408 and its
+// connection closed. Without it, only an endpoint with a [Bulkhead] bounds the
+// whole body, at [DefaultBodyTimeout], because the call holds its place while
+// its body arrives; any other bounds each read of it, as the server does. A d
+// that is not positive is ignored.
+func BodyTimeout(d time.Duration) EndpointOption {
+	//: the implementation is framework/internal/app's; this facade only forwards.
+	return iapp.BodyTimeout(d)
+}
+
+// CheckHeaders gives the endpoint a check of a request's headers, made before
+// a byte of its body is read: an error refuses the request, answered as a
+// handler's is. It runs after the authentication, when the endpoint asks for
+// one, and after [RateLimit], [RateLimitPerClient] and [Bulkhead], so that they
+// bound what it costs; its context carries the caller ([UserID], [ClientIP]).
+// Given more than once, the checks run in the order they were given.
+//
+// check reads a copy of the headers. A call made in process has none and is
+// not checked: a rule that holds for every caller belongs to the operation.
+func CheckHeaders(check func(ctx context.Context, headers http.Header) error) EndpointOption {
+	//: the implementation is framework/internal/app's; this facade only forwards.
+	return iapp.CheckHeaders(check)
+}
+
 // RateLimit puts a token bucket in front of the handler: perSecond tokens a
 // second, up to burst at once. An empty bucket answers 429 at once — with
 // Retry-After, the seconds the bucket needs to earn its next token —, or,
 // given [MaxWait], once the token due within it did not come. It is the
 // SDK's resilience rate limiter.
+//
+// On a route, it refuses before the request's body is read; a request whose body
+// is refused afterwards has taken its token. A command or a query exposed on a
+// route has the limits of its exposure, refused so, and its own, which run once
+// its input is read, as they do in process.
 //
 // The values are the defaults of the operation's settings
 // <service>-<kind>-<operation>-rate, -burst and -rate-wait, which config/<env>.* and
@@ -61,6 +93,9 @@ func RateLimit(perSecond float64, burst int, opts ...RateLimitOption) OperationO
 // that leaves first is no timeout: its request is recorded as 499, logged as
 // information, and nothing it could read is written. It is the SDK's
 // resilience timeout, on the app's clock.
+//
+// On a route, d starts once the request is read and checked, whatever the order
+// the policies are given in: what bounds the body's arrival is [BodyTimeout].
 //
 // Given to a port's [Port].Guard, it is a deadline on each attempt of the port's
 // call, the innermost of its policies: an attempt that outruns it fails with
@@ -81,6 +116,9 @@ func Timeout(d time.Duration) TimeoutOption {
 // Bulkhead caps how many requests the handler serves at once; the overflow
 // answers 503 — at once, or, given [BulkheadQueue] and [MaxWait], once the
 // queue is full or the wait ran out. It is the SDK's resilience bulkhead.
+//
+// On a route, it refuses before the request's body is read, and the place is held
+// while the body arrives, [BodyTimeout] at most, then while the handler runs.
 //
 // The values are the defaults of the operation's settings
 // <service>-<kind>-<operation>-bulkhead, -bulkhead-queue and -bulkhead-wait, which

@@ -17,6 +17,10 @@ import (
 // endpoint says otherwise with [MaxBody].
 const DefaultMaxBody int64 = 1 << 20
 
+// DefaultBodyTimeout is how long an endpoint with a [Bulkhead] waits for a whole
+// request body, unless the endpoint says otherwise with [BodyTimeout].
+const DefaultBodyTimeout time.Duration = time.Minute
+
 var (
 	// The types a request field binds from text by what they mean rather than
 	// by their kind: an instant, a duration.

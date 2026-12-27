@@ -89,6 +89,7 @@ func expose[Req, Resp any](s *Service, decl pos, op authModeSource[Req, Resp], r
 	e.method, e.path = method, path
 	s.add(e, true)
 	declarePolicies(s, &e.nodeBase, e.opts.policies)
+	e.checkHeaderChecks(s, route)
 	if !problem.empty() {
 		s.problemSaid(decl, e.id, problem)
 		return

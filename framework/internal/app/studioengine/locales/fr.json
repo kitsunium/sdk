@@ -93,6 +93,7 @@
   "decode.unbound-wildcard": "le joker de route {{{name}}} n’est lié à aucun champ : ajoutez un champ marqué `path:\"{name}\"`",
   "decode.unexported": "le champ {field} est marqué {in}:\"{name}\" mais n’est pas exporté, il ne peut donc jamais être rempli",
   "decode.unknown-wildcard": "le champ {field} est lié au joker de chemin {{{name}}}, que la route n’a pas",
+  "endpoint.headers-nil": "l’endpoint « {route} » a une vérification d’en-têtes nulle",
   "endpoint.nil": "l’endpoint « {route} » n’a pas de fonction",
   "endpoint.problem": "endpoint « {route} » : {problem}",
   "endpoint.validate": "endpoint « {route} » : les balises validate de {type} ne sont pas valides : {detail}",

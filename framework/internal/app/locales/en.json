@@ -93,6 +93,7 @@
   "decode.unbound-wildcard": "the route wildcard {{{name}}} is not bound to any field: add a field tagged `path:\"{name}\"`",
   "decode.unexported": "field {field} is tagged {in}:\"{name}\" but is not exported, so it can never be set",
   "decode.unknown-wildcard": "field {field} is bound to the path wildcard {{{name}}}, which the route does not have",
+  "endpoint.headers-nil": "endpoint \"{route}\" has a nil headers check",
   "endpoint.nil": "endpoint \"{route}\" has a nil handler",
   "endpoint.problem": "endpoint \"{route}\": {problem}",
   "endpoint.validate": "endpoint \"{route}\": the validate tags of {type} are not valid: {detail}",

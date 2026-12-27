@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -104,6 +105,29 @@ func (p *policy) runnerFor(a *App) resilience.Runner {
 	}
 }
 
+// admits reports whether the policy may refuse a request before its body is
+// read: every one but the deadline ([Timeout]), which is the handler's.
+func (p *policy) admits() bool { return !p.bounds() }
+
+// bounds reports whether the policy is the handler's deadline ([Timeout]).
+func (p *policy) bounds() bool {
+	_, deadline := p.guard.(*timeoutGuard)
+	return deadline
+}
+
+// layered is op behind those of policies that take accepts, every one for a
+// nil take, the first of them outermost.
+func layered(a *App, policies []*policy, take func(*policy) bool, op func(context.Context) error) func(context.Context) error {
+	for _, pol := range slices.Backward(policies) {
+		if take != nil && !take(pol) {
+			continue
+		}
+		next := op
+		op = func(ctx context.Context) error { return pol.run(ctx, a, next) }
+	}
+	return op
+}
+
 // startOf is what a policy's runner is built from in app a: the settings
 // its start resolved, and its clock — none and the system's outside an app.
 func startOf(a *App) (*map[string]any, clock.Timed) {
@@ -126,9 +150,16 @@ func declarePolicies(svc *Service, n *nodeBase, policies []*policy) {
 
 // mechanicsOf are the policies' steps, as the graph draws them.
 func mechanicsOf(policies []*policy) []model.Mechanic {
-	out := make([]model.Mechanic, len(policies))
-	for i, p := range policies {
-		out[i] = p.guard.mechanic()
+	return mechanicsThat(policies, func(*policy) bool { return true })
+}
+
+// mechanicsThat are the steps of those of policies that take accepts.
+func mechanicsThat(policies []*policy, take func(*policy) bool) []model.Mechanic {
+	out := make([]model.Mechanic, 0, len(policies))
+	for _, p := range policies {
+		if take(p) {
+			out = append(out, p.guard.mechanic())
+		}
 	}
 	return out
 }
@@ -162,7 +193,8 @@ func (f bulkheadOption) bulkheadConfigure(o *bulkheadGuard) { f(o) }
 // refused at once: given to [RateLimit], for a token due within d — the
 // calls after it queue behind it —; given to [Bulkhead], for a slot to free,
 // in the queue [BulkheadQueue] sizes. A call still refused answers 429 or
-// 503 as before; a caller that leaves while it waits leaves the queue. Its
+// 503 as before; a caller that leaves while it waits leaves the queue — at the
+// end of its wait, on a route, when its request has a body still to be read. Its
 // default is no wait, and a negative one stops the start. It is the default
 // of the operation's setting <service>-<kind>-<operation>-rate-wait or
 // -bulkhead-wait, which config/<env>.* and <PRODUCT>_<NAME> override.

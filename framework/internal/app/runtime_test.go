@@ -302,7 +302,7 @@ func TestGraphDescribesTheProduct(t *testing.T) {
 	for _, m := range ep.Pipeline {
 		kinds = append(kinds, m.Kind)
 	}
-	if !slices.Equal(kinds, []string{"decode", "validate", "ratelimit"}) {
+	if !slices.Equal(kinds, []string{"ratelimit", "decode", "validate"}) {
 		t.Errorf("pipeline %v", kinds)
 	}
 	if ep := g.Node("members/endpoint/MemberPrice").Endpoint; ep == nil || ep.Expose != model.ExposePrivate || ep.Method != "" || ep.Path != "" {
