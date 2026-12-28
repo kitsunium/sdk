@@ -249,7 +249,13 @@ func (s *Service) judgeAnswer(answer *endpointAnswer, subject string, now time.T
 			errs.String("expired_at", answer.ExpiresAt.UTC().Format(time.RFC3339)))}, nil
 	//: In force, for a machine that holds the key.
 	case answerActive:
-		term := coreent.TermOf(answer.ExpiresAt, answer.GraceEndsAt)
+		graceEnds, graceErr := readGraceEnd(answer.GraceEndsAt)
+		//: Signed, and not a date.
+		if graceErr != nil {
+			//: The roster decides.
+			return nil, graceErr
+		}
+		term := coreent.TermOf(answer.ExpiresAt, graceEnds)
 		deadline := coreent.GrantDeadline(now, answer.ValidUntil, term.EndsAt())
 		//: A grant that is over at its birth would read as entitled.
 		if !now.Before(deadline) {
