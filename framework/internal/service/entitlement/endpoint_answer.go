@@ -18,7 +18,53 @@ const (
 	// answerDevice is the kind of an answer about a machine. Another kind is about
 	// something else that bears the same identifier.
 	answerDevice string = "device"
+	// maxReportIDBytes bounds the identifier an answer may give a license.
+	maxReportIDBytes int = 128
 )
+
+// reportID is the identifier an answer gives a license, or "" for none.
+type reportID string
+
+// UnmarshalJSON reads the identifier, and reads as none a value that is not a text,
+// and a text isReportID refuses. It never fails: the identifier authorises nothing, so it
+// cannot be what has an answer refused.
+func (r *reportID) UnmarshalJSON(data []byte) error {
+	var text string
+	//: Not a text, or not one to hand a caller.
+	if decodeErr := json.Unmarshal(data, &text); decodeErr != nil || !isReportID(text) {
+		text = ""
+	}
+	*r = reportID(text)
+	//: The rest of the answer stands.
+	return nil
+}
+
+// isReportID reports whether text is 1 to maxReportIDBytes ASCII letters, digits,
+// '.', '_' and '-', the first a letter or a digit. A product writes it into
+// documents and may name a file or a link after it, so it is held to what is inert
+// in each.
+func isReportID(text string) bool {
+	//: empty, or too long.
+	if text == "" || len(text) > maxReportIDBytes {
+		//: none.
+		return false
+	}
+	//: byte by byte: every accepted one is ASCII.
+	for i := range len(text) {
+		c := text[i]
+		//: a letter or a digit, anywhere.
+		if ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9') {
+			continue
+		}
+		//: a separator, after the first.
+		if i == 0 || (c != '.' && c != '_' && c != '-') {
+			//: none.
+			return false
+		}
+	}
+	//: as signed.
+	return true
+}
 
 // endpointEnvelope is an answer as it travels: the signed bytes and the signature.
 type endpointEnvelope struct {
@@ -54,6 +100,8 @@ type endpointAnswer struct {
 	IssuedAt time.Time `json:"issuedAt"`
 	// ValidUntil is until when it may be used without asking again.
 	ValidUntil time.Time `json:"validUntil"`
+	// ReportID is what the documents written under the license may carry, or empty.
+	ReportID reportID `json:"reportId,omitempty"`
 }
 
 // answerSubject is who an answer is about.

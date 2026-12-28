@@ -19658,8 +19658,8 @@
       "kind": "type",
       "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
       "name": "GrantValue",
-      "spelled": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool; CI CIAccountValue; PreviousKey bool; Endpoint bool; State TermState; ExpiresAt time.Time; GraceEndsAt time.Time; Rights RightsValue; Seats int}",
-      "canonical": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool; CI github.com/kitsunium/sdk/framework/internal/core/entitlement.CIAccountValue; PreviousKey bool; Endpoint bool; State github.com/kitsunium/sdk/framework/internal/core/entitlement.TermState; ExpiresAt time.Time; GraceEndsAt time.Time; Rights github.com/kitsunium/sdk/framework/internal/core/entitlement.RightsValue; Seats int}",
+      "spelled": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool; CI CIAccountValue; PreviousKey bool; Endpoint bool; State TermState; ExpiresAt time.Time; GraceEndsAt time.Time; Rights RightsValue; Seats int; ReportID string}",
+      "canonical": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool; CI github.com/kitsunium/sdk/framework/internal/core/entitlement.CIAccountValue; PreviousKey bool; Endpoint bool; State github.com/kitsunium/sdk/framework/internal/core/entitlement.TermState; ExpiresAt time.Time; GraceEndsAt time.Time; Rights github.com/kitsunium/sdk/framework/internal/core/entitlement.RightsValue; Seats int; ReportID string}",
       "fields": [
         {
           "name": "Subject",
@@ -19720,6 +19720,11 @@
           "name": "Seats",
           "type": "int",
           "doc": "Seats is how many seats the vendor signed for this license, and zero when no number\nis known: none was signed, or one that is no positive whole number. Nothing here\ncounts seats or refuses one, and zero is not a promise that there is no limit.\n"
+        },
+        {
+          "name": "ReportID",
+          "type": "string",
+          "doc": "ReportID is the opaque identifier the access point gave this license for the\ndocuments a product writes. It is not derived from the subject. It is \"\" when there\nis none: the roster decided, no access point is set, the seat is a CI one, or the\nanswer gave none that can be read, which is a text of 1 to 128 ASCII letters, digits,\n'.', '_' and '-' beginning with a letter or a digit.\n\nIt changes nothing about the grant's authority or deadline.\n"
         }
       ],
       "doc": "GrantValue records a verification that succeeded, and how long that\nverification may be remembered.\n\nThe timestamp alone is not enough to age against, which is the defect this\ntype carried until NotAfter existed. A grant used to expire at\nVerifiedAt+RosterLifetime and nothing else, so a daemon that happened to\nverify late in a roster's window kept serving for a further 24 hours after\nthat window closed — up to 47 hours after the vendor last signed anything,\nin a scheme whose single dial is a 24-hour bound. It outlived the subject's\nOWN term too: a licence expiring at noon left a daemon that verified at\n11:59 serving until the following day.\n",
