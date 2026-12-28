@@ -62,6 +62,12 @@ type endpointOptions struct {
 	callOptions
 	name    string
 	maxBody int64
+	// bodyTimeout bounds the arrival of a whole body (BodyTimeout), and
+	// headers are the checks made before it is read (CheckHeaders).
+	// badBodyTimeout is set once a BodyTimeout that is not positive was given.
+	bodyTimeout    time.Duration
+	badBodyTimeout bool
+	headers        []headerCheck
 	// access is how an exposure says it is open on purpose — Anyone,
 	// AnyUser: model.AccessAnyone, model.AccessAnyUser —; clash is set once
 	// both were given (expose.go).
@@ -122,11 +128,48 @@ func MaxBody(bytes int64) EndpointConfigurer {
 	return endpointOption(func(o *endpointOptions) { o.maxBody = bytes })
 }
 
+// BodyTimeout bounds how long the endpoint waits for a whole request body to
+// arrive, on the app's clock: past d the request is answered 408, its handler
+// does not run and, over HTTP/1, its connection closes. Without it, only an
+// endpoint with a [Bulkhead] bounds the whole body, at [DefaultBodyTimeout],
+// because the call holds its place while its body arrives; any other bounds each
+// read of it, as the server does. A d that is not positive stops the start, and
+// so does a bound given to [Service.Implement], which has no request.
+func BodyTimeout(d time.Duration) EndpointConfigurer {
+	return endpointOption(func(o *endpointOptions) {
+		o.badBodyTimeout = o.badBodyTimeout || d <= 0
+		o.bodyTimeout = d
+	})
+}
+
+// CheckHeaders gives the endpoint a check of a request's headers, made before
+// a byte of its body is read: an error refuses the request, answered as a
+// handler's is. It runs after the authentication, when the endpoint asks for
+// one, and after [RateLimit], [RateLimitPerClient] and [Bulkhead], so that they
+// bound what it costs; its context carries the caller ([UserID], [ClientIP]).
+// Given more than once, the checks run in the order they were given.
+//
+// check reads a copy of the headers, and refuses by its error alone: [Redirect]
+// refuses nothing there. [Timeout] does not end it, nor does the departure of a
+// caller whose request has a body, seen once that body is read: a check that
+// calls a service gives that call a deadline of its own. Without a body, the
+// check's context ends when the caller leaves. A call made in process has no
+// headers and is not checked: a rule that holds for every caller belongs to the
+// operation, and a check given to [Service.Implement] stops the start.
+func CheckHeaders(check func(ctx context.Context, headers http.Header) error) EndpointConfigurer {
+	return endpointOption(func(o *endpointOptions) { o.headers = append(o.headers, check) })
+}
+
 // RateLimit puts a token bucket in front of the handler: perSecond tokens a
 // second, up to burst at once. An empty bucket answers 429 at once — with
 // Retry-After, the seconds the bucket needs to earn its next token —, or,
 // given [MaxWait], once the token due within it did not come. It is the
 // SDK's resilience rate limiter.
+//
+// On a route, it refuses before the request's body is read; a request whose body
+// is refused afterwards has taken its token. A command or a query exposed on a
+// route has the limits of its exposure, refused so, and its own, which run once
+// its input is read, as they do in process.
 //
 // The values are the defaults of the operation's settings
 // <service>-<kind>-<operation>-rate, -burst and -rate-wait, which config/<env>.* and
@@ -144,6 +187,9 @@ func RateLimit(perSecond float64, burst int, opts ...RateLimitConfigurer) Operat
 // information, and nothing it could read is written. It is the SDK's
 // resilience timeout, on the app's clock.
 //
+// On a route, d starts once the request is read and checked, whatever the order
+// the policies are given in: what bounds the body's arrival is [BodyTimeout].
+//
 // Given to a port's [PortService.Guard], it is a deadline on each attempt of the port's
 // call, the innermost of its policies: an attempt that outruns it fails with
 // the SDK's TimeoutExceeded, which the port's breaker counts and its retry
@@ -160,6 +206,12 @@ func Timeout(d time.Duration) TimeoutConfigurer { return timeoutOption(d) }
 // Bulkhead caps how many requests the handler serves at once; the overflow
 // answers 503 — at once, or, given [BulkheadQueue] and [MaxWait], once the
 // queue is full or the wait ran out. It is the SDK's resilience bulkhead.
+//
+// On a route, it refuses before the request's body is read, and the place is held
+// while [CheckHeaders] runs, while the body arrives, [BodyTimeout] at most, then
+// while the handler runs. As many slow callers as there are places hold them all
+// for that long: [RateLimitPerClient], given before it, bounds how often one
+// client takes a place.
 //
 // The values are the defaults of the operation's settings
 // <service>-<kind>-<operation>-bulkhead, -bulkhead-queue and -bulkhead-wait, which
@@ -206,10 +258,13 @@ func parseRoute(route string) (method, path string, wildcards []string, problem 
 // Endpoint declares an HTTP endpoint on route — "METHOD /path/{param}" — run
 // by handler. The request is decoded from the path, the query, the headers
 // (fields tagged `path:"…"`, `query:"…"`, `header:"…"`) and the JSON body
-// (every other field), then checked against its `validate` tags, then handed
-// to the policies ([RateLimit], [Timeout], [Bulkhead]) and the handler. The
-// response is JSON; when it is [EmptyValue], it is 204 No Content, or the
-// redirect the handler asked for ([Redirect]).
+// (every other field), then checked against its `validate` tags. The response
+// is JSON; when it is [EmptyValue], it is 204 No Content, or the redirect the
+// handler asked for ([Redirect]).
+//
+// [RateLimit], [RateLimitPerClient] and [Bulkhead], in the order they are given,
+// then [CheckHeaders], refuse a request before its body is read; [Timeout]
+// bounds the handler alone.
 //
 // An endpoint is for what HTTP itself is about — a webhook a third party
 // calls. A business operation is a command or a query, exposed on its route
@@ -237,6 +292,7 @@ func (s *Service) Endpoint[Req, Resp any](route string, handler func(context.Con
 	e.method, e.path = method, path
 	s.add(e, e.opts.name != "" || short != "")
 	declarePolicies(s, &e.nodeBase, e.opts.policies)
+	e.checkReading(s, route)
 	if !problem.empty() {
 		s.problemSaid(decl, e.id, problem)
 		return e
@@ -294,6 +350,7 @@ func (s *Service) Implement[Req, Resp any](port *PortService[Req, Resp], handler
 	e.name = firstNonEmpty(e.opts.name, short, portName)
 	s.add(e, e.opts.name != "" || short != "")
 	declarePolicies(s, &e.nodeBase, e.opts.policies)
+	e.checkNoReading(s)
 	if port == nil {
 		s.problem(decl, e.id, "implement.nil", "service", s.name)
 	}
@@ -445,23 +502,35 @@ func (e *EndpointService[Req, Resp]) requestSpan(a *App, w http.ResponseWriter, 
 	return ctx, sp
 }
 
-// handle authenticates the request, decodes it and runs it. Auth first, as
-// the pipeline says: the credentials decide whether the body is read at
-// all.
+// handle authenticates the request, then runs it: what may refuse it without
+// its body — the credentials, the limits, the headers' checks — decides
+// whether the body is read at all (ADR 0282). A body still unread at the end,
+// the answer's delay is bounded.
 func (e *EndpointService[Req, Resp]) handle(ctx context.Context, a *App, w http.ResponseWriter, r *http.Request, sp *span) (context.Context, outcome[Resp]) {
-	var req Req
+	body := routeBodyOf(r)
+	defer func() {
+		if body != nil && !body.begun {
+			body.boundRest(w, r)
+		}
+	}()
 	ctx, err := e.authenticate(ctx, a, r)
 	if err != nil {
 		return ctx, outcome[Resp]{err: err}
 	}
 	sp.user(ctx)
-	if err := e.dec.decode(w, r.WithContext(ctx), e.maxBody(), &req); err != nil {
-		return ctx, outcome[Resp]{err: err}
-	}
-	if sp.detailed() {
-		sp.request(req)
-	}
-	resp, err := e.pipe.invoke(ctx, a, e, req, nil)
+	resp, err := e.pipe.receive(ctx, a, e, func(ctx context.Context) (Req, error) {
+		var req Req
+		if err := e.checkHeaders(ctx, a, r); err != nil {
+			return req, err
+		}
+		if err := e.read(ctx, a, w, r, body, &req); err != nil {
+			return req, err
+		}
+		if sp.detailed() {
+			sp.request(req)
+		}
+		return req, nil
+	})
 	return ctx, outcome[Resp]{resp: resp, err: err}
 }
 
@@ -630,22 +699,46 @@ func (e *EndpointService[Req, Resp]) describe(a *App, out *model.Node) []model.E
 }
 
 // drawn is the endpoint's pipeline, in the order a request runs it: the
-// user, the body, the validate tags, the policies.
+// user, the limits, the headers' checks, the body, the validate tags, the
+// handler's deadline.
 func (e *EndpointService[Req, Resp]) drawn(a *App) []model.Mechanic {
 	var out []model.Mechanic
 	if e.authMode() != "" {
 		out = append(out, authMechanic(a, e.authMode()))
 	}
+	if e.routeless {
+		return append(out, e.drawnInProcess()...)
+	}
+	out = append(out, mechanicsThat(e.opts.policies, (*policy).admits)...)
+	if len(e.opts.headers) > 0 {
+		out = append(out, model.Mechanic{Kind: "headers", Label: "headers checked", Package: "net/http"})
+	}
 	if e.dec != nil && e.dec.hasBody {
-		out = append(out, model.Mechanic{
-			Kind: "decode", Label: "json ≤ " + humanBytes(e.maxBody()), Package: "encoding/json/v2",
-			Config: map[string]string{"maxBytes": strconv.FormatInt(e.maxBody(), 10), "unknownMembers": "rejected"},
-		})
+		out = append(out, e.decodeMechanic())
 	}
 	if e.pipe.check != nil {
 		out = append(out, validateMechanic())
 	}
-	return append(out, mechanicsOf(e.opts.policies)...)
+	return append(out, mechanicsThat(e.opts.policies, (*policy).bounds)...)
+}
+
+// drawnInProcess is the pipeline of an implementation, which has no request:
+// its validate tags, then its policies, as its port runs them.
+func (e *EndpointService[Req, Resp]) drawnInProcess() []model.Mechanic {
+	policies := mechanicsOf(e.opts.policies)
+	if e.pipe.check == nil {
+		return policies
+	}
+	return append([]model.Mechanic{validateMechanic()}, policies...)
+}
+
+// decodeMechanic is the step that reads the body, with its bounds.
+func (e *EndpointService[Req, Resp]) decodeMechanic() model.Mechanic {
+	config := map[string]string{"maxBytes": strconv.FormatInt(e.maxBody(), 10), "unknownMembers": "rejected"}
+	if d := e.bodyTimeout(); d > 0 {
+		config["timeout"] = d.String()
+	}
+	return model.Mechanic{Kind: "decode", Label: "json ≤ " + humanBytes(e.maxBody()), Package: "encoding/json/v2", Config: config}
 }
 
 // humanBytes spells n bytes in the largest unit that divides it.

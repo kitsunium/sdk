@@ -65,6 +65,12 @@ constants:
         type: string
         value: "\"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-\""
     name: hostLabelBytes
+  - doc: noRights is the list that names nothing, as NewRightsValue writes it.
+    items:
+      - name: noRights
+        type: string
+        value: "\"[]\""
+    name: noRights
   - doc: |-
       RosterLifetime bounds how long a verified grant survives without a fresh
       fetch. It is the single dial of the whole scheme: it caps both how long a
@@ -92,6 +98,19 @@ constants:
         type: string
         value: "\"subject_lookup\""
     name: subjectLookupStage
+  - grouped: true
+    items:
+      - doc: "TermActive is a term with nothing to announce: its end is not near, or it has none."
+        name: TermActive
+        type: TermState
+        value: iota
+      - doc: TermExpiringSoon is a term whose end is within the notice the product chose.
+        name: TermExpiringSoon
+      - doc: |-
+          TermInGrace is a term that is over and still serves, until the end of the grace the
+          vendor signed.
+        name: TermInGrace
+    name: TermActive
 files:
   - decls:
       - CIProviderGitHub
@@ -123,10 +142,18 @@ files:
       - GrantDeadline
       - (*GrantValue).Deadline
       - (*GrantValue).Expired
+      - (*GrantValue).HasRight
     name: grant.go
   - decls:
       - OriginValue
     name: origin.go
+  - decls:
+      - noRights
+      - RightsValue
+      - NewRightsValue
+      - RightsValue.Has
+      - RightsValue.Names
+    name: rights.go
   - decls:
       - RosterLifetime
       - ciEntitlementStage
@@ -142,6 +169,15 @@ files:
   - decls:
       - StatusValue
     name: status.go
+  - decls:
+      - TermActive
+      - TermState
+      - TermValue
+      - TermOf
+      - TermValue.EndsAt
+      - TermValue.Over
+      - TermValue.State
+    name: term.go
 functions:
   - name: GitLabHost
     params: issuer string
@@ -175,8 +211,16 @@ functions:
   - name: GrantDeadline
     params: verifiedAt time.Time, bounds ...time.Time
     results: time.Time
+  - name: NewRightsValue
+    params: names ...string
+    results: RightsValue
+  - name: TermOf
+    params: expiresAt, graceEndsAt time.Time
+    results: TermValue
 imports:
   errs: github.com/kitsunium/sdk/internal/kernel/errs
+  json: encoding/json
+  slices: slices
   strings: strings
   time: time
 package:
@@ -286,8 +330,9 @@ types:
       - doc: |-
           NotAfter is the instant this grant stops authorising anything: the
           EARLIEST of the verification's own lifetime and every document the
-          verification rested on — the roster's expiry, the subject's term, and
-          for a CI seat the expiry of the CI token that proved the run.
+          verification rested on — the roster's expiry, the subject's term with the
+          grace signed after it, and for a CI seat the expiry of the CI token that
+          proved the run.
           Each bounds something different, so the tightest is the only correct
           answer — a grant may not outlive the document that authorised it.
 
@@ -340,6 +385,38 @@ types:
           answer's own end.
         name: Endpoint
         type: bool
+      - doc: |-
+          State is where the licence's term stood at VerifiedAt: active, close to its end as
+          the product's notice counts it, or over and in its grace.
+
+          It changes nothing about the grant's authority. A grant can outlive the state it was
+          given with, so a process that runs for long verifies again, or reads the two dates
+          below.
+        name: State
+        type: TermState
+      - doc: |-
+          ExpiresAt is the end of the licence's own term, and not of this grant. The zero
+          value means none was signed.
+        name: ExpiresAt
+        type: time.Time
+      - doc: |-
+          GraceEndsAt is until when the licence serves after ExpiresAt, and zero when no grace
+          was signed. It is set before the grace begins, so State and not this field says
+          whether it has.
+        name: GraceEndsAt
+        type: time.Time
+      - doc: |-
+          Rights is the list of rights signed for this license, and its zero value when none
+          was signed, which restricts nothing. Only an access point signs one: a grant the
+          roster decided, a CI seat included, has no list. Ask HasRight.
+        name: Rights
+        type: RightsValue
+      - doc: |-
+          Seats is how many seats the vendor signed for this license, and zero when no number
+          is known: none was signed, or one that is no positive whole number. Nothing here
+          counts seats or refuses one, and zero is not a promise that there is no limit.
+        name: Seats
+        type: int
     kind: struct
     methods:
       - name: Deadline
@@ -347,6 +424,10 @@ types:
         results: time.Time
       - name: Expired
         params: now time.Time
+        recv: g *GrantValue
+        results: bool
+      - name: HasRight
+        params: name string
         recv: g *GrantValue
         results: bool
     name: GrantValue
@@ -366,6 +447,22 @@ types:
         type: string
     kind: struct
     name: OriginValue
+  - fields:
+      - doc: |-
+          names is the JSON array of the sorted names, or empty for no list. A text and not
+          a slice, so that a grant stays comparable; JSON, so that no name can spell two.
+        name: names
+        type: string
+    kind: struct
+    methods:
+      - name: Has
+        params: name string
+        recv: r RightsValue
+        results: bool
+      - name: Names
+        recv: r RightsValue
+        results: names []string, listed bool
+    name: RightsValue
   - fields:
       - doc: IssuedAt is when the vendor signed this roster.
         name: IssuedAt
@@ -502,6 +599,11 @@ types:
           the same rule SubjectValue follows, for the same reason.
         name: ExpiresAt
         type: time.Time
+      - doc: |-
+          GraceEndsAt is until when the seat still serves once ExpiresAt has passed, as for a
+          subject, so that CI and the devices of one licence stop together.
+        name: GraceEndsAt
+        type: time.Time
     kind: struct
     name: CIEntitlementValue
   - fields:
@@ -518,6 +620,17 @@ types:
           must not be locked out by its mere absence.
         name: ExpiresAt
         type: time.Time
+      - doc: |-
+          GraceEndsAt is until when this subject still serves once ExpiresAt has passed. The
+          zero value, and a date that is not after ExpiresAt, is no grace, which is how a
+          subject published before this field existed behaves. A subject without a term has
+          none either.
+
+          A reader that predates the field ignores it and refuses at ExpiresAt, which is the
+          stricter answer. It delays an expiry and nothing else: a subject taken out of the
+          roster is refused, in its grace as before it.
+        name: GraceEndsAt
+        type: time.Time
     kind: struct
     name: SubjectValue
   - fields:
@@ -530,6 +643,16 @@ types:
           "no end date".
         name: ExpiresAt
         type: time.Time
+      - doc: |-
+          GraceEndsAt is until when the license still serves after ExpiresAt, and zero when
+          the roster gives no grace.
+        name: GraceEndsAt
+        type: time.Time
+      - doc: |-
+          State is where the term stood at the instant asked about, by the notice the product
+          chose. It is shown, and gates nothing.
+        name: State
+        type: TermState
       - doc: |-
           RosterIssuedAt is when the vendor signed the roster that says so. It identifies
           that roster and gives the age of the answer. It does not say when this machine
@@ -549,3 +672,27 @@ types:
         type: string
     kind: struct
     name: StatusValue
+  - kind: named
+    name: TermState
+    underlying: uint8
+  - fields:
+      - doc: ExpiresAt is the end of the term, or zero for a term without one.
+        name: ExpiresAt
+        type: time.Time
+      - doc: GraceEndsAt is the end of the grace after it, or zero for none.
+        name: GraceEndsAt
+        type: time.Time
+    kind: struct
+    methods:
+      - name: EndsAt
+        recv: t TermValue
+        results: time.Time
+      - name: Over
+        params: now time.Time
+        recv: t TermValue
+        results: bool
+      - name: State
+        params: now time.Time, notice time.Duration
+        recv: t TermValue
+        results: TermState
+    name: TermValue

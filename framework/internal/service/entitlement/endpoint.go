@@ -239,7 +239,8 @@ func (s *Service) judgeAnswer(answer *endpointAnswer, subject string, now time.T
 		return &endpointVerdict{answer: answer, refusal: refuse(coreent.ErrRevoked,
 			errs.String("stage", endpointStage),
 			errs.String("subject", subject))}, nil
-	//: Its term is over.
+	//: Its term is over. A grace beside it is not read: the access point says active
+	//: for as long as the license serves, and a signed no is never made a yes here.
 	case answerExpired:
 		//: Refuse with the date, as for a roster.
 		return &endpointVerdict{answer: answer, refusal: refuse(coreent.ErrLicenseExpired,
@@ -248,7 +249,14 @@ func (s *Service) judgeAnswer(answer *endpointAnswer, subject string, now time.T
 			errs.String("expired_at", answer.ExpiresAt.UTC().Format(time.RFC3339)))}, nil
 	//: In force, for a machine that holds the key.
 	case answerActive:
-		deadline := coreent.GrantDeadline(now, answer.ValidUntil, answer.ExpiresAt)
+		graceEnds, graceErr := readGraceEnd(answer.GraceEndsAt)
+		//: Signed, and not a date.
+		if graceErr != nil {
+			//: The roster decides.
+			return nil, graceErr
+		}
+		term := coreent.TermOf(answer.ExpiresAt, graceEnds)
+		deadline := coreent.GrantDeadline(now, answer.ValidUntil, term.EndsAt())
 		//: A grant that is over at its birth would read as entitled.
 		if !now.Before(deadline) {
 			//: The clock of this machine is past the answer.
@@ -259,9 +267,11 @@ func (s *Service) judgeAnswer(answer *endpointAnswer, subject string, now time.T
 			//: The roster may know another key of this machine.
 			return nil, holdErr
 		}
-		//: Bounded by the answer and by the term it states.
+		//: Bounded by the answer, and by the term it states with its grace.
 		return &endpointVerdict{answer: answer, grant: coreent.GrantValue{
 			Subject: subject, VerifiedAt: now, NotAfter: deadline, Endpoint: true,
+			State: term.State(now, s.expiryNotice), ExpiresAt: term.ExpiresAt, GraceEndsAt: term.GraceEndsAt,
+			Rights: readRights(answer.Rights), Seats: readSeats(answer.Seats),
 		}}, nil
 	}
 	//: A word a later access point may know. It is never a yes, nor a "no" this build

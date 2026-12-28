@@ -72,7 +72,7 @@ The values a product declares are also its description. [App](#App).Graph return
 ### Building blocks
 
   - [Service](#Service).Command and [Service](#Service).Query: the product's operations — a command changes something and runs in one transaction, a query reads. Each is internal until it is exposed: the code that needs it runs it with [Command](#Command).Dispatch or [Query](#Query).Ask, which is how one service reaches another. [Command](#Command).Expose and [Query](#Query).Expose give it a route, which says who may run it: the operation's permission ([Command](#Command).Allow) or rule ([Command](#Command).Authorize), or a marker that it is open on purpose — [Anyone](#Anyone), [AnyUser](#AnyUser). The start refuses an exposure that says none.
-  - [Service](#Service).Endpoint: a typed HTTP endpoint, for what HTTP itself is about — a webhook a third party calls. The request is decoded strictly — path, query and header fields by tag, the rest from a JSON body — validated from its \`validate\` tags, then run through the endpoint's mechanics ([RateLimit](#RateLimit), [RateLimitPerClient](#RateLimitPerClient), [Timeout](#Timeout), [Bulkhead](#Bulkhead)). [Endpoint](#Endpoint).Call runs it in-process; a port calls its implementation ([Service](#Service).Implement) so.
+  - [Service](#Service).Endpoint: a typed HTTP endpoint, for what HTTP itself is about — a webhook a third party calls. A request passes the endpoint's limits ([RateLimit](#RateLimit), [RateLimitPerClient](#RateLimitPerClient), [Bulkhead](#Bulkhead)) and the check of its headers ([CheckHeaders](#CheckHeaders)), then is decoded strictly — path, query and header fields by tag, the rest from a JSON body —, validated from its \`validate\` tags, and handled within the endpoint's [Timeout](#Timeout). [Endpoint](#Endpoint).Call runs it in-process; a port calls its implementation ([Service](#Service).Implement) so.
   - [Service](#Service).Store: a typed, keyed collection, persisted atomically when the app has a data directory, or in a table of the database that keeps it.
   - [Transact](#Transact): one transaction — what it writes commits together, what it publishes, mails or dispatches leaves at the commit.
   - [Service](#Service).Topic and [Service](#Service).Subscribe: asynchronous messages, delivered at least once to every subscription, retried, dead-lettered.
@@ -194,12 +194,14 @@ Package app — workflows: a state machine over the entities of one store.
 - [func AuthOptional\(\) OperationOption](<#AuthOptional>)
 - [func AutoExtend\(on bool\) DeliveryOption](<#AutoExtend>)
 - [func Bind\[Req, Resp any\]\(port \*iapp.PortService\[Req, Resp\], op iapp.Operation\[Req, Resp\]\) interface{AppOption; MountOption}](<#Bind>)
+- [func BodyTimeout\(d time.Duration\) EndpointOption](<#BodyTimeout>)
 - [func Breaker\(failures int, open time.Duration, opts ...BreakerOption\) PortPolicyOption](<#Breaker>)
 - [func BreakerWindow\(size time.Duration, minCalls int, failureRatio float64\) BreakerOption](<#BreakerWindow>)
 - [func Budget\(maxTokens int, tokenRatio float64\) PortPolicyOption](<#Budget>)
 - [func Bulkhead\(maxConcurrent int, opts ...BulkheadOption\) OperationOption](<#Bulkhead>)
 - [func BulkheadQueue\(n int\) BulkheadOption](<#BulkheadQueue>)
 - [func Catalog\(\) \[\]model.Mechanic](<#Catalog>)
+- [func CheckHeaders\(check func\(ctx context.Context, headers http.Header\) error\) EndpointOption](<#CheckHeaders>)
 - [func ClearCookie\(ctx context.Context, name string\)](<#ClearCookie>)
 - [func ClientIP\(ctx context.Context\) string](<#ClientIP>)
 - [func Clock\(c clock.Timed\) AppOption](<#Clock>)
@@ -1580,6 +1582,15 @@ Initialised with `github.com/kitsunium/sdk/framework/internal/app.CodeWorkflowRe
 
 Code `0.4.2.15`
 
+<a name="DefaultBodyTimeout"></a>
+```go
+const DefaultBodyTimeout time.Duration = 60000000000
+```
+
+DefaultBodyTimeout is how long an endpoint with a [Bulkhead](#Bulkhead) waits for a whole request body, unless the endpoint says otherwise with [BodyTimeout](#BodyTimeout).
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/app.DefaultBodyTimeout`.
+
 <a name="DefaultMaxBody"></a>
 ```go
 const DefaultMaxBody int64 = 1048576
@@ -2019,6 +2030,15 @@ It is an option of [Mount](#Mount) too, under the same name: there it binds a po
 a := app.NewApp("shop", posts.Service).With(app.Mount(moderation.Module, app.Bind(moderation.Enforcer, posts.EnforceAPI)))
 ```
 
+<a name="BodyTimeout"></a>
+## func [BodyTimeout](<https://github.com/kitsunium/sdk/blob/main/framework/app/endpoint.go>)
+
+```go
+func BodyTimeout(d time.Duration) EndpointOption
+```
+
+BodyTimeout bounds how long the endpoint waits for a whole request body to arrive, on the app's clock: past d the request is answered 408, its handler does not run and, over HTTP/1, its connection closes. Without it, only an endpoint with a [Bulkhead](#Bulkhead) bounds the whole body, at [DefaultBodyTimeout](#DefaultBodyTimeout), because the call holds its place while its body arrives; any other bounds each read of it, as the server does. A d that is not positive stops the start, and so does a bound given to [Service](#Service).Implement, which has no request.
+
 <a name="Breaker"></a>
 ## func [Breaker](<https://github.com/kitsunium/sdk/blob/main/framework/app/port_policy.go>)
 
@@ -2067,6 +2087,8 @@ func Bulkhead(maxConcurrent int, opts ...BulkheadOption) OperationOption
 
 Bulkhead caps how many requests the handler serves at once; the overflow answers 503 — at once, or, given [BulkheadQueue](#BulkheadQueue) and [MaxWait](#MaxWait), once the queue is full or the wait ran out. It is the SDK's resilience bulkhead.
 
+On a route, it refuses before the request's body is read, and the place is held while [CheckHeaders](#CheckHeaders) runs, while the body arrives, [BodyTimeout](#BodyTimeout) at most, then while the handler runs. As many slow callers as there are places hold them all for that long: [RateLimitPerClient](#RateLimitPerClient), given before it, bounds how often one client takes a place.
+
 The values are the defaults of the operation's settings \<service>-\<kind>-\<operation>-bulkhead, -bulkhead-queue and -bulkhead-wait, which config/\<env>.\* and \<PRODUCT>\_\<NAME> override; a bulkhead below one stops the start.
 
 IFACE-OPAQUE: the option is sealed — its method is unexported — so a caller only hands it to the declaration it configures.
@@ -2090,6 +2112,17 @@ func Catalog() []model.Mechanic
 ```
 
 Catalog lists the generic mechanics the framework offers: the building blocks a node composes rather than implements, each one backed by an SDK package. It is part of every graph, so the Studio — and an AI agent reading the graph — knows what can be added to a product and the exact code that adds it.
+
+<a name="CheckHeaders"></a>
+## func [CheckHeaders](<https://github.com/kitsunium/sdk/blob/main/framework/app/endpoint.go>)
+
+```go
+func CheckHeaders(check func(ctx context.Context, headers http.Header) error) EndpointOption
+```
+
+CheckHeaders gives the endpoint a check of a request's headers, made before a byte of its body is read: an error refuses the request, answered as a handler's is. It runs after the authentication, when the endpoint asks for one, and after [RateLimit](#RateLimit), [RateLimitPerClient](#RateLimitPerClient) and [Bulkhead](#Bulkhead), so that they bound what it costs; its context carries the caller ([UserID](#UserID), [ClientIP](#ClientIP)). Given more than once, the checks run in the order they were given.
+
+check reads a copy of the headers, and refuses by its error alone: [Redirect](#Redirect) refuses nothing there. [Timeout](#Timeout) does not end it, nor does the departure of a caller whose request has a body, seen once that body is read: a check that calls a service gives that call a deadline of its own. Without a body, the check's context ends when the caller leaves. A call made in process has no headers and is not checked: a rule that holds for every caller belongs to the operation, and a check given to [Service](#Service).Implement stops the start.
 
 <a name="ClearCookie"></a>
 ## func [ClearCookie](<https://github.com/kitsunium/sdk/blob/main/framework/app/request.go>)
@@ -2598,7 +2631,7 @@ IFACE-OPAQUE: the option is sealed — its method is unexported — so a caller 
 func MaxWait(d time.Duration) WaitOption
 ```
 
-MaxWait lets a call wait, at most d on the app's clock, instead of being refused at once: given to [RateLimit](#RateLimit), for a token due within d — the calls after it queue behind it —; given to [Bulkhead](#Bulkhead), for a slot to free, in the queue [BulkheadQueue](#BulkheadQueue) sizes. A call still refused answers 429 or 503 as before; a caller that leaves while it waits leaves the queue. Its default is no wait, and a negative one stops the start. It is the default of the operation's setting \<service>-\<kind>-\<operation>-rate-wait or -bulkhead-wait, which config/\<env>.\* and \<PRODUCT>\_\<NAME> override.
+MaxWait lets a call wait, at most d on the app's clock, instead of being refused at once: given to [RateLimit](#RateLimit), for a token due within d — the calls after it queue behind it —; given to [Bulkhead](#Bulkhead), for a slot to free, in the queue [BulkheadQueue](#BulkheadQueue) sizes. A call still refused answers 429 or 503 as before; a caller that leaves while it waits leaves the queue — at the end of its wait, on a route, when its request has a body still to be read. Its default is no wait, and a negative one stops the start. It is the default of the operation's setting \<service>-\<kind>-\<operation>-rate-wait or -bulkhead-wait, which config/\<env>.\* and \<PRODUCT>\_\<NAME> override.
 
 IFACE-OPAQUE: the option is sealed — its methods are unexported — so a caller only hands it to the declaration it configures.
 
@@ -3021,6 +3054,8 @@ func RateLimit(perSecond float64, burst int, opts ...RateLimitOption) OperationO
 
 RateLimit puts a token bucket in front of the handler: perSecond tokens a second, up to burst at once. An empty bucket answers 429 at once — with Retry-After, the seconds the bucket needs to earn its next token —, or, given [MaxWait](#MaxWait), once the token due within it did not come. It is the SDK's resilience rate limiter.
 
+On a route, it refuses before the request's body is read; a request whose body is refused afterwards has taken its token. A command or a query exposed on a route has the limits of its exposure, refused so, and its own, which run once its input is read, as they do in process.
+
 The values are the defaults of the operation's settings \<service>-\<kind>-\<operation>-rate, -burst and -rate-wait, which config/\<env>.\* and \<PRODUCT>\_\<NAME> override; a rate that is not above zero or a burst below one stops the start.
 
 IFACE-OPAQUE: the option is sealed — its method is unexported — so a caller only hands it to the declaration it configures.
@@ -3436,6 +3471,8 @@ func Timeout(d time.Duration) TimeoutOption
 ```
 
 Timeout cancels the handler's context after d and answers 504. A caller that leaves first is no timeout: its request is recorded as 499, logged as information, and nothing it could read is written. It is the SDK's resilience timeout, on the app's clock.
+
+On a route, d starts once the request is read and checked, whatever the order the policies are given in: what bounds the body's arrival is [BodyTimeout](#BodyTimeout).
 
 Given to a port's [Port](#Port).Guard, it is a deadline on each attempt of the port's call, the innermost of its policies: an attempt that outruns it fails with the SDK's TimeoutExceeded, which the port's breaker counts and its retry replays.
 
@@ -5656,7 +5693,9 @@ Cron declares a job that runs on a five-field POSIX cron expression, in the proc
 func (*Service) Endpoint[Req, Resp any](route string, handler func(context.Context, Req) (Resp, error), opts ...EndpointConfigurer) *EndpointService[Req, Resp]
 ```
 
-Endpoint declares an HTTP endpoint on route — "METHOD /path/{param}" — run by handler. The request is decoded from the path, the query, the headers (fields tagged \`path:"…"\`, \`query:"…"\`, \`header:"…"\`) and the JSON body (every other field), then checked against its \`validate\` tags, then handed to the policies ([RateLimit](#RateLimit), [Timeout](#Timeout), [Bulkhead](#Bulkhead)) and the handler. The response is JSON; when it is \[EmptyValue], it is 204 No Content, or the redirect the handler asked for ([Redirect](#Redirect)).
+Endpoint declares an HTTP endpoint on route — "METHOD /path/{param}" — run by handler. The request is decoded from the path, the query, the headers (fields tagged \`path:"…"\`, \`query:"…"\`, \`header:"…"\`) and the JSON body (every other field), then checked against its \`validate\` tags. The response is JSON; when it is \[EmptyValue], it is 204 No Content, or the redirect the handler asked for ([Redirect](#Redirect)).
+
+[RateLimit](#RateLimit), [RateLimitPerClient](#RateLimitPerClient) and [Bulkhead](#Bulkhead), in the order they are given, then [CheckHeaders](#CheckHeaders), refuse a request before its body is read; [Timeout](#Timeout) bounds the handler alone.
 
 An endpoint is for what HTTP itself is about — a webhook a third party calls. A business operation is a command or a query, exposed on its route ([Command.Expose](#Command.Expose), [Query.Expose](#Query.Expose)), and run in process by the code that needs it ([Command.Dispatch](#Command.Dispatch), [Query.Ask](#Query.Ask)).
 

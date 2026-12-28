@@ -73,7 +73,9 @@ func (s *Service) CachedStatus(now time.Time) (status coreent.StatusValue, err e
 	//: What the roster says, and nothing this machine has proven.
 	return coreent.StatusValue{
 		Subject:         subject,
-		ExpiresAt:       match.record.ExpiresAt,
+		ExpiresAt:       match.term.ExpiresAt,
+		GraceEndsAt:     match.term.GraceEndsAt,
+		State:           match.term.State(now, s.expiryNotice),
 		RosterIssuedAt:  roster.IssuedAt,
 		RosterExpiresAt: roster.ExpiresAt,
 		RequiredVersion: roster.RequiredVersion,

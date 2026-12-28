@@ -485,6 +485,31 @@ constants:
         value: 1 << 20
     name: DefaultMaxBody
   - doc: |-
+      DefaultBodyTimeout is how long an endpoint with a [Bulkhead] waits for a whole
+      request body, unless the endpoint says otherwise with [BodyTimeout].
+    items:
+      - name: DefaultBodyTimeout
+        type: time.Duration
+        value: time.Minute
+    name: DefaultBodyTimeout
+  - doc: |-
+      bodyInterrupt is how often a read of a body out of time is interrupted
+      again: the server sets a deadline of its own before each read, which may
+      land just after the interruption.
+    items:
+      - name: bodyInterrupt
+        type: time.Duration
+        value: 10 * time.Millisecond
+    name: bodyInterrupt
+  - doc: |-
+      maxRest is how much of a body nobody read is read before its answer, as
+      net/http bounds it for a connection it keeps.
+    items:
+      - name: maxRest
+        type: int64
+        value: 256 << 10
+    name: maxRest
+  - doc: |-
       clipLimit is how many characters of caller-controlled text a message
       quotes.
     items:
@@ -2993,6 +3018,7 @@ files:
     name: datacopy_verify.go
   - decls:
       - DefaultMaxBody
+      - DefaultBodyTimeout
       - timeType
       - param
       - decoder
@@ -3037,6 +3063,8 @@ files:
       - endpointOption.exposeConfigure
       - Name
       - MaxBody
+      - BodyTimeout
+      - CheckHeaders
       - RateLimit
       - Timeout
       - Bulkhead
@@ -3073,9 +3101,34 @@ files:
       - (*EndpointService).mount
       - (*EndpointService).describe
       - (*EndpointService).drawn
+      - (*EndpointService).drawnInProcess
+      - (*EndpointService).decodeMechanic
       - humanBytes
       - NewEndpointService
     name: endpoint.go
+  - decls:
+      - bodyInterrupt
+      - maxRest
+      - headerCheck
+      - routeBody
+      - (*routeBody).Read
+      - routeBodyOf
+      - (*EndpointService).checkReading
+      - (*EndpointService).checkNoReading
+      - (*EndpointService).checkHeaders
+      - (*EndpointService).bodyTimeout
+      - (*EndpointService).read
+      - (*routeBody).expire
+      - interruptReads
+      - endReads
+      - readUntil
+      - closeAfter
+      - (*routeBody).boundRest
+      - (*routeBody).lostOnClose
+      - (*routeBody).readRest
+      - serverOf
+      - renewWrite
+    name: endpoint_body.go
   - decls:
       - clipLimit
       - statusCallerLeft
@@ -3792,7 +3845,9 @@ files:
       - (*pipeline).validate
       - (*pipeline).invoke
       - (*pipeline).run
+      - (*pipeline).receive
       - (*pipeline).around
+      - (*pipeline).within
       - (*pipeline).call
       - panicked
       - callSpec
@@ -3988,9 +4043,13 @@ files:
       - builtRunner
       - (*policy).run
       - (*policy).runnerFor
+      - (*policy).admits
+      - (*policy).bounds
+      - layered
       - startOf
       - declarePolicies
       - mechanicsOf
+      - mechanicsThat
       - policyOption
       - waitOption
       - waitOption.rateLimitConfigure
@@ -7200,6 +7259,12 @@ functions:
   - name: MaxBody
     params: bytes int64
     results: EndpointConfigurer
+  - name: BodyTimeout
+    params: d time.Duration
+    results: EndpointConfigurer
+  - name: CheckHeaders
+    params: check func(ctx context.Context, headers http.Header) error
+    results: EndpointConfigurer
   - name: RateLimit
     params: perSecond float64, burst int, opts ...RateLimitConfigurer
     results: OperationOption
@@ -7269,6 +7334,48 @@ functions:
   - name: NewEndpointService
     results: "*EndpointService[Req, Resp]"
     typeParams: Req, Resp any
+  - doc: |-
+      routeBodyOf puts the body of r, when it has one, behind a routeBody: nil when
+      there is nothing to read.
+    name: routeBodyOf
+    params: r *http.Request
+    results: "*routeBody"
+  - doc: |-
+      interruptReads ends the read of the request's body in progress, again and
+      again until read is closed. It cannot when w does not give
+      http.ResponseController its connection's read deadline: the framework's own
+      writers do, and a host that wraps them gives it by an Unwrap method.
+    name: interruptReads
+    params: w http.ResponseWriter, read <-chan struct{}
+  - doc: |-
+      endReads makes every read of the request's connection fail from now on, and
+      says whether it could.
+    name: endReads
+    params: w http.ResponseWriter
+    results: bool
+  - doc: |-
+      readUntil makes every read of the request's connection fail once at has
+      passed, and says whether it could.
+    name: readUntil
+    params: w http.ResponseWriter, at time.Time
+    results: bool
+  - doc: |-
+      closeAfter closes the connection of r after its answer, without waiting for
+      what remains of its body. HTTP/2 ends the stream alone, by itself.
+    name: closeAfter
+    params: w http.ResponseWriter, r *http.Request
+  - doc: serverOf is the server that serves the request of ctx, nil when none does.
+    name: serverOf
+    params: ctx context.Context
+    results: "*http.Server"
+  - doc: |-
+      renewWrite gives the answer the whole write bound of the server that serves
+      the request of ctx, which net/http counts from the end of the request's
+      headers, and returns it: 0 when there is none. HTTP/2 does not take back a
+      bound that expired.
+    name: renewWrite
+    params: ctx context.Context, w http.ResponseWriter
+    results: time.Duration
   - name: Invalid
     params: message string
     results: "*Error"
@@ -8291,6 +8398,12 @@ functions:
     params: n *model.Node
     results: bool
   - doc: |-
+      layered is op behind those of policies that take accepts, every one for a
+      nil take, the first of them outermost.
+    name: layered
+    params: a *App, policies []*policy, take func(*policy) bool, op func(context.Context) error
+    results: func(context.Context) error
+  - doc: |-
       startOf is what a policy's runner is built from in app a: the settings
       its start resolved, and its clock — none and the system's outside an app.
     name: startOf
@@ -8302,6 +8415,10 @@ functions:
   - doc: mechanicsOf are the policies' steps, as the graph draws them.
     name: mechanicsOf
     params: policies []*policy
+    results: "[]model.Mechanic"
+  - doc: mechanicsThat are the steps of those of policies that take accepts.
+    name: mechanicsThat
+    params: policies []*policy, take func(*policy) bool
     results: "[]model.Mechanic"
   - doc: |-
       policyOption is the OperationOption that adds guard's policy.
@@ -17298,10 +17415,11 @@ types:
         recv: d *decoder
         results: phrase
       - doc: |-
-          decode builds the request value. The body is decoded first, strictly —
-          unknown members, duplicate names and trailing data are refused — and then
-          every path, query, header and cookie field is set from its own source, or
-          zeroed when the source is absent. A body therefore never decides a field
+          decode builds the request value. The body is decoded strictly — unknown
+          members, duplicate names and trailing data are refused —, once every path,
+          query, header and cookie field was read, so that a wrong one refuses the
+          request before its body (ADR 0282); then each of these fields is set again
+          from its own source, or zeroed when the source is absent. A body therefore never decides a field
           the route owns: PUT /todos/A with {"ID":"B"} still addresses A.
         name: decode
         params: w http.ResponseWriter, r *http.Request, maxBody int64, out *T
@@ -17445,9 +17563,10 @@ types:
         recv: e *EndpointService[Req, Resp]
         results: context.Context, *span
       - doc: |-
-          handle authenticates the request, decodes it and runs it. Auth first, as
-          the pipeline says: the credentials decide whether the body is read at
-          all.
+          handle authenticates the request, then runs it: what may refuse it without
+          its body — the credentials, the limits, the headers' checks — decides
+          whether the body is read at all (ADR 0282). A body still unread at the end,
+          the answer's delay is bounded.
         name: handle
         params: ctx context.Context, a *App, w http.ResponseWriter, r *http.Request, sp *span
         recv: e *EndpointService[Req, Resp]
@@ -17484,11 +17603,59 @@ types:
         results: "[]model.Edge"
       - doc: |-
           drawn is the endpoint's pipeline, in the order a request runs it: the
-          user, the body, the validate tags, the policies.
+          user, the limits, the headers' checks, the body, the validate tags, the
+          handler's deadline.
         name: drawn
         params: a *App
         recv: e *EndpointService[Req, Resp]
         results: "[]model.Mechanic"
+      - doc: |-
+          drawnInProcess is the pipeline of an implementation, which has no request:
+          its validate tags, then its policies, as its port runs them.
+        name: drawnInProcess
+        recv: e *EndpointService[Req, Resp]
+        results: "[]model.Mechanic"
+      - doc: decodeMechanic is the step that reads the body, with its bounds.
+        name: decodeMechanic
+        recv: e *EndpointService[Req, Resp]
+        results: model.Mechanic
+      - doc: |-
+          checkReading says, at the declaration, what is wrong with the options that
+          judge a request before its body, or bound the body.
+        name: checkReading
+        params: s *Service, route string
+        recv: e *EndpointService[Req, Resp]
+      - doc: |-
+          checkNoReading says, at the declaration, that an implementation was given an
+          option that judges a request: its port calls it in process, so the option
+          would never run.
+        name: checkNoReading
+        params: s *Service
+        recv: e *EndpointService[Req, Resp]
+      - doc: |-
+          checkHeaders runs the endpoint's checks on a copy of the headers of r; a
+          panic is an internal error.
+        name: checkHeaders
+        params: ctx context.Context, a *App, r *http.Request
+        recv: e *EndpointService[Req, Resp]
+        results: err error
+      - doc: |-
+          bodyTimeout is how long the endpoint waits for a whole body: its own bound,
+          else DefaultBodyTimeout when a bulkhead holds a place meanwhile, else 0, no
+          bound on the whole.
+        name: bodyTimeout
+        recv: e *EndpointService[Req, Resp]
+        results: time.Duration
+      - doc: |-
+          read decodes the request r into req, its body within the endpoint's bounds:
+          a body that did not arrive in time is a 408, even when its last byte came
+          while the bound expired. The bound interrupts the connection, which net/http
+          may then hold for lost, and its context with it: neither this request nor
+          another may run on it. body is what routeBodyOf made of the body of r.
+        name: read
+        params: ctx context.Context, a *App, w http.ResponseWriter, r *http.Request, body *routeBody, req *Req
+        recv: e *EndpointService[Req, Resp]
+        results: err error
       - doc: |-
           check says, once every builder of its operation ran — Allow and
           Authorize may follow Expose in a chain —, whether an exposure says who
@@ -17517,6 +17684,16 @@ types:
         type: string
       - name: maxBody
         type: int64
+      - doc: |-
+          bodyTimeout bounds the arrival of a whole body (BodyTimeout), and
+          headers are the checks made before it is read (CheckHeaders).
+          badBodyTimeout is set once a BodyTimeout that is not positive was given.
+        name: bodyTimeout
+        type: time.Duration
+      - name: badBodyTimeout
+        type: bool
+      - name: headers
+        type: "[]headerCheck"
       - doc: |-
           access is how an exposure says it is open on purpose — Anyone,
           AnyUser: model.AccessAnyone, model.AccessAnyUser —; clash is set once
@@ -17590,6 +17767,68 @@ types:
     kind: struct
     name: outcome
     typeParams: Resp any
+  - doc: headerCheck is a check [CheckHeaders] gave.
+    kind: named
+    name: headerCheck
+    underlying: func(ctx context.Context, headers http.Header) error
+  - doc: |-
+      routeBody is a route's request body: it knows whether its read began, and
+      stops being read once it is out of time.
+    fields:
+      - name: ""
+        role: embedded
+        type: io.ReadCloser
+      - doc: begun is set by the first read.
+        name: begun
+        type: bool
+      - name: late
+        type: atomic.Bool
+    kind: struct
+    methods:
+      - doc: Read reads from the body, and nothing once it is out of time.
+        name: Read
+        params: p []byte
+        recv: b *routeBody
+        results: int, error
+      - doc: |-
+          expire marks the body late once within has passed on clk, and
+          interrupts the read that waits for it, until stop is called; stop returns
+          once nothing of it runs.
+
+          Goroutine lifecycle: one goroutine waits for the timer or for stop, which
+          closes read; it closes ended, which stop waits for.
+        name: expire
+        params: clk clock.Timed, w http.ResponseWriter, within time.Duration
+        recv: b *routeBody
+        results: stop func()
+      - doc: |-
+          boundRest bounds what is read of a body the route left unread: over HTTP/1
+          net/http reads up to 256 KiB of it before it sends the answer, to use the
+          connection again, and nothing else bounds that read, since the server's
+          bound is set by the reads of the handler. The rest is given one read bound
+          of the server in all; past it the answer is sent and the connection closes.
+          net/http clears the bound at the body's end, so the connection's next
+          request does not have it.
+        name: boundRest
+        params: w http.ResponseWriter, r *http.Request
+        recv: b *routeBody
+      - doc: |-
+          lostOnClose says whether the answer would be lost to a caller that sends
+          its body before it reads: net/http neither reads the rest of a body of a
+          known length whose request closes its connection, nor waits before it closes
+          it, and a connection closed on unread bytes is reset. A body too large to be
+          read here is left as it is, and so is one the caller waits to be asked for.
+        name: lostOnClose
+        params: r *http.Request
+        recv: b *routeBody
+        results: bool
+      - doc: |-
+          readRest reads what remains of the body, for within in all: the server's
+          bound on each read alone would let the caller choose how long it takes.
+        name: readRest
+        params: w http.ResponseWriter, within time.Duration
+        recv: b *routeBody
+    name: routeBody
   - fields:
       - doc: Status is the HTTP status.
         name: Status
@@ -20270,11 +20509,12 @@ types:
       	edgeKind() model.EdgeKind
       }
   - doc: |-
-      pipeline is what an operation runs around its handler, whoever calls it:
-      the Studio's mock on its node first, then the request's validate tags,
+      pipeline is what an operation runs around its handler. A call in process
+      runs the Studio's mock on its node first, then the request's validate tags,
       then the policies ([RateLimit], [Timeout], [Bulkhead]) around the steps of
       its kind and the handler — or a test's replacement —; a panic is answered
-      as an internal error and logged with its stack.
+      as an internal error and logged with its stack. A request on a route runs
+      its limits before it is read ([pipeline.receive]).
     fields:
       - name: handler
         type: func(context.Context, Req) (Resp, error)
@@ -20312,11 +20552,27 @@ types:
         recv: p *pipeline[Req, Resp]
         results: Resp, error
       - doc: |-
+          receive runs the operation on a request still to be read: the policies that
+          admit it — the limits — around read, the validate tags, then the handler
+          inside its deadline (ADR 0282). A request they refuse is never read, and
+          each policy runs once.
+        name: receive
+        params: ctx context.Context, a *App, n node, read func(context.Context) (Req, error)
+        recv: p *pipeline[Req, Resp]
+        results: resp Resp, err error
+      - doc: |-
           around runs the policies around the steps of the operation's kind and the
           handler: what a queued command's consumer runs, its input checked when it
           was dispatched.
         name: around
         params: ctx context.Context, a *App, n node, req Req, kind steps[Req]
+        recv: p *pipeline[Req, Resp]
+        results: Resp, error
+      - doc: |-
+          within runs the policies take accepts — every one for a nil take — around
+          the steps of the operation's kind and the handler.
+        name: within
+        params: ctx context.Context, a *App, n node, req Req, kind steps[Req], take func(*policy) bool
         recv: p *pipeline[Req, Resp]
         results: resp Resp, err error
       - doc: |-
@@ -20841,6 +21097,16 @@ types:
         params: a *App
         recv: p *policy
         results: resilience.Runner
+      - doc: |-
+          admits reports whether the policy may refuse a request before its body is
+          read: every one but the deadline ([Timeout]), which is the handler's.
+        name: admits
+        recv: p *policy
+        results: bool
+      - doc: bounds reports whether the policy is the handler's deadline ([Timeout]).
+        name: bounds
+        recv: p *policy
+        results: bool
     name: policy
   - doc: |-
       builtRunner is a policy's runner, and the settings of the start it was

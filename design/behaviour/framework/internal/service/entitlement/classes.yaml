@@ -185,11 +185,11 @@ constants:
     name: maxInstallationBytes
   - grouped: true
     items:
-      - doc: answerActive is a license in force.
+      - doc: answerActive is a license in force, or one in the grace that follows its term.
         name: answerActive
         type: string
         value: "\"active\""
-      - doc: answerExpired is one whose term is over.
+      - doc: answerExpired is one whose term is over, and its grace too.
         name: answerExpired
         type: string
         value: "\"expired\""
@@ -681,6 +681,9 @@ files:
       - endpointAnswer
       - answerSubject
       - (*Service).openAnswer
+      - readGraceEnd
+      - readRights
+      - readSeats
       - (*endpointAnswer).servesAt
       - (*endpointAnswer).supersedes
     name: endpoint_answer.go
@@ -838,6 +841,7 @@ files:
       - (*Service).WithBearerFetch
       - (*Service).WithOrigins
       - (*Service).WithVersion
+      - (*Service).WithExpiryNotice
       - (*Service).WithAnchors
       - NewService
       - NewServiceWithAnchors
@@ -1333,6 +1337,24 @@ functions:
     name: printable
     params: text string, limit int
     results: bool
+  - doc: |-
+      readGraceEnd reads the end of the grace an answer carries, or zero when it carries none.
+      One that is not a date is an error.
+    name: readGraceEnd
+    params: signed json.RawMessage
+    results: graceEnds time.Time, err error
+  - doc: |-
+      readRights reads the list of rights an answer carries. Absent is no list. Anything else
+      is one: null, or what is not a list of texts, names nothing and so grants nothing.
+    name: readRights
+    params: signed json.RawMessage
+    results: coreent.RightsValue
+  - doc: |-
+      readSeats reads the number of seats an answer carries, or zero when no positive whole
+      number is there.
+    name: readSeats
+    params: signed json.RawMessage
+    results: int
   - doc: |-
       keptAnswerName is the file of the last answer about subject, beside the roster's.
 
@@ -2251,6 +2273,20 @@ types:
       - doc: ExpiresAt is the end of its term, or zero for none stated.
         name: ExpiresAt
         type: time.Time
+      - doc: |-
+          GraceEndsAt is until when it serves after that, held apart so that one that cannot
+          be read does not lose a refusal. It is read beside answerActive alone: an answer
+          that refuses is not undone by a date.
+        name: GraceEndsAt
+        type: json.RawMessage
+      - doc: |-
+          Rights is the list of rights, held apart so that one that cannot be read refuses
+          rights and not the answer. The roster would decide in its place, and it lists none.
+        name: Rights
+        type: json.RawMessage
+      - doc: Seats is the number of seats, held apart for the same reason.
+        name: Seats
+        type: json.RawMessage
       - doc: IssuedAt is when it was signed.
         name: IssuedAt
         type: time.Time
@@ -2780,6 +2816,11 @@ types:
           caller that has no version to declare gets.
         name: version
         type: string
+      - doc: |-
+          expiryNotice is how long before the end of a term it is said to be near. Zero,
+          which every constructor gives, says nothing.
+        name: expiryNotice
+        type: time.Duration
       - doc: |-
           bearerFetch performs the one request that carries a credential: the
           Actions token mint. Held on the Service so a test can exercise the CI
@@ -3420,6 +3461,10 @@ types:
         params: version string
         recv: s *Service
         results: "*Service"
+      - name: WithExpiryNotice
+        params: notice time.Duration
+        recv: s *Service
+        results: "*Service"
       - name: WithAnchors
         params: anchors [][]byte
         recv: s *Service
@@ -3587,6 +3632,9 @@ types:
       - doc: record is the roster's entry for the subject.
         name: record
         type: coreent.SubjectValue
+      - doc: term is what that entry's dates say.
+        name: term
+        type: coreent.TermValue
       - doc: holder is the identity whose fingerprint that entry publishes.
         name: holder
         type: coreent.Identity

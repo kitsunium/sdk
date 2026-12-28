@@ -10,7 +10,8 @@ import (
 // refused at once: given to [RateLimit], for a token due within d — the
 // calls after it queue behind it —; given to [Bulkhead], for a slot to free,
 // in the queue [BulkheadQueue] sizes. A call still refused answers 429 or
-// 503 as before; a caller that leaves while it waits leaves the queue. Its
+// 503 as before; a caller that leaves while it waits leaves the queue — at the
+// end of its wait, on a route, when its request has a body still to be read. Its
 // default is no wait, and a negative one stops the start. It is the default
 // of the operation's setting <service>-<kind>-<operation>-rate-wait or
 // -bulkhead-wait, which config/<env>.* and <PRODUCT>_<NAME> override.

@@ -54,6 +54,14 @@ constants:
         type: int64
         value: iapp.DefaultMaxBody
     name: DefaultMaxBody
+  - doc: |-
+      DefaultBodyTimeout is how long an endpoint with a [Bulkhead] waits for a whole
+      request body, unless the endpoint says otherwise with [BodyTimeout].
+    items:
+      - name: DefaultBodyTimeout
+        type: time.Duration
+        value: iapp.DefaultBodyTimeout
+    name: DefaultBodyTimeout
   - grouped: true
     items:
       - doc: WireInvalid is WireInvalid.
@@ -707,6 +715,7 @@ files:
     name: database_interface.go
   - decls:
       - DefaultMaxBody
+      - DefaultBodyTimeout
     name: decode.go
   - decls: []
     name: doc.go
@@ -717,6 +726,8 @@ files:
       - OperationOption
       - Name
       - MaxBody
+      - BodyTimeout
+      - CheckHeaders
       - RateLimit
       - Timeout
       - Bulkhead
@@ -1104,6 +1115,12 @@ functions:
     results: EndpointOption
   - name: MaxBody
     params: bytes int64
+    results: EndpointOption
+  - name: BodyTimeout
+    params: d time.Duration
+    results: EndpointOption
+  - name: CheckHeaders
+    params: check func(ctx context.Context, headers http.Header) error
     results: EndpointOption
   - name: RateLimit
     params: perSecond float64, burst int, opts ...RateLimitOption

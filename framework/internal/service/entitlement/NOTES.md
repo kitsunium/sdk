@@ -40,13 +40,15 @@ runs *before anything reads a date* after three that read dates.
    Actions: mint an OIDC token, verify it against the
    issuer's published RSA keys, then look the account up in the roster. It costs
    no device seat.
-6. Otherwise match the identity: refuse a subject whose own term has closed,
+6. Otherwise match the identity: refuse a subject whose own term has closed, the
+   grace signed after it included (ADR 0280),
    compare the local `Fingerprint` against what the roster publishes — on a
    mismatch, and only then, the key a `PreviousOfferer` offers (ADR 0272) — then
    require `ProvePossession` of the one that matched.
 7. Return a `GrantValue` bounded by the earliest of the verification's lifetime
-   and every document it rested on — the roster's expiry, the subject's term,
-   and for a CI seat the Actions token's own expiry.
+   and every document it rested on — the roster's expiry, the subject's term with
+   its grace, and for a CI seat the Actions token's own expiry. It says where that
+   term stands, by the notice `WithExpiryNotice` set.
 
 Step 3's internal order is load-bearing and the suite asserts it: a digest
 checked against an unauthenticated document proves nothing.

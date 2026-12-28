@@ -20,8 +20,9 @@ type GrantValue struct {
 	VerifiedAt time.Time
 	// NotAfter is the instant this grant stops authorising anything: the
 	// EARLIEST of the verification's own lifetime and every document the
-	// verification rested on — the roster's expiry, the subject's term, and
-	// for a CI seat the expiry of the CI token that proved the run.
+	// verification rested on — the roster's expiry, the subject's term with the
+	// grace signed after it, and for a CI seat the expiry of the CI token that
+	// proved the run.
 	// Each bounds something different, so the tightest is the only correct
 	// answer — a grant may not outlive the document that authorised it.
 	//
@@ -65,6 +66,28 @@ type GrantValue struct {
 	// It changes nothing about the grant's authority, and NotAfter already carries the
 	// answer's own end.
 	Endpoint bool
+	// State is where the licence's term stood at VerifiedAt: active, close to its end as
+	// the product's notice counts it, or over and in its grace.
+	//
+	// It changes nothing about the grant's authority. A grant can outlive the state it was
+	// given with, so a process that runs for long verifies again, or reads the two dates
+	// below.
+	State TermState
+	// ExpiresAt is the end of the licence's own term, and not of this grant. The zero
+	// value means none was signed.
+	ExpiresAt time.Time
+	// GraceEndsAt is until when the licence serves after ExpiresAt, and zero when no grace
+	// was signed. It is set before the grace begins, so State and not this field says
+	// whether it has.
+	GraceEndsAt time.Time
+	// Rights is the list of rights signed for this license, and its zero value when none
+	// was signed, which restricts nothing. Only an access point signs one: a grant the
+	// roster decided, a CI seat included, has no list. Ask HasRight.
+	Rights RightsValue
+	// Seats is how many seats the vendor signed for this license, and zero when no number
+	// is known: none was signed, or one that is no positive whole number. Nothing here
+	// counts seats or refuses one, and zero is not a promise that there is no limit.
+	Seats int
 }
 
 // GrantDeadline computes NotAfter from the verification's own lifetime and
@@ -190,4 +213,22 @@ func (g *GrantValue) Expired(now time.Time) bool {
 	//: and it lives in one place, or a caller scheduling on the deadline and
 	//: this method eventually disagree about when the grant died.
 	return now.After(g.Deadline())
+}
+
+// HasRight reports whether this grant includes a right, by the name the vendor signs.
+//
+// A verified grant without a list of rights includes all of them: an access point or a
+// roster that knows no rights takes nothing away. With a list, a right it does not name
+// is refused, and an empty list includes none.
+//
+// The zero grant, which comes beside every refusal, includes none. The deadline is not
+// looked at: a right lasts as long as the grant, and Expired says how long that is.
+func (g *GrantValue) HasRight(name string) bool {
+	//: Never the grant of a verification, so its missing list is not a vendor's word.
+	if g == nil || g.VerifiedAt.IsZero() {
+		//: Nothing was granted.
+		return false
+	}
+	//: The signed list, or everything without one.
+	return g.Rights.Has(name)
 }

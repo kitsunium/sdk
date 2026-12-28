@@ -113,6 +113,26 @@
 // deadline — and the question gets asked when the answer changes instead of on a
 // cadence. Grant.Expired(now) is the same rule asked the other way round.
 //
+// # A term may be followed by a signed grace
+//
+// A roster entry and an access point's answer may carry the end of a grace, after the
+// end of the term. Until then the license still serves, and ErrLicenseExpired comes
+// only after it. Without that date nothing changes: the term's end is the end. A
+// revoked license has no grace.
+//
+// Grant.State says active, expiring soon or in grace, with the two dates beside it.
+// How long before the end is "soon" is yours to choose, with Service.WithExpiryNotice,
+// and nobody is told anything by default. How long a grace lasts is the vendor's, who
+// signs its last instant.
+//
+// # A license may list its rights
+//
+// The answer of an access point may carry a list of named rights and a number of
+// seats, signed. Grant.HasRight says whether a right is granted. Without a list every
+// right is, so a service that knows none takes nothing away; the roster never has one.
+// A list that is empty, or that cannot be read, grants none. What a right opens, and
+// what a seat is, are yours: nothing here knows a name or counts a seat.
+//
 // # A CI seat is GitHub's or GitLab's
 //
 // A GitHub Actions run granted `id-token: write` proves itself with no

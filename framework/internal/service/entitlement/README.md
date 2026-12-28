@@ -162,6 +162,7 @@ The third, annotate, adds a field to an error whose identity belongs to somebody
   - [func \(\*Service\) WithBearerFetch\(fetch BearerFetch\) \*Service](<#Service.WithBearerFetch>)
   - [func \(\*Service\) WithCache\(dir string\) \*Service](<#Service.WithCache>)
   - [func \(\*Service\) WithEndpoint\(endpoint EndpointValue\) \*Service](<#Service.WithEndpoint>)
+  - [func \(\*Service\) WithExpiryNotice\(notice time.Duration\) \*Service](<#Service.WithExpiryNotice>)
   - [func \(\*Service\) WithOrigins\(origins \[\]coreent.OriginValue\) \*Service](<#Service.WithOrigins>)
   - [func \(\*Service\) WithTimeServers\(servers \[\]RoughtimeServerValue\) \*Service](<#Service.WithTimeServers>)
   - [func \(\*Service\) WithVersion\(version string\) \*Service](<#Service.WithVersion>)
@@ -827,6 +828,17 @@ Both are read at the same time, so that a slow one is not added to the other. Th
 It needs an Identity that is a MessageSigner. Another one asks nothing, which is not an error here, and is still held to an answer kept before. A CI run uses neither.
 
 Without this call nothing changes. The zero value switches it off again, kept answers included.
+
+<a name="Service.WithExpiryNotice"></a>
+### func \(Service\) [WithExpiryNotice](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/service.go>)
+
+```go
+func (*Service) WithExpiryNotice(notice time.Duration) *Service
+```
+
+WithExpiryNotice sets how long before the end of a license's term a verification says that the end is near, in Grant.State and Status.State.
+
+It is what the product wants to announce, so it comes from the build. Zero, the default, and a negative notice announce nothing. It changes no decision and no deadline, and a grace is reported without it.
 
 <a name="Service.WithOrigins"></a>
 ### func \(Service\) [WithOrigins](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/entitlement/service.go>)

@@ -86,12 +86,13 @@
 //     open on purpose — [Anyone], [AnyUser]. The start refuses an exposure
 //     that says none.
 //   - [Service].Endpoint: a typed HTTP endpoint, for what HTTP itself is
-//     about — a webhook a third party calls. The request is decoded
-//     strictly — path, query and header fields by tag, the rest from a JSON
-//     body — validated from its `validate` tags, then run through the
-//     endpoint's mechanics ([RateLimit], [RateLimitPerClient], [Timeout],
-//     [Bulkhead]). [Endpoint].Call runs it in-process; a port calls its
-//     implementation ([Service].Implement) so.
+//     about — a webhook a third party calls. A request passes the endpoint's
+//     limits ([RateLimit], [RateLimitPerClient], [Bulkhead]) and the check of
+//     its headers ([CheckHeaders]), then is decoded strictly — path, query and
+//     header fields by tag, the rest from a JSON body —, validated from its
+//     `validate` tags, and handled within the endpoint's [Timeout].
+//     [Endpoint].Call runs it in-process; a port calls its implementation
+//     ([Service].Implement) so.
 //   - [Service].Store: a typed, keyed collection, persisted atomically when
 //     the app has a data directory, or in a table of the database that
 //     keeps it.

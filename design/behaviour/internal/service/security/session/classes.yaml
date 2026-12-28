@@ -879,8 +879,9 @@ types:
           a session ends at most a step before the earlier of its absolute deadline
           and its last Load plus IdleTimeout. A Load of a live session that records
           nothing flushes nothing: after a failed flush, a power cut can bring the
-          previous deadline back. One that removes an expired record flushes the
-          directory (ADR 0279).
+          previous deadline back. One that finds its record expired tries to remove it
+          and to flush the directory, and answers Expired whether or not that worked:
+          neither failure is reported (ADR 0279).
         name: IdleTimeout
         type: time.Duration
       - doc: AbsoluteTimeout is the ceiling from the identifier's minting instant.
@@ -1196,7 +1197,8 @@ types:
           that writes nothing returns the deadline of the record it read and flushes
           nothing: if the write that published that record failed to flush, a power cut
           can still bring the record before it back. A Load that finds its record
-          expired removes it, and that removal flushes the directory.
+          expired tries to remove it and to flush the directory, and answers Expired
+          whether or not that worked: neither failure is reported.
         name: Load
         params: ctx context.Context, id coresession.ID
         recv: f *fileStore

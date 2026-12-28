@@ -321,7 +321,8 @@ func (f *fileStore) exists(digest string) bool {
 // that writes nothing returns the deadline of the record it read and flushes
 // nothing: if the write that published that record failed to flush, a power cut
 // can still bring the record before it back. A Load that finds its record
-// expired removes it, and that removal flushes the directory.
+// expired tries to remove it and to flush the directory, and answers Expired
+// whether or not that worked: neither failure is reported.
 func (f *fileStore) Load(ctx context.Context, id coresession.ID) (session coresession.SessionValue, err error) {
 	//: the zero identifier names nothing and never reaches the filesystem.
 	if id.IsZero() {
