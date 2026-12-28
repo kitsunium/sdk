@@ -1,7 +1,6 @@
 package git
 
 import (
-	"context"
 	"errors"
 	"io"
 	"io/fs"
@@ -15,8 +14,8 @@ import (
 // lockSuffix names the file git creates beside an index before writing it.
 const lockSuffix string = ".lock"
 
-// privateIndex copies the index the tree at root uses into a directory of its
-// own, and returns the options that make git read the copy, and release, which
+// privateIndex copies the index the tree at root uses, which git names as
+// path, into a directory of its own, and returns the options that make git read the copy, and release, which
 // removes it.
 //
 // A git command comparing the working tree with the index refreshes the stat
@@ -42,13 +41,7 @@ const lockSuffix string = ".lock"
 // The index is the one git would use: GIT_INDEX_FILE is honoured, and a linked
 // worktree has its own. A tree with no index gets none, and git reads it the
 // same way.
-func privateIndex(ctx context.Context, root string) (opts runOptions, release func(), err error) {
-	path, err := runGitOutput(ctx, root, "rev-parse", "--git-path", "index")
-	//: git would not say which index it reads.
-	if err != nil {
-		//: CommandFailed, as the runner typed it.
-		return runOptions{}, nil, err
-	}
+func privateIndex(root, path string) (opts runOptions, release func(), err error) {
 	//: git answers relative to the directory it was asked from.
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(root, path)

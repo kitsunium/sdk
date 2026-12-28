@@ -372,3 +372,25 @@ func Test_parseUnifiedDiff(t *testing.T) {
 		})
 	}
 }
+
+// Test_hasBinaryPatch pins that only git's own line asks for the second pass, not
+// a changed line that says the same.
+func Test_hasBinaryPatch(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		patch string
+		want  bool
+	}{
+		"a binary file":   {patch: "diff --git a/x b/x\nBinary files a/x and b/x differ", want: true},
+		"an added line":   {patch: "diff --git a/x b/x\n+Binary files a/x and b/x differ"},
+		"a removed line":  {patch: "diff --git a/x b/x\n-Binary files a/x and b/x differ"},
+		"an ordinary one": {patch: "diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := hasBinaryPatch(tc.patch); got != tc.want {
+				t.Errorf("hasBinaryPatch(%q) = %v, want %v", tc.patch, got, tc.want)
+			}
+		})
+	}
+}

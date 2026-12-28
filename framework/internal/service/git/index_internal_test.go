@@ -28,7 +28,7 @@ func Test_privateIndex_isNotWritten(t *testing.T) {
 	if err := os.Chtimes(file, later, later); err != nil {
 		t.Fatalf("touch: %v", err)
 	}
-	opts, release, err := privateIndex(t.Context(), root)
+	opts, release, err := privateIndex(root, filepath.Join(".git", "index"))
 	if err != nil {
 		t.Fatalf("privateIndex: %v", err)
 	}

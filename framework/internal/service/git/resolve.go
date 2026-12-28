@@ -42,6 +42,10 @@ var (
 	// (-M) and copy (-C) detection as diffBaseArgs, immune to exotic filenames
 	// (spaces, tabs, newlines, non-ASCII) that defeat unified-diff headers.
 	nameStatusBaseArgs = []string{"diff", "--name-status", "-z", "-M", "-C"}
+
+	// numstatBaseArgs is the fixed argument prefix of the pass that names the
+	// binary files, with the same rename and copy detection.
+	numstatBaseArgs = []string{"diff", "--numstat", "-z", "-M", "-C"}
 )
 
 // fullFallback builds a ResolutionValue signalling the degrade, with the given
@@ -109,18 +113,29 @@ func Resolve(ctx context.Context, cfg Config) coregit.ResolutionValue {
 		//: Degrade loudly: everything is in scope.
 		return fullFallback("no merge-base with " + reported + " — everything in scope")
 	}
-	headSHA, err := runGitOutput(ctx, root, "rev-parse", "HEAD")
+	//: One process answers both: the commit, then the index git reads, which
+	//: the working-tree comparison copies.
+	answer, err := runGitOutput(ctx, root, "rev-parse", "HEAD", "--git-path", "index")
+	headSHA, indexPath, both := strings.Cut(answer, "\n")
 	//: An unresolved HEAD (empty repo) → everything in scope.
-	if err != nil {
+	if err != nil || !both {
 		//: Degrade loudly: everything is in scope.
 		return fullFallback("HEAD unresolved — everything in scope")
+	}
+
+	walk, err := walkFilters(ctx, root, root, true)
+	//: a filter that cannot be emptied is not read around.
+	if err != nil {
+		//: Degrade loudly: everything is in scope.
+		return fullFallback("the configured filters cannot be neutralised — everything in scope")
 	}
 
 	set := newChangedSetValue(root, spelled)
 	//: A git failure or timeout while collecting the diff yields a PARTIAL
 	//: changed-set; surfacing that would silently hide real issues. Degrade
 	//: loudly to a full scan instead (fail-safe: never a silent empty diff).
-	if err := collectChanges(ctx, root, baseSHA, headSHA, set, cfg.Include); err != nil {
+	read := treeRead{index: indexPath, guard: walk.guard, untracked: walk.untracked}
+	if err := collectChanges(ctx, root, baseSHA, headSHA, read, set, cfg.Include); err != nil {
 		//: Degrade loudly on any diff-collection failure.
 		return fullFallback("git diff failed or timed out — everything in scope")
 	}
@@ -178,9 +193,9 @@ func repoTopLevel(ctx context.Context, hint string) (canonical, asSpelled string
 // spelledTopLevel returns the repository top-level named the way the caller
 // named it, or "" when the caller's path already reaches it directly.
 //
-// The only EvalSymlinks this package performs happen here, and only when the
-// hint is not already inside the canonical root — which is the ordinary case,
-// so the ordinary case pays nothing. What they buy is an O(1) prefix rewrite
+// The links are resolved here only when the hint is not already inside the
+// canonical root — which is the ordinary case, so the ordinary case pays
+// nothing (the filter walk resolves its own: see realDirectory). What they buy is an O(1) prefix rewrite
 // on every later query instead of a syscall per query.
 //
 // Both sides are resolved before they are compared. The hint, because that is
@@ -421,6 +436,16 @@ func mergeBase(ctx context.Context, root, baseRef string) (string, bool) {
 	return out, true
 }
 
+// treeRead is what is read of a working tree before its diffs.
+type treeRead struct {
+	// index is the index git reads, as git names it.
+	index string
+	// guard empties the configured filters.
+	guard []string
+	// untracked are the files the index does not hold.
+	untracked []string
+}
+
 // collectChanges populates set from the four diff sources that together define
 // "changed vs the default branch": committed (merge-base→HEAD), staged
 // (index), unstaged (working tree), and untracked files. Any git failure or
@@ -429,19 +454,23 @@ func mergeBase(ctx context.Context, root, baseRef string) (string, bool) {
 //
 // headSHA is the commit HEAD named at the start: asked for again by name, a
 // commit made meanwhile would take its files out of every source.
-func collectChanges(ctx context.Context, root, baseSHA, headSHA string, set *ChangedSetValue, include IncludeFunc) error {
+func collectChanges(ctx context.Context, root, baseSHA, headSHA string, read treeRead, set *ChangedSetValue, include IncludeFunc) error {
+	//: the filter names are read once for the whole resolution.
+	opts := runOptions{config: read.guard, guarded: true}
 	//: Committed delta from the merge-base to HEAD (the branch's contribution).
-	if err := addDiff(ctx, root, runOptions{}, set, include, baseSHA, headSHA); err != nil {
+	if err := addDiff(ctx, root, opts, set, include, baseSHA, headSHA); err != nil {
 		//: Propagate so the caller falls back loudly.
 		return err
 	}
 	//: Staged, then unstaged edits, against one copy of the index.
-	if err := addIndexDiffs(ctx, root, headSHA, set, include); err != nil {
+	if err := addIndexDiffs(ctx, root, headSHA, read.index, opts, set, include); err != nil {
 		//: Propagate so the caller falls back loudly.
 		return err
 	}
-	//: Untracked files (whole-file changes).
-	return addUntracked(ctx, root, set, include)
+	//: Untracked files (whole-file changes), listed before the diffs.
+	addUntracked(root, read.untracked, set, include)
+	//: Every source folded in.
+	return nil
 }
 
 // addIndexDiffs folds the staged and then the unstaged edits into set, both read
@@ -449,15 +478,17 @@ func collectChanges(ctx context.Context, root, baseSHA, headSHA string, set *Cha
 // working-tree comparison by rewriting the index it reads, and a file staged
 // between two comparisons that each read the index as it then was would be in
 // neither.
-func addIndexDiffs(ctx context.Context, root, headSHA string, set *ChangedSetValue, include IncludeFunc) error {
-	opts, release, err := privateIndex(ctx, root)
+func addIndexDiffs(ctx context.Context, root, headSHA, index string, opts runOptions, set *ChangedSetValue, include IncludeFunc) error {
+	private, release, err := privateIndex(root, index)
 	//: no copy, no comparison: the real index is not a fallback.
 	if err != nil {
 		//: Propagate so the caller falls back loudly.
 		return err
 	}
-	//: removed before untracked files are listed, wherever TMPDIR points.
+	//: the untracked files were listed before it existed, wherever TMPDIR points.
 	defer release()
+	opts.config = slices.Concat(opts.config, private.config)
+	opts.env = private.env
 	//: Staged but uncommitted edits.
 	if err := addDiff(ctx, root, opts, set, include, "--cached", headSHA); err != nil {
 		//: Propagate so the caller falls back loudly.
@@ -496,7 +527,36 @@ func addDiff(ctx context.Context, root string, opts runOptions, set *ChangedSetV
 		return nil
 	}
 	parseUnifiedDiff(out, root, set, include)
-	//: Source folded in successfully.
+	//: a file git calls binary has no hunk, and its lines would be lost.
+	if !hasBinaryPatch(out) {
+		//: Source folded in successfully.
+		return nil
+	}
+	//: the same comparison, asked which files those are.
+	return addBinaryFiles(ctx, root, opts, set, include, extraArgs...)
+}
+
+// addBinaryFiles folds into set, as whole-file changes, the files of one diff
+// source that git calls binary. An attribute (`-diff`, `binary`) makes a source
+// file one. git is not asked for their text instead, which a large binary would
+// make as large.
+func addBinaryFiles(ctx context.Context, root string, opts runOptions, set *ChangedSetValue, include IncludeFunc, extraArgs ...string) error {
+	//: Concat clones the package-level prefix, as in addDiff.
+	args := slices.Concat(numstatBaseArgs, extraArgs)
+	out, err := runGitWith(ctx, root, opts, args...)
+	//: a source that cannot say is one that would lose lines.
+	if err != nil {
+		//: Propagate the failure to trigger a loud full-scan fallback.
+		return err
+	}
+	//: one path per binary file, relative to root.
+	for _, rel := range binaryPaths(out) {
+		//: the caller's filter decides.
+		if abs, ok := scopedAbs(rel, root, include); ok {
+			set.addWholeFile(abs)
+		}
+	}
+	//: all folded in.
 	return nil
 }
 
@@ -525,34 +585,18 @@ func addNameStatus(ctx context.Context, root string, opts runOptions, set *Chang
 	return nil
 }
 
-// addUntracked adds untracked, non-ignored files as whole-file changes. A git
-// failure (or timeout) is returned; no untracked files (exit 0) is not an error.
-func addUntracked(ctx context.Context, root string, set *ChangedSetValue, include IncludeFunc) error {
-	//: -z makes ls-files emit NUL-separated, never-quoted paths so untracked
-	//: files with exotic names (tab, newline, quote) survive parsing too.
-	out, err := runGitOutput(ctx, root, "ls-files", "--others", "--exclude-standard", "-z")
-	//: A real probe failure (or timeout) must surface for a loud fallback.
-	if err != nil {
-		//: Propagate the failure.
-		return err
-	}
-	//: No untracked files legitimately contributes nothing.
-	if out == "" {
-		//: Nothing to add.
-		return nil
-	}
-	//: Each NUL-separated entry is a repo-relative untracked path (SplitSeq
-	//: avoids the slice; the trailing NUL yields one empty entry, skipped below).
-	for rel := range strings.SplitSeq(out, "\x00") {
-		//: Skip blank lines from the split.
+// addUntracked folds the untracked files into set as whole-file changes, so
+// every one of their lines is in scope.
+func addUntracked(root string, untracked []string, set *ChangedSetValue, include IncludeFunc) {
+	//: one path per file, relative to root.
+	for _, rel := range untracked {
+		//: an empty listing has none.
 		if rel == "" {
 			continue
 		}
-		//: Only untracked files the caller's filter admits enter the set.
+		//: the caller's filter decides.
 		if abs, ok := scopedAbs(rel, root, include); ok {
 			set.addWholeFile(abs)
 		}
 	}
-	//: All untracked files folded in.
-	return nil
 }

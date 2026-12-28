@@ -408,3 +408,130 @@ func goNonGenerated(absPath string) bool {
 	//: a hand-written Go file is in scope.
 	return true
 }
+
+// TestASettingDoesNotChangeTheLinesRead pins that a setting that changes how git
+// prints a diff leaves the lines of the set as they are.
+func TestASettingDoesNotChangeTheLinesRead(t *testing.T) {
+	t.Parallel()
+	for _, setting := range [][2]string{{"color.ui", "always"}, {"color.diff", "always"}, {"diff.interHunkContext", "10"}} {
+		t.Run(setting[0], func(t *testing.T) {
+			t.Parallel()
+			root := initRepo(t)
+			writeRepoFile(t, root, "lines.go", "a\nb\nc\nd\ne\nf\ng\n")
+			runGit(t, root, "add", "lines.go")
+			runGit(t, root, "commit", "-q", "-m", "lines")
+			runGit(t, root, "checkout", "-q", "-b", "feature")
+			runGit(t, root, "config", setting[0], setting[1])
+			writeRepoFile(t, root, "lines.go", "a\nB\nc\nd\ne\nF\ng\n")
+			res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root})
+			if res.Degraded() {
+				t.Fatalf("Resolve degraded: %s", res.Reason)
+			}
+			file := filepath.Join(root, "lines.go")
+			for line, want := range map[int]bool{2: true, 4: false, 6: true} {
+				if got := res.Set.ContainsLine(file, line); got != want {
+					t.Errorf("ContainsLine(%d) = %v, want %v", line, got, want)
+				}
+			}
+		})
+	}
+}
+
+// TestAnAttributeThatMakesAFileBinaryLosesNoLine pins that a source file an
+// attribute has git call binary is in the set whole, from each of the three
+// comparisons and after a rename.
+func TestAnAttributeThatMakesAFileBinaryLosesNoLine(t *testing.T) {
+	t.Parallel()
+	for _, attribute := range []string{"-diff", "binary"} {
+		t.Run(attribute, func(t *testing.T) {
+			t.Parallel()
+			root := initRepo(t)
+			body := "package p\n\nvar a = 1\n\nvar b = 2\n\nvar c = 3\n"
+			writeRepoFile(t, root, "moved.go", body)
+			runGit(t, root, "add", "moved.go")
+			runGit(t, root, "commit", "-q", "-m", "moved")
+			runGit(t, root, "checkout", "-q", "-b", "feature")
+			writeRepoFile(t, root, filepath.Join(".git", "info", "attributes"), "*.go "+attribute+"\n")
+			writeRepoFile(t, root, "committed.go", "package p\n\nvar committed int\n")
+			runGit(t, root, "add", "committed.go")
+			runGit(t, root, "commit", "-q", "-m", "committed")
+			runGit(t, root, "mv", "moved.go", "renamed.go")
+			writeRepoFile(t, root, "renamed.go", body+"\nvar d = 4\n")
+			writeRepoFile(t, root, "staged.go", "package q\n\nvar staged int\n")
+			writeRepoFile(t, root, "skipped.go", "package r\n\nvar skipped int\n")
+			runGit(t, root, "add", "renamed.go", "staged.go", "skipped.go")
+			writeRepoFile(t, root, "base.go", "package p\n\nfunc Base() int { return 2 }\n")
+			res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root, Include: func(path string) bool {
+				return filepath.Base(path) != "skipped.go"
+			}})
+			if res.Degraded() {
+				t.Fatalf("Resolve degraded: %s", res.Reason)
+			}
+			for _, rel := range []string{"committed.go", "staged.go", "renamed.go", "base.go"} {
+				if !res.Set.ContainsLine(filepath.Join(root, rel), 3) {
+					t.Errorf("the lines of %s are not in the set", rel)
+				}
+			}
+			if res.Set.ContainsFile(filepath.Join(root, "skipped.go")) {
+				t.Error("a file the filter refuses is in the set")
+			}
+		})
+	}
+}
+
+// TestAChangedSubmoduleIsListedWhateverTheSettingSays pins that no setting that
+// ignores a submodule takes a changed one out of the set, whether its commit or
+// a file of it changed, and that a file nobody added in it changes nothing.
+func TestAChangedSubmoduleIsListedWhateverTheSettingSays(t *testing.T) {
+	t.Parallel()
+	type change struct {
+		apply   func(t *testing.T, sub string)
+		changed bool
+	}
+	changes := map[string]change{
+		"a new commit": {changed: true, apply: func(t *testing.T, sub string) {
+			t.Helper()
+			runGit(t, sub, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "moved")
+		}},
+		"an edited file": {changed: true, apply: func(t *testing.T, sub string) {
+			t.Helper()
+			writeRepoFile(t, sub, "base.go", "package p\n")
+		}},
+		"an untracked file": {apply: func(t *testing.T, sub string) {
+			t.Helper()
+			writeRepoFile(t, sub, "new.go", "package p\n")
+		}},
+	}
+	for _, key := range []string{"", "diff.ignoreSubmodules", "submodule.mod.ignore"} {
+		for name, c := range changes {
+			t.Run(key+", "+name, func(t *testing.T) {
+				t.Parallel()
+				origin := initRepo(t)
+				root := initRepo(t)
+				runGit(t, root, "-c", "protocol.file.allow=always", "submodule", "add", "-q", origin, "mod")
+				runGit(t, root, "commit", "-q", "-m", "submodule")
+				//: added on the base branch, so only its later change can list it.
+				runGit(t, root, "checkout", "-q", "-b", "feature")
+				sub := filepath.Join(root, "mod")
+				c.apply(t, sub)
+				if key != "" {
+					runGit(t, root, "config", key, "all")
+				}
+				res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root})
+				if res.Degraded() {
+					t.Fatalf("Resolve degraded: %s", res.Reason)
+				}
+				if got := res.Set.ContainsFile(sub); got != c.changed {
+					t.Errorf("the submodule is in the set = %v, want %v", got, c.changed)
+				}
+				head, err := gitpkg.Head(t.Context(), root)
+				if err != nil {
+					t.Fatalf("Head() = %v", err)
+				}
+				if head.Modified != c.changed {
+					t.Errorf("Head() Modified = %v, want %v", head.Modified, c.changed)
+				}
+			})
+		}
+	}
+}

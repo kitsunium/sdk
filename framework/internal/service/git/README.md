@@ -66,7 +66,7 @@ func Head(ctx context.Context, dir string) (head HeadValue, err error)
 
 Head reports what the working tree containing dir is at: the commit HEAD names, its time, and whether tracked files differ from it.
 
-It runs three read-only git commands, all through the hardened runner, so a hostile .git/config cannot turn the query into command execution the way it can a bare \`git status\` (see hardenedGitConfig). The commit time is read from the raw commit object rather than through \`git log\`, because log honours log.showSignature and would hand a planted gpg.program a signature to "verify". The status runs with --no-optional-locks, so asking never takes the index lock a concurrent \`git commit\` in the same tree needs.
+It runs three read-only git commands, and before the last the ones that name the filters to empty, all through the hardened runner, so a hostile .git/config cannot turn the query into command execution the way it can a bare \`git status\` (see hardenedGitConfig). The commit time is read from the raw commit object rather than through \`git log\`, because log honours log.showSignature and would hand a planted gpg.program a signature to "verify". The status runs with --no-optional-locks, so asking never takes the index lock a concurrent \`git commit\` in the same tree needs.
 
 It caches nothing: modified is the one fact here that changes without a commit. A caller asking often keeps its own answer.
 

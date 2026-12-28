@@ -15,9 +15,10 @@ code of its own: it emits the core's `0.2.33.*` sentinels.
 
 | File | Role |
 |---|---|
-| `exec.go` | the hardened runner — `runGitOutput`, `runGitBlob`, `gitProbe`, `gitProbeStatus`, `hardenedGitConfig`, `extDiffGuard` |
+| `exec.go` | the hardened runner — `runGitOutput`, `runGitWith`, `runGitBlob`, `gitProbe`, `gitProbeStatus`, `hardenedGitConfig`, `extDiffGuard` |
 | `index.go` | `privateIndex` — the copy of the index the working-tree comparison reads, and git never writes |
 | `resolve.go` | `Resolve`, the four diff sources it folds together, `shallowState`, `spelledTopLevel`, `chooseBaseRef` / `isRefName` (the reference, ADR 0254) |
+| `filters.go` | `filterGuard` — the overrides that leave every configured filter, a submodule's included, with nothing to run |
 | `diff_parse.go` | unified-diff and `--name-status -z` parsing, each path filtered through `IncludeFunc` |
 | `changed_set.go` | `ChangedSetValue`, the concrete `core/git.ChangedSet`, and its `spelledAs` rewrite |
 | `changed_set_compliance.go` | the compile-time proof that `ChangedSetValue` satisfies `core/git.ChangedSet` |
@@ -53,7 +54,7 @@ what the author sees:
 | the branch's contribution | `diff <merge-base> HEAD` |
 | staged | `diff --cached` |
 | unstaged | `diff` |
-| untracked | `ls-files --others --exclude-standard` |
+| untracked | `ls-files -t --stage --others --exclude-standard`, which also names the submodules |
 
 Renames and copies are detected (`-M -C`). A pure rename or a deletion marks the
 file and its directory touched while contributing no line range.
@@ -67,8 +68,9 @@ hard-coded, and what this package deliberately does not.
 ### Hostile repositories
 
 `.git/config` travels with a clone and several keys make git execute a command
-the repository chose. Every invocation goes through `runGitOutput`, which applies
-`hardenedGitConfig`. See `CLAUDE.md` for what is hardened, what is deliberately
+the repository chose. Every invocation goes through the runner, which applies
+`hardenedGitConfig`, `--no-ext-diff` and `--no-textconv`, and empties the
+configured filters before a command that reads the working tree (ADR 0284). See `CLAUDE.md` for what is hardened, what is deliberately
 not, and the measurements behind both.
 
 ### Errors
@@ -99,6 +101,20 @@ Superseded by ADR 0154 (the charter); ADR 0087 stays as the incident's record, a
 - **The diff prefixes are pinned** (`diff.srcPrefix`, `dstPrefix`,
   `mnemonicPrefix`, `noprefix`): keys that execute nothing and still misfile
   every line range.
+- **What a diff holds is pinned**: `color.diff=false`, `diff.submodule=short`
+  (the inline form diffs the submodule with its own drivers),
+  `diff.interHunkContext=0`. `diff` and `status` take
+  `--ignore-submodules=untracked`, which beats `diff.ignoreSubmodules` and
+  `submodule.<name>.ignore`. A driver name may be
+  empty (`filter..clean`): `filterGuard` empties that one too.
+- **The submodule walk starts from the top git names** (`rev-parse
+  --show-toplevel`), never from the directory git is run in, and reads each real
+  directory once. A filter name `-c` cannot carry (`=`, no UTF-8) is refused.
+- **Inherited variables that change an answer are overridden**
+  (`fixedEnvironment`): `GIT_LITERAL_PATHSPECS`, `GIT_DIFF_OPTS`; `GIT_CONFIG`
+  is taken out.
+- **A file git calls binary is in the set whole** (`addBinaryFiles`): an
+  attribute gives a source file no hunk. Never `--text`.
 - **`ShowFile` classifies on the failure path**, the commit probed before the
   path; the `GitDir` memo is re-validated by two `os.Lstat` and `os.SameFile`.
 - *Lesson*: a repository reached through a link resolved, was neither degraded
@@ -108,7 +124,9 @@ Superseded by ADR 0154 (the charter); ADR 0087 stays as the incident's record, a
 ## What a resolution costs
 
 13 git processes in a clone, 16 where only a local `main` exists, whatever the
-number of files. `TestResolveStartsAFixedNumberOfGitProcesses` pins both, and git
+number of files, two more for each submodule checked out, and one more for each
+that has submodules itself, and one more for each
+comparison that holds a file git calls binary. `TestResolveStartsAFixedNumberOfGitProcesses` pins both, and git
 counts them (`GIT_TRACE2_EVENT`), not a shim. A change to that number updates the
 test and `BENCH.md` §1 together.
 
@@ -127,6 +145,8 @@ test and `BENCH.md` §1 together.
   rewrites it when stat data is stale, `--no-optional-locks` does not stop it,
   and `diff.autoRefreshIndex=false` changes the answer: use `privateIndex`, and
   keep the copy's modification time.
+- Run a subcommand that reads working-tree content without adding it to
+  `worktreeSubcommands`: it would run the repository's filters.
 - Return a partial `ChangedSetValue` from a failed collection. Degrade.
 - Reintroduce a suffix or generated-file test in this package. It belongs to the
   caller, and `Test_parseNameStatus` pins both directions.

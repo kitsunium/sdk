@@ -539,6 +539,58 @@ sequences:
             - return: 0, 0, false
           when: err != nil
       - return: start, count, true
+  - of: hasBinaryPatch
+    participants:
+      - id: caller
+        kind: actor
+      - id: hasBinaryPatch
+        kind: self
+      - id: strings
+        kind: stdlib
+    steps:
+      - return: strings.Contains(patch, binaryLine)
+        to: strings
+  - of: binaryPaths
+    participants:
+      - id: caller
+        kind: actor
+      - id: binaryPaths
+        kind: self
+      - id: strings
+        kind: stdlib
+    steps:
+      - bind: fields
+        eval: strings.Split(numstat, "\x00")
+        to: strings
+      - loop:
+          cond: i < len(fields)
+          do:
+            - bind: added, rest, _
+              eval: strings.Cut(fields[i], "\t")
+              to: strings
+            - bind: deleted, path, counted
+              eval: strings.Cut(rest, "\t")
+              to: strings
+            - opt:
+                do:
+                  - continue: true
+                when: "!counted"
+            - opt:
+                do:
+                  - set: path
+                    value: fields[i+2]
+                  - op: +=
+                    set: i
+                    value: "2"
+                when: path == "" && i+2 < len(fields)
+            - opt:
+                do:
+                  - set: paths
+                    value: append(paths, path)
+                when: added == binaryCount && deleted == binaryCount
+          init: i := 0
+          post: i++
+      - return: paths
   - of: extDiffGuard
     steps:
       - opt:
@@ -546,12 +598,46 @@ sequences:
             - return: args
           when: len(args) == 0 || !extDiffSubcommands[args[0]]
       - bind: guarded
-        eval: make([]string, 0, len(args)+1)
+        eval: make([]string, 0, len(args)+2)
       - set: guarded
-        value: append(guarded, args[0], "--no-ext-diff")
+        value: append(guarded, args[0], "--no-ext-diff", "--no-textconv")
       - set: guarded
         value: append(guarded, args[1:]...)
       - return: guarded
+  - of: submoduleGuard
+    participants:
+      - id: caller
+        kind: actor
+      - id: submoduleGuard
+        kind: self
+      - id: slices
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - return: args
+          when: len(args) == 0 || !worktreeSubcommands[args[0]]
+      - return: slices.Concat([]string{args[0], "--ignore-submodules=untracked"}, args[1:])
+        to: slices
+  - of: runOptions.environment
+    participants:
+      - id: caller
+        kind: actor
+      - id: runOptions.environment
+        kind: self
+      - id: slices
+        kind: stdlib
+    steps:
+      - bind: env
+        eval: |-
+          slices.DeleteFunc(os.Environ(), func(entry string) bool {
+          		name, _, _ := strings.Cut(entry, "=")
+          		//: a submodule's command answers for the submodule.
+          		return name == configVariable || o.submodule && slices.Contains(repositoryVariables, name)
+          	})
+        to: slices
+      - return: slices.Concat(env, fixedEnvironment, o.env)
+        to: slices
   - of: runGitOutput
     participants:
       - id: caller
@@ -569,8 +655,12 @@ sequences:
         kind: actor
       - id: runGitWith
         kind: self
+      - id: filterGuard
+        kind: internal
       - id: exec
         kind: stdlib
+      - id: opts.environment
+        kind: internal
       - id: cmd.Output
         kind: value
       - id: strings
@@ -578,16 +668,26 @@ sequences:
     steps:
       - bind: full
         eval: append([]string{"-C", repo}, hardenedGitConfig...)
+      - opt:
+          do:
+            - bind: guard, guardErr
+              eval: filterGuard(ctx, repo, opts.top)
+              to: filterGuard
+            - opt:
+                do:
+                  - return: "\"\", guardErr"
+                when: guardErr != nil
+            - set: full
+              value: append(full, guard...)
+          when: "!opts.guarded && len(args) > 0 && worktreeSubcommands[args[0]]"
       - set: full
-        value: append(append(full, opts.config...), extDiffGuard(args)...)
+        value: append(append(full, opts.config...), submoduleGuard(extDiffGuard(args))...)
       - bind: cmd
         eval: exec.CommandContext(ctx, "git", full...)
         to: exec
-      - opt:
-          do:
-            - set: cmd.Env
-              value: append(os.Environ(), opts.env...)
-          when: len(opts.env) > 0
+      - set: cmd.Env
+        to: opts.environment
+        value: opts.environment()
       - var:
           name: stderr
           type: bytes.Buffer
@@ -616,6 +716,8 @@ sequences:
         kind: self
       - id: exec
         kind: stdlib
+      - id: runOptions{}.environment
+        kind: internal
       - id: cmd.Output
         kind: value
     steps:
@@ -624,6 +726,9 @@ sequences:
       - bind: cmd
         eval: exec.CommandContext(ctx, "git", full...)
         to: exec
+      - set: cmd.Env
+        to: runOptions{}.environment
+        value: runOptions{}.environment()
       - var:
           name: stderr
           type: bytes.Buffer
@@ -694,6 +799,246 @@ sequences:
             - return: false, nil
           when: isExit && exitErr.ExitCode() == 1
       - return: false, runErr
+  - of: filterGuard
+    participants:
+      - id: caller
+        kind: actor
+      - id: filterGuard
+        kind: self
+      - id: walkFilters
+        kind: internal
+    steps:
+      - bind: walk, err
+        eval: walkFilters(ctx, dir, top, false)
+        to: walkFilters
+      - opt:
+          do:
+            - return: nil, err
+          when: err != nil
+      - return: walk.guard, nil
+  - of: walkFilters
+    participants:
+      - id: caller
+        kind: actor
+      - id: walkFilters
+        kind: self
+      - id: walk.tree
+        kind: internal
+    steps:
+      - set: walk
+        value: "&filterWalk{drivers: map[string]bool{}, trees: map[string]bool{}}"
+      - opt:
+          do:
+            - return: nil, err
+          init:
+            bind: err
+            eval: walk.tree(ctx, filepath.Clean(dir), top, runOptions{}, others)
+            to: walk.tree
+          when: err != nil
+      - return: walk, nil
+  - of: (*filterWalk).tree
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*filterWalk).tree
+        kind: self
+      - id: runGitWith
+        kind: internal
+      - id: w.configured
+        kind: internal
+      - id: w.listed
+        kind: internal
+      - id: topLevel
+        kind: internal
+      - id: filepath
+        kind: stdlib
+    steps:
+      - set: w.trees[realDirectory(dir)]
+        value: "true"
+      - bind: keys, err
+        eval: runGitWith(ctx, dir, opts, "config", "--list", "--name-only")
+        to: runGitWith
+      - opt:
+          do:
+            - return: err
+          when: err != nil
+      - opt:
+          do:
+            - return: err
+          init:
+            bind: err
+            eval: w.configured(keys)
+            to: w.configured
+          when: err != nil
+      - bind: submodules, err
+        eval: w.listed(ctx, dir, opts, others)
+        to: w.listed
+      - opt:
+          do:
+            - return: err
+          when: err != nil || len(submodules) == 0
+      - opt:
+          do:
+            - set: top, err
+              to: topLevel
+              value: topLevel(ctx, dir, opts)
+            - opt:
+                do:
+                  - return: err
+                when: err != nil
+          when: top == ""
+      - loop:
+          do:
+            - bind: sub
+              eval: filepath.Join(top, path)
+              to: filepath
+            - opt:
+                do:
+                  - continue: true
+                when: lstatOrNil(filepath.Join(sub, gitEntry)) == nil || w.trees[realDirectory(sub)]
+            - opt:
+                do:
+                  - return: err
+                init:
+                  bind: err
+                  eval: "w.tree(ctx, sub, \"\", runOptions{submodule: true}, false)"
+                when: err != nil
+          key: _
+          range: submodules
+          value: path
+      - return: nil
+  - of: (*filterWalk).listed
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*filterWalk).listed
+        kind: self
+      - id: runGitWith
+        kind: internal
+      - id: strings
+        kind: stdlib
+    steps:
+      - bind: args
+        eval: "[]string{\"ls-files\", \"-t\", \"-z\", \"--stage\", \"--full-name\"}"
+      - opt:
+          do:
+            - set: args
+              value: append(args, "--others", "--exclude-standard")
+          when: others
+      - bind: entries, err
+        eval: runGitWith(ctx, dir, opts, append(args, "--", ":/")...)
+        to: runGitWith
+      - opt:
+          do:
+            - return: nil, err
+          when: err != nil
+      - loop:
+          do:
+            - bind: tag, staged, _
+              eval: strings.Cut(entry, " ")
+              to: strings
+            - opt:
+                do:
+                  - set: w.untracked
+                    value: append(w.untracked, staged)
+                  - continue: true
+                when: tag == untrackedTag
+            - bind: meta, path, found
+              eval: strings.Cut(staged, "\t")
+              to: strings
+            - opt:
+                do:
+                  - set: submodules
+                    value: append(submodules, path)
+                when: found && strings.HasPrefix(meta, gitlinkMode)
+          key: entry
+          range: strings.SplitSeq(entries, "\x00")
+      - return: submodules, nil
+  - of: topLevel
+    participants:
+      - id: caller
+        kind: actor
+      - id: topLevel
+        kind: self
+      - id: runGitWith
+        kind: internal
+      - id: strings
+        kind: stdlib
+      - id: filepath
+        kind: stdlib
+    steps:
+      - bind: answer, err
+        eval: runGitWith(ctx, dir, opts, "rev-parse", "--show-toplevel", "--is-inside-work-tree")
+        to: runGitWith
+      - opt:
+          do:
+            - return: "\"\", err"
+          when: err != nil
+      - set: top, _, _
+        to: strings
+        value: strings.CutLast(answer, "\n")
+      - return: filepath.Clean(top), nil
+        to: filepath
+  - of: realDirectory
+    participants:
+      - id: caller
+        kind: actor
+      - id: realDirectory
+        kind: self
+      - id: filepath
+        kind: stdlib
+    steps:
+      - bind: resolved, err
+        eval: filepath.EvalSymlinks(dir)
+        to: filepath
+      - opt:
+          do:
+            - return: dir
+          when: err != nil
+      - return: resolved
+  - of: (*filterWalk).configured
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*filterWalk).configured
+        kind: self
+      - id: strings
+        kind: stdlib
+      - id: errs
+        kind: package
+    steps:
+      - loop:
+          do:
+            - bind: rest, isFilter
+              eval: strings.CutPrefix(key, "filter.")
+              to: strings
+            - bind: cut
+              eval: strings.LastIndexByte(rest, '.')
+              to: strings
+            - opt:
+                do:
+                  - continue: true
+                when: "!isFilter || cut < 0 || w.drivers[rest[:cut]]"
+            - bind: name
+              eval: rest[:cut]
+            - opt:
+                do:
+                  - return: |-
+                      errs.Wrap(coregit.CommandFailed, errs.WrapParams{},
+                      				errs.String("problem", "a filter driver name that git -c cannot address"))
+                    to: errs
+                when: strings.Contains(name, "=") || !utf8.ValidString(name)
+            - set: w.drivers[name]
+              value: "true"
+            - set: w.guard
+              value: |-
+                append(w.guard,
+                			"-c", "filter."+name+".clean=",
+                			"-c", "filter."+name+".process=",
+                			"-c", "filter."+name+".required=false")
+          key: key
+          range: strings.SplitSeq(keys, "\n")
+      - return: nil
   - of: GitDir
     participants:
       - id: caller
@@ -843,13 +1188,15 @@ sequences:
         kind: self
       - id: runGitOutput
         kind: internal
+      - id: strings
+        kind: stdlib
       - id: committerTime
         kind: internal
-      - id: filterGuard
+      - id: runGitWith
         kind: internal
     steps:
-      - bind: revision, revErr
-        eval: runGitOutput(ctx, dir, "rev-parse", "--verify", "HEAD^{commit}")
+      - bind: answer, revErr
+        eval: runGitOutput(ctx, dir, "rev-parse", "--show-toplevel", "--verify", "HEAD^{commit}")
         to: runGitOutput
       - opt:
           do:
@@ -859,6 +1206,9 @@ sequences:
           do:
             - return: HeadValue{}, headFailure(ctx, dir, revErr)
           when: revErr != nil
+      - bind: top, revision, _
+        eval: strings.CutLast(answer, "\n")
+        to: strings
       - bind: commit, catErr
         eval: runGitOutput(ctx, dir, "cat-file", "commit", revision)
         to: runGitOutput
@@ -875,18 +1225,11 @@ sequences:
                 HeadValue{}, errs.Wrap(coregit.CommandFailed, errs.WrapParams{},
                 			errs.String("revision", revision), errs.String("problem", "no readable committer line"))
           when: "!parsed"
-      - bind: guard, guardErr
-        eval: filterGuard(ctx, dir)
-        to: filterGuard
-      - opt:
-          do:
-            - return: HeadValue{}, guardErr
-          when: guardErr != nil
       - bind: status, statusErr
         eval: |-
-          runGitOutput(ctx, dir, append(guard,
-          		"--no-optional-locks", "status", "--porcelain", "--untracked-files=no")...)
-        to: runGitOutput
+          runGitWith(ctx, dir, runOptions{config: []string{"--no-optional-locks"}, top: filepath.Clean(top)},
+          		"status", "--porcelain", "--untracked-files=no")
+        to: runGitWith
       - opt:
           do:
             - return: HeadValue{}, statusErr
@@ -1012,61 +1355,12 @@ sequences:
             - return: "-seconds, true"
           when: zone[0] == '-'
       - return: seconds, true
-  - of: filterGuard
-    participants:
-      - id: caller
-        kind: actor
-      - id: filterGuard
-        kind: self
-      - id: runGitOutput
-        kind: internal
-      - id: strings
-        kind: stdlib
-    steps:
-      - bind: keys, listErr
-        eval: runGitOutput(ctx, dir, "config", "--list", "--name-only")
-        to: runGitOutput
-      - opt:
-          do:
-            - return: nil, listErr
-          when: listErr != nil
-      - bind: seen
-        eval: map[string]bool{}
-      - loop:
-          do:
-            - bind: rest, isFilter
-              eval: strings.CutPrefix(key, "filter.")
-              to: strings
-            - bind: cut
-              eval: strings.LastIndexByte(rest, '.')
-              to: strings
-            - opt:
-                do:
-                  - continue: true
-                when: "!isFilter || cut <= 0 || seen[rest[:cut]]"
-            - bind: name
-              eval: rest[:cut]
-            - opt:
-                do:
-                  - return: |-
-                      nil, errs.Wrap(coregit.CommandFailed, errs.WrapParams{},
-                      				errs.String("problem", "a filter driver name holds '=', which git -c cannot address"))
-                when: strings.Contains(name, "=")
-            - set: seen[name]
-              value: "true"
-            - set: guard
-              value: append(guard, "-c", "filter."+name+".clean=", "-c", "filter."+name+".process=")
-          key: key
-          range: strings.SplitSeq(keys, "\n")
-      - return: guard, nil
   - of: privateIndex
     participants:
       - id: caller
         kind: actor
       - id: privateIndex
         kind: self
-      - id: runGitOutput
-        kind: internal
       - id: filepath
         kind: stdlib
       - id: os
@@ -1074,13 +1368,6 @@ sequences:
       - id: copyKeepingModTime
         kind: internal
     steps:
-      - bind: path, err
-        eval: runGitOutput(ctx, root, "rev-parse", "--git-path", "index")
-        to: runGitOutput
-      - opt:
-          do:
-            - return: runOptions{}, nil, err
-          when: err != nil
       - opt:
           do:
             - set: path
@@ -1227,6 +1514,10 @@ sequences:
         kind: internal
       - id: runGitOutput
         kind: internal
+      - id: strings
+        kind: stdlib
+      - id: walkFilters
+        kind: internal
       - id: newChangedSetValue
         kind: internal
       - id: collectChanges
@@ -1281,24 +1572,37 @@ sequences:
             - return: fullFallback("no merge-base with " + reported + " — everything in scope")
               to: fullFallback
           when: "!ok"
-      - bind: headSHA, err
-        eval: runGitOutput(ctx, root, "rev-parse", "HEAD")
+      - bind: answer, err
+        eval: runGitOutput(ctx, root, "rev-parse", "HEAD", "--git-path", "index")
         to: runGitOutput
+      - bind: headSHA, indexPath, both
+        eval: strings.Cut(answer, "\n")
+        to: strings
       - opt:
           do:
             - return: fullFallback("HEAD unresolved — everything in scope")
+              to: fullFallback
+          when: err != nil || !both
+      - bind: walk, err
+        eval: walkFilters(ctx, root, root, true)
+        to: walkFilters
+      - opt:
+          do:
+            - return: fullFallback("the configured filters cannot be neutralised — everything in scope")
               to: fullFallback
           when: err != nil
       - bind: set
         eval: newChangedSetValue(root, spelled)
         to: newChangedSetValue
+      - bind: read
+        eval: "treeRead{index: indexPath, guard: walk.guard, untracked: walk.untracked}"
       - opt:
           do:
             - return: fullFallback("git diff failed or timed out — everything in scope")
               to: fullFallback
           init:
             bind: err
-            eval: collectChanges(ctx, root, baseSHA, headSHA, set, cfg.Include)
+            eval: collectChanges(ctx, root, baseSHA, headSHA, read, set, cfg.Include)
             to: collectChanges
           when: err != nil
       - return: |-
@@ -1567,12 +1871,14 @@ sequences:
       - id: addUntracked
         kind: internal
     steps:
+      - bind: opts
+        eval: "runOptions{config: read.guard, guarded: true}"
       - opt:
           do:
             - return: err
           init:
             bind: err
-            eval: addDiff(ctx, root, runOptions{}, set, include, baseSHA, headSHA)
+            eval: addDiff(ctx, root, opts, set, include, baseSHA, headSHA)
             to: addDiff
           when: err != nil
       - opt:
@@ -1580,11 +1886,12 @@ sequences:
             - return: err
           init:
             bind: err
-            eval: addIndexDiffs(ctx, root, headSHA, set, include)
+            eval: addIndexDiffs(ctx, root, headSHA, read.index, opts, set, include)
             to: addIndexDiffs
           when: err != nil
-      - return: addUntracked(ctx, root, set, include)
+      - eval: addUntracked(root, read.untracked, set, include)
         to: addUntracked
+      - return: nil
   - of: addIndexDiffs
     participants:
       - id: caller
@@ -1593,17 +1900,24 @@ sequences:
         kind: self
       - id: privateIndex
         kind: internal
+      - id: slices
+        kind: stdlib
       - id: addDiff
         kind: internal
     steps:
-      - bind: opts, release, err
-        eval: privateIndex(ctx, root)
+      - bind: private, release, err
+        eval: privateIndex(root, index)
         to: privateIndex
       - opt:
           do:
             - return: err
           when: err != nil
       - defer: release()
+      - set: opts.config
+        to: slices
+        value: slices.Concat(opts.config, private.config)
+      - set: opts.env
+        value: private.env
       - opt:
           do:
             - return: err
@@ -1627,6 +1941,8 @@ sequences:
       - id: runGitWith
         kind: internal
       - id: parseUnifiedDiff
+        kind: internal
+      - id: addBinaryFiles
         kind: internal
     steps:
       - opt:
@@ -1653,6 +1969,51 @@ sequences:
           when: out == ""
       - eval: parseUnifiedDiff(out, root, set, include)
         to: parseUnifiedDiff
+      - opt:
+          do:
+            - return: nil
+          when: "!hasBinaryPatch(out)"
+      - return: addBinaryFiles(ctx, root, opts, set, include, extraArgs...)
+        to: addBinaryFiles
+  - of: addBinaryFiles
+    participants:
+      - id: caller
+        kind: actor
+      - id: addBinaryFiles
+        kind: self
+      - id: slices
+        kind: stdlib
+      - id: runGitWith
+        kind: internal
+      - id: scopedAbs
+        kind: internal
+      - id: set.addWholeFile
+        kind: internal
+    steps:
+      - bind: args
+        eval: slices.Concat(numstatBaseArgs, extraArgs)
+        to: slices
+      - bind: out, err
+        eval: runGitWith(ctx, root, opts, args...)
+        to: runGitWith
+      - opt:
+          do:
+            - return: err
+          when: err != nil
+      - loop:
+          do:
+            - opt:
+                do:
+                  - eval: set.addWholeFile(abs)
+                    to: set.addWholeFile
+                init:
+                  bind: abs, ok
+                  eval: scopedAbs(rel, root, include)
+                  to: scopedAbs
+                when: ok
+          key: _
+          range: binaryPaths(out)
+          value: rel
       - return: nil
   - of: addNameStatus
     participants:
@@ -1690,24 +2051,11 @@ sequences:
         kind: actor
       - id: addUntracked
         kind: self
-      - id: runGitOutput
-        kind: internal
       - id: scopedAbs
         kind: internal
       - id: set.addWholeFile
         kind: internal
     steps:
-      - bind: out, err
-        eval: runGitOutput(ctx, root, "ls-files", "--others", "--exclude-standard", "-z")
-        to: runGitOutput
-      - opt:
-          do:
-            - return: err
-          when: err != nil
-      - opt:
-          do:
-            - return: nil
-          when: out == ""
       - loop:
           do:
             - opt:
@@ -1723,9 +2071,9 @@ sequences:
                   eval: scopedAbs(rel, root, include)
                   to: scopedAbs
                 when: ok
-          key: rel
-          range: strings.SplitSeq(out, "\x00")
-      - return: nil
+          key: _
+          range: untracked
+          value: rel
   - of: ShowFile
     participants:
       - id: caller

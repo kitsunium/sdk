@@ -337,3 +337,46 @@ func parseStartCount(token string) (start, count int, ok bool) {
 	//: Return the explicit start and count.
 	return start, count, true
 }
+
+// binaryLine opens, after a newline, the line a patch gives a file instead of
+// hunks when git calls it binary. A line of content begins with "+" or "-".
+const binaryLine string = "\nBinary files "
+
+// binaryCount is what --numstat writes for both counts of a binary file.
+const binaryCount string = "-"
+
+// hasBinaryPatch reports whether a unified diff holds a file without hunks
+// because git calls it binary.
+func hasBinaryPatch(patch string) bool {
+	//: a patch opens with "diff --git", so the line never comes first.
+	return strings.Contains(patch, binaryLine)
+}
+
+// binaryPaths returns the files a `--numstat -z` output marks as binary, by the
+// name they have now.
+//
+// A record is "added<TAB>deleted<TAB>path<NUL>", and for a rename or a copy
+// "added<TAB>deleted<TAB><NUL>old<NUL>new<NUL>".
+func binaryPaths(numstat string) (paths []string) {
+	fields := strings.Split(numstat, "\x00")
+	//: one record, of one field or three.
+	for i := 0; i < len(fields); i++ {
+		added, rest, _ := strings.Cut(fields[i], "\t")
+		deleted, path, counted := strings.Cut(rest, "\t")
+		//: the empty field after the last NUL.
+		if !counted {
+			continue
+		}
+		//: the two names follow.
+		if path == "" && i+2 < len(fields) {
+			path = fields[i+2]
+			i += 2
+		}
+		//: git counts no lines in a binary file.
+		if added == binaryCount && deleted == binaryCount {
+			paths = append(paths, path)
+		}
+	}
+	//: in git's order.
+	return paths
+}

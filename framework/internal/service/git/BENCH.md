@@ -51,10 +51,10 @@ the files:
 
 | Asked for | Processes |
 |---|---|
-| top level, shallow, `origin/HEAD`, merge-base, HEAD | 5 |
+| top level, shallow, `origin/HEAD`, merge-base, HEAD with the index to copy | 5 |
 | the branch, the index and the working tree, twice each (`--name-status -z`, then `-U0`) | 6 |
-| which index to copy, for the working tree | 1 |
-| untracked files | 1 |
+| which filters to empty: the configuration, then the submodules, listed with the untracked files (two more per submodule, three when it has submodules of its own) | 2 |
+| a comparison that holds a file git calls binary, to name those files | 0 or 1 each |
 | **a clone** | **13** |
 | no remote and only a local `main`: three refs asked for before it | **16** |
 

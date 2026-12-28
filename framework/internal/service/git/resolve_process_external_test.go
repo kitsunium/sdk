@@ -16,9 +16,10 @@ import (
 const (
 	// cloneProcesses is what one Resolve starts in an ordinary clone, where
 	// origin/HEAD names the default branch. Five answer the questions before the
-	// diff (top level, shallow, default branch, merge-base, HEAD), three sources
-	// (branch, index, working tree) take two each, naming the index to copy for
-	// the working tree one, and the untracked files one.
+	// diff (top level, shallow, default branch, merge-base, HEAD with the index
+	// to copy), two name the filters to empty (configuration, then submodules
+	// with the untracked files), and three sources (branch, index, working
+	// tree) take two each.
 	cloneProcesses int = 13
 
 	// noRemoteProcesses is the same resolution where only a local main exists:

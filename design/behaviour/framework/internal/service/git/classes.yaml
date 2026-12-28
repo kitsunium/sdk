@@ -50,12 +50,46 @@ constants:
         type: int
         value: "2"
     name: nameStatusNewPathOffset
+  - doc: |-
+      binaryLine opens, after a newline, the line a patch gives a file instead of
+      hunks when git calls it binary. A line of content begins with "+" or "-".
+    items:
+      - name: binaryLine
+        type: string
+        value: "\"\\nBinary files \""
+    name: binaryLine
+  - doc: binaryCount is what --numstat writes for both counts of a binary file.
+    items:
+      - name: binaryCount
+        type: string
+        value: "\"-\""
+    name: binaryCount
+  - doc: |-
+      configVariable has `git config`, which lists the filters to empty, read the
+      one file it names, where every other command reads the configuration it
+      would anyway. It is taken out of every invocation.
+    items:
+      - name: configVariable
+        type: string
+        value: "\"GIT_CONFIG\""
+    name: configVariable
   - doc: "privateFileMode is the mode of the copy of an index: its owner's alone."
     items:
       - name: privateFileMode
         type: os.FileMode
         value: "0o600"
     name: privateFileMode
+  - grouped: true
+    items:
+      - doc: gitlinkMode opens the `ls-files --stage` entry of a submodule.
+        name: gitlinkMode
+        type: string
+        value: "\"160000 \""
+      - doc: untrackedTag is how `ls-files -t` tags a file the index does not hold.
+        name: untrackedTag
+        type: string
+        value: "\"?\""
+    name: gitlinkMode
   - doc: |-
       gitEntry is the name of the `.git` entry a worktree carries: a directory in
       an ordinary repository, a `gitdir:` pointer FILE in a linked worktree or a
@@ -185,14 +219,21 @@ files:
       - parseHunkPlusRange
       - plusToken
       - parseStartCount
+      - binaryLine
+      - binaryCount
+      - hasBinaryPatch
+      - binaryPaths
     name: diff_parse.go
   - decls: []
     name: doc.go
   - decls:
       - hardenedGitConfig
       - extDiffGuard
+      - submoduleGuard
+      - configVariable
       - privateFileMode
       - runOptions
+      - runOptions.environment
       - runGitOutput
       - runGitWith
       - runGitBlob
@@ -200,6 +241,17 @@ files:
       - gitProbe
       - gitProbeStatus
     name: exec.go
+  - decls:
+      - gitlinkMode
+      - filterGuard
+      - walkFilters
+      - filterWalk
+      - (*filterWalk).tree
+      - (*filterWalk).listed
+      - topLevel
+      - realDirectory
+      - (*filterWalk).configured
+    name: filters.go
   - decls:
       - gitEntry
       - gitDirCache
@@ -221,7 +273,6 @@ files:
       - committerTime
       - parseSignature
       - parseOffset
-      - filterGuard
     name: head.go
   - decls:
       - lockSuffix
@@ -248,9 +299,11 @@ files:
       - isRevisionSyntax
       - resolveBaseRef
       - mergeBase
+      - treeRead
       - collectChanges
       - addIndexDiffs
       - addDiff
+      - addBinaryFiles
       - addNameStatus
       - addUntracked
     name: resolve.go
@@ -380,13 +433,40 @@ functions:
     params: token string
     results: start, count int, ok bool
   - doc: |-
-      extDiffGuard returns args with --no-ext-diff inserted directly after the
-      subcommand when that subcommand honours diff.external, and unchanged
-      otherwise.
+      hasBinaryPatch reports whether a unified diff holds a file without hunks
+      because git calls it binary.
+    name: hasBinaryPatch
+    params: patch string
+    results: bool
+  - doc: |-
+      binaryPaths returns the files a `--numstat -z` output marks as binary, by the
+      name they have now.
+
+      A record is "added<TAB>deleted<TAB>path<NUL>", and for a rename or a copy
+      "added<TAB>deleted<TAB><NUL>old<NUL>new<NUL>".
+    name: binaryPaths
+    params: numstat string
+    results: paths []string
+  - doc: |-
+      extDiffGuard returns args with --no-ext-diff and --no-textconv inserted
+      directly after the subcommand when that subcommand produces diffs, and
+      unchanged otherwise.
 
       It takes the git subcommand and its arguments, and returns them with the
       flag injected when applicable.
     name: extDiffGuard
+    params: args []string
+    results: "[]string"
+  - doc: |-
+      submoduleGuard returns args with --ignore-submodules=untracked after a subcommand
+      that lists what changed in the working tree or the index.
+
+      diff.ignoreSubmodules and submodule.<name>.ignore, which .gitmodules can set,
+      take a changed submodule out of that list. The flag beats both; a -c beats
+      only the first. untracked and not none: a file nobody added in a submodule
+      does not make it changed, as HeadValue.Modified promises. git then enters the
+      submodule, with the filters filterGuard emptied there.
+    name: submoduleGuard
     params: args []string
     results: "[]string"
   - doc: |-
@@ -444,6 +524,48 @@ functions:
     name: gitProbeStatus
     params: ctx context.Context, repo string, args ...string
     results: present bool, err error
+  - doc: |-
+      filterGuard returns the -c overrides that make every filter driver the
+      configuration defines no filter at all, for a command that reads
+      working-tree content.
+
+      git converts a tracked file whose stat changed through its clean filter, or
+      its long-running process filter, to compare it with the index, and a filter
+      is a command a .git/config names. A filter cannot be emptied without its
+      name, so the names are read first (reading the configuration runs nothing)
+      and each driver's clean and process are set to "", which git treats as no
+      filter. required is set to false with them: git fails a required filter it
+      cannot run. -c beats every config file, and git hands it to the commands it
+      runs inside a submodule, whose own names are therefore read here too.
+
+      So a file a filter manages is compared as it lies in the working tree: once
+      its stat is stale it reads as changed where the filtered form would not.
+
+      A driver whose name holds '=' cannot be written as a -c key, and one that is
+      not valid UTF-8 does not reach git unchanged through every system's command
+      line: such a configuration is refused with CommandFailed, on every system,
+      rather than read around.
+
+      dir is where git is run, and top the top level of the tree it finds there, or
+      "" to have git asked.
+    name: filterGuard
+    params: ctx context.Context, dir, top string
+    results: guard []string, err error
+  - doc: |-
+      walkFilters reads the tree git finds from dir, whose top level is top, and
+      its submodules. With others it also gathers the untracked files of that tree,
+      from the listing that names its submodules, so that one process answers both.
+    name: walkFilters
+    params: ctx context.Context, dir, top string, others bool
+    results: walk *filterWalk, err error
+  - doc: topLevel asks git for the top level of the tree it finds from dir.
+    name: topLevel
+    params: ctx context.Context, dir string, opts runOptions
+    results: top string, err error
+  - doc: realDirectory is dir with its links resolved, or dir when they do not.
+    name: realDirectory
+    params: dir string
+    results: string
   - name: GitDir
     params: ctx context.Context, root string
     results: gitDir string, err error
@@ -505,26 +627,8 @@ functions:
     params: zone string
     results: seconds int, ok bool
   - doc: |-
-      filterGuard returns the -c overrides that make every filter driver the
-      repository's configuration defines no filter at all, for the one command
-      Head runs that reads worktree content.
-
-      git status converts a tracked file whose stat changed through its clean
-      filter — or its long-running process filter — to compare it with the index,
-      and a filter is a command a .git/config names. The hardened runner already
-      empties core.fsmonitor for the same reason; a filter cannot be emptied the
-      same way without its name, so the names are read first (reading the
-      configuration runs nothing) and each driver's clean and process commands
-      are set to "", which git treats as no filter. -c beats every config file.
-
-      A driver whose name holds '=' cannot be written as a -c key: that
-      configuration is refused with CommandFailed rather than read around.
-    name: filterGuard
-    params: ctx context.Context, dir string
-    results: guard []string, err error
-  - doc: |-
-      privateIndex copies the index the tree at root uses into a directory of its
-      own, and returns the options that make git read the copy, and release, which
+      privateIndex copies the index the tree at root uses, which git names as
+      path, into a directory of its own, and returns the options that make git read the copy, and release, which
       removes it.
 
       A git command comparing the working tree with the index refreshes the stat
@@ -551,7 +655,7 @@ functions:
       worktree has its own. A tree with no index gets none, and git reads it the
       same way.
     name: privateIndex
-    params: ctx context.Context, root string
+    params: root, path string
     results: opts runOptions, release func(), err error
   - doc: |-
       copyKeepingModTime copies source to target and gives target source's
@@ -594,9 +698,9 @@ functions:
       spelledTopLevel returns the repository top-level named the way the caller
       named it, or "" when the caller's path already reaches it directly.
 
-      The only EvalSymlinks this package performs happen here, and only when the
-      hint is not already inside the canonical root — which is the ordinary case,
-      so the ordinary case pays nothing. What they buy is an O(1) prefix rewrite
+      The links are resolved here only when the hint is not already inside the
+      canonical root — which is the ordinary case, so the ordinary case pays
+      nothing (the filter walk resolves its own: see realDirectory). What they buy is an O(1) prefix rewrite
       on every later query instead of a syscall per query.
 
       Both sides are resolved before they are compared. The hint, because that is
@@ -695,7 +799,7 @@ functions:
       headSHA is the commit HEAD named at the start: asked for again by name, a
       commit made meanwhile would take its files out of every source.
     name: collectChanges
-    params: ctx context.Context, root, baseSHA, headSHA string, set *ChangedSetValue, include IncludeFunc
+    params: ctx context.Context, root, baseSHA, headSHA string, read treeRead, set *ChangedSetValue, include IncludeFunc
     results: error
   - doc: |-
       addIndexDiffs folds the staged and then the unstaged edits into set, both read
@@ -704,7 +808,7 @@ functions:
       between two comparisons that each read the index as it then was would be in
       neither.
     name: addIndexDiffs
-    params: ctx context.Context, root, headSHA string, set *ChangedSetValue, include IncludeFunc
+    params: ctx context.Context, root, headSHA, index string, opts runOptions, set *ChangedSetValue, include IncludeFunc
     results: error
   - doc: |-
       addDiff folds one diff source into set in two passes: first the NUL-separated
@@ -717,6 +821,14 @@ functions:
     params: ctx context.Context, root string, opts runOptions, set *ChangedSetValue, include IncludeFunc, extraArgs ...string
     results: error
   - doc: |-
+      addBinaryFiles folds into set, as whole-file changes, the files of one diff
+      source that git calls binary. An attribute (`-diff`, `binary`) makes a source
+      file one. git is not asked for their text instead, which a large binary would
+      make as large.
+    name: addBinaryFiles
+    params: ctx context.Context, root string, opts runOptions, set *ChangedSetValue, include IncludeFunc, extraArgs ...string
+    results: error
+  - doc: |-
       addNameStatus runs `git diff --name-status -z -M -C <extraArgs...>` and folds
       the NUL-separated file list into set as file/package membership (no line
       ranges — those come from the unified-diff pass). A genuine git failure (or
@@ -726,11 +838,10 @@ functions:
     params: ctx context.Context, root string, opts runOptions, set *ChangedSetValue, include IncludeFunc, extraArgs ...string
     results: error
   - doc: |-
-      addUntracked adds untracked, non-ignored files as whole-file changes. A git
-      failure (or timeout) is returned; no untracked files (exit 0) is not an error.
+      addUntracked folds the untracked files into set as whole-file changes, so
+      every one of their lines is in scope.
     name: addUntracked
-    params: ctx context.Context, root string, set *ChangedSetValue, include IncludeFunc
-    results: error
+    params: root string, untracked []string, set *ChangedSetValue, include IncludeFunc
   - name: ShowFile
     params: ctx context.Context, repoRoot, sha, relPath string
     results: content string, err error
@@ -762,6 +873,7 @@ imports:
   strings: strings
   sync: sync
   time: time
+  utf8: unicode/utf8
 package:
   docFile: doc.go
   importPath: github.com/kitsunium/sdk/framework/internal/service/git
@@ -911,8 +1023,68 @@ types:
       - doc: env is variables set over the process's environment.
         name: env
         type: "[]string"
+      - doc: |-
+          guarded says config already carries filterGuard's overrides, so that one
+          operation reads the filter names once.
+        name: guarded
+        type: bool
+      - doc: |-
+          top is the top level of the tree git finds from the directory it is run
+          in, when the caller knows it; filterGuard asks git otherwise.
+        name: top
+        type: string
+      - doc: |-
+          submodule runs the command without the variables that would point it at
+          another repository than the directory it is run in.
+        name: submodule
+        type: bool
     kind: struct
+    methods:
+      - doc: |-
+          environment is the environment of the invocation: the process's own without
+          configVariable, with fixedEnvironment and the options' variables over it.
+        name: environment
+        recv: o runOptions
+        results: "[]string"
     name: runOptions
+  - doc: filterWalk gathers the overrides over a tree and the submodules in it.
+    fields:
+      - doc: drivers are the names already emptied.
+        name: drivers
+        type: map[string]bool
+      - doc: |-
+          trees are the directories git has been run in, their links resolved, so
+          that one reached by two spellings is read once.
+        name: trees
+        type: map[string]bool
+      - doc: guard is the overrides so far.
+        name: guard
+        type: "[]string"
+      - doc: untracked are the untracked files of the first tree, when asked for.
+        name: untracked
+        type: "[]string"
+    kind: struct
+    methods:
+      - doc: |-
+          tree adds the filters the repository git finds from dir configures, then
+          those of each submodule checked out in it.
+        name: tree
+        params: ctx context.Context, dir, top string, opts runOptions, others bool
+        recv: w *filterWalk
+        results: error
+      - doc: |-
+          listed returns the submodules the index of the tree at dir names, by their
+          paths from its top, and with others records its untracked files.
+        name: listed
+        params: ctx context.Context, dir string, opts runOptions, others bool
+        recv: w *filterWalk
+        results: submodules []string, err error
+      - doc: configured adds the overrides for the drivers a configuration listing names.
+        name: configured
+        params: keys string
+        recv: w *filterWalk
+        results: error
+    name: filterWalk
   - doc: |-
       gitDirMemo is one memoized resolution: the git directory, plus the two
       filesystem facts that make it still the answer.
@@ -962,6 +1134,19 @@ types:
         type: bool
     kind: struct
     name: HeadValue
+  - doc: treeRead is what is read of a working tree before its diffs.
+    fields:
+      - doc: index is the index git reads, as git names it.
+        name: index
+        type: string
+      - doc: guard empties the configured filters.
+        name: guard
+        type: "[]string"
+      - doc: untracked are the files the index does not hold.
+        name: untracked
+        type: "[]string"
+    kind: struct
+    name: treeRead
 vars:
   - doc: |-
       _ asserts at compile time that the concrete changed set still implements the
@@ -998,10 +1183,14 @@ vars:
 
       Deliberately NOT included, to avoid hardening against nothing:
         - core.pager: tested, does not execute — git detects the non-TTY and skips paging.
-        - diff.<driver>.textconv: did not fire on any invocation this package makes.
-        - core.hooksPath: none of these subcommands run hooks.
-        - credential.helper / core.sshCommand / protocol.*: network operations only,
-          and this package performs none.
+
+      Two more run a program and are closed elsewhere:
+
+        - diff.<driver>.textconv: `git diff` runs it to build a patch. Disabled by
+          --no-textconv, injected beside --no-ext-diff.
+        - filter.<driver>.clean and .process: run when git reads a working-tree
+          file. No fixed -c reaches them, since the driver's name is the
+          repository's to choose: see filterGuard.
 
       A third group was added after the first two, and it executes nothing: the
       four keys that choose the a//b/ prefixes of a unified-diff header. They do
@@ -1021,6 +1210,19 @@ vars:
       carries no prefixes at all; only the line ranges are lost. diff.noprefix wins
       over diff.srcPrefix/diff.dstPrefix, so pinning the two prefixes is not enough
       on its own and all four are set.
+
+      A last group decides what a diff holds. Each was measured to change what the
+      parser reads:
+
+        - color.diff: with color.ui=always the headers arrive coloured, and the
+          line ranges are lost.
+        - diff.submodule: "diff" runs a second diff inside the submodule, without
+          the two flags above, so with the submodule's own drivers.
+        - diff.interHunkContext: joins two hunks, so unchanged lines between them
+          read as changed.
+
+      One more setting takes entries out of that list, and no -c reaches it:
+      diff.ignoreSubmodules and submodule.<name>.ignore. See submoduleGuard.
     grouped: true
     items:
       - name: hardenedGitConfig
@@ -1036,12 +1238,9 @@ vars:
           		//: residual cases.
           		"-c", "core.quotepath=off",
           		"-c", "core.fsmonitor=",
-          		//: No subcommand this package runs consults a hook — diff, status,
-          		//: ls-files, rev-parse and merge-base are all read-only. It is set
-          		//: anyway so the guarantee does not depend on that list staying
-          		//: read-only: the next person to add a subcommand here should not have
-          		//: to re-derive which ones execute hooks. internal/worktree, which does
-          		//: commit, needs it for real.
+          		//: A write of an index runs a hook, and privateIndex keeps git from
+          		//: writing one. This also keeps the hooks directory's own from running,
+          		//: whatever a subcommand added here later does.
           		"-c", "core.hooksPath=",
           		//: The four keys that choose a unified-diff header's path prefixes.
           		//: They execute nothing; they make "+++ b/x.go" arrive as "+++ w/x.go"
@@ -1055,6 +1254,10 @@ vars:
           		"-c", "diff.mnemonicPrefix=false",
           		"-c", "diff.srcPrefix=a/",
           		"-c", "diff.dstPrefix=b/",
+          		//: The shape of a diff, pinned for the parser: see the group above.
+          		"-c", "color.diff=false",
+          		"-c", "diff.submodule=short",
+          		"-c", "diff.interHunkContext=0",
           	}
       - doc: |-
           extDiffSubcommands lists the git subcommands that honour diff.external
@@ -1068,6 +1271,36 @@ vars:
           		"show": true,
           		"log":  true,
           	}
+      - doc: |-
+          worktreeSubcommands lists the git subcommands this package runs that
+          read working-tree content, and so would run a configured filter.
+        name: worktreeSubcommands
+        type: map[string]bool
+        value: |-
+          map[string]bool{
+          		"diff":   true,
+          		"status": true,
+          	}
+      - doc: |-
+          repositoryVariables name a repository over the directory git is run in.
+          git clears them itself before it enters a submodule.
+        name: repositoryVariables
+        type: "[]string"
+        value: |-
+          []string{
+          		"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
+          		"GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE",
+          	}
+      - doc: |-
+          fixedEnvironment is set on every invocation, over whatever this process
+          inherited.
+
+          GIT_LITERAL_PATHSPECS, which `git --literal-pathspecs` hands to a hook,
+          reads ":/" as a file of that name, and the listing of a tree comes back
+          empty. GIT_DIFF_OPTS overrides the -U0 the line ranges are read from.
+        name: fixedEnvironment
+        type: "[]string"
+        value: "[]string{\"GIT_LITERAL_PATHSPECS=0\", \"GIT_DIFF_OPTS=\"}"
     name: hardenedGitConfig
   - doc: |-
       gitDirCache memoizes GitDir results per cleaned absolute root so the caller
@@ -1097,4 +1330,9 @@ vars:
           (spaces, tabs, newlines, non-ASCII) that defeat unified-diff headers.
         name: nameStatusBaseArgs
         value: "[]string{\"diff\", \"--name-status\", \"-z\", \"-M\", \"-C\"}"
+      - doc: |-
+          numstatBaseArgs is the fixed argument prefix of the pass that names the
+          binary files, with the same rename and copy detection.
+        name: numstatBaseArgs
+        value: "[]string{\"diff\", \"--numstat\", \"-z\", \"-M\", \"-C\"}"
     name: defaultBranchCandidates
