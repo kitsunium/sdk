@@ -972,6 +972,21 @@ on_block() { awk '/^on:/ { p = 1; next } p && /^[^ #]/ { exit } p { print }' "$1
   [[ "$(job_body "$E2E" scope)" == *'          SCOPE_PULL_REQUEST: full'* ]]
 }
 
+# bazel-ci.yml is the gate of both branches: a pull request to either runs it,
+# measured from the base it names, and only a push to main does — the run
+# sdk-release.yml waits for. A `branches:` filter on the pull requests would
+# leave a stacked one without its required check.
+@test "bazel-ci: a pull request to develop or main runs it, measured from its own base; a push, on main alone" {
+  block="$(on_block "$BAZEL_CI")"
+  pr="$(awk '/^  pull_request:/ { p = 1; next } p && /^  [a-z_]+:/ { exit } p' <<<"$block")"
+  [[ "$pr" != *"branches"* ]]
+  push="$(awk '/^  push:/ { p = 1; next } p && /^  [a-z_]+:/ { exit } p && !/^ *#/' <<<"$block")"
+  [ "$push" = "    branches: [main]" ]
+  [[ "$(job_body "$BAZEL_CI" scope)" == *'BASE_SHA: ${{ github.event.pull_request.base.sha }}'* ]]
+  [[ "$(job_body "$BAZEL_CI" bazel)" == *'SCOPE_BASE: ${{ github.event.pull_request.base.sha }}'* ]]
+  [[ "$(cat "$BAZEL_CI")" != *'SCOPE_PULL_REQUEST'* ]]
+}
+
 # Every job of the workflow is skipped on a draft: one that is not takes a
 # machine on each push of a pull request nobody asked to pass.
 @test "e2e: no job runs on a draft" {
