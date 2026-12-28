@@ -423,8 +423,9 @@ type FileConfig struct {
 	// a session ends at most a step before the earlier of its absolute deadline
 	// and its last Load plus IdleTimeout. A Load of a live session that records
 	// nothing flushes nothing: after a failed flush, a power cut can bring the
-	// previous deadline back. One that removes an expired record flushes the
-	// directory (ADR 0279).
+	// previous deadline back. One that finds its record expired tries to remove it
+	// and to flush the directory, and answers Expired whether or not that worked:
+	// neither failure is reported (ADR 0279).
 	IdleTimeout     time.Duration
 	// AbsoluteTimeout is the ceiling from the identifier's minting instant.
 	AbsoluteTimeout time.Duration

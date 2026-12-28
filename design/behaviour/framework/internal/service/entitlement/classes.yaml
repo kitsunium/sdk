@@ -681,6 +681,7 @@ files:
       - endpointAnswer
       - answerSubject
       - (*Service).openAnswer
+      - readGraceEnd
       - readRights
       - readSeats
       - (*endpointAnswer).servesAt
@@ -1336,6 +1337,12 @@ functions:
     name: printable
     params: text string, limit int
     results: bool
+  - doc: |-
+      readGraceEnd reads the end of the grace an answer carries, or zero when it carries none.
+      One that is not a date is an error.
+    name: readGraceEnd
+    params: signed json.RawMessage
+    results: graceEnds time.Time, err error
   - doc: |-
       readRights reads the list of rights an answer carries. Absent is no list. Anything else
       is one: null, or what is not a list of texts, names nothing and so grants nothing.
@@ -2267,10 +2274,11 @@ types:
         name: ExpiresAt
         type: time.Time
       - doc: |-
-          GraceEndsAt is until when it serves after that, or zero for no grace. It is read
-          beside answerActive alone: an answer that refuses is not undone by a date.
+          GraceEndsAt is until when it serves after that, held apart so that one that cannot
+          be read does not lose a refusal. It is read beside answerActive alone: an answer
+          that refuses is not undone by a date.
         name: GraceEndsAt
-        type: time.Time
+        type: json.RawMessage
       - doc: |-
           Rights is the list of rights, held apart so that one that cannot be read refuses
           rights and not the answer. The roster would decide in its place, and it lists none.

@@ -1533,6 +1533,8 @@ sequences:
         kind: actor
       - id: (*Service).judgeAnswer
         kind: self
+      - id: readGraceEnd
+        kind: internal
       - id: coreent
         kind: package
       - id: s.holdsKey
@@ -1555,8 +1557,15 @@ sequences:
                     			errs.String("expired_at", answer.ExpiresAt.UTC().Format(time.RFC3339)))}, nil
             - case: answerActive
               do:
+                - bind: graceEnds, graceErr
+                  eval: readGraceEnd(answer.GraceEndsAt)
+                  to: readGraceEnd
+                - opt:
+                    do:
+                      - return: nil, graceErr
+                    when: graceErr != nil
                 - bind: term
-                  eval: coreent.TermOf(answer.ExpiresAt, answer.GraceEndsAt)
+                  eval: coreent.TermOf(answer.ExpiresAt, graceEnds)
                   to: coreent
                 - bind: deadline
                   eval: coreent.GrantDeadline(now, answer.ValidUntil, term.EndsAt())
@@ -1718,6 +1727,28 @@ sequences:
             - return: nil, undecided("the answer's window is not one of a day at most")
           when: answer.IssuedAt.IsZero() || answer.ValidUntil.Before(answer.IssuedAt) || answer.ValidUntil.Sub(answer.IssuedAt) > coreent.RosterLifetime
       - return: answer, nil
+  - of: readGraceEnd
+    participants:
+      - id: caller
+        kind: actor
+      - id: readGraceEnd
+        kind: self
+      - id: json
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - return: time.Time{}, nil
+          when: signed == nil
+      - opt:
+          do:
+            - return: time.Time{}, undecided("the end of the grace cannot be read")
+          init:
+            bind: dateErr
+            eval: json.Unmarshal(signed, &graceEnds)
+            to: json
+          when: dateErr != nil
+      - return: graceEnds, nil
   - of: readRights
     participants:
       - id: caller

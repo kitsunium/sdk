@@ -101516,7 +101516,7 @@
         {
           "name": "IdleTimeout",
           "type": "time.Duration",
-          "doc": "IdleTimeout is how long a session may go untouched. Refused when\nnon-positive, and when it is not strictly shorter than AbsoluteTimeout.\nA Load records the slide only once it moves the window by a step — the\nsmaller of one minute and a tenth of IdleTimeout. With its writes flushed,\na session ends at most a step before the earlier of its absolute deadline\nand its last Load plus IdleTimeout. A Load of a live session that records\nnothing flushes nothing: after a failed flush, a power cut can bring the\nprevious deadline back. One that removes an expired record flushes the\ndirectory (ADR 0279).\n"
+          "doc": "IdleTimeout is how long a session may go untouched. Refused when\nnon-positive, and when it is not strictly shorter than AbsoluteTimeout.\nA Load records the slide only once it moves the window by a step — the\nsmaller of one minute and a tenth of IdleTimeout. With its writes flushed,\na session ends at most a step before the earlier of its absolute deadline\nand its last Load plus IdleTimeout. A Load of a live session that records\nnothing flushes nothing: after a failed flush, a power cut can bring the\nprevious deadline back. One that finds its record expired tries to remove it\nand to flush the directory, and answers Expired whether or not that worked:\nneither failure is reported (ADR 0279).\n"
         },
         {
           "name": "AbsoluteTimeout",

@@ -29,7 +29,9 @@ refusal, from a delay the vendor did not sign and that anybody can change on the
    the last instant of a term is. `ErrLicenseExpired` is returned after it. These are read
    as no grace: the field absent, zero, a date that is not after the term, and any date
    beside a subject without a term. A grace only moves an end later; it never brings one
-   forward, and it creates none.
+   forward, and it creates none. An access point leaves the last instant to the roster: its
+   `active` answer decides only before the end, and at that very instant the roster grants
+   or refuses, or cannot be read.
 
 3. **`Grant` says where the term stands.** `State` is `TermActive`, `TermExpiringSoon` or
    `TermInGrace`, with `ExpiresAt`, the end of the term, and `GraceEndsAt`, the end of the
@@ -50,8 +52,10 @@ refusal, from a delay the vendor did not sign and that anybody can change on the
    included**, with the two dates, and `expired` only after. The verifier reads
    `graceEndsAt` beside `active` alone. A signed `expired` refuses, even with a grace that
    is not over: only a signature says no (ADR 0276 §7), and what it said no to is not
-   turned into a yes by a date. A kept `active` answer is judged again at each use, so it
-   enters the grace by itself, and still serves for 24 hours at most.
+   turned into a yes by a date, nor lost to one that cannot be read. Beside `active`, a
+   `graceEndsAt` that is not a date makes the answer "cannot tell". A kept `active` answer
+   is judged again at each use, so it enters the grace by itself, and still serves for 24
+   hours at most.
 
 8. **CI follows the devices.** `CIEntitlement` gains the same `GraceEndsAt`, and a seat is
    refused with `ErrCINotEntitled` after it. When a GitHub account is listed under both
