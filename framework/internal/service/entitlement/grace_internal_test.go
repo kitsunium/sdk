@@ -34,6 +34,11 @@ func (b *bench) publishTerm(t *testing.T, issued time.Time, subject coreent.Subj
 	b.origin.bundle = signedBundle(t, b.vendor, roster)
 }
 
+// signedDate is a date as an access point signs it.
+func signedDate(date time.Time) json.RawMessage {
+	return json.RawMessage(`"` + date.Format(time.RFC3339Nano) + `"`)
+}
+
 // earliest is the first of the instants given.
 func earliest(first time.Time, others ...time.Time) time.Time {
 	for _, other := range others {
@@ -96,7 +101,7 @@ func TestVerify_ExpiryStates(t *testing.T) {
 		b := newBench(t, c.at)
 		//: Both are drawn from one state, as an access point requires.
 		b.publishTerm(t, c.at.Add(-time.Minute), termed(expires, graceEnds))
-		b.point.answer.ExpiresAt, b.point.answer.GraceEndsAt = expires, graceEnds
+		b.point.answer.ExpiresAt, b.point.answer.GraceEndsAt = expires, signedDate(graceEnds)
 		if c.over {
 			b.point.answer.Status = answerExpired
 		}
@@ -136,7 +141,7 @@ func TestVerify_GraceComposition(t *testing.T) {
 			name: "an access point that says expired beside a grace",
 			apply: func(_ *testing.T, b *bench) {
 				b.point.answer.Status = answerExpired
-				b.point.answer.ExpiresAt, b.point.answer.GraceEndsAt = expired, graceEnds
+				b.point.answer.ExpiresAt, b.point.answer.GraceEndsAt = expired, signedDate(graceEnds)
 			},
 			want: coreent.ErrLicenseExpired,
 		},
@@ -144,7 +149,7 @@ func TestVerify_GraceComposition(t *testing.T) {
 			name: "an access point that says active after the grace",
 			apply: func(t *testing.T, b *bench) {
 				t.Helper()
-				b.point.answer.ExpiresAt, b.point.answer.GraceEndsAt = expired, now.Add(-time.Minute)
+				b.point.answer.ExpiresAt, b.point.answer.GraceEndsAt = expired, signedDate(now.Add(-time.Minute))
 				b.publishTerm(t, now.Add(-time.Minute), termed(expired, now.Add(-time.Minute)))
 			},
 			want: coreent.ErrLicenseExpired,
@@ -160,7 +165,7 @@ func TestVerify_GraceComposition(t *testing.T) {
 			name: "the answer kept before an outage",
 			apply: func(t *testing.T, b *bench) {
 				t.Helper()
-				b.point.answer.ExpiresAt, b.point.answer.GraceEndsAt = expired, graceEnds
+				b.point.answer.ExpiresAt, b.point.answer.GraceEndsAt = expired, signedDate(graceEnds)
 				if _, err := b.service.Verify(now); err != nil {
 					t.Fatalf("the first Verify() error = %v, want a grant", err)
 				}
@@ -206,6 +211,75 @@ func TestVerify_GraceComposition(t *testing.T) {
 	}
 }
 
+// TestVerify_AnswerGraceAsWritten pins the grace of an answer as it travels. The signed
+// text is written here and not by the type that reads it. One that is no date leaves an
+// active answer undecided, and never undoes a refusal: not when it is given, and not when
+// another process reads it back from the cache.
+func TestVerify_AnswerGraceAsWritten(t *testing.T) {
+	outsideCI(t)
+	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+	expired, graceEnds := now.Add(-time.Hour), now.Add(time.Hour)
+
+	tests := []struct {
+		name   string
+		status string
+		term   time.Time
+		// member is the grace as signed, with its comma, or nothing.
+		member string
+		want   error
+		// undecided is whether the roster decides instead.
+		undecided bool
+		graceEnds time.Time
+	}{
+		{name: "expired beside a text", status: "expired", term: expired, member: `"graceEndsAt":"a week",`, want: coreent.ErrLicenseExpired},
+		{name: "expired beside a number", status: "expired", term: expired, member: `"graceEndsAt":7,`, want: coreent.ErrLicenseExpired},
+		{name: "revoked beside a text", status: "revoked", term: expired, member: `"graceEndsAt":"a week",`, want: coreent.ErrRevoked},
+		{name: "revoked beside an object", status: "revoked", term: expired, member: `"graceEndsAt":{},`, want: coreent.ErrRevoked},
+		{name: "active beside a text", status: "active", term: expired, member: `"graceEndsAt":"a week",`, undecided: true},
+		{name: "active beside a number, its term not over", status: "active", term: graceEnds, member: `"graceEndsAt":7,`, undecided: true},
+		{name: "active beside a date", status: "active", term: expired, member: `"graceEndsAt":"2027-03-01T15:00:00+02:00",`, graceEnds: graceEnds},
+		{name: "active beside null", status: "active", term: graceEnds, member: `"graceEndsAt":null,`},
+		{name: "active beside nothing", status: "active", term: graceEnds},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b := newBench(t, now)
+			//: A roster that would entitle this machine.
+			b.publishTerm(t, now.Add(-time.Minute), termed(expired, graceEnds))
+			document := []byte(`{` + tt.member + `"audience":"` + pointAudience + `","challenge":"` + pointChallenge +
+				`","subject":{"kind":"device","id":"` + sampleSubject + `","fingerprint":"` + replayFingerprint +
+				`"},"status":"` + tt.status + `","expiresAt":"` + tt.term.Format(time.RFC3339) +
+				`","issuedAt":"2027-03-01T12:00:00Z","validUntil":"2027-03-02T12:00:00Z"}`)
+			signature := ed25519.Sign(b.point.key, append([]byte("widget licence v1 grant\n"), document...))
+			sealed, sealErr := json.Marshal(map[string]any{"keyId": "k1", "grant": document, "signature": signature})
+			if sealErr != nil {
+				t.Fatal(sealErr)
+			}
+			b.point.body = sealed
+			cache := t.TempDir()
+			requireVerdict := func(when string) {
+				t.Helper()
+				grant, err := b.verifier().WithCache(cache).Verify(now)
+				if !errors.Is(err, tt.want) {
+					t.Fatalf("%s, Verify() = %+v, %v, want the error %v", when, grant, err, tt.want)
+				}
+				if tt.want != nil {
+					return
+				}
+				if grant.Endpoint == tt.undecided {
+					t.Errorf("%s, Endpoint = %t, want the roster to decide: %t", when, grant.Endpoint, tt.undecided)
+				}
+				if !tt.undecided && !grant.GraceEndsAt.Equal(tt.graceEnds) {
+					t.Errorf("%s, GraceEndsAt = %v, want %v", when, grant.GraceEndsAt, tt.graceEnds)
+				}
+			}
+			requireVerdict("asked")
+			b.point.down = true
+			requireVerdict("kept")
+		})
+	}
+}
+
 // TestVerify_RevokedDuringGrace pins that a grace keeps nobody who was taken out: not by
 // the roster, not by the access point, and not by an answer kept from before.
 func TestVerify_RevokedDuringGrace(t *testing.T) {
@@ -235,7 +309,7 @@ func TestVerify_RevokedDuringGrace(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			b := newBench(t, now)
 			b.publishTerm(t, now.Add(-time.Minute), termed(expired, graceEnds))
-			b.point.answer.ExpiresAt, b.point.answer.GraceEndsAt = expired, graceEnds
+			b.point.answer.ExpiresAt, b.point.answer.GraceEndsAt = expired, signedDate(graceEnds)
 			//: The control: in grace, and entitled.
 			if grant, err := b.service.Verify(now); err != nil || grant.State != coreent.TermInGrace {
 				t.Fatalf("Verify() before = %+v, %v, want a grant in grace", grant, err)

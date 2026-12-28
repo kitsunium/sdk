@@ -31,8 +31,11 @@ narrow one of those sentences.
    earlier by the whole last slide, or later if the clock had been set back, and
    always under the absolute deadline.
 
-3. **A `Load` that removes an expired record flushes the directory**, as every
-   removal does. It writes no record, and is outside point 2.
+3. **A `Load` that finds its record expired tries to remove it, and to flush the
+   directory.** It answers `Expired` whether or not that worked: a removal or a
+   flush that fails is not reported, so `Expired` does not say that the record is
+   gone, nor that its removal is durable. It writes no record, and is outside
+   point 2.
 
 ## Consequences / Semantics
 

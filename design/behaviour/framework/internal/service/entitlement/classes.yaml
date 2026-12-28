@@ -681,6 +681,7 @@ files:
       - endpointAnswer
       - answerSubject
       - (*Service).openAnswer
+      - readGraceEnd
       - (*endpointAnswer).servesAt
       - (*endpointAnswer).supersedes
     name: endpoint_answer.go
@@ -1334,6 +1335,12 @@ functions:
     name: printable
     params: text string, limit int
     results: bool
+  - doc: |-
+      readGraceEnd reads the end of the grace an answer carries, or zero when it carries none.
+      One that is not a date is an error.
+    name: readGraceEnd
+    params: signed json.RawMessage
+    results: graceEnds time.Time, err error
   - doc: |-
       keptAnswerName is the file of the last answer about subject, beside the roster's.
 
@@ -2253,10 +2260,11 @@ types:
         name: ExpiresAt
         type: time.Time
       - doc: |-
-          GraceEndsAt is until when it serves after that, or zero for no grace. It is read
-          beside answerActive alone: an answer that refuses is not undone by a date.
+          GraceEndsAt is until when it serves after that, held apart so that one that cannot
+          be read does not lose a refusal. It is read beside answerActive alone: an answer
+          that refuses is not undone by a date.
         name: GraceEndsAt
-        type: time.Time
+        type: json.RawMessage
       - doc: IssuedAt is when it was signed.
         name: IssuedAt
         type: time.Time
