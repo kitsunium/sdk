@@ -17,6 +17,11 @@
 # message cut-tags.sh reads. What it cannot see is an edit made to that message
 # in the merge dialog; cut-tags.sh still refuses that one after the fact.
 #
+# A passage — the pull request that takes `develop` to `main` — is another
+# question (ADR 0283): it is sized by the pull requests it brings, each asked
+# when it was open, so its commits are not read. It only has to carry no
+# release label of its own, which cut-tags.sh would refuse.
+#
 # Usage: check-pr-size.sh --pr=<number>
 # Exit: 0 the size is decided, 1 it is not (the reason and the fix on stdout),
 #       64 bad usage, 2 GitHub could not be read.
@@ -34,7 +39,7 @@ for arg in "$@"; do
   case "$arg" in
     --pr=*) PR="${arg#--pr=}" ;;
     --help | -h)
-      sed -n '2,24p' "$0"
+      sed -n '2,27p' "$0"
       exit 0
       ;;
     *)
@@ -78,7 +83,24 @@ if ! release_scope_any <<<"$files"; then
   exit 0
 fi
 
+passage="$(read_api branches "repos/$repo/pulls/$PR" "$RELEASE_PASSAGE_JQ passage")"
 labels="$(read_api labels "repos/$repo/issues/$PR/labels" '.[].name')"
+if [ "$passage" = true ]; then
+  if lsize="$(label_size <<<"$labels" 2>/dev/null)" && [ -z "$lsize" ]; then
+    echo "check-pr-size: #$PR is a passage: each module is sized by the pull requests merged into develop that touched it."
+    exit 0
+  fi
+  cat <<EOF
+check-pr-size: #$PR is a passage of develop to main and carries a release label.
+
+A passage sizes nothing (ADR 0283): the label would size every module it carries
+at once, so the release would refuse it. Remove it, and either put it on the
+pull request merged into develop that deserves it (labels are read when the
+release runs), or size the whole release by dispatching SDK Release with
+bump=<patch|minor|major>.
+EOF
+  exit 1
+fi
 if ! lsize="$(label_size <<<"$labels" 2>&1)"; then
   echo "check-pr-size: #$PR: $lsize."
   exit 1

@@ -29,14 +29,24 @@
 #                                          as it was written; nothing when
 #                                          none is (ADR 0188)
 #
+#   release-notes.sh pulls <range>         the merged pull requests that
+#                                          brought <range> to main, as that
+#                                          JSON array: those behind its
+#                                          first-parent commits and, for a
+#                                          passage, those merged into develop
+#                                          (ADR 0283); asks GitHub
+#
 # Exit 1 on a tag no family accepts, on an empty or unreadable list, or on a
-# manifest whose `release` is no module of it; 64 on bad usage.
+# manifest whose `release` is no module of it, or when git or GitHub cannot
+# answer for a range; 64 on bad usage.
 
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib/tag-format.sh
 . "$here/lib/tag-format.sh"
+# shellcheck source=lib/release-size.sh
+. "$here/lib/release-size.sh"
 
 SDK_MODULE="github.com/kitsunium/sdk"
 
@@ -199,7 +209,38 @@ default_changes() {
   done <<<"$blocks"
 }
 
-usage="usage: $0 classify|count|notes <tag-list> | start-tag <manifest> | default-changes <prs.json>"
+# pulls <range> — the pull requests a release's notes are about. The walk of
+# main alone met the passage and not one of the pull requests it carried, so the
+# default a network change declares would have gone unsaid.
+pulls() {
+  local shas="" inner="" sha="" found="" all="" i=0
+  local -a queue=() brought=()
+  shas="$(git log --first-parent --format=%H "$1")" || {
+    echo "release-notes: git could not list the commits of '$1'" >&2
+    return 1
+  }
+  mapfile -t queue <<<"$shas"
+  for ((i = 0; i < ${#queue[@]}; i++)); do
+    read -r sha inner <<<"${queue[$i]}" || true
+    [ -z "$sha" ] && continue
+    found="$(release_gh api "repos/$(release_repo)/commits/$sha/pulls" \
+      --jq "$RELEASE_PASSAGE_JQ"' map(select(.merged_at != null)) | {opens: passage_merged_as("'"$sha"'"), prs: map({number, title, body, labels})}')" || {
+      echo "release-notes: GitHub did not answer for $sha" >&2
+      return 1
+    }
+    all+="$found"$'\n'
+    # The merge of a passage on main: the pull requests it brought are behind it.
+    if [ -z "$inner" ] && jq -e '.opens' >/dev/null <<<"$found"; then
+      inner="$(passage_commits "$sha")" || return 1
+      brought=()
+      if [ -n "$inner" ]; then mapfile -t brought <<<"$inner"; fi
+      if [ "${#brought[@]}" -gt 0 ]; then queue+=("${brought[@]/%/ develop}"); fi
+    fi
+  done
+  jq -s 'map(.prs) | add // [] | unique_by(.number)' <<<"$all"
+}
+
+usage="usage: $0 classify|count|notes <tag-list> | start-tag <manifest> | default-changes <prs.json> | pulls <range>"
 if [ "$#" -ne 2 ]; then
   echo "$usage" >&2
   exit 64
@@ -210,6 +251,7 @@ case "$1" in
   notes) notes "$2" ;;
   start-tag) start_tag "$2" ;;
   default-changes) default_changes "$2" ;;
+  pulls) pulls "$2" ;;
   *)
     echo "$usage" >&2
     exit 64
