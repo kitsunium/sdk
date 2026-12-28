@@ -21,9 +21,12 @@
 #       push to another branch, empty, and the merge base with the default
 #       branch (SCOPE_DEFAULT_BRANCH, main) is taken. A SELF_REGEX names the
 #       files of the calling workflow — its own file, the scripts it reads —
-#       whose change runs everything. The classification of every changed
-#       path goes to SCOPE_REPORT (a file, appended) or stderr. Exit 0 with
-#       an answer whatever happened; 64 on bad usage.
+#       whose change runs everything. SCOPE_PULL_REQUEST=full, set by a
+#       workflow whose pull requests play everything (e2e-cross.yml, ADR
+#       0283), answers full on a pull request; unset or `scoped`, it is scoped.
+#       The classification of every changed path goes to SCOPE_REPORT (a
+#       file, appended) or stderr. Exit 0 with an answer whatever happened; 64
+#       on bad usage.
 #
 #   affected
 #       Every package of the census whose package or test binary depends on a
@@ -213,8 +216,21 @@ plan() {
   shift 4
   local default="${SCOPE_DEFAULT_BRANCH:-main}"
 
+  case "${SCOPE_PULL_REQUEST:=scoped}" in
+    scoped | full) ;;
+    *)
+      echo "scope: SCOPE_PULL_REQUEST='$SCOPE_PULL_REQUEST' is neither scoped nor full" >&2
+      exit 64
+      ;;
+  esac
+
   case "$event" in
-    pull_request) ;;
+    pull_request)
+      if [ "$SCOPE_PULL_REQUEST" = full ]; then
+        answer full "a pull request of this workflow runs everything"
+        return 0
+      fi
+      ;;
     push)
       case "$ref" in
         "refs/heads/$default") answer full "a push to $default runs everything"; return 0 ;;

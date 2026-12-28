@@ -28,7 +28,8 @@ name: Cross-platform runtime tests (real kernels)
 #
 # The Go build cache (GOCACHE + GOMODCACHE) is kept per job and target by
 # actions/cache, keyed on every go.sum and the ISO week: restored on every run,
-# saved only by a push to main, so a branch reuses main's objects and the
+# saved only by a run on main — the nightly's, or a manual one, since a push
+# starts nothing here — so a pull request reuses main's objects and the
 # repository's 10 GB cache is not filled by one entry per commit. vmactions'
 # own image cache is disabled (`disable-cache`): it saved 3 GB per BRANCH and
 # was evicting the Bazel disk cache the required job lives on.
@@ -36,34 +37,34 @@ name: Cross-platform runtime tests (real kernels)
 # fail-fast: false everywhere — the point is to see ALL platforms' real behaviour
 # in one run, not stop at the first divergence.
 #
-# Scoped on a branch (ADR 0250): a push to any branch but main and the merge
-# queue's tests what the branch changed since it left main and what depends on
-# it — the `scope` job's plan, scripts/ci/scope.sh, `go list` deciding with
-# each lane's GOOS — and a lane nothing reaches is skipped, its guest never
-# booted. A push to main, a merge queue branch, a tag, the nightly run and a
-# manual run test everything, and so does any doubt: a path no rule accounts
-# for, a change to the build's definition, to this workflow or to scripts/ci/,
-# a plan that failed. Every lane's `if:` skips only on the plan's explicit
-# `skip`, and `scope-summary` says what each lane did.
+# Once a passage, not once a push (ADR 0283). Pull requests gather in `develop`
+# without these systems; the pull request that takes `develop` to `main` — the
+# passage —, like any other pull request to `main`, plays every one of them
+# whole, and so do the nightly run and a manual one. Nothing is scoped here any
+# more: the `scope` job answers `full` on each of these events (ADR 0250's plan
+# stays the one reader of "what must run", and `scope-summary` says what each
+# lane did). A draft takes no machine: every job is skipped on it, and marking
+# it ready starts the run. `cross-platform`, the last job, is the one status to
+# require on `main`.
 
 on:
-  # Every branch and every tag but `pin/**`: a pin tag marks a commit for a
-  # consumer of the design (#296) and builds nothing, and pushing two of them
-  # ran this lane twice for nothing. `branches` is spelled out because a push
-  # trigger that names a tag filter alone runs for no branch at all.
-  push:
-    branches: ['**']
-    tags-ignore: ['pin/**']
+  # No push: neither a branch, `develop` included, nor a tag starts these
+  # systems. converted_to_draft is listed for its concurrency group alone: the
+  # run it starts skips every job and cancels the one in progress.
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
   workflow_dispatch:
-  # The whole bar on main's tip every night, whatever merged (ADR 0250).
+  # The whole bar on main's tip every night, whatever merged (ADR 0250). It is
+  # also what fills the Go caches a passage restores.
   schedule:
     - cron: '47 2 * * *'
 
 permissions:
   contents: read
 
-# The nightly run has a group of its own, or it would cancel main's push run
-# or be cancelled by it.
+# The nightly run has a group of its own, or it would cancel a manual run on
+# main or be cancelled by it.
 concurrency:
   group: e2e-cross-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
   cancel-in-progress: true
@@ -164,18 +165,14 @@ env:
 
 jobs:
   # ── What this run tests (ADR 0250) ─────────────────────────────────────────
-  # scripts/ci/scope.sh plans the run: everything on main, the merge queue, a
-  # tag, the nightly and a manual run; on another branch, the Go packages it
-  # changed since it left main (in scope with every package depending on
-  # them) and those whose tests alone it changed — or everything, when a path
-  # no rule accounts for changed, or the build's definition, this workflow or
-  # scripts/ci/. Then, per lane, whether a package it tests is reached, `go
-  # list` deciding with that lane's GOOS: Linux with the loop's tags for the
-  # kernel-sensitive list and the conformance program, darwin and windows,
-  # the three BSDs, illumos and Solaris. Never a gate: a lane skips only on
-  # an explicit `skip`, so a plan that failed runs everything.
+  # scripts/ci/scope.sh plans the run, and on every event that starts this
+  # workflow the plan is everything (ADR 0283): SCOPE_PULL_REQUEST says so for
+  # a pull request, which is one to main. The lanes keep reading the plan, so a
+  # lane still skips only on an explicit `skip` and a plan that failed runs
+  # everything; `cross-platform` then refuses a lane that did not run.
   scope:
     name: scope — what this run tests
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -201,14 +198,13 @@ jobs:
           cache: true
           cache-dependency-path: '**/go.sum'
 
-      # A branch is compared with where it left main: its merge base with
-      # origin/main, which the full clone holds.
-      - name: plan — scoped on a branch, whole otherwise
+      - name: plan — everything, whatever the event
         id: plan
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           EVAL_SHA: ${{ github.sha }}
+          SCOPE_PULL_REQUEST: full
         run: |
           printf '### The plan\n\n```\n' >>"$GITHUB_STEP_SUMMARY"
           SCOPE_REPORT="$GITHUB_STEP_SUMMARY" bash scripts/ci/scope.sh plan "$EVENT" "$REF" "" "$EVAL_SHA" \
@@ -254,7 +250,7 @@ jobs:
   native:
     name: ${{ matrix.name }}${{ matrix.shard && format(' ({0})', matrix.shard) || '' }}
     needs: scope
-    if: ${{ !cancelled() && needs.scope.outputs.native != 'skip' }}
+    if: ${{ !cancelled() && needs.scope.outputs.native != 'skip' && !github.event.pull_request.draft }}
     runs-on: ${{ matrix.runs-on }}
     timeout-minutes: 30
     strategy:
@@ -498,11 +494,11 @@ jobs:
           fi
           cd e2e && go run .
 
-      # Saved by a push to main only, and only when this week's entry does
-      # not exist yet: a branch restores main's, and the 10 GB the repository
-      # shares is not spent on one entry per commit.
+      # Saved by a run on main only — the nightly's —, and only when this
+      # week's entry does not exist yet: a pull request restores main's, and
+      # the 10 GB the repository shares is not spent on one entry per commit.
       - name: Save the Go build cache
-        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.restore.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.restore.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -532,14 +528,14 @@ jobs:
   #                      guest runs the distro's OWN kernel with its own init
   #                      as PID 1 from power-on.
   #
-  # Scoped on a branch (ADR 0250): the job runs when the plan reaches the
+  # On a scoped plan (ADR 0250): the job runs when the plan reaches the
   # kernel-sensitive list, pkg/v1/proc, the cgroup BPF backend or the
   # conformance program on linux; each leg compiles those in scope, and boots
   # nothing when none is.
   linux-init:
     name: ${{ matrix.name }}
     needs: scope
-    if: ${{ !cancelled() && needs.scope.outputs.linux_init != 'skip' }}
+    if: ${{ !cancelled() && needs.scope.outputs.linux_init != 'skip' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -899,10 +895,10 @@ jobs:
   # ── BSD via cross-platform-actions: cross-compile on host, run in the VM ────
   bsd:
     name: ${{ matrix.os }}
-    # Scoped on a branch (ADR 0250): run when the plan reaches a package on
+    # On a scoped plan (ADR 0250): run when the plan reaches a package on
     # one of the three; a leg with nothing in scope boots no guest.
     needs: scope
-    if: ${{ !cancelled() && needs.scope.outputs.bsd != 'skip' }}
+    if: ${{ !cancelled() && needs.scope.outputs.bsd != 'skip' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     # Two caps, because the job now does two different things. The tests of
     # every package take what they take, and are capped by their own step
@@ -1068,7 +1064,7 @@ jobs:
           fi
 
       - name: Save the Go build cache
-        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.restore.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.restore.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1186,9 +1182,9 @@ jobs:
   # suite's cases wait 30s for a collection before failing, three attempts each.
   solarish:
     name: ${{ matrix.name }}
-    # Scoped on a branch (ADR 0250), as the BSDs are.
+    # On a scoped plan (ADR 0250), as the BSDs are.
     needs: scope
-    if: ${{ !cancelled() && needs.scope.outputs.solarish != 'skip' }}
+    if: ${{ !cancelled() && needs.scope.outputs.solarish != 'skip' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -1263,7 +1259,7 @@ jobs:
           fi
 
       - name: Save the Go build cache
-        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.restore.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.restore.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1348,7 +1344,7 @@ jobs:
   scope-summary:
     name: scope — what each lane tested
     needs: [scope, native, linux-init, bsd, solarish]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -1369,3 +1365,31 @@ jobs:
             bsd|${{ needs.scope.outputs.bsd }}|${{ needs.bsd.result }}|a leg with nothing in scope boots nothing
             solarish|${{ needs.scope.outputs.solarish }}|${{ needs.solarish.result }}|a leg with nothing in scope boots nothing
         run: bash scripts/ci/scope.sh summary >>"$GITHUB_STEP_SUMMARY"
+
+  # The one status a rule on main requires of this workflow (ADR 0283). Red
+  # when a lane failed, was cancelled or did not run. GitHub counts a SKIPPED
+  # required check as passing, hence the two halves below:
+  #
+  #   - `always()`, not `!cancelled()`: a cancelled run would skip this job and
+  #     leave a pass behind;
+  #   - on a draft the job is skipped, taking no machine, under another name:
+  #     the required status is then missing, which blocks, until the pull
+  #     request is marked ready and its run ends.
+  cross-platform:
+    name: ${{ github.event.pull_request.draft && 'cross-platform (draft, nothing ran)' || 'cross-platform' }}
+    needs: [native, linux-init, bsd, solarish]
+    if: ${{ always() && !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+
+      - name: every lane succeeded
+        run: >-
+          bash scripts/ci/lanes-verdict.sh
+          "native=${{ needs.native.result }}"
+          "linux-init=${{ needs.linux-init.result }}"
+          "bsd=${{ needs.bsd.result }}"
+          "solarish=${{ needs.solarish.result }}"
