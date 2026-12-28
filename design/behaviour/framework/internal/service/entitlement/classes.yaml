@@ -785,8 +785,11 @@ files:
       - hostOf
     name: product.go
   - decls:
+      - publishedRoster
+      - publishedFloor
       - ParseRoster
       - authenticateRoster
+      - readFloors
     name: roster_parse.go
   - decls:
       - roughtimeFrameMagic
@@ -1606,6 +1609,14 @@ functions:
     name: authenticateRoster
     params: raw, sig []byte, vendor ed25519.PublicKey
     results: roster *coreent.RosterValue, err error
+  - doc: |-
+      readFloors reads the history of raises as far as it can be read, and never refuses:
+      minv alone refuses a build. A history that is no list records nothing, an entry that
+      is no object is left out, a version that is not text is no version, and a date that
+      cannot be read is no date, which floorSince already reports as unknown.
+    name: readFloors
+    params: history json.RawMessage
+    results: "[]coreent.FloorValue"
   - name: QueryRoughtime
     params: server RoughtimeServerValue
     results: midpoint time.Time, radius time.Duration, err error
@@ -2638,6 +2649,32 @@ types:
         params: origin coreent.OriginValue
         recv: s *originScan
     name: originScan
+  - doc: |-
+      publishedRoster is a roster as decoded: its history of raises is held apart, so that
+      the history, which refuses nobody, cannot fail the decoding of the floor which does.
+    fields:
+      - name: ""
+        role: embedded
+        type: coreent.RosterValue
+      - doc: |-
+          History takes "minvs" from RosterValue.Floors: of two members of one name the
+          shallower is the one decoded.
+        name: History
+        type: json.RawMessage
+    kind: struct
+    name: publishedRoster
+  - doc: |-
+      publishedFloor is one entry of that history, each member held apart for the same
+      reason.
+    fields:
+      - doc: Version is what coreent.FloorValue.Version reads.
+        name: Version
+        type: json.RawMessage
+      - doc: At is what coreent.FloorValue.At reads.
+        name: At
+        type: json.RawMessage
+    kind: struct
+    name: publishedFloor
   - fields:
       - doc: Name identifies the server in diagnostics.
         name: Name

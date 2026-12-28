@@ -19474,7 +19474,7 @@
           "name": "At",
           "type": "time.Time",
           "tag": "json:\"at,omitzero\"",
-          "doc": "At is when it became the minimum. The zero value means the vendor gave no date,\nso a caller has none to count a delay from.\n"
+          "doc": "At is when it became the minimum. The zero value means the vendor gave no date,\nor one that could not be read, so a caller has none to count a delay from.\n"
         }
       ],
       "doc": "FloorValue is one raise of the version floor. A roster keeps several, because each\nbuild is late since the first one above it and not since the last.\n",
