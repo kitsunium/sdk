@@ -16,6 +16,7 @@ code of its own: it emits the core's `0.2.33.*` sentinels.
 | File | Role |
 |---|---|
 | `exec.go` | the hardened runner — `runGitOutput`, `runGitBlob`, `gitProbe`, `gitProbeStatus`, `hardenedGitConfig`, `extDiffGuard` |
+| `index.go` | `privateIndex` — the copy of the index the working-tree comparison reads, and git never writes |
 | `resolve.go` | `Resolve`, the four diff sources it folds together, `shallowState`, `spelledTopLevel`, `chooseBaseRef` / `isRefName` (the reference, ADR 0254) |
 | `diff_parse.go` | unified-diff and `--name-status -z` parsing, each path filtered through `IncludeFunc` |
 | `changed_set.go` | `ChangedSetValue`, the concrete `core/git.ChangedSet`, and its `spelledAs` rewrite |
@@ -106,7 +107,7 @@ Superseded by ADR 0154 (the charter); ADR 0087 stays as the incident's record, a
 
 ## What a resolution costs
 
-12 git processes in a clone, 15 where only a local `main` exists, whatever the
+13 git processes in a clone, 16 where only a local `main` exists, whatever the
 number of files. `TestResolveStartsAFixedNumberOfGitProcesses` pins both, and git
 counts them (`GIT_TRACE2_EVENT`), not a shim. A change to that number updates the
 test and `BENCH.md` §1 together.
@@ -120,8 +121,12 @@ test and `BENCH.md` §1 together.
 
 ## Do NOT
 
-- Add a git invocation that bypasses `runGitOutput`. The hardening is applied
-  there, once.
+- Add a git invocation that bypasses `runGitWith` / `runGitOutput`. The
+  hardening is applied there, once.
+- Compare the working tree through the repository's own index. `git diff`
+  rewrites it when stat data is stale, `--no-optional-locks` does not stop it,
+  and `diff.autoRefreshIndex=false` changes the answer: use `privateIndex`, and
+  keep the copy's modification time.
 - Return a partial `ChangedSetValue` from a failed collection. Degrade.
 - Reintroduce a suffix or generated-file test in this package. It belongs to the
   caller, and `Test_parseNameStatus` pins both directions.

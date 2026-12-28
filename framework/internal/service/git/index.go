@@ -1,0 +1,145 @@
+package git
+
+import (
+	"context"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	coregit "github.com/kitsunium/sdk/framework/internal/core/git"
+	"github.com/kitsunium/sdk/internal/kernel/errs"
+)
+
+// lockSuffix names the file git creates beside an index before writing it.
+const lockSuffix string = ".lock"
+
+// privateIndex copies the index the tree at root uses into a directory of its
+// own, and returns the options that make git read the copy, and release, which
+// removes it.
+//
+// A git command comparing the working tree with the index refreshes the stat
+// data it finds stale and writes the index back. git offers no switch for that
+// which leaves the answer alone: --no-optional-locks does not stop `git diff`,
+// and diff.autoRefreshIndex=false reports every stale entry as modified. So
+// git is given a copy to write.
+//
+// git reads the copy and writes nothing: an empty lock file beside it makes git
+// give up each write. A write of an index can run a hook, and not every hook is
+// under core.hooksPath.
+//
+// Three things make the copy read as the original does, and keep a write away
+// from the repository:
+//
+//   - it keeps the original's modification time, which git compares with an
+//     entry's to decide that only the content can tell whether it changed;
+//   - core.splitIndex=false, so that no write of an index made this way puts a
+//     shared index into the repository;
+//   - GIT_OPTIONAL_LOCKS=0, which git hands to the status it runs inside a
+//     submodule, whose own index is then left alone too.
+//
+// The index is the one git would use: GIT_INDEX_FILE is honoured, and a linked
+// worktree has its own. A tree with no index gets none, and git reads it the
+// same way.
+func privateIndex(ctx context.Context, root string) (opts runOptions, release func(), err error) {
+	path, err := runGitOutput(ctx, root, "rev-parse", "--git-path", "index")
+	//: git would not say which index it reads.
+	if err != nil {
+		//: CommandFailed, as the runner typed it.
+		return runOptions{}, nil, err
+	}
+	//: git answers relative to the directory it was asked from.
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(root, path)
+	}
+	dir, err := os.MkdirTemp("", "git-index-*")
+	//: nowhere to put a copy.
+	if err != nil {
+		//: CommandFailed: the command that needs the copy cannot run.
+		return runOptions{}, nil, indexFailure(err)
+	}
+	release = func() {
+		//: a directory left in TMPDIR is not an answer's concern.
+		_ = os.RemoveAll(dir)
+	}
+	//: TMPDIR may be relative, and git would look for the copy from its own
+	//: directory, find none, and report that nothing changed.
+	absolute, err := filepath.Abs(dir)
+	//: a copy git cannot be sent to is none.
+	if err != nil {
+		release()
+		//: CommandFailed.
+		return runOptions{}, nil, indexFailure(err)
+	}
+	copied := filepath.Join(absolute, "index")
+	//: the copy, or none where there is no index.
+	if err := copyKeepingModTime(path, copied); err != nil {
+		release()
+		//: CommandFailed.
+		return runOptions{}, nil, indexFailure(err)
+	}
+	//: the lock git takes before it writes an index, already taken.
+	if err := os.WriteFile(copied+lockSuffix, nil, privateFileMode); err != nil {
+		release()
+		//: CommandFailed: a copy git may write is not one to hand it.
+		return runOptions{}, nil, indexFailure(err)
+	}
+	//: git reads the copy.
+	return runOptions{
+		config: []string{"-c", "core.splitIndex=false"},
+		env:    []string{"GIT_INDEX_FILE=" + copied, "GIT_OPTIONAL_LOCKS=0"},
+	}, release, nil
+}
+
+// copyKeepingModTime copies source to target and gives target source's
+// modification time. An absent source copies nothing.
+//
+// The time is read from the open file, so it belongs to the bytes read even if
+// git renames a new index over the path meanwhile.
+func copyKeepingModTime(source, target string) (err error) {
+	from, err := os.Open(source)
+	//: no index yet: git treats a missing GIT_INDEX_FILE the same way.
+	if errors.Is(err, fs.ErrNotExist) {
+		//: nothing to copy.
+		return nil
+	}
+	//: unreadable.
+	if err != nil {
+		//: the caller types it.
+		return err
+	}
+	//: read only: its Close has nothing to report.
+	defer func() { _ = from.Close() }()
+	info, err := from.Stat()
+	//: without the time the copy would not read as the original.
+	if err != nil {
+		//: the caller types it.
+		return err
+	}
+	into, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, privateFileMode)
+	//: the fresh directory refused a file.
+	if err != nil {
+		//: the caller types it.
+		return err
+	}
+	_, copyErr := io.Copy(into, from)
+	//: a short write surfaces on either.
+	if err := errors.Join(copyErr, into.Close()); err != nil {
+		//: the caller types it.
+		return err
+	}
+	//: after the last write, which would move it.
+	return os.Chtimes(target, info.ModTime(), info.ModTime())
+}
+
+// indexFailure types a failure to copy the index.
+func indexFailure(cause error) error {
+	//: CommandFailed: the git command could not be run as it must be.
+	return errs.Wrap(cause, errs.WrapParams{
+		Code:    coregit.CodeCommandFailed,
+		Reason:  "COMMAND_FAILED",
+		Public:  "the version-control command failed",
+		Private: "service/git: the index could not be copied for a read",
+	})
+}

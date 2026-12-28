@@ -50,6 +50,26 @@ Deliberately NOT hardened, to avoid hardening against nothing: `core.pager`
 (`credential.helper`, `core.sshCommand`, `protocol.*`), since nothing here talks
 to a remote.
 
+### The index is read through a copy
+
+`git diff` against the working tree refreshes stale stat data and writes the
+index back. Measured on git 2.47: the index is rewritten with and without
+`--no-optional-locks`; `diff.autoRefreshIndex=false` leaves it alone and reports
+each stale, unchanged file as modified. `privateIndex` therefore hands git a
+copy, outside the repository unless `TMPDIR` is inside it, removed before the
+untracked files are listed, and named by an absolute path whatever `TMPDIR` is.
+An empty `<copy>.lock` beside it makes git give up writing it, so that no write
+of an index, and no hook a write runs, happens. The copy keeps the original's
+modification time:
+git reads a file's content when its entry is as recent as the index, and a copy
+stamped now reports such a change as clean. `core.splitIndex=false` keeps a
+shared index out of the repository; git still
+touches the modification time of a shared index it reads, which this package
+does not prevent. `diff --cached` reads the same copy, so that a file staged between the two
+comparisons is in one of them. It and the branch's diff name the commit `HEAD`
+was at, so that a commit made meanwhile loses nothing. `diff <base> HEAD`, `ls-files` and
+`status --no-optional-locks` leave the index as it is.
+
 ### Two spellings of one root, and only two
 
 `git rev-parse --show-toplevel` canonicalises: point it at a symbolic link and

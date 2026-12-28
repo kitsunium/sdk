@@ -120,7 +120,7 @@ func Resolve(ctx context.Context, cfg Config) coregit.ResolutionValue {
 	//: A git failure or timeout while collecting the diff yields a PARTIAL
 	//: changed-set; surfacing that would silently hide real issues. Degrade
 	//: loudly to a full scan instead (fail-safe: never a silent empty diff).
-	if err := collectChanges(ctx, root, baseSHA, set, cfg.Include); err != nil {
+	if err := collectChanges(ctx, root, baseSHA, headSHA, set, cfg.Include); err != nil {
 		//: Degrade loudly on any diff-collection failure.
 		return fullFallback("git diff failed or timed out — everything in scope")
 	}
@@ -426,24 +426,45 @@ func mergeBase(ctx context.Context, root, baseRef string) (string, bool) {
 // (index), unstaged (working tree), and untracked files. Any git failure or
 // timeout is returned so the caller can degrade loudly to a full scan rather
 // than surface a partial (silently under-reported) changed-set.
-func collectChanges(ctx context.Context, root, baseSHA string, set *ChangedSetValue, include IncludeFunc) error {
+//
+// headSHA is the commit HEAD named at the start: asked for again by name, a
+// commit made meanwhile would take its files out of every source.
+func collectChanges(ctx context.Context, root, baseSHA, headSHA string, set *ChangedSetValue, include IncludeFunc) error {
 	//: Committed delta from the merge-base to HEAD (the branch's contribution).
-	if err := addDiff(ctx, root, set, include, baseSHA, "HEAD"); err != nil {
+	if err := addDiff(ctx, root, runOptions{}, set, include, baseSHA, headSHA); err != nil {
 		//: Propagate so the caller falls back loudly.
 		return err
 	}
-	//: Staged but uncommitted edits (the index).
-	if err := addDiff(ctx, root, set, include, "--cached"); err != nil {
-		//: Propagate so the caller falls back loudly.
-		return err
-	}
-	//: Unstaged working-tree edits.
-	if err := addDiff(ctx, root, set, include); err != nil {
+	//: Staged, then unstaged edits, against one copy of the index.
+	if err := addIndexDiffs(ctx, root, headSHA, set, include); err != nil {
 		//: Propagate so the caller falls back loudly.
 		return err
 	}
 	//: Untracked files (whole-file changes).
 	return addUntracked(ctx, root, set, include)
+}
+
+// addIndexDiffs folds the staged and then the unstaged edits into set, both read
+// through one private copy of the index (see privateIndex). git answers the
+// working-tree comparison by rewriting the index it reads, and a file staged
+// between two comparisons that each read the index as it then was would be in
+// neither.
+func addIndexDiffs(ctx context.Context, root, headSHA string, set *ChangedSetValue, include IncludeFunc) error {
+	opts, release, err := privateIndex(ctx, root)
+	//: no copy, no comparison: the real index is not a fallback.
+	if err != nil {
+		//: Propagate so the caller falls back loudly.
+		return err
+	}
+	//: removed before untracked files are listed, wherever TMPDIR points.
+	defer release()
+	//: Staged but uncommitted edits.
+	if err := addDiff(ctx, root, opts, set, include, "--cached", headSHA); err != nil {
+		//: Propagate so the caller falls back loudly.
+		return err
+	}
+	//: Unstaged working-tree edits.
+	return addDiff(ctx, root, opts, set, include)
 }
 
 // addDiff folds one diff source into set in two passes: first the NUL-separated
@@ -452,18 +473,18 @@ func collectChanges(ctx context.Context, root, baseSHA string, set *ChangedSetVa
 // for "+"-side line ranges. A genuine git failure (bad ref, killed by the
 // context deadline) is returned; an empty diff (no changes, exit 0) contributes
 // nothing and is not an error.
-func addDiff(ctx context.Context, root string, set *ChangedSetValue, include IncludeFunc, extraArgs ...string) error {
+func addDiff(ctx context.Context, root string, opts runOptions, set *ChangedSetValue, include IncludeFunc, extraArgs ...string) error {
 	//: Membership first: the -z name-status list cannot be defeated by
 	//: c-quoting, so a file whose unified-diff header is unresolvable
 	//: (tab/newline in the name) is still file-touched — no silent drops, ever.
-	if err := addNameStatus(ctx, root, set, include, extraArgs...); err != nil {
+	if err := addNameStatus(ctx, root, opts, set, include, extraArgs...); err != nil {
 		//: Propagate the failure to trigger a loud full-scan fallback.
 		return err
 	}
 	//: Concat clones the package-level prefix so appending extraArgs never
 	//: mutates the shared backing array.
 	args := slices.Concat(diffBaseArgs, extraArgs)
-	out, err := runGitOutput(ctx, root, args...)
+	out, err := runGitWith(ctx, root, opts, args...)
 	//: A real git failure (or timeout) must surface — never a silent partial.
 	if err != nil {
 		//: Propagate the failure to trigger a loud full-scan fallback.
@@ -484,11 +505,11 @@ func addDiff(ctx context.Context, root string, set *ChangedSetValue, include Inc
 // ranges — those come from the unified-diff pass). A genuine git failure (or
 // timeout) is returned; an empty list (exit 0) contributes nothing and is not
 // an error.
-func addNameStatus(ctx context.Context, root string, set *ChangedSetValue, include IncludeFunc, extraArgs ...string) error {
+func addNameStatus(ctx context.Context, root string, opts runOptions, set *ChangedSetValue, include IncludeFunc, extraArgs ...string) error {
 	//: Concat clones the package-level prefix so appending extraArgs never
 	//: mutates the shared backing array.
 	args := slices.Concat(nameStatusBaseArgs, extraArgs)
-	out, err := runGitOutput(ctx, root, args...)
+	out, err := runGitWith(ctx, root, opts, args...)
 	//: A real git failure (or timeout) must surface — never a silent partial.
 	if err != nil {
 		//: Propagate the failure to trigger a loud full-scan fallback.

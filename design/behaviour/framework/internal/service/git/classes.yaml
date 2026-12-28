@@ -50,6 +50,12 @@ constants:
         type: int
         value: "2"
     name: nameStatusNewPathOffset
+  - doc: "privateFileMode is the mode of the copy of an index: its owner's alone."
+    items:
+      - name: privateFileMode
+        type: os.FileMode
+        value: "0o600"
+    name: privateFileMode
   - doc: |-
       gitEntry is the name of the `.git` entry a worktree carries: a directory in
       an ordinary repository, a `gitdir:` pointer FILE in a linked worktree or a
@@ -95,6 +101,12 @@ constants:
         type: int
         value: "64"
     name: decimalBase
+  - doc: lockSuffix names the file git creates beside an index before writing it.
+    items:
+      - name: lockSuffix
+        type: string
+        value: "\".lock\""
+    name: lockSuffix
   - doc: |-
       originHEAD is the remote-tracking symbolic ref that names the default branch.
       It is spelled in full rather than as "origin/HEAD" so rev-parse resolves the
@@ -179,7 +191,10 @@ files:
   - decls:
       - hardenedGitConfig
       - extDiffGuard
+      - privateFileMode
+      - runOptions
       - runGitOutput
+      - runGitWith
       - runGitBlob
       - blobFailure
       - gitProbe
@@ -209,6 +224,12 @@ files:
       - filterGuard
     name: head.go
   - decls:
+      - lockSuffix
+      - privateIndex
+      - copyKeepingModTime
+      - indexFailure
+    name: index.go
+  - decls:
       - originHEAD
       - asciiDEL
       - refSyntaxBytes
@@ -228,6 +249,7 @@ files:
       - resolveBaseRef
       - mergeBase
       - collectChanges
+      - addIndexDiffs
       - addDiff
       - addNameStatus
       - addUntracked
@@ -377,6 +399,10 @@ functions:
     name: runGitOutput
     params: ctx context.Context, repo string, args ...string
     results: gitOutput string, err error
+  - doc: runGitWith is runGitOutput with options for this one invocation.
+    name: runGitWith
+    params: ctx context.Context, repo string, opts runOptions, args ...string
+    results: gitOutput string, err error
   - doc: |-
       runGitBlob is runGitOutput without the trim: it returns stdout verbatim, and
       hands the failure back unwrapped so the caller can decide which refusal it is.
@@ -496,6 +522,50 @@ functions:
     name: filterGuard
     params: ctx context.Context, dir string
     results: guard []string, err error
+  - doc: |-
+      privateIndex copies the index the tree at root uses into a directory of its
+      own, and returns the options that make git read the copy, and release, which
+      removes it.
+
+      A git command comparing the working tree with the index refreshes the stat
+      data it finds stale and writes the index back. git offers no switch for that
+      which leaves the answer alone: --no-optional-locks does not stop `git diff`,
+      and diff.autoRefreshIndex=false reports every stale entry as modified. So
+      git is given a copy to write.
+
+      git reads the copy and writes nothing: an empty lock file beside it makes git
+      give up each write. A write of an index can run a hook, and not every hook is
+      under core.hooksPath.
+
+      Three things make the copy read as the original does, and keep a write away
+      from the repository:
+
+        - it keeps the original's modification time, which git compares with an
+          entry's to decide that only the content can tell whether it changed;
+        - core.splitIndex=false, so that no write of an index made this way puts a
+          shared index into the repository;
+        - GIT_OPTIONAL_LOCKS=0, which git hands to the status it runs inside a
+          submodule, whose own index is then left alone too.
+
+      The index is the one git would use: GIT_INDEX_FILE is honoured, and a linked
+      worktree has its own. A tree with no index gets none, and git reads it the
+      same way.
+    name: privateIndex
+    params: ctx context.Context, root string
+    results: opts runOptions, release func(), err error
+  - doc: |-
+      copyKeepingModTime copies source to target and gives target source's
+      modification time. An absent source copies nothing.
+
+      The time is read from the open file, so it belongs to the bytes read even if
+      git renames a new index over the path meanwhile.
+    name: copyKeepingModTime
+    params: source, target string
+    results: err error
+  - doc: indexFailure types a failure to copy the index.
+    name: indexFailure
+    params: cause error
+    results: error
   - doc: |-
       fullFallback builds a ResolutionValue signalling the degrade, with the given
       reason. Nil Set + FullFallback=true is the contract a caller checks to treat
@@ -621,8 +691,20 @@ functions:
       (index), unstaged (working tree), and untracked files. Any git failure or
       timeout is returned so the caller can degrade loudly to a full scan rather
       than surface a partial (silently under-reported) changed-set.
+
+      headSHA is the commit HEAD named at the start: asked for again by name, a
+      commit made meanwhile would take its files out of every source.
     name: collectChanges
-    params: ctx context.Context, root, baseSHA string, set *ChangedSetValue, include IncludeFunc
+    params: ctx context.Context, root, baseSHA, headSHA string, set *ChangedSetValue, include IncludeFunc
+    results: error
+  - doc: |-
+      addIndexDiffs folds the staged and then the unstaged edits into set, both read
+      through one private copy of the index (see privateIndex). git answers the
+      working-tree comparison by rewriting the index it reads, and a file staged
+      between two comparisons that each read the index as it then was would be in
+      neither.
+    name: addIndexDiffs
+    params: ctx context.Context, root, headSHA string, set *ChangedSetValue, include IncludeFunc
     results: error
   - doc: |-
       addDiff folds one diff source into set in two passes: first the NUL-separated
@@ -632,7 +714,7 @@ functions:
       context deadline) is returned; an empty diff (no changes, exit 0) contributes
       nothing and is not an error.
     name: addDiff
-    params: ctx context.Context, root string, set *ChangedSetValue, include IncludeFunc, extraArgs ...string
+    params: ctx context.Context, root string, opts runOptions, set *ChangedSetValue, include IncludeFunc, extraArgs ...string
     results: error
   - doc: |-
       addNameStatus runs `git diff --name-status -z -M -C <extraArgs...>` and folds
@@ -641,7 +723,7 @@ functions:
       timeout) is returned; an empty list (exit 0) contributes nothing and is not
       an error.
     name: addNameStatus
-    params: ctx context.Context, root string, set *ChangedSetValue, include IncludeFunc, extraArgs ...string
+    params: ctx context.Context, root string, opts runOptions, set *ChangedSetValue, include IncludeFunc, extraArgs ...string
     results: error
   - doc: |-
       addUntracked adds untracked, non-ignored files as whole-file changes. A git
@@ -673,6 +755,7 @@ imports:
   filepath: path/filepath
   fmt: fmt
   fs: io/fs
+  io: io
   os: os
   slices: slices
   strconv: strconv
@@ -816,6 +899,20 @@ types:
         type: bool
     kind: struct
     name: fileBlock
+  - doc: |-
+      runOptions is what one invocation adds to the hardened defaults. The zero
+      value adds nothing.
+    fields:
+      - doc: |-
+          config is global options placed before the subcommand, after
+          hardenedGitConfig.
+        name: config
+        type: "[]string"
+      - doc: env is variables set over the process's environment.
+        name: env
+        type: "[]string"
+    kind: struct
+    name: runOptions
   - doc: |-
       gitDirMemo is one memoized resolution: the git directory, plus the two
       filesystem facts that make it still the answer.

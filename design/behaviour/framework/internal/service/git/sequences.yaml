@@ -558,6 +558,17 @@ sequences:
         kind: actor
       - id: runGitOutput
         kind: self
+      - id: runGitWith
+        kind: internal
+    steps:
+      - return: runGitWith(ctx, repo, runOptions{}, args...)
+        to: runGitWith
+  - of: runGitWith
+    participants:
+      - id: caller
+        kind: actor
+      - id: runGitWith
+        kind: self
       - id: exec
         kind: stdlib
       - id: cmd.Output
@@ -566,10 +577,17 @@ sequences:
         kind: stdlib
     steps:
       - bind: full
-        eval: append(append([]string{"-C", repo}, hardenedGitConfig...), extDiffGuard(args)...)
+        eval: append([]string{"-C", repo}, hardenedGitConfig...)
+      - set: full
+        value: append(append(full, opts.config...), extDiffGuard(args)...)
       - bind: cmd
         eval: exec.CommandContext(ctx, "git", full...)
         to: exec
+      - opt:
+          do:
+            - set: cmd.Env
+              value: append(os.Environ(), opts.env...)
+          when: len(opts.env) > 0
       - var:
           name: stderr
           type: bytes.Buffer
@@ -1041,6 +1059,153 @@ sequences:
           key: key
           range: strings.SplitSeq(keys, "\n")
       - return: guard, nil
+  - of: privateIndex
+    participants:
+      - id: caller
+        kind: actor
+      - id: privateIndex
+        kind: self
+      - id: runGitOutput
+        kind: internal
+      - id: filepath
+        kind: stdlib
+      - id: os
+        kind: stdlib
+      - id: copyKeepingModTime
+        kind: internal
+    steps:
+      - bind: path, err
+        eval: runGitOutput(ctx, root, "rev-parse", "--git-path", "index")
+        to: runGitOutput
+      - opt:
+          do:
+            - return: runOptions{}, nil, err
+          when: err != nil
+      - opt:
+          do:
+            - set: path
+              to: filepath
+              value: filepath.Join(root, path)
+          when: "!filepath.IsAbs(path)"
+      - bind: dir, err
+        eval: os.MkdirTemp("", "git-index-*")
+        to: os
+      - opt:
+          do:
+            - return: runOptions{}, nil, indexFailure(err)
+          when: err != nil
+      - set: release
+        value:
+          closure:
+            steps:
+              - set: _
+                to: os
+                value: os.RemoveAll(dir)
+      - bind: absolute, err
+        eval: filepath.Abs(dir)
+        to: filepath
+      - opt:
+          do:
+            - eval: release()
+            - return: runOptions{}, nil, indexFailure(err)
+          when: err != nil
+      - bind: copied
+        eval: filepath.Join(absolute, "index")
+        to: filepath
+      - opt:
+          do:
+            - eval: release()
+            - return: runOptions{}, nil, indexFailure(err)
+          init:
+            bind: err
+            eval: copyKeepingModTime(path, copied)
+            to: copyKeepingModTime
+          when: err != nil
+      - opt:
+          do:
+            - eval: release()
+            - return: runOptions{}, nil, indexFailure(err)
+          init:
+            bind: err
+            eval: os.WriteFile(copied+lockSuffix, nil, privateFileMode)
+            to: os
+          when: err != nil
+      - return: |-
+          runOptions{
+          		config: []string{"-c", "core.splitIndex=false"},
+          		env:    []string{"GIT_INDEX_FILE=" + copied, "GIT_OPTIONAL_LOCKS=0"},
+          	}, release, nil
+  - of: copyKeepingModTime
+    participants:
+      - id: caller
+        kind: actor
+      - id: copyKeepingModTime
+        kind: self
+      - id: os
+        kind: stdlib
+      - id: from.Stat
+        kind: value
+      - id: io
+        kind: stdlib
+      - id: errors
+        kind: stdlib
+    steps:
+      - bind: from, err
+        eval: os.Open(source)
+        to: os
+      - opt:
+          do:
+            - return: nil
+          when: errors.Is(err, fs.ErrNotExist)
+      - opt:
+          do:
+            - return: err
+          when: err != nil
+      - defer: func() { _ = from.Close() }()
+      - bind: info, err
+        eval: from.Stat()
+        to: from.Stat
+      - opt:
+          do:
+            - return: err
+          when: err != nil
+      - bind: into, err
+        eval: os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, privateFileMode)
+        to: os
+      - opt:
+          do:
+            - return: err
+          when: err != nil
+      - bind: _, copyErr
+        eval: io.Copy(into, from)
+        to: io
+      - opt:
+          do:
+            - return: err
+          init:
+            bind: err
+            eval: errors.Join(copyErr, into.Close())
+            to: errors
+          when: err != nil
+      - return: os.Chtimes(target, info.ModTime(), info.ModTime())
+        to: os
+  - of: indexFailure
+    participants:
+      - id: caller
+        kind: actor
+      - id: indexFailure
+        kind: self
+      - id: errs
+        kind: package
+    steps:
+      - return: |-
+          errs.Wrap(cause, errs.WrapParams{
+          		Code:    coregit.CodeCommandFailed,
+          		Reason:  "COMMAND_FAILED",
+          		Public:  "the version-control command failed",
+          		Private: "service/git: the index could not be copied for a read",
+          	})
+        to: errs
   - of: fullFallback
     steps:
       - return: "coregit.ResolutionValue{FullFallback: true, Reason: reason}"
@@ -1133,7 +1298,7 @@ sequences:
               to: fullFallback
           init:
             bind: err
-            eval: collectChanges(ctx, root, baseSHA, set, cfg.Include)
+            eval: collectChanges(ctx, root, baseSHA, headSHA, set, cfg.Include)
             to: collectChanges
           when: err != nil
       - return: |-
@@ -1397,6 +1562,8 @@ sequences:
         kind: self
       - id: addDiff
         kind: internal
+      - id: addIndexDiffs
+        kind: internal
       - id: addUntracked
         kind: internal
     steps:
@@ -1405,7 +1572,7 @@ sequences:
             - return: err
           init:
             bind: err
-            eval: addDiff(ctx, root, set, include, baseSHA, "HEAD")
+            eval: addDiff(ctx, root, runOptions{}, set, include, baseSHA, headSHA)
             to: addDiff
           when: err != nil
       - opt:
@@ -1413,19 +1580,40 @@ sequences:
             - return: err
           init:
             bind: err
-            eval: addDiff(ctx, root, set, include, "--cached")
-            to: addDiff
-          when: err != nil
-      - opt:
-          do:
-            - return: err
-          init:
-            bind: err
-            eval: addDiff(ctx, root, set, include)
-            to: addDiff
+            eval: addIndexDiffs(ctx, root, headSHA, set, include)
+            to: addIndexDiffs
           when: err != nil
       - return: addUntracked(ctx, root, set, include)
         to: addUntracked
+  - of: addIndexDiffs
+    participants:
+      - id: caller
+        kind: actor
+      - id: addIndexDiffs
+        kind: self
+      - id: privateIndex
+        kind: internal
+      - id: addDiff
+        kind: internal
+    steps:
+      - bind: opts, release, err
+        eval: privateIndex(ctx, root)
+        to: privateIndex
+      - opt:
+          do:
+            - return: err
+          when: err != nil
+      - defer: release()
+      - opt:
+          do:
+            - return: err
+          init:
+            bind: err
+            eval: addDiff(ctx, root, opts, set, include, "--cached", headSHA)
+            to: addDiff
+          when: err != nil
+      - return: addDiff(ctx, root, opts, set, include)
+        to: addDiff
   - of: addDiff
     participants:
       - id: caller
@@ -1436,7 +1624,7 @@ sequences:
         kind: internal
       - id: slices
         kind: stdlib
-      - id: runGitOutput
+      - id: runGitWith
         kind: internal
       - id: parseUnifiedDiff
         kind: internal
@@ -1446,15 +1634,15 @@ sequences:
             - return: err
           init:
             bind: err
-            eval: addNameStatus(ctx, root, set, include, extraArgs...)
+            eval: addNameStatus(ctx, root, opts, set, include, extraArgs...)
             to: addNameStatus
           when: err != nil
       - bind: args
         eval: slices.Concat(diffBaseArgs, extraArgs)
         to: slices
       - bind: out, err
-        eval: runGitOutput(ctx, root, args...)
-        to: runGitOutput
+        eval: runGitWith(ctx, root, opts, args...)
+        to: runGitWith
       - opt:
           do:
             - return: err
@@ -1474,7 +1662,7 @@ sequences:
         kind: self
       - id: slices
         kind: stdlib
-      - id: runGitOutput
+      - id: runGitWith
         kind: internal
       - id: parseNameStatus
         kind: internal
@@ -1483,8 +1671,8 @@ sequences:
         eval: slices.Concat(nameStatusBaseArgs, extraArgs)
         to: slices
       - bind: out, err
-        eval: runGitOutput(ctx, root, args...)
-        to: runGitOutput
+        eval: runGitWith(ctx, root, opts, args...)
+        to: runGitWith
       - opt:
           do:
             - return: err

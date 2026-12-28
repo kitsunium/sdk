@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"strings"
 
@@ -122,6 +123,19 @@ func extDiffGuard(args []string) []string {
 	return guarded
 }
 
+// privateFileMode is the mode of the copy of an index: its owner's alone.
+const privateFileMode os.FileMode = 0o600
+
+// runOptions is what one invocation adds to the hardened defaults. The zero
+// value adds nothing.
+type runOptions struct {
+	// config is global options placed before the subcommand, after
+	// hardenedGitConfig.
+	config []string
+	// env is variables set over the process's environment.
+	env []string
+}
+
 // runGitOutput executes a git subcommand inside repo and returns trimmed
 // stdout. stderr is captured and folded into the returned error so a failed
 // invocation is debuggable without a silent discard.
@@ -129,10 +143,21 @@ func extDiffGuard(args []string) []string {
 // Every invocation carries hardenedGitConfig so a hostile `.git/config` in the
 // target repository cannot turn a read-only query into code execution.
 func runGitOutput(ctx context.Context, repo string, args ...string) (gitOutput string, err error) {
+	//: the common case: nothing beyond the hardening.
+	return runGitWith(ctx, repo, runOptions{}, args...)
+}
+
+// runGitWith is runGitOutput with options for this one invocation.
+func runGitWith(ctx context.Context, repo string, opts runOptions, args ...string) (gitOutput string, err error) {
 	//: Config hardening plus path-quoting, centralised so every parsed git
 	//: invocation in this package benefits. See hardenedGitConfig.
-	full := append(append([]string{"-C", repo}, hardenedGitConfig...), extDiffGuard(args)...)
+	full := append([]string{"-C", repo}, hardenedGitConfig...)
+	full = append(append(full, opts.config...), extDiffGuard(args)...)
 	cmd := exec.CommandContext(ctx, "git", full...)
+	//: a nil Env is the process's own; the last of two settings wins.
+	if len(opts.env) > 0 {
+		cmd.Env = append(os.Environ(), opts.env...)
+	}
 
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
