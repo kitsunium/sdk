@@ -17,7 +17,7 @@ Every merge into `main` published a release, and every push to every branch star
 1. **A pull request targets `develop`.** `develop` publishes nothing. `bazel-ci.yml` gates the pull request there, scoped against the commit of `develop` it names as its base.
 2. **A passage is the pull request from this repository's `develop` to `main`.** It is merged with a merge commit, and it publishes, so it needs the maintainer's express agreement each time: no automation merges it, and auto-merge is not armed on it.
 3. **`e2e-cross.yml` runs on a pull request to `main` that is not a draft, every night, and by hand.** No push starts it. On a pull request to `main` every lane runs whole, whatever the change reaches. A draft occupies no machine, and going back to draft cancels the run. The nightly run on `main` fills the Go caches.
-4. **`cross-platform` is the status to require on `main`.** It fails unless every lane succeeded: failed, cancelled and skipped are all red. On a draft the job is skipped under another name, because GitHub counts a skipped required check as passed.
+4. **`cross-platform` is the one verdict of those systems: visible on every pull request to `main`, and not a required status while GitHub lacks macOS machines.** It fails unless every lane succeeded: failed, cancelled and skipped are all red. On a draft the job is skipped under another name, because GitHub counts a skipped required check as passed, so that a rule can require it later without letting a draft through.
 5. **A passage is sized by the pull requests it brings.** `cut-tags.sh` replaces it by `develop`'s own first-parent commits that `main` did not hold, and reads each as it reads a commit of `main`: its pull request's label, for the modules that commit changed, the largest kept, a request without a label refused. A contributor's own commits are never read.
 6. **A `release:*` label, or a `Release-bump:` request, on the passage itself is refused**, by `check-pr-size.sh` before the merge and by `cut-tags.sh` after it. It would raise every module the passage carries, against the rule of ADR 0171. To size everything at once, dispatch SDK Release with `bump`.
 7. **A passage squashed or rebased is refused.** Its one parent leaves no trace of the pull requests it carried; the same dispatch settles it.
@@ -26,6 +26,7 @@ A pull request merged straight to `main` — an urgent fix — is sized, tested 
 
 ## Consequences
 
+- While `cross-platform` is not required, GitHub lets a passage merge with it red or still running: whoever merges reads it first.
 - A defect one platform alone shows is found at the passage or by the night, not on the pull request that brought it. A manual run on a branch answers earlier.
 - The default branch stays `main`: scheduled runs, `workflow_run` and the caches every branch reads depend on it. An issue a pull request closes by keyword closes when the passage lands.
 - `e2e-cross.yml` does not run on a merge queue entry: requiring `cross-platform` and enabling the queue on `main` needs that trigger first.

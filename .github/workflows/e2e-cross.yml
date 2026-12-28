@@ -44,8 +44,9 @@ name: Cross-platform runtime tests (real kernels)
 # more: the `scope` job answers `full` on each of these events (ADR 0250's plan
 # stays the one reader of "what must run", and `scope-summary` says what each
 # lane did). A draft takes no machine: every job is skipped on it, and marking
-# it ready starts the run. `cross-platform`, the last job, is the one status to
-# require on `main`.
+# it ready starts the run. `cross-platform`, the last job, is the one verdict of
+# them all: visible, and not a required status on `main` while GitHub lacks
+# macOS machines (ADR 0283).
 
 on:
   # No push: neither a branch, `develop` included, nor a tag starts these
@@ -1366,14 +1367,15 @@ jobs:
             solarish|${{ needs.scope.outputs.solarish }}|${{ needs.solarish.result }}|a leg with nothing in scope boots nothing
         run: bash scripts/ci/scope.sh summary >>"$GITHUB_STEP_SUMMARY"
 
-  # The one status a rule on main requires of this workflow (ADR 0283). Red
-  # when a lane failed, was cancelled or did not run. GitHub counts a SKIPPED
-  # required check as passing, hence the two halves below:
+  # The one status that stands for this workflow (ADR 0283). Red when a lane
+  # failed, was cancelled or did not run. No rule on main requires it while
+  # GitHub lacks macOS machines; it is shaped so that one can. GitHub counts a
+  # SKIPPED required check as passing, hence the two halves below:
   #
   #   - `always()`, not `!cancelled()`: a cancelled run would skip this job and
   #     leave a pass behind;
   #   - on a draft the job is skipped, taking no machine, under another name:
-  #     the required status is then missing, which blocks, until the pull
+  #     a rule requiring the status finds none, which blocks, until the pull
   #     request is marked ready and its run ends.
   cross-platform:
     name: ${{ github.event.pull_request.draft && 'cross-platform (draft, nothing ran)' || 'cross-platform' }}
