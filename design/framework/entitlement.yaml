@@ -91,6 +91,18 @@ packages:
         name: Grant
         target: coreent.GrantValue
       - doc: |-
+          Rights is the list of rights signed for a license, in Grant.Rights, or that none was
+          signed. Ask [Grant].HasRight for one; Names gives them all, and says whether there is a
+          list. The names are the vendor's and the product's: nothing here knows one. ADR 0281.
+        name: Rights
+        target: coreent.RightsValue
+      - doc: |-
+          TermState says where a license's term stands, in Grant.State and Status.State: active,
+          expiring soon by the notice [Service].WithExpiryNotice sets, or in the grace its
+          vendor signed. It is for telling the user; the deadline alone bounds a grant. ADR 0280.
+        name: TermState
+        target: coreent.TermState
+      - doc: |-
           Status is what the last cached roster says of the key this machine names, as
           Service.CachedStatus reports it: the subject, its own term, the roster's signed
           dates and the version it requires.
@@ -201,6 +213,21 @@ packages:
         name: CIProviderGitLab
         type: string
         value: "\"gitlab\""
+      - doc: |-
+          TermActive is a term with nothing to announce.
+        name: TermActive
+        type: TermState
+        value: "0"
+      - doc: |-
+          TermExpiringSoon is a term whose end is within the product's notice.
+        name: TermExpiringSoon
+        type: TermState
+        value: "1"
+      - doc: |-
+          TermInGrace is a term that is over, and that still serves until Grant.GraceEndsAt.
+        name: TermInGrace
+        type: TermState
+        value: "2"
       - doc: CodeNoLicence identifies a machine with no entitlement key at all.
         name: CodeNoLicence
         type: errs.Code
@@ -404,6 +431,26 @@ packages:
       deadline — and the question gets asked when the answer changes instead of on a
       cadence. Grant.Expired(now) is the same rule asked the other way round.
 
+      # A term may be followed by a signed grace
+
+      A roster entry and an access point's answer may carry the end of a grace, after the
+      end of the term. Until then the license still serves, and ErrLicenseExpired comes
+      only after it. Without that date nothing changes: the term's end is the end. A
+      revoked license has no grace.
+
+      Grant.State says active, expiring soon or in grace, with the two dates beside it.
+      How long before the end is "soon" is yours to choose, with Service.WithExpiryNotice,
+      and nobody is told anything by default. How long a grace lasts is the vendor's, who
+      signs its last instant.
+
+      # A license may list its rights
+
+      The answer of an access point may carry a list of named rights and a number of
+      seats, signed. Grant.HasRight says whether a right is granted. Without a list every
+      right is, so a service that knows none takes nothing away; the roster never has one.
+      A list that is empty, or that cannot be read, grants none. What a right opens, and
+      what a seat is, are yours: nothing here knows a name or counts a seat.
+
       # A CI seat is GitHub's or GitLab's
 
       A GitHub Actions run granted `id-token: write` proves itself with no
@@ -526,6 +573,18 @@ packages:
         name: UpdateRefusal
         out:
           - type: error
+      - doc: |-
+          RightsOf builds a list of rights, for a consumer's own tests.
+
+          It takes names, the rights to list. With none it is the list that grants nothing, which
+          is not the zero [Rights], where no list was signed and everything is granted.
+        in:
+          - name: names
+            type: string
+        name: RightsOf
+        out:
+          - type: Rights
+        variadic: true
     imports:
       coreent: github.com/kitsunium/sdk/framework/internal/core/entitlement
       errs: github.com/kitsunium/sdk/internal/kernel/errs
@@ -997,6 +1056,22 @@ packages:
         type: errs.Code
     constants:
       - doc: |-
+          TermActive is a term with nothing to announce: its end is not near, or it has none.
+        name: TermActive
+        type: TermState
+        value: "0"
+      - doc: |-
+          TermExpiringSoon is a term whose end is within the notice the product chose.
+        name: TermExpiringSoon
+        type: TermState
+        value: "1"
+      - doc: |-
+          TermInGrace is a term that is over and still serves, until the end of the grace the
+          vendor signed.
+        name: TermInGrace
+        type: TermState
+        value: "2"
+      - doc: |-
           RosterLifetime bounds how long a verified grant survives without a fresh
           fetch. It is the single dial of the whole scheme: it caps both how long a
           revoked subject keeps working and how long a hostile endpoint can replay a
@@ -1131,6 +1206,31 @@ packages:
         out:
           - type: time.Time
         variadic: true
+      - doc: |-
+          TermOf reads the two dates a vendor signed.
+
+          A grace that does not end after the term adds nothing, and one beside a term without
+          an end has nothing to follow. Both are read as no grace: a grace only ever moves an
+          end later. The dates come back in UTC, so that two readings of one document compare
+          equal.
+        in:
+          - name: expiresAt
+            type: time.Time
+          - name: graceEndsAt
+            type: time.Time
+        name: TermOf
+        out:
+          - type: TermValue
+      - doc: |-
+          NewRightsValue is the list of the rights named, and with no name the list that grants
+          nothing. An empty name is left out, and one given twice counts once.
+        in:
+          - name: names
+            type: string
+        name: NewRightsValue
+        out:
+          - type: RightsValue
+        variadic: true
     imports:
       errs: github.com/kitsunium/sdk/internal/kernel/errs
     path: github.com/kitsunium/sdk/framework/internal/core/entitlement
@@ -1192,7 +1292,8 @@ packages:
           - code: CodeLicenceExpired
             doc: |-
               ErrLicenseExpired reports that the subject's own validity window has
-              closed, even though the roster itself is fresh and still lists them.
+              closed, and the grace signed after it when there is one, even though the
+              roster itself is fresh and still lists them.
               Distinct from ErrRosterStale (the whole roster's signing freshness)
               and from ErrRevoked (removed from the roster entirely): renewal, not
               rotation or re-enrolment, is what resolves this one.
@@ -1612,6 +1713,22 @@ packages:
             out:
               - type: bool
             recv: pointer
+          - doc: |-
+              HasRight reports whether this grant includes a right, by the name the vendor signs.
+
+              A verified grant without a list of rights includes all of them: an access point or a
+              roster that knows no rights takes nothing away. With a list, a right it does not name
+              is refused, and an empty list includes none.
+
+              The zero grant, which comes beside every refusal, includes none. The deadline is not
+              looked at: a right lasts as long as the grant, and Expired says how long that is.
+            in:
+              - name: name
+                type: string
+            name: HasRight
+            out:
+              - type: bool
+            recv: pointer
         name: GrantValue
         struct:
           fields:
@@ -1624,8 +1741,9 @@ packages:
             - doc: |-
                 NotAfter is the instant this grant stops authorising anything: the
                 EARLIEST of the verification's own lifetime and every document the
-                verification rested on — the roster's expiry, the subject's term, and
-                for a CI seat the expiry of the CI token that proved the run.
+                verification rested on — the roster's expiry, the subject's term with the
+                grace signed after it, and for a CI seat the expiry of the CI token that
+                proved the run.
                 Each bounds something different, so the tightest is the only correct
                 answer — a grant may not outlive the document that authorised it.
 
@@ -1678,6 +1796,122 @@ packages:
                 answer's own end.
               name: Endpoint
               type: bool
+            - doc: |-
+                State is where the licence's term stood at VerifiedAt: active, close to its end as
+                the product's notice counts it, or over and in its grace.
+
+                It changes nothing about the grant's authority. A grant can outlive the state it was
+                given with, so a process that runs for long verifies again, or reads the two dates
+                below.
+              name: State
+              type: TermState
+            - doc: |-
+                ExpiresAt is the end of the licence's own term, and not of this grant. The zero
+                value means none was signed.
+              name: ExpiresAt
+              type: time.Time
+            - doc: |-
+                GraceEndsAt is until when the licence serves after ExpiresAt, and zero when no grace
+                was signed. It is set before the grace begins, so State and not this field says
+                whether it has.
+              name: GraceEndsAt
+              type: time.Time
+            - doc: |-
+                Rights is the list of rights signed for this license, and its zero value when none
+                was signed, which restricts nothing. Only an access point signs one: a grant the
+                roster decided, a CI seat included, has no list. Ask HasRight.
+              name: Rights
+              type: RightsValue
+            - doc: |-
+                Seats is how many seats the vendor signed for this license, and zero when no number
+                is known: none was signed, or one that is no positive whole number. Nothing here
+                counts seats or refuses one, and zero is not a promise that there is no limit.
+              name: Seats
+              type: int
+      - doc: |-
+          RightsValue is the list of rights a vendor signed for a license, or that none was
+          signed.
+
+          A right is a name, and what it opens is the product's to say. The zero value is no
+          list, which restricts nothing: a license from before rights existed keeps all of them.
+          A list that names nothing is another thing, and grants nothing.
+
+          Two values compare equal when they name the same rights, whatever their order.
+        methods:
+          - doc: |-
+              Has reports whether these rights include name, byte for byte. Without a list every
+              name is included.
+            in:
+              - name: name
+                type: string
+            name: Has
+            out:
+              - type: bool
+            recv: value
+          - doc: |-
+              Names returns the rights signed, sorted, and whether a list was signed at all. The
+              slice is the caller's.
+            name: Names
+            out:
+              - name: names
+                type: "[]string"
+              - name: listed
+                type: bool
+            recv: value
+        name: RightsValue
+        struct:
+          unexported: true
+      - doc: |-
+          TermState says where a term stands at the instant it was judged.
+
+          It is for telling somebody, and decides nothing: a grant is bounded by its deadline
+          whatever the state. The zero value is TermActive, which a refusal's zero grant also
+          carries.
+        name: TermState
+        underlying: uint8
+      - doc: |-
+          TermValue is when an entitlement ends, and until when it serves after that. TermOf
+          builds one from the two signed dates, and drops a grace that adds nothing.
+        methods:
+          - doc: |-
+              EndsAt is the last instant this term serves, grace included, or zero for a term
+              without an end.
+            name: EndsAt
+            out:
+              - type: time.Time
+            recv: value
+          - doc: |-
+              Over reports whether this term serves no more at now. Its last instant still does.
+            name: Over
+            in:
+              - name: now
+                type: time.Time
+            out:
+              - type: bool
+            recv: value
+          - doc: |-
+              State says where this term stands at now, for a term that is not Over. notice is how
+              long before the end it is said to be near, and zero or less is never.
+            name: State
+            in:
+              - name: now
+                type: time.Time
+              - name: notice
+                type: time.Duration
+            out:
+              - type: TermState
+            recv: value
+        name: TermValue
+        struct:
+          fields:
+            - doc: |-
+                ExpiresAt is the end of the term, or zero for a term without one.
+              name: ExpiresAt
+              type: time.Time
+            - doc: |-
+                GraceEndsAt is the end of the grace after it, or zero for none.
+              name: GraceEndsAt
+              type: time.Time
       - doc: |-
           StatusValue is what the last roster this machine cached says of the key it
           names: whose license it is, until when, and how old the answer is.
@@ -1697,6 +1931,16 @@ packages:
                 "no end date".
               name: ExpiresAt
               type: time.Time
+            - doc: |-
+                GraceEndsAt is until when the license still serves after ExpiresAt, and zero when
+                the roster gives no grace.
+              name: GraceEndsAt
+              type: time.Time
+            - doc: |-
+                State is where the term stood at the instant asked about, by the notice the product
+                chose. It is shown, and gates nothing.
+              name: State
+              type: TermState
             - doc: |-
                 RosterIssuedAt is when the vendor signed the roster that says so. It identifies
                 that roster and gives the age of the answer. It does not say when this machine
@@ -1958,11 +2202,13 @@ packages:
               type: string
             - doc: |-
                 At is when it became the minimum. The zero value means the vendor gave no date,
-                so a caller has none to count a delay from.
+                or one that could not be read, so a caller has none to count a delay from.
               name: At
               tag: json:"at,omitzero"
               type: time.Time
-      - doc: CIEntitlementValue is what the roster grants one account's CI.
+      - doc: |-
+          CIEntitlementValue is what the roster grants one account's CI: a seat without a device,
+          which ends as a subject's license does.
         name: CIEntitlementValue
         struct:
           fields:
@@ -1973,6 +2219,12 @@ packages:
                 the same rule SubjectValue follows, for the same reason.
               name: ExpiresAt
               tag: json:"exp"
+              type: time.Time
+            - doc: |-
+                GraceEndsAt is until when the seat still serves once ExpiresAt has passed, as for a
+                subject, so that CI and the devices of one licence stop together.
+              name: GraceEndsAt
+              tag: json:"grace,omitzero"
               type: time.Time
       - doc: |-
           SubjectValue is one enrolled client's entry: the fingerprint that proves
@@ -1995,6 +2247,18 @@ packages:
                 must not be locked out by its mere absence.
               name: ExpiresAt
               tag: json:"exp"
+              type: time.Time
+            - doc: |-
+                GraceEndsAt is until when this subject still serves once ExpiresAt has passed. The
+                zero value, and a date that is not after ExpiresAt, is no grace, which is how a
+                subject published before this field existed behaves. A subject without a term has
+                none either.
+
+                A reader that predates the field ignores it and refuses at ExpiresAt, which is the
+                stricter answer. It delays an expiry and nothing else: a subject taken out of the
+                roster is refused, in its grace as before it.
+              name: GraceEndsAt
+              tag: json:"grace,omitzero"
               type: time.Time
   - codes:
       - const:
@@ -3141,6 +3405,20 @@ packages:
               - name: version
                 type: string
             name: WithVersion
+            out:
+              - type: "*Service"
+            recv: pointer
+          - doc: |-
+              WithExpiryNotice sets how long before the end of a license's term a verification says
+              that the end is near, in Grant.State and Status.State.
+
+              It is what the product wants to announce, so it comes from the build. Zero, the
+              default, and a negative notice announce nothing. It changes no decision and no
+              deadline, and a grace is reported without it.
+            in:
+              - name: notice
+                type: time.Duration
+            name: WithExpiryNotice
             out:
               - type: "*Service"
             recv: pointer

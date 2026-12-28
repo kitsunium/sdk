@@ -19,6 +19,15 @@ const CIProviderGitHub string = coreent.CIProviderGitHub
 // CIProviderGitLab is the CIAccount provider of a GitLab job.
 const CIProviderGitLab string = coreent.CIProviderGitLab
 
+// TermActive is a term with nothing to announce.
+const TermActive TermState = coreent.TermActive
+
+// TermExpiringSoon is a term whose end is within the product's notice.
+const TermExpiringSoon TermState = coreent.TermExpiringSoon
+
+// TermInGrace is a term that is over, and that still serves until Grant.GraceEndsAt.
+const TermInGrace TermState = coreent.TermInGrace
+
 // CodeNoLicence identifies a machine with no entitlement key at all.
 const CodeNoLicence errs.Code = coreent.CodeNoLicence
 
@@ -231,6 +240,16 @@ type CIAccount = coreent.CIAccountValue
 // Honouring it is YOURS. See the package comment.
 type Grant = coreent.GrantValue
 
+// Rights is the list of rights signed for a license, in Grant.Rights, or that none was
+// signed. Ask [Grant].HasRight for one; Names gives them all, and says whether there is a
+// list. The names are the vendor's and the product's: nothing here knows one. ADR 0281.
+type Rights = coreent.RightsValue
+
+// TermState says where a license's term stands, in Grant.State and Status.State: active,
+// expiring soon by the notice [Service].WithExpiryNotice sets, or in the grace its
+// vendor signed. It is for telling the user; the deadline alone bounds a grant. ADR 0280.
+type TermState = coreent.TermState
+
 // Status is what the last cached roster says of the key this machine names, as
 // Service.CachedStatus reports it: the subject, its own term, the roster's signed
 // dates and the version it requires.
@@ -376,6 +395,15 @@ func NewWithGetter(client Getter, identity Identity, vendor []byte, product *Pro
 func RequiresUpdate(current, floor string) bool {
 	//: delegate verbatim to the service implementation.
 	return svcent.RequiresUpdate(current, floor)
+}
+
+// RightsOf builds a list of rights, for a consumer's own tests.
+//
+// It takes names, the rights to list. With none it is the list that grants nothing, which
+// is not the zero [Rights], where no list was signed and everything is granted.
+func RightsOf(names ...string) Rights {
+	//: delegate verbatim to the core value.
+	return coreent.NewRightsValue(names...)
 }
 
 // UpdateRefusal builds the typed refusal for a build below the roster's floor.

@@ -120,7 +120,7 @@
       "name": "entitlement",
       "dir": "framework/entitlement",
       "layer": "framework",
-      "doc": "Package entitlement verifies a machine's entitlement to run a product:\nlocal key material plus a vendor-signed roster, turned into a grant or a\ntyped refusal.\n\nIt is the framework's public package over framework/internal/service/entitlement\n(ADR 0158): a distribution mechanism, built on pkg/v1 and nothing below it.\n\n# The trust model, and its ceiling\n\nOne signer: the vendor. What the consuming binary links in is that signer's\ned25519 public key, or — while a key is being rotated — an ordered list of the\nkeys it accepts. Everything else — the roster, the per-subject keys, the host\nserving them — is untrusted input. A hostile endpoint can serve what it likes;\nit cannot forge a signature made with the vendor's private half.\n\nWhat that cannot survive is a patched binary. A check running on someone\nelse's machine is removable by definition. This stops casual sharing and\nmakes revocation real for cooperative installs, and it is deliberately not\nbuilt as if it were more.\n\n# The anchor is a list, because one key has no way out\n\nA binary linking in exactly one anchor cannot be moved to another: rosters\nsigned by a new key are refused against the anchor it holds — before anything\nreads the version floor that would have told it to upgrade — and the release\ncarrying the new anchor is refused by the installation that needs it. Blocked\nfrom both sides, with no path left in band.\n\nNewWithAnchors takes an ORDERED list and a roster is authentic when it verifies\nagainst any entry, which is all rotation needs: publish under B, installations\ncarrying {A, B} take it, installations carrying only {A} keep reading A until\nthey are updated. A bundle already cached under either key is still a valid\nproof of time, so the anti-rollback ratchet is not reset by a rotation.\n\nThe cost is real and is not hidden: an anchor on the list is a key whose\ncompromise is accepted while it is listed. The list is therefore capped and is\na BUILD decision — nothing at runtime can extend it — and an empty one refuses\nevery document rather than accepting every document.\n\n# Identity is yours to supply\n\nProving possession needs key material in a format the standard library\ncannot parse. Rather than pull golang.org/x/crypto/ssh — and through it\ngolang.org/x/sys, which the SDK and its framework ban — into every consumer's\ngraph, the machine's half of the proof is a PORT:\n\n\ttype Identity interface {\n\t\tDiscover() (subject string, err error)\n\t\tFingerprint(subject string) (fingerprint string, err error)\n\t\tProvePossession(subject string) error\n\t}\n\nAn ssh implementation ships as the connector module framework/connectors/ssh,\nfor consumers who want one and accept the dependency: requiring it is what\nbrings golang.org/x/crypto and golang.org/x/sys into a graph. A consumer that\nalready handles its own key material — which is the common case for a product\nthat enrols its users — implements three methods instead and never requires\nthat module. ADR 0078 has the original measurement, ADR 0079 the split and\nADR 0158 the move into the framework.\n\n# A proof can be bound to the key the roster authorised\n\nIdentity's three methods cannot express \"prove possession of the key the roster\napproved\": the engine asks what you present, compares that answer itself, and\nthen asks for a proof, so the authorised value never reaches your code. Anything\nthat replaced the material in between is signed for.\n\nBoundProver is the sibling that carries it. Implement\nProvePossessionFor(subject, authorised) and the verifier prefers it; do not, and\nnothing changes — the three-method port is frozen and stays supported. The SDK's\nown ssh implementation implements both.\n\n# Cannot decide is never no\n\nA cold Verify reaches the network FIRST. Only when no origin answers does the\ncached bundle substitute, and it goes back through the signature check on\nevery read, so a frozen copy stops authorising at its own expiry. Failure\nwith nothing cached reports RosterUnreachable and names the NETWORK, because\nreporting an outage as a revocation is the one wrong answer.\n\nWhat is NOT answered, and cannot be locally, is a frozen CLOCK: every source\nof time an offline process can read belongs to the party being checked. The\nratchet raises the cost; it does not close the hole.\n\n# An older genuine roster cannot undo a newer decision\n\nThe ratchet also bears on ACCEPTANCE, not only on what gets cached. A roster\nthe vendor signed but has since replaced is refused before it reaches the\ndecision, so a lagging mirror or a substituted origin cannot restore a revoked\nsubject, a rotated-out fingerprint, a lower mandatory-update floor, a withdrawn\nCI account or a relaxed CI policy. Equal signing instants are accepted when the\nsigned payload is identical — which is every ordinary re-verification — and\nrefused when it is not.\n\nIt is CONDITIONAL on the cached bundle persisting, because that bundle IS the\nmark: the guarantee lapses for a Service built with no cache, for an install\nthe filesystem refused, and for one that stood down on a contended lock. None\nof the three refuses instead; a contended lock turned into a refused licence\nwould be worse than the replay it would prevent.\n\n# Honouring the deadline is the consumer's job\n\nVerify computes a Grant, hands it back and keeps no reference to it. There is\nno goroutine, no timer and no callback in this SDK that revokes anything when\na grant's deadline passes, and a process holding an expired grant is not\ninterrupted. Whatever gates work on a grant has to ask.\n\nSo a grant expiring a second after a check keeps authorising until you look\nagain, and how long that is, is your tick rather than a property of this\npackage. What the package owes you is a deadline you can act on WITHOUT\npolling, and that is Grant.Deadline(): the EFFECTIVE instant, with the\nzero-NotAfter fallback already resolved. Schedule on it — a timer, a context\ndeadline — and the question gets asked when the answer changes instead of on a\ncadence. Grant.Expired(now) is the same rule asked the other way round.\n\n# A CI seat is GitHub's or GitLab's\n\nA GitHub Actions run granted `id-token: write` proves itself with no\nconfiguration but CIAudience. A GitLab job does once Product.GitLabTokenVariable\nnames the variable its `id_tokens:` block declares, and the roster's\nGitLabIssuers lists its instance: anyone can run one, so which instances count is\nsigned by the vendor. Grant.CI says which account was proven, and no login, email\nor path of a GitLab token is ever read. A GitLab token may claim up to 3 hours, and\nits instance must run GitLab 18.4 or later.\n\n# A CI seat cannot outlive its token\n\nBEHAVIOUR CHANGE. A grant issued for a proven GitHub Actions run is now bounded\nby the Actions token's own expiry as well as by the roster's window and the\naccount's term. The effective bound on a CI seat therefore drops from up to 24 h\nto at most 30 minutes — maxTokenLifetime, and in practice the few minutes a real\ntoken carries. A long-running process on a runner that aged against a CI grant\nfor hours must now re-verify inside that window.\n\nNo clock skew is added to the bound. The two-minute allowance exists to ADMIT a\ntoken whose clock disagrees slightly, which is permissive and correct; applying\nit to a bound would extend the grant past the proof. Together they are what makes\nthe exposure of a leaked token statable at all: one free seat PER VERIFIER for up\nto 32 minutes. A short token bounds the DURATION a stolen proof keeps working,\nnever the NUMBER of verifiers that will accept it at once.\n"
+      "doc": "Package entitlement verifies a machine's entitlement to run a product:\nlocal key material plus a vendor-signed roster, turned into a grant or a\ntyped refusal.\n\nIt is the framework's public package over framework/internal/service/entitlement\n(ADR 0158): a distribution mechanism, built on pkg/v1 and nothing below it.\n\n# The trust model, and its ceiling\n\nOne signer: the vendor. What the consuming binary links in is that signer's\ned25519 public key, or — while a key is being rotated — an ordered list of the\nkeys it accepts. Everything else — the roster, the per-subject keys, the host\nserving them — is untrusted input. A hostile endpoint can serve what it likes;\nit cannot forge a signature made with the vendor's private half.\n\nWhat that cannot survive is a patched binary. A check running on someone\nelse's machine is removable by definition. This stops casual sharing and\nmakes revocation real for cooperative installs, and it is deliberately not\nbuilt as if it were more.\n\n# The anchor is a list, because one key has no way out\n\nA binary linking in exactly one anchor cannot be moved to another: rosters\nsigned by a new key are refused against the anchor it holds — before anything\nreads the version floor that would have told it to upgrade — and the release\ncarrying the new anchor is refused by the installation that needs it. Blocked\nfrom both sides, with no path left in band.\n\nNewWithAnchors takes an ORDERED list and a roster is authentic when it verifies\nagainst any entry, which is all rotation needs: publish under B, installations\ncarrying {A, B} take it, installations carrying only {A} keep reading A until\nthey are updated. A bundle already cached under either key is still a valid\nproof of time, so the anti-rollback ratchet is not reset by a rotation.\n\nThe cost is real and is not hidden: an anchor on the list is a key whose\ncompromise is accepted while it is listed. The list is therefore capped and is\na BUILD decision — nothing at runtime can extend it — and an empty one refuses\nevery document rather than accepting every document.\n\n# Identity is yours to supply\n\nProving possession needs key material in a format the standard library\ncannot parse. Rather than pull golang.org/x/crypto/ssh — and through it\ngolang.org/x/sys, which the SDK and its framework ban — into every consumer's\ngraph, the machine's half of the proof is a PORT:\n\n\ttype Identity interface {\n\t\tDiscover() (subject string, err error)\n\t\tFingerprint(subject string) (fingerprint string, err error)\n\t\tProvePossession(subject string) error\n\t}\n\nAn ssh implementation ships as the connector module framework/connectors/ssh,\nfor consumers who want one and accept the dependency: requiring it is what\nbrings golang.org/x/crypto and golang.org/x/sys into a graph. A consumer that\nalready handles its own key material — which is the common case for a product\nthat enrols its users — implements three methods instead and never requires\nthat module. ADR 0078 has the original measurement, ADR 0079 the split and\nADR 0158 the move into the framework.\n\n# A proof can be bound to the key the roster authorised\n\nIdentity's three methods cannot express \"prove possession of the key the roster\napproved\": the engine asks what you present, compares that answer itself, and\nthen asks for a proof, so the authorised value never reaches your code. Anything\nthat replaced the material in between is signed for.\n\nBoundProver is the sibling that carries it. Implement\nProvePossessionFor(subject, authorised) and the verifier prefers it; do not, and\nnothing changes — the three-method port is frozen and stays supported. The SDK's\nown ssh implementation implements both.\n\n# Cannot decide is never no\n\nA cold Verify reaches the network FIRST. Only when no origin answers does the\ncached bundle substitute, and it goes back through the signature check on\nevery read, so a frozen copy stops authorising at its own expiry. Failure\nwith nothing cached reports RosterUnreachable and names the NETWORK, because\nreporting an outage as a revocation is the one wrong answer.\n\nWhat is NOT answered, and cannot be locally, is a frozen CLOCK: every source\nof time an offline process can read belongs to the party being checked. The\nratchet raises the cost; it does not close the hole.\n\n# An older genuine roster cannot undo a newer decision\n\nThe ratchet also bears on ACCEPTANCE, not only on what gets cached. A roster\nthe vendor signed but has since replaced is refused before it reaches the\ndecision, so a lagging mirror or a substituted origin cannot restore a revoked\nsubject, a rotated-out fingerprint, a lower mandatory-update floor, a withdrawn\nCI account or a relaxed CI policy. Equal signing instants are accepted when the\nsigned payload is identical — which is every ordinary re-verification — and\nrefused when it is not.\n\nIt is CONDITIONAL on the cached bundle persisting, because that bundle IS the\nmark: the guarantee lapses for a Service built with no cache, for an install\nthe filesystem refused, and for one that stood down on a contended lock. None\nof the three refuses instead; a contended lock turned into a refused licence\nwould be worse than the replay it would prevent.\n\n# Honouring the deadline is the consumer's job\n\nVerify computes a Grant, hands it back and keeps no reference to it. There is\nno goroutine, no timer and no callback in this SDK that revokes anything when\na grant's deadline passes, and a process holding an expired grant is not\ninterrupted. Whatever gates work on a grant has to ask.\n\nSo a grant expiring a second after a check keeps authorising until you look\nagain, and how long that is, is your tick rather than a property of this\npackage. What the package owes you is a deadline you can act on WITHOUT\npolling, and that is Grant.Deadline(): the EFFECTIVE instant, with the\nzero-NotAfter fallback already resolved. Schedule on it — a timer, a context\ndeadline — and the question gets asked when the answer changes instead of on a\ncadence. Grant.Expired(now) is the same rule asked the other way round.\n\n# A term may be followed by a signed grace\n\nA roster entry and an access point's answer may carry the end of a grace, after the\nend of the term. Until then the license still serves, and ErrLicenseExpired comes\nonly after it. Without that date nothing changes: the term's end is the end. A\nrevoked license has no grace.\n\nGrant.State says active, expiring soon or in grace, with the two dates beside it.\nHow long before the end is \"soon\" is yours to choose, with Service.WithExpiryNotice,\nand nobody is told anything by default. How long a grace lasts is the vendor's, who\nsigns its last instant.\n\n# A license may list its rights\n\nThe answer of an access point may carry a list of named rights and a number of\nseats, signed. Grant.HasRight says whether a right is granted. Without a list every\nright is, so a service that knows none takes nothing away; the roster never has one.\nA list that is empty, or that cannot be read, grants none. What a right opens, and\nwhat a seat is, are yours: nothing here knows a name or counts a seat.\n\n# A CI seat is GitHub's or GitLab's\n\nA GitHub Actions run granted `id-token: write` proves itself with no\nconfiguration but CIAudience. A GitLab job does once Product.GitLabTokenVariable\nnames the variable its `id_tokens:` block declares, and the roster's\nGitLabIssuers lists its instance: anyone can run one, so which instances count is\nsigned by the vendor. Grant.CI says which account was proven, and no login, email\nor path of a GitLab token is ever read. A GitLab token may claim up to 3 hours, and\nits instance must run GitLab 18.4 or later.\n\n# A CI seat cannot outlive its token\n\nBEHAVIOUR CHANGE. A grant issued for a proven GitHub Actions run is now bounded\nby the Actions token's own expiry as well as by the roster's window and the\naccount's term. The effective bound on a CI seat therefore drops from up to 24 h\nto at most 30 minutes — maxTokenLifetime, and in practice the few minutes a real\ntoken carries. A long-running process on a runner that aged against a CI grant\nfor hours must now re-verify inside that window.\n\nNo clock skew is added to the bound. The two-minute allowance exists to ADMIT a\ntoken whose clock disagrees slightly, which is permissive and correct; applying\nit to a bound would extend the grant past the proof. Together they are what makes\nthe exposure of a leaked token statable at all: one free seat PER VERIFIER for up\nto 32 minutes. A short token bounds the DURATION a stolen proof keeps working,\nnever the NUMBER of verifiers that will accept it at once.\n"
     },
     {
       "path": "github.com/kitsunium/sdk/framework/gate",
@@ -5975,6 +5975,29 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.Rights",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/framework/entitlement",
+      "name": "Rights",
+      "spelled": "coreent.RightsValue",
+      "canonical": "github.com/kitsunium/sdk/framework/internal/core/entitlement.RightsValue",
+      "owner": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.RightsValue",
+      "doc": "Rights is the list of rights signed for a license, in Grant.Rights, or that none was\nsigned. Ask [Grant].HasRight for one; Names gives them all, and says whether there is a\nlist. The names are the vendor's and the product's: nothing here knows one. ADR 0281.\n",
+      "file": "framework/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.RightsOf",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/framework/entitlement",
+      "name": "RightsOf",
+      "spelled": "func(names ...string) Rights",
+      "canonical": "func(names ...string) github.com/kitsunium/sdk/framework/entitlement.Rights",
+      "doc": "RightsOf builds a list of rights, for a consumer's own tests.\n\nIt takes names, the rights to list. With none it is the list that grants nothing, which\nis not the zero [Rights], where no list was signed and everything is granted.\n",
+      "file": "framework/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/entitlement.Roster",
       "kind": "alias",
       "package": "github.com/kitsunium/sdk/framework/entitlement",
@@ -6044,6 +6067,57 @@
       "canonical": "github.com/kitsunium/sdk/framework/internal/core/entitlement.SubjectValue",
       "owner": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.SubjectValue",
       "doc": "Subject is one entry in a roster: an identity and what it is entitled to.\n",
+      "file": "framework/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.TermActive",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/entitlement",
+      "name": "TermActive",
+      "spelled": "TermState",
+      "canonical": "github.com/kitsunium/sdk/framework/entitlement.TermState",
+      "value": "0",
+      "init": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.TermActive",
+      "doc": "TermActive is a term with nothing to announce.\n",
+      "file": "framework/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.TermExpiringSoon",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/entitlement",
+      "name": "TermExpiringSoon",
+      "spelled": "TermState",
+      "canonical": "github.com/kitsunium/sdk/framework/entitlement.TermState",
+      "value": "1",
+      "init": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.TermExpiringSoon",
+      "doc": "TermExpiringSoon is a term whose end is within the product's notice.\n",
+      "file": "framework/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.TermInGrace",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/entitlement",
+      "name": "TermInGrace",
+      "spelled": "TermState",
+      "canonical": "github.com/kitsunium/sdk/framework/entitlement.TermState",
+      "value": "2",
+      "init": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.TermInGrace",
+      "doc": "TermInGrace is a term that is over, and that still serves until Grant.GraceEndsAt.\n",
+      "file": "framework/entitlement/entitlement.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/entitlement.TermState",
+      "kind": "alias",
+      "package": "github.com/kitsunium/sdk/framework/entitlement",
+      "name": "TermState",
+      "spelled": "coreent.TermState",
+      "canonical": "github.com/kitsunium/sdk/framework/internal/core/entitlement.TermState",
+      "owner": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.TermState",
+      "doc": "TermState says where a license's term stands, in Grant.State and Status.State: active,\nexpiring soon by the notice [Service].WithExpiryNotice sets, or in the grace its\nvendor signed. It is for telling the user; the deadline alone bounds a grant. ADR 0280.\n",
       "file": "framework/entitlement/entitlement.go",
       "layer": "framework"
     },
@@ -18977,17 +19051,23 @@
       "kind": "type",
       "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
       "name": "CIEntitlementValue",
-      "spelled": "struct{ExpiresAt time.Time \"json:\\\"exp\\\"\"}",
-      "canonical": "struct{ExpiresAt time.Time \"json:\\\"exp\\\"\"}",
+      "spelled": "struct{ExpiresAt time.Time \"json:\\\"exp\\\"\"; GraceEndsAt time.Time \"json:\\\"grace,omitzero\\\"\"}",
+      "canonical": "struct{ExpiresAt time.Time \"json:\\\"exp\\\"\"; GraceEndsAt time.Time \"json:\\\"grace,omitzero\\\"\"}",
       "fields": [
         {
           "name": "ExpiresAt",
           "type": "time.Time",
           "tag": "json:\"exp\"",
           "doc": "ExpiresAt closes the entitlement, and is the licence's own term so CI\nstops exactly when the devices do. The zero value means no term was\nrecorded, treated as no expiry rather than an instantly-closed one —\nthe same rule SubjectValue follows, for the same reason.\n"
+        },
+        {
+          "name": "GraceEndsAt",
+          "type": "time.Time",
+          "tag": "json:\"grace,omitzero\"",
+          "doc": "GraceEndsAt is until when the seat still serves once ExpiresAt has passed, as for a\nsubject, so that CI and the devices of one licence stop together.\n"
         }
       ],
-      "doc": "CIEntitlementValue is what the roster grants one account's CI.\n",
+      "doc": "CIEntitlementValue is what the roster grants one account's CI: a seat without a device,\nwhich ends as a subject's license does.\n",
       "file": "framework/internal/core/entitlement/roster.go",
       "layer": "framework"
     },
@@ -19378,7 +19458,7 @@
         "reason": "LICENCE_EXPIRED",
         "public": "this entitlement has expired"
       },
-      "doc": "ErrLicenseExpired reports that the subject's own validity window has\nclosed, even though the roster itself is fresh and still lists them.\nDistinct from ErrRosterStale (the whole roster's signing freshness)\nand from ErrRevoked (removed from the roster entirely): renewal, not\nrotation or re-enrolment, is what resolves this one.\n",
+      "doc": "ErrLicenseExpired reports that the subject's own validity window has\nclosed, and the grace signed after it when there is one, even though the\nroster itself is fresh and still lists them.\nDistinct from ErrRosterStale (the whole roster's signing freshness)\nand from ErrRevoked (removed from the roster entirely): renewal, not\nrotation or re-enrolment, is what resolves this one.\n",
       "file": "framework/internal/core/entitlement/gen_codes.go",
       "layer": "framework"
     },
@@ -19544,7 +19624,7 @@
           "name": "At",
           "type": "time.Time",
           "tag": "json:\"at,omitzero\"",
-          "doc": "At is when it became the minimum. The zero value means the vendor gave no date,\nso a caller has none to count a delay from.\n"
+          "doc": "At is when it became the minimum. The zero value means the vendor gave no date,\nor one that could not be read, so a caller has none to count a delay from.\n"
         }
       ],
       "doc": "FloorValue is one raise of the version floor. A roster keeps several, because each\nbuild is late since the first one above it and not since the last.\n",
@@ -19578,8 +19658,8 @@
       "kind": "type",
       "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
       "name": "GrantValue",
-      "spelled": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool; CI CIAccountValue; PreviousKey bool; Endpoint bool}",
-      "canonical": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool; CI github.com/kitsunium/sdk/framework/internal/core/entitlement.CIAccountValue; PreviousKey bool; Endpoint bool}",
+      "spelled": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool; CI CIAccountValue; PreviousKey bool; Endpoint bool; State TermState; ExpiresAt time.Time; GraceEndsAt time.Time; Rights RightsValue; Seats int}",
+      "canonical": "struct{Subject string; VerifiedAt time.Time; NotAfter time.Time; Offline bool; CI github.com/kitsunium/sdk/framework/internal/core/entitlement.CIAccountValue; PreviousKey bool; Endpoint bool; State github.com/kitsunium/sdk/framework/internal/core/entitlement.TermState; ExpiresAt time.Time; GraceEndsAt time.Time; Rights github.com/kitsunium/sdk/framework/internal/core/entitlement.RightsValue; Seats int}",
       "fields": [
         {
           "name": "Subject",
@@ -19594,7 +19674,7 @@
         {
           "name": "NotAfter",
           "type": "time.Time",
-          "doc": "NotAfter is the instant this grant stops authorising anything: the\nEARLIEST of the verification's own lifetime and every document the\nverification rested on — the roster's expiry, the subject's term, and\nfor a CI seat the expiry of the CI token that proved the run.\nEach bounds something different, so the tightest is the only correct\nanswer — a grant may not outlive the document that authorised it.\n\nThe zero value means \"no deadline was computed\", which is how a grant\nseeded from a bare timestamp behaves: serve.go does exactly that at\nstart-up, from the root gate's verification, with no roster in scope.\nThe fallback is the verification's own lifetime rather than reading a\nzero deadline as already-past, which would refuse a daemon at the very\ninstant it starts.\n\nWhich is why a caller that wants to ACT on the deadline should read\nDeadline() and not this field: the method resolves that fallback and the\nfield cannot. Honouring either is the consumer's job — nothing in this\nSDK revokes anything when the instant passes. See Expired.\n"
+          "doc": "NotAfter is the instant this grant stops authorising anything: the\nEARLIEST of the verification's own lifetime and every document the\nverification rested on — the roster's expiry, the subject's term with the\ngrace signed after it, and for a CI seat the expiry of the CI token that\nproved the run.\nEach bounds something different, so the tightest is the only correct\nanswer — a grant may not outlive the document that authorised it.\n\nThe zero value means \"no deadline was computed\", which is how a grant\nseeded from a bare timestamp behaves: serve.go does exactly that at\nstart-up, from the root gate's verification, with no roster in scope.\nThe fallback is the verification's own lifetime rather than reading a\nzero deadline as already-past, which would refuse a daemon at the very\ninstant it starts.\n\nWhich is why a caller that wants to ACT on the deadline should read\nDeadline() and not this field: the method resolves that fallback and the\nfield cannot. Honouring either is the consumer's job — nothing in this\nSDK revokes anything when the instant passes. See Expired.\n"
         },
         {
           "name": "Offline",
@@ -19615,6 +19695,31 @@
           "name": "Endpoint",
           "type": "bool",
           "doc": "Endpoint records that an access point decided, and not the roster: a signed\nanswer about this machine. With Offline, it is the last one it gave, kept here.\n\nIt changes nothing about the grant's authority, and NotAfter already carries the\nanswer's own end.\n"
+        },
+        {
+          "name": "State",
+          "type": "TermState",
+          "doc": "State is where the licence's term stood at VerifiedAt: active, close to its end as\nthe product's notice counts it, or over and in its grace.\n\nIt changes nothing about the grant's authority. A grant can outlive the state it was\ngiven with, so a process that runs for long verifies again, or reads the two dates\nbelow.\n"
+        },
+        {
+          "name": "ExpiresAt",
+          "type": "time.Time",
+          "doc": "ExpiresAt is the end of the licence's own term, and not of this grant. The zero\nvalue means none was signed.\n"
+        },
+        {
+          "name": "GraceEndsAt",
+          "type": "time.Time",
+          "doc": "GraceEndsAt is until when the licence serves after ExpiresAt, and zero when no grace\nwas signed. It is set before the grace begins, so State and not this field says\nwhether it has.\n"
+        },
+        {
+          "name": "Rights",
+          "type": "RightsValue",
+          "doc": "Rights is the list of rights signed for this license, and its zero value when none\nwas signed, which restricts nothing. Only an access point signs one: a grant the\nroster decided, a CI seat included, has no list. Ask HasRight.\n"
+        },
+        {
+          "name": "Seats",
+          "type": "int",
+          "doc": "Seats is how many seats the vendor signed for this license, and zero when no number\nis known: none was signed, or one that is no positive whole number. Nothing here\ncounts seats or refuses one, and zero is not a promise that there is no limit.\n"
         }
       ],
       "doc": "GrantValue records a verification that succeeded, and how long that\nverification may be remembered.\n\nThe timestamp alone is not enough to age against, which is the defect this\ntype carried until NotAfter existed. A grant used to expire at\nVerifiedAt+RosterLifetime and nothing else, so a daemon that happened to\nverify late in a roster's window kept serving for a further 24 hours after\nthat window closed — up to 47 hours after the vendor last signed anything,\nin a scheme whose single dial is a 24-hour bound. It outlived the subject's\nOWN term too: a licence expiring at noon left a daemon that verified at\n11:59 serving until the following day.\n",
@@ -19642,6 +19747,18 @@
       "spelled": "func(now time.Time) bool",
       "canonical": "func(now time.Time) bool",
       "doc": "Expired reports whether a grant may no longer be relied on. A daemon that\ncannot refresh must stop trusting its own memory eventually, otherwise\nrevocation would never reach it.\n\n# Honouring the deadline is the CONSUMER's job, and nothing here enforces it\n\nThis is a value type. Verify computes a grant, hands it back and keeps no\nreference to it: there is no goroutine, no timer and no callback anywhere in\nthis SDK that revokes anything when Deadline passes, and a process holding an\nexpired grant is not interrupted. Whatever gates work on a grant has to ask.\n\nSo a grant expiring a second after a check keeps authorising until the\nconsumer looks again, and how long that is, is the consumer's tick — not a\nproperty of this domain. What the domain owes is a deadline that can be acted\non WITHOUT polling, which is what Deadline is for: schedule on it, and the\nquestion is asked when the answer changes rather than on a cadence.\n\nSaid here rather than only in an ADR, because a consumer reading this method\nis exactly the reader who might otherwise assume something upstream is\nwatching the clock for them.\n\nA POINTER receiver on a read-only method, which is unusual and deliberate:\nthe struct outgrew KTN-VAR-BIGSTRUCT's by-value threshold when Offline was\nadded, and every caller passes this as a METHOD VALUE\n(`licenseStillValidFrom(svc, refusal, grant.Expired)`) that would otherwise\ncopy the whole struct into the closure on every watchdog tick.\n\nIt is a method-set change and therefore a source-level API change, named here\nrather than left to be discovered: Expired is no longer in GrantValue's VALUE\nmethod set, so a NON-ADDRESSABLE grant — a map entry, a composite literal\nused inline — stops compiling against it. Every caller in this repository\nholds an addressable grant, and pkg/license has no consumer outside the\nmodule, which is what makes the trade payable; a released SDK would not.\n",
+      "file": "framework/internal/core/entitlement/grant.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.(*GrantValue).HasRight",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "HasRight",
+      "recv": "GrantValue",
+      "spelled": "func(name string) bool",
+      "canonical": "func(name string) bool",
+      "doc": "HasRight reports whether this grant includes a right, by the name the vendor signs.\n\nA verified grant without a list of rights includes all of them: an access point or a\nroster that knows no rights takes nothing away. With a list, a right it does not name\nis refused, and an empty list includes none.\n\nThe zero grant, which comes beside every refusal, includes none. The deadline is not\nlooked at: a right lasts as long as the grant, and Expired says how long that is.\n",
       "file": "framework/internal/core/entitlement/grant.go",
       "layer": "framework"
     },
@@ -19716,6 +19833,17 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.NewRightsValue",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "NewRightsValue",
+      "spelled": "func(names ...string) RightsValue",
+      "canonical": "func(names ...string) github.com/kitsunium/sdk/framework/internal/core/entitlement.RightsValue",
+      "doc": "NewRightsValue is the list of the rights named, and with no name the list that grants\nnothing. An empty name is left out, and one given twice counts once.\n",
+      "file": "framework/internal/core/entitlement/rights.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.OriginValue",
       "kind": "type",
       "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
@@ -19759,6 +19887,41 @@
       "canonical": "func(subject string) (previous github.com/kitsunium/sdk/framework/internal/core/entitlement.Identity, ok bool)",
       "doc": "OfferPrevious returns the identity this machine presented for subject before the\ncurrent one, and whether there is one.\n\nIt is asked for its Fingerprint and its proof, never for Discover, and an\nearlier identity it may offer in turn is ignored: one step back, not a\nhistory. A nil identity is read as none.\n",
       "file": "framework/internal/core/entitlement/entitlement_interface.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.RightsValue",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "RightsValue",
+      "spelled": "struct{}",
+      "canonical": "struct{}",
+      "doc": "RightsValue is the list of rights a vendor signed for a license, or that none was\nsigned.\n\nA right is a name, and what it opens is the product's to say. The zero value is no\nlist, which restricts nothing: a license from before rights existed keeps all of them.\nA list that names nothing is another thing, and grants nothing.\n\nTwo values compare equal when they name the same rights, whatever their order.\n",
+      "file": "framework/internal/core/entitlement/rights.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.RightsValue.Has",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "Has",
+      "recv": "RightsValue",
+      "spelled": "func(name string) bool",
+      "canonical": "func(name string) bool",
+      "doc": "Has reports whether these rights include name, byte for byte. Without a list every\nname is included.\n",
+      "file": "framework/internal/core/entitlement/rights.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.RightsValue.Names",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "Names",
+      "recv": "RightsValue",
+      "spelled": "func() (names []string, listed bool)",
+      "canonical": "func() (names []string, listed bool)",
+      "doc": "Names returns the rights signed, sorted, and whether a list was signed at all. The\nslice is the caller's.\n",
+      "file": "framework/internal/core/entitlement/rights.go",
       "layer": "framework"
     },
     {
@@ -19863,8 +20026,8 @@
       "kind": "type",
       "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
       "name": "StatusValue",
-      "spelled": "struct{Subject string; ExpiresAt time.Time; RosterIssuedAt time.Time; RosterExpiresAt time.Time; RequiredVersion string}",
-      "canonical": "struct{Subject string; ExpiresAt time.Time; RosterIssuedAt time.Time; RosterExpiresAt time.Time; RequiredVersion string}",
+      "spelled": "struct{Subject string; ExpiresAt time.Time; GraceEndsAt time.Time; State TermState; RosterIssuedAt time.Time; RosterExpiresAt time.Time; RequiredVersion string}",
+      "canonical": "struct{Subject string; ExpiresAt time.Time; GraceEndsAt time.Time; State github.com/kitsunium/sdk/framework/internal/core/entitlement.TermState; RosterIssuedAt time.Time; RosterExpiresAt time.Time; RequiredVersion string}",
       "fields": [
         {
           "name": "Subject",
@@ -19875,6 +20038,16 @@
           "name": "ExpiresAt",
           "type": "time.Time",
           "doc": "ExpiresAt closes this subject's own term. The zero value means the roster\nrecords no term, which is never an expiry: it is what a caller reads as\n\"no end date\".\n"
+        },
+        {
+          "name": "GraceEndsAt",
+          "type": "time.Time",
+          "doc": "GraceEndsAt is until when the license still serves after ExpiresAt, and zero when\nthe roster gives no grace.\n"
+        },
+        {
+          "name": "State",
+          "type": "TermState",
+          "doc": "State is where the term stood at the instant asked about, by the notice the product\nchose. It is shown, and gates nothing.\n"
         },
         {
           "name": "RosterIssuedAt",
@@ -19901,8 +20074,8 @@
       "kind": "type",
       "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
       "name": "SubjectValue",
-      "spelled": "struct{Fingerprint string \"json:\\\"fp\\\"\"; ExpiresAt time.Time \"json:\\\"exp\\\"\"}",
-      "canonical": "struct{Fingerprint string \"json:\\\"fp\\\"\"; ExpiresAt time.Time \"json:\\\"exp\\\"\"}",
+      "spelled": "struct{Fingerprint string \"json:\\\"fp\\\"\"; ExpiresAt time.Time \"json:\\\"exp\\\"\"; GraceEndsAt time.Time \"json:\\\"grace,omitzero\\\"\"}",
+      "canonical": "struct{Fingerprint string \"json:\\\"fp\\\"\"; ExpiresAt time.Time \"json:\\\"exp\\\"\"; GraceEndsAt time.Time \"json:\\\"grace,omitzero\\\"\"}",
       "fields": [
         {
           "name": "Fingerprint",
@@ -19915,10 +20088,133 @@
           "type": "time.Time",
           "tag": "json:\"exp\"",
           "doc": "ExpiresAt closes this subject's individual term. The zero value means\nno term was recorded, which is treated as no expiry rather than an\ninstantly-closed one — a subject published before this field existed\nmust not be locked out by its mere absence.\n"
+        },
+        {
+          "name": "GraceEndsAt",
+          "type": "time.Time",
+          "tag": "json:\"grace,omitzero\"",
+          "doc": "GraceEndsAt is until when this subject still serves once ExpiresAt has passed. The\nzero value, and a date that is not after ExpiresAt, is no grace, which is how a\nsubject published before this field existed behaves. A subject without a term has\nnone either.\n\nA reader that predates the field ignores it and refuses at ExpiresAt, which is the\nstricter answer. It delays an expiry and nothing else: a subject taken out of the\nroster is refused, in its grace as before it.\n"
         }
       ],
       "doc": "SubjectValue is one enrolled client's entry: the fingerprint that proves\nwhich key is theirs, and the date past which their own entitlement closes\nregardless of how fresh the roster itself is.\n",
       "file": "framework/internal/core/entitlement/roster.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.TermActive",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "TermActive",
+      "spelled": "TermState",
+      "canonical": "github.com/kitsunium/sdk/framework/internal/core/entitlement.TermState",
+      "value": "0",
+      "doc": "TermActive is a term with nothing to announce: its end is not near, or it has none.\n",
+      "file": "framework/internal/core/entitlement/term.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.TermExpiringSoon",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "TermExpiringSoon",
+      "spelled": "TermState",
+      "canonical": "github.com/kitsunium/sdk/framework/internal/core/entitlement.TermState",
+      "value": "1",
+      "doc": "TermExpiringSoon is a term whose end is within the notice the product chose.\n",
+      "file": "framework/internal/core/entitlement/term.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.TermInGrace",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "TermInGrace",
+      "spelled": "TermState",
+      "canonical": "github.com/kitsunium/sdk/framework/internal/core/entitlement.TermState",
+      "value": "2",
+      "doc": "TermInGrace is a term that is over and still serves, until the end of the grace the\nvendor signed.\n",
+      "file": "framework/internal/core/entitlement/term.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.TermOf",
+      "kind": "func",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "TermOf",
+      "spelled": "func(expiresAt time.Time, graceEndsAt time.Time) TermValue",
+      "canonical": "func(expiresAt time.Time, graceEndsAt time.Time) github.com/kitsunium/sdk/framework/internal/core/entitlement.TermValue",
+      "doc": "TermOf reads the two dates a vendor signed.\n\nA grace that does not end after the term adds nothing, and one beside a term without\nan end has nothing to follow. Both are read as no grace: a grace only ever moves an\nend later. The dates come back in UTC, so that two readings of one document compare\nequal.\n",
+      "file": "framework/internal/core/entitlement/term.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.TermState",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "TermState",
+      "spelled": "uint8",
+      "canonical": "uint8",
+      "doc": "TermState says where a term stands at the instant it was judged.\n\nIt is for telling somebody, and decides nothing: a grant is bounded by its deadline\nwhatever the state. The zero value is TermActive, which a refusal's zero grant also\ncarries.\n",
+      "file": "framework/internal/core/entitlement/term.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.TermValue",
+      "kind": "type",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "TermValue",
+      "spelled": "struct{ExpiresAt time.Time; GraceEndsAt time.Time}",
+      "canonical": "struct{ExpiresAt time.Time; GraceEndsAt time.Time}",
+      "fields": [
+        {
+          "name": "ExpiresAt",
+          "type": "time.Time",
+          "doc": "ExpiresAt is the end of the term, or zero for a term without one.\n"
+        },
+        {
+          "name": "GraceEndsAt",
+          "type": "time.Time",
+          "doc": "GraceEndsAt is the end of the grace after it, or zero for none.\n"
+        }
+      ],
+      "doc": "TermValue is when an entitlement ends, and until when it serves after that. TermOf\nbuilds one from the two signed dates, and drops a grace that adds nothing.\n",
+      "file": "framework/internal/core/entitlement/term.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.TermValue.EndsAt",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "EndsAt",
+      "recv": "TermValue",
+      "spelled": "func() time.Time",
+      "canonical": "func() time.Time",
+      "doc": "EndsAt is the last instant this term serves, grace included, or zero for a term\nwithout an end.\n",
+      "file": "framework/internal/core/entitlement/term.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.TermValue.Over",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "Over",
+      "recv": "TermValue",
+      "spelled": "func(now time.Time) bool",
+      "canonical": "func(now time.Time) bool",
+      "doc": "Over reports whether this term serves no more at now. Its last instant still does.\n",
+      "file": "framework/internal/core/entitlement/term.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/entitlement.TermValue.State",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/entitlement",
+      "name": "State",
+      "recv": "TermValue",
+      "spelled": "func(now time.Time, notice time.Duration) TermState",
+      "canonical": "func(now time.Time, notice time.Duration) github.com/kitsunium/sdk/framework/internal/core/entitlement.TermState",
+      "doc": "State says where this term stands at now, for a term that is not Over. notice is how\nlong before the end it is said to be near, and zero or less is never.\n",
+      "file": "framework/internal/core/entitlement/term.go",
       "layer": "framework"
     },
     {
@@ -21831,6 +22127,18 @@
       "canonical": "func(endpoint github.com/kitsunium/sdk/framework/internal/service/entitlement.EndpointValue) *github.com/kitsunium/sdk/framework/internal/service/entitlement.Service",
       "doc": "WithEndpoint has the verifier ask an access point before it reads a roster.\n\nBoth are read at the same time, so that a slow one is not added to the other. The\nsigned answer decides when it says something of this machine. When it does not\nanswer, or answers without a signature that counts, the last answer it signed is\nused, then the roster. A kept active answer serves for a day at most; a kept refusal\ndoes not expire, and gives way to a later answer or to a roster signed strictly after\nit that lists the machine.\n\nIt needs an Identity that is a MessageSigner. Another one asks nothing, which is not\nan error here, and is still held to an answer kept before. A CI run uses neither.\n\nWithout this call nothing changes. The zero value switches it off again, kept answers\nincluded.\n",
       "file": "framework/internal/service/entitlement/endpoint.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/service/entitlement.(*Service).WithExpiryNotice",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/framework/internal/service/entitlement",
+      "name": "WithExpiryNotice",
+      "recv": "Service",
+      "spelled": "func(notice time.Duration) *Service",
+      "canonical": "func(notice time.Duration) *github.com/kitsunium/sdk/framework/internal/service/entitlement.Service",
+      "doc": "WithExpiryNotice sets how long before the end of a license's term a verification says\nthat the end is near, in Grant.State and Status.State.\n\nIt is what the product wants to announce, so it comes from the build. Zero, the\ndefault, and a negative notice announce nothing. It changes no decision and no\ndeadline, and a grace is reported without it.\n",
+      "file": "framework/internal/service/entitlement/service.go",
       "layer": "framework"
     },
     {

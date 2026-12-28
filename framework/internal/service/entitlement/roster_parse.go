@@ -10,6 +10,24 @@ import (
 	coreent "github.com/kitsunium/sdk/framework/internal/core/entitlement"
 )
 
+// publishedRoster is a roster as decoded: its history of raises is held apart, so that
+// the history, which refuses nobody, cannot fail the decoding of the floor which does.
+type publishedRoster struct {
+	coreent.RosterValue
+	// History takes "minvs" from RosterValue.Floors: of two members of one name the
+	// shallower is the one decoded.
+	History json.RawMessage `json:"minvs"`
+}
+
+// publishedFloor is one entry of that history, each member held apart for the same
+// reason.
+type publishedFloor struct {
+	// Version is what coreent.FloorValue.Version reads.
+	Version json.RawMessage `json:"v"`
+	// At is what coreent.FloorValue.At reads.
+	At json.RawMessage `json:"at"`
+}
+
 // ParseRoster decodes and authenticates a roster. Signature verification runs
 // before any field is trusted, and `now` is passed in rather than read from
 // the clock so callers can test the boundary.
@@ -94,7 +112,7 @@ func authenticateRoster(raw, sig []byte, vendor ed25519.PublicKey) (roster *core
 			errs.String("member", member))
 	}
 
-	var decoded coreent.RosterValue
+	var decoded publishedRoster
 	//: Malformed JSON from an authenticated payload means a broken publisher.
 	if unmarshalErr := json.Unmarshal(raw, &decoded); unmarshalErr != nil {
 		//: Report it exactly as decodeBundle reports the same class one level
@@ -106,6 +124,44 @@ func authenticateRoster(raw, sig []byte, vendor ed25519.PublicKey) (roster *core
 		return nil, classify(coreent.ErrRosterUnreachable, unmarshalErr,
 			errs.String("stage", "decode_roster_payload"))
 	}
+	decoded.Floors = readFloors(decoded.History)
 	//: Authentic, decoded, and entirely unjudged as to when.
-	return &decoded, nil
+	return &decoded.RosterValue, nil
+}
+
+// readFloors reads the history of raises as far as it can be read, and never refuses:
+// minv alone refuses a build. A history that is no list records nothing, an entry that
+// is no object is left out, a version that is not text is no version, and a date that
+// cannot be read is no date, which floorSince already reports as unknown.
+func readFloors(history json.RawMessage) []coreent.FloorValue {
+	var entries []json.RawMessage
+	//: Absent, or not a list: no date is known.
+	if listErr := json.Unmarshal(history, &entries); listErr != nil {
+		//: As a roster that records none.
+		return nil
+	}
+	floors := make([]coreent.FloorValue, 0, len(entries))
+	//: Each entry stands alone, so one the reader cannot make sense of costs no other.
+	for _, entry := range entries {
+		var published publishedFloor
+		//: Not an object: it names neither a version nor a date.
+		if entryErr := json.Unmarshal(entry, &published); entryErr != nil {
+			//: Read the others.
+			continue
+		}
+		var raised coreent.FloorValue
+		var version string
+		//: Kept only when whole, as the date below is.
+		if versionErr := json.Unmarshal(published.Version, &version); versionErr == nil {
+			raised.Version = version
+		}
+		var at time.Time
+		//: Unreadable is unknown: the zero value.
+		if atErr := json.Unmarshal(published.At, &at); atErr == nil {
+			raised.At = at
+		}
+		floors = append(floors, raised)
+	}
+	//: What could be read.
+	return floors
 }

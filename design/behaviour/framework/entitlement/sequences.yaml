@@ -9,5 +9,7 @@ sequences:
     of: NewWithGetter
   - forward: svcent.RequiresUpdate
     of: RequiresUpdate
+  - forward: coreent.NewRightsValue
+    of: RightsOf
   - forward: svcent.UpdateRefusal
     of: UpdateRefusal

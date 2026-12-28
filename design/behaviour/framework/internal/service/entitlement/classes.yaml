@@ -185,11 +185,11 @@ constants:
     name: maxInstallationBytes
   - grouped: true
     items:
-      - doc: answerActive is a license in force.
+      - doc: answerActive is a license in force, or one in the grace that follows its term.
         name: answerActive
         type: string
         value: "\"active\""
-      - doc: answerExpired is one whose term is over.
+      - doc: answerExpired is one whose term is over, and its grace too.
         name: answerExpired
         type: string
         value: "\"expired\""
@@ -681,6 +681,8 @@ files:
       - endpointAnswer
       - answerSubject
       - (*Service).openAnswer
+      - readRights
+      - readSeats
       - (*endpointAnswer).servesAt
       - (*endpointAnswer).supersedes
     name: endpoint_answer.go
@@ -785,8 +787,11 @@ files:
       - hostOf
     name: product.go
   - decls:
+      - publishedRoster
+      - publishedFloor
       - ParseRoster
       - authenticateRoster
+      - readFloors
     name: roster_parse.go
   - decls:
       - roughtimeFrameMagic
@@ -835,6 +840,7 @@ files:
       - (*Service).WithBearerFetch
       - (*Service).WithOrigins
       - (*Service).WithVersion
+      - (*Service).WithExpiryNotice
       - (*Service).WithAnchors
       - NewService
       - NewServiceWithAnchors
@@ -1331,6 +1337,18 @@ functions:
     params: text string, limit int
     results: bool
   - doc: |-
+      readRights reads the list of rights an answer carries. Absent is no list. Anything else
+      is one: null, or what is not a list of texts, names nothing and so grants nothing.
+    name: readRights
+    params: signed json.RawMessage
+    results: coreent.RightsValue
+  - doc: |-
+      readSeats reads the number of seats an answer carries, or zero when no positive whole
+      number is there.
+    name: readSeats
+    params: signed json.RawMessage
+    results: int
+  - doc: |-
       keptAnswerName is the file of the last answer about subject, beside the roster's.
 
       One per subject, because the identities of one user share the cache, and an answer to
@@ -1606,6 +1624,14 @@ functions:
     name: authenticateRoster
     params: raw, sig []byte, vendor ed25519.PublicKey
     results: roster *coreent.RosterValue, err error
+  - doc: |-
+      readFloors reads the history of raises as far as it can be read, and never refuses:
+      minv alone refuses a build. A history that is no list records nothing, an entry that
+      is no object is left out, a version that is not text is no version, and a date that
+      cannot be read is no date, which floorSince already reports as unknown.
+    name: readFloors
+    params: history json.RawMessage
+    results: "[]coreent.FloorValue"
   - name: QueryRoughtime
     params: server RoughtimeServerValue
     results: midpoint time.Time, radius time.Duration, err error
@@ -2240,6 +2266,19 @@ types:
       - doc: ExpiresAt is the end of its term, or zero for none stated.
         name: ExpiresAt
         type: time.Time
+      - doc: |-
+          GraceEndsAt is until when it serves after that, or zero for no grace. It is read
+          beside answerActive alone: an answer that refuses is not undone by a date.
+        name: GraceEndsAt
+        type: time.Time
+      - doc: |-
+          Rights is the list of rights, held apart so that one that cannot be read refuses
+          rights and not the answer. The roster would decide in its place, and it lists none.
+        name: Rights
+        type: json.RawMessage
+      - doc: Seats is the number of seats, held apart for the same reason.
+        name: Seats
+        type: json.RawMessage
       - doc: IssuedAt is when it was signed.
         name: IssuedAt
         type: time.Time
@@ -2638,6 +2677,32 @@ types:
         params: origin coreent.OriginValue
         recv: s *originScan
     name: originScan
+  - doc: |-
+      publishedRoster is a roster as decoded: its history of raises is held apart, so that
+      the history, which refuses nobody, cannot fail the decoding of the floor which does.
+    fields:
+      - name: ""
+        role: embedded
+        type: coreent.RosterValue
+      - doc: |-
+          History takes "minvs" from RosterValue.Floors: of two members of one name the
+          shallower is the one decoded.
+        name: History
+        type: json.RawMessage
+    kind: struct
+    name: publishedRoster
+  - doc: |-
+      publishedFloor is one entry of that history, each member held apart for the same
+      reason.
+    fields:
+      - doc: Version is what coreent.FloorValue.Version reads.
+        name: Version
+        type: json.RawMessage
+      - doc: At is what coreent.FloorValue.At reads.
+        name: At
+        type: json.RawMessage
+    kind: struct
+    name: publishedFloor
   - fields:
       - doc: Name identifies the server in diagnostics.
         name: Name
@@ -2743,6 +2808,11 @@ types:
           caller that has no version to declare gets.
         name: version
         type: string
+      - doc: |-
+          expiryNotice is how long before the end of a term it is said to be near. Zero,
+          which every constructor gives, says nothing.
+        name: expiryNotice
+        type: time.Duration
       - doc: |-
           bearerFetch performs the one request that carries a credential: the
           Actions token mint. Held on the Service so a test can exercise the CI
@@ -3383,6 +3453,10 @@ types:
         params: version string
         recv: s *Service
         results: "*Service"
+      - name: WithExpiryNotice
+        params: notice time.Duration
+        recv: s *Service
+        results: "*Service"
       - name: WithAnchors
         params: anchors [][]byte
         recv: s *Service
@@ -3550,6 +3624,9 @@ types:
       - doc: record is the roster's entry for the subject.
         name: record
         type: coreent.SubjectValue
+      - doc: term is what that entry's dates say.
+        name: term
+        type: coreent.TermValue
       - doc: holder is the identity whose fingerprint that entry publishes.
         name: holder
         type: coreent.Identity

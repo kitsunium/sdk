@@ -23,7 +23,7 @@ reaches the SDK only through `pkg/v1/*` and `internal/kernel/errs`
 |---|---|
 | `service.go` | the `Service` handle, `Verify`, `settle` (access point or roster), the origin fallback, `identify` (which key the roster names) then `matchSubject` (its proof) |
 | `anchors.go` | the ORDERED list of vendor keys this verifier accepts, its bound, and the two readers |
-| `roster_parse.go` | `ParseRoster` — two documents, raw + detached signature |
+| `roster_parse.go` | `ParseRoster` — two documents, raw + detached signature; `minvs`, the history of raises, is read leniently (`readFloors`): what cannot be read is unknown and never refuses the roster, every other member stays strict |
 | `crypto.go` | the crypto domain's operations, asked through `pkg/v1/crypto/sign` and `pkg/v1/crypto/hash` (ADR 0158 §2): `verifiedBy`, the package's one ed25519 check (roster, bundle, Roughtime); `payloadDigest`, the SHA-256 a mark compares; `sha512Prefix`, a Roughtime Merkle node. RS256 is not here — see `oidc.go` |
 | `bundle.go` | `ParseBundle` — the one-document form the cache stores |
 | `cache.go` | the offline copy and the anti-rollback ratchet, over storage AND acceptance; `DefaultCacheDir`, `WithCache` |
@@ -156,6 +156,11 @@ it.
   fault of the current key must be reported, not worked around (ADR 0272).
 - Read a "no" in an access point's answer that is not signed, whatever its HTTP
   status, or let a roster not signed after a kept refusal undo it (ADR 0276).
+- Read `graceEndsAt` beside a signed `expired` or `revoked`, or give a length of days to a
+  grace or a notice here: the first is the vendor's, the second the product's (ADR 0280).
+- Decode `rights` or `seats` with the rest of an answer: a wrong one would lose the whole
+  answer, and the roster that decides next has no list. `readRights` turns it into a list
+  that grants nothing (ADR 0281).
 - Give `CachedStatus` a check of its own, the cache guard, `keepVerifiedBundle` or a
   proof. It shares `readCappedFile`, `judgeClock`, `parseBundleAnyAnchor` and
   `identify` with `Verify`, and `Test_Service_CachedStatus_touchesNothing` compares

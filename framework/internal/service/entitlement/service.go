@@ -80,6 +80,9 @@ type Service struct {
 	// mandatory-update floor. Empty disables the check, which is what a
 	// caller that has no version to declare gets.
 	version string
+	// expiryNotice is how long before the end of a term it is said to be near. Zero,
+	// which every constructor gives, says nothing.
+	expiryNotice time.Duration
 	// bearerFetch performs the one request that carries a credential: the
 	// Actions token mint. Held on the Service so a test can exercise the CI
 	// path without a network, and so the redirect-refusing default is what
@@ -190,6 +193,18 @@ func (s *Service) WithOrigins(origins []coreent.OriginValue) *Service {
 // embedding the check — should not have to invent one.
 func (s *Service) WithVersion(version string) *Service {
 	s.version = version
+	//: Return the receiver so construction reads as one expression.
+	return s
+}
+
+// WithExpiryNotice sets how long before the end of a license's term a verification says
+// that the end is near, in Grant.State and Status.State.
+//
+// It is what the product wants to announce, so it comes from the build. Zero, the
+// default, and a negative notice announce nothing. It changes no decision and no
+// deadline, and a grace is reported without it.
+func (s *Service) WithExpiryNotice(notice time.Duration) *Service {
+	s.expiryNotice = notice
 	//: Return the receiver so construction reads as one expression.
 	return s
 }
@@ -423,9 +438,12 @@ func (s *Service) authorise(roster *coreent.RosterValue, subject string, discove
 	return coreent.GrantValue{
 		Subject:    subject,
 		VerifiedAt: now,
-		NotAfter:   coreent.GrantDeadline(now, roster.ExpiresAt, matched.record.ExpiresAt),
+		NotAfter:   coreent.GrantDeadline(now, roster.ExpiresAt, matched.term.EndsAt()),
 		//: Which of the machine's keys the roster names, for the operator.
 		PreviousKey: matched.previous,
+		State:       matched.term.State(now, s.expiryNotice),
+		ExpiresAt:   matched.term.ExpiresAt,
+		GraceEndsAt: matched.term.GraceEndsAt,
 	}, nil
 }
 
@@ -566,6 +584,8 @@ func (s *Service) rosterFrom(origin coreent.OriginValue, now time.Time) (roster 
 type subjectMatch struct {
 	// record is the roster's entry for the subject.
 	record coreent.SubjectValue
+	// term is what that entry's dates say.
+	term coreent.TermValue
 	// holder is the identity whose fingerprint that entry publishes.
 	holder coreent.Identity
 	// previous is whether holder is the key this machine is replacing rather
@@ -629,9 +649,11 @@ func (s *Service) identify(roster *coreent.RosterValue, subject string, now time
 		return subjectMatch{}, lookupErr
 	}
 	//: A subject can outlive its own term even while the roster itself is
-	//: fresh — the two dates bound different things. A zero ExpiresAt means
-	//: no term was recorded, not an instantly-closed one.
-	if !want.ExpiresAt.IsZero() && now.After(want.ExpiresAt) {
+	//: fresh — the two dates bound different things. It serves through the grace
+	//: the vendor signed after that term, and not past it.
+	term := coreent.TermOf(want.ExpiresAt, want.GraceEndsAt)
+	//: No term recorded is never one that has closed.
+	if term.Over(now) {
 		//: Refuse a subject whose individual term has closed.
 		return subjectMatch{}, refuse(coreent.ErrLicenseExpired,
 			errs.String("subject", subject),
@@ -649,13 +671,13 @@ func (s *Service) identify(roster *coreent.RosterValue, subject string, now time
 	//: roster's spelling is the contract.
 	if got == want.Fingerprint {
 		//: The key this machine presents first is the published one.
-		return subjectMatch{record: want, holder: s.identity}, nil
+		return subjectMatch{record: want, term: term, holder: s.identity}, nil
 	}
 	//: Someone else's, or this machine's own from before a rotation the roster
 	//: has not caught up with.
 	if previous, ok := s.previousIdentity(subject, want.Fingerprint); ok {
 		//: The published key is the one being replaced.
-		return subjectMatch{record: want, holder: previous, previous: true}, nil
+		return subjectMatch{record: want, term: term, holder: previous, previous: true}, nil
 	}
 	//: Refuse an identity the roster does not recognise, in the terms of the
 	//: key this machine presents.
