@@ -11,9 +11,14 @@
 #
 #   build SCOPE   `go build` and `go vet` (tests type-checked) of each module of
 #                 SCOPE, GOWORK=off. Every module runs; exit 1 when one failed.
-#   tests SCOPE   the packages of SCOPE whose tests Bazel does not run, as lines
+#   tests SCOPE   every package whose tests Bazel does not run, as lines
 #                 `scope.sh go-test` reads: module, import path, directory, tabs
-#                 between.
+#                 between. Nothing when SCOPE holds no package.
+#
+# `tests` is not narrowed to SCOPE: these tests walk folders — the logger's
+# conformance table every package below it, the framework's literals the whole
+# framework — and no import tells that a new package there reaches them. They
+# take about four minutes together, beside the bazel job.
 #
 # SCOPE is a file `scope.sh affected` wrote, or `-` for the whole repository.
 # Exit 64 on bad usage, 1 when git or a file cannot answer: a selection that
@@ -83,11 +88,9 @@ tests() {
     echo "go-alone: no package found whose tests Bazel skips: the search is broken" >&2
     return 1
   fi
-  if [ "$1" = - ]; then
+  if [ "$1" = - ] || [ -s "$1" ]; then
     whole "$dirs"
-    return
   fi
-  awk -F'\t' 'FNR == NR { d[$1] = 1; next } $3 in d' <(printf '%s\n' "$dirs") "$1"
 }
 
 build() {

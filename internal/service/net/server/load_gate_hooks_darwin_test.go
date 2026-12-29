@@ -2,7 +2,7 @@
 
 // The merge gate's L1 on darwin (#976): the goroutine engine against the loop
 // on kqueue, named, and kqueue against itself, the macOS runner's
-// calibration. The bench-darwin job of net-kernel-gate.yml runs them and
+// calibration. The bench-darwin job of net-bench-darwin.yml runs them and
 // tools/netgate judges the kqueue and cal-L1-kqueue rows alone (-only).
 
 package server_test

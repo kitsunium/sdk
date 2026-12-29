@@ -1,6 +1,6 @@
 # ADR 0287 — a quick lane gates `develop`, and one promotion of a fixed commit proves `main`
 
-- **Status**: Proposed on 2026-12-29; accepted when the pull request that brings it is merged. Implemented in `.github/workflows/quick.yml`, `checks.yml`, `bazel-ci.yml`, `e2e-cross.yml`, `net-kernel-gate.yml`, `cache-warm.yml`, `.github/flow-policy.json`, `.github/select`, `scripts/ci/go-alone.sh`, `scripts/ci/proved-tree.sh` and `scripts/release/lib/release-size.sh`. The branch rules are repository settings.
+- **Status**: Proposed on 2026-12-29; accepted when the pull request that brings it is merged. Implemented in `.github/workflows/quick.yml`, `checks.yml`, `bazel-ci.yml`, `e2e-cross.yml`, `net-kernel-gate.yml`, `net-bench-darwin.yml`, `cache-warm.yml`, `.github/flow-policy.json`, `.github/select`, `scripts/ci/go-alone.sh`, `scripts/ci/proved-tree.sh` and `scripts/release/lib/release-size.sh`. The branch rules are repository settings.
 - **Date**: 2026-12-29
 - **Deciders**: the owner's decisions of 2026-12-28
 - **Amends**: [ADR 0283](0283-pull-requests-gather-in-develop-and-one-passage-publishes.md) (what opens and merges a passage, and what `main` requires), [ADR 0250](0250-a-pull-request-tests-what-it-touches-and-the-merge-tests-everything.md) (what a pull request runs, and when everything runs)
@@ -21,9 +21,9 @@ The passage followed the moving branch `develop`, so a merge during its run star
 3. **`bazel-ci.yml` runs everything on a promotion, once, and every red blocks.** `checks.yml` whole, `cross-build`, `test-386`, the other systems (`e2e-cross.yml`) and the network gate (`net-kernel-gate.yml`), under the one verdict `ci-main`. Its first job fails for any other pull request.
 4. **A push to `main` tests nothing on a proved tree.** `scripts/ci/proved-tree.sh` asks that the tree be the promoted commit's, and that a promotion was green on it; whatever cannot be read runs everything. The run keeps the name `SDK CI (Bazel)`, which `sdk-release.yml` waits for.
 5. **The nightly runs become one weekly run**, whole, on `main`. It sees what moves without a commit and fills the Go caches. The vulnerability scan and the fuzz lanes stay daily.
-6. **What Bazel cannot prove on Linux has a lane of its own, `go-alone`.** A module that builds only through `go.work`, and the tests that skip in Bazel's sandbox. On a pull request, `cross-build` and `test-386` were the only ones to see them. The tests are found in the sources by `scripts/ci/go-alone.sh`.
+6. **What Bazel cannot prove on Linux has a lane of its own, `go-alone`.** A module that builds only through `go.work`, and the tests that skip in Bazel's sandbox. On a pull request, `cross-build` and `test-386` were the only ones to see them. The tests are found in the sources by `scripts/ci/go-alone.sh`, and all run as soon as a Go package is reached: some walk folders, which no import shows.
 7. **Coverage is a report**: the weekly run and a manual one make it. The framework suites Bazel already runs are not run a second time.
-8. **macOS asks for one machine a run**, not three, and the darwin bench leaves the promotion.
+8. **macOS asks for one machine a run**, not three, and the darwin bench has a workflow of its own (`net-bench-darwin.yml`), weekly and by hand: a called job counts in its caller's verdict.
 9. **`bench-ab.yml` runs once a promotion**, or by hand on a branch, and still gates nothing.
 
 ## Consequences

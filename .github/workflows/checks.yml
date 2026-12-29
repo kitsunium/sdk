@@ -796,21 +796,6 @@ jobs:
         with:
           table: .github/select
 
-      - name: gates — run or skip
-        id: gates
-        env:
-          FULL: ${{ inputs.full }}
-          JOBS: ${{ steps.select.outputs.jobs }}
-        run: |
-          set -euo pipefail
-          for gate in shell docs; do
-            if [ "$FULL" = true ] || [[ "$JOBS" == *"\"$gate\""* ]]; then
-              echo "$gate=run"
-            else
-              echo "$gate=skip"
-            fi
-          done | tee -a "$GITHUB_OUTPUT"
-
       - name: plan — scoped on a pull request to develop, whole otherwise
         id: plan
         env:
@@ -824,6 +809,22 @@ jobs:
           SCOPE_REPORT="$GITHUB_STEP_SUMMARY" bash scripts/ci/scope.sh plan "$EVENT" "$REF" "$BASE_SHA" "$EVAL_SHA" \
             '^\.github/workflows/checks\.yml$' '^\.github/workflows/quick\.yml$' '^scripts/ci/' '^Makefile$' >>"$GITHUB_OUTPUT"
           printf '```\n' >>"$GITHUB_STEP_SUMMARY"
+
+      - name: gates — run or skip
+        id: gates
+        # Whole on any plan but a scoped one: the verdict refuses a skip there.
+        env:
+          MODE: ${{ steps.plan.outputs.mode }}
+          JOBS: ${{ steps.select.outputs.jobs }}
+        run: |
+          set -euo pipefail
+          for gate in shell docs; do
+            if [ "$MODE" != scoped ] || [[ "$JOBS" == *"\"$gate\""* ]]; then
+              echo "$gate=run"
+            else
+              echo "$gate=skip"
+            fi
+          done | tee -a "$GITHUB_OUTPUT"
 
       - name: lanes — what each Go lane of this workflow reaches
         id: lanes

@@ -28,7 +28,7 @@ Called with `full: false` by `quick.yml`, `full: true` by `bazel-ci.yml`. The jo
 |---|---|---|
 | `scope` | the plan (ADR 0250): `scripts/ci/scope.sh` for the Go lanes, `.github/select` for `shell-gates`' suites and `docs-site` | always |
 | `bazel` | the steps below | the targets reached |
-| `go-alone` | each module without `go.work`, tests compiled; the tests that skip in Bazel's sandbox, race on (`scripts/ci/go-alone.sh`) | the packages reached |
+| `go-alone` | each module without `go.work`, tests compiled; the tests that skip in Bazel's sandbox, race on (`scripts/ci/go-alone.sh`) | the modules reached; every such test once a Go package is |
 | `lint-ktn` | ktn-linter, the one job holding an id-token | whole |
 | `models` | the behaviour models, held to the code by the pinned kit | whole |
 | `shell-gates` | `make ci-gates-check` and `lanes.bats`, then the three BATS suites | the suites when a file they read changed |

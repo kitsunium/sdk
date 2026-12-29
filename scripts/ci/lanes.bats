@@ -153,6 +153,28 @@ reaches() {
   ! reaches shell internal/kernel/errs/errs.go
 }
 
+# The verdict refuses a skipped lane on any plan but a scoped one.
+@test "gates: only a scoped plan leaves one out, and never one the table names" {
+  job scope "$WF/checks.yml" | awk '
+    /^      - name: gates — run or skip$/ { step = 1; next }
+    step && /^      - / { exit }
+    step && /^        run: \|$/ { on = 1; next }
+    on { sub(/^          /, ""); print }' >"$WORK/gates.sh"
+  [ -s "$WORK/gates.sh" ]
+  gates() { GITHUB_OUTPUT="$WORK/out" MODE="$1" JOBS="$2" run bash "$WORK/gates.sh"; }
+  for mode in full fallback ""; do
+    gates "$mode" '["shell","go"]'
+    [ "$output" = $'shell=run\ndocs=run' ] || { echo "'$mode': $output"; return 1; }
+  done
+  gates scoped '["shell","go"]'
+  [ "$output" = $'shell=run\ndocs=skip' ]
+  gates scoped '["docs"]'
+  [ "$output" = $'shell=skip\ndocs=run' ]
+  # The step reads the plan, so it comes after it.
+  job scope "$WF/checks.yml" | grep -qxF '          MODE: ${{ steps.plan.outputs.mode }}'
+  [ "$(job scope "$WF/checks.yml" | grep -E '^        id: (plan|gates)$' | tr -d ' \n')" = "id:planid:gates" ]
+}
+
 # ── go-alone.sh ─────────────────────────────────────────────────────────────
 
 @test "go-alone: what Bazel leaves out is found in the sources" {
@@ -188,14 +210,18 @@ alone_fixture() {
   g commit -q -m "chore: the layout"
 }
 
-@test "go-alone: a test that starts to skip under Bazel is found, within the scope" {
+@test "go-alone: a test that starts to skip under Bazel is found, and all run for one package reached" {
   alone_fixture
   run bash scripts/ci/go-alone.sh tests -
   [ "$status" -eq 0 ]
   [ "$output" = $'fam\texample.com/sdk/fam/skips\tfam/skips\n.\texample.com/sdk/made\tmade' ]
   printf 'fam\texample.com/sdk/fam/runs\tfam/runs\nfam\texample.com/sdk/fam/skips\tfam/skips\n' >"$WORK/affected"
   run bash scripts/ci/go-alone.sh tests "$WORK/affected"
-  [ "$output" = $'fam\texample.com/sdk/fam/skips\tfam/skips' ]
+  [ "$output" = $'fam\texample.com/sdk/fam/skips\tfam/skips\n.\texample.com/sdk/made\tmade' ]
+  # Such a test may walk a folder: a package it does not import starts it too.
+  printf 'fam\texample.com/sdk/fam/runs\tfam/runs\n' >"$WORK/affected"
+  run bash scripts/ci/go-alone.sh tests "$WORK/affected"
+  [ "${#lines[@]}" -eq 2 ]
   : >"$WORK/none"
   run bash scripts/ci/go-alone.sh tests "$WORK/none"
   [ "$status" -eq 0 ]
