@@ -186,7 +186,7 @@ func TestService_finalizeReplacement_refusesEscalationByDefault(t *testing.T) {
 			}
 			svc := NewUpdaterWithDeps("v1.0.0", testSource, &mockHTTPClient{}, fs, &mockCopier{})
 
-			err := svc.finalizeReplacement(staged, filepath.Join(tmpDir, "installed"))
+			err := svc.finalizeReplacement(staged, filepath.Join(tmpDir, "installed"), nil)
 			//: The permission failure must surface with the escalation refusal
 			//: underneath it, not with a completed root-privileged move.
 			if !errors.Is(err, coreupd.ElevationNotAuthorised) {
@@ -264,7 +264,7 @@ func TestService_finalizeReplacement_escalatesWhenAuthorised(t *testing.T) {
 				return tc.elevateErr
 			}
 
-			err := svc.finalizeReplacement(staged, target)
+			err := svc.finalizeReplacement(staged, target, nil)
 			//: A swallowed elevation error would report a replacement that
 			//: never happened.
 			if !errors.Is(err, tc.wantErr) {

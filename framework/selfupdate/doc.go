@@ -1,4 +1,5 @@
-// Package selfupdate replaces the running binary with a newer signed release.
+// Package selfupdate replaces the running binary with a signed release: a newer
+// one by itself, or the one its caller names.
 //
 // It is the framework's public package over framework/internal/service/selfupdate
 // (ADR 0158): the value types and ports are aliases of the core selfupdate types
@@ -84,6 +85,15 @@
 // the binary: every file staged, every previous one kept, then renamed, and a
 // rename or a probe that fails puts back the files already replaced. One that
 // is not installed is not created.
+//
+// # A named version, older ones included
+//
+// Service.Upgrade installs the latest release, and only when it is newer.
+// Service.UpgradeTo installs the stable release the caller names, older or
+// not, through the same key, signature and SHA-256 checks: going back is a
+// decision, so nothing takes it by default. The function it takes runs once, after
+// those checks and before the first rename, and its error stops the replacement
+// and comes back as it is (ADR 0286).
 //
 // # Two limits a caller must know before relying on this
 //

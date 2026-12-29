@@ -152,7 +152,7 @@ func TestAWindowsTargetRefusesTheReplacementBeforeDownloadingAnything(t *testing
 			svc = svc.WithVendorKey(pub)
 		}
 
-		err := svc.downloadAndReplace("v2.0.0")
+		err := svc.downloadAndReplace("v2.0.0", nil)
 
 		//: the row's refusal, by its code.
 		if !errs.HasCode(err, c.want) {

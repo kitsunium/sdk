@@ -516,7 +516,7 @@ func TestUpdaterService_downloadAndReplace(t *testing.T) {
 				copier: stdIOCopier{},
 			}).WithVendorKey(vendorPub)
 
-			err := updater.downloadAndReplace("v1.1.0")
+			err := updater.downloadAndReplace("v1.1.0", nil)
 			if err == nil {
 				t.Fatalf("downloadAndReplace() expected error for HTTP %d", tt.responseStatus)
 			}
@@ -733,7 +733,7 @@ func TestUpdaterService_writeAndReplaceBinary(t *testing.T) {
 
 			updater := NewUpdaterWithDeps("v1.0.0", testSource, &mockHTTPClient{}, fs, copier)
 
-			err := updater.writeAndReplaceBinary(tt.content, tt.execPath)
+			err := updater.writeAndReplaceBinary(tt.content, tt.execPath, nil)
 
 			// Check error expectation
 			if tt.wantErr {
@@ -832,7 +832,7 @@ func TestUpdaterService_writeAndReplaceBinary_StagingFallback(t *testing.T) {
 
 			updater := NewUpdaterWithDeps("v1.0.0", testSource, &mockHTTPClient{}, fs, &mockCopier{})
 
-			err := updater.writeAndReplaceBinary(bytes.NewReader([]byte("content")), execPath)
+			err := updater.writeAndReplaceBinary(bytes.NewReader([]byte("content")), execPath, nil)
 
 			if tt.wantErr {
 				if err == nil {
@@ -977,7 +977,7 @@ func TestUpdaterService_finalizeReplacement(t *testing.T) {
 
 			updater := NewUpdaterWithDeps("v1.0.0", testSource, &mockHTTPClient{}, fs, &mockCopier{})
 
-			err := updater.finalizeReplacement(tt.tmpPath, tt.execPath)
+			err := updater.finalizeReplacement(tt.tmpPath, tt.execPath, nil)
 
 			// Check error expectation
 			if tt.wantErr {
@@ -1057,7 +1057,7 @@ func TestUpdaterService_finalizeReplacement_Elevate(t *testing.T) {
 				return tt.elevateErr
 			}
 
-			err := updater.finalizeReplacement("/tmp/widget-update-1", "/usr/local/bin/ktn-linter")
+			err := updater.finalizeReplacement("/tmp/widget-update-1", "/usr/local/bin/ktn-linter", nil)
 
 			if tt.wantErr {
 				if err == nil {
@@ -1349,7 +1349,7 @@ func TestUpdaterService_downloadAndReplace_scenarios(t *testing.T) {
 			fs := tt.setupFS(t, execPath)
 			updater := NewUpdaterWithDeps("v1.0.0", testSource, client, fs, &mockCopier{}).WithVendorKey(fixture.pub)
 
-			err := updater.downloadAndReplace("v2.0.0")
+			err := updater.downloadAndReplace("v2.0.0", nil)
 
 			// Check error expectation
 			if tt.wantErr {
@@ -1933,7 +1933,7 @@ func TestUpdaterService_downloadAndReplace_executablePathError(t *testing.T) {
 			vendorPub, _ := vendorKeypair(t)
 			updater := NewUpdaterWithDeps("v1.0.0", testSource, client, fs, &mockCopier{}).WithVendorKey(vendorPub)
 
-			err := updater.downloadAndReplace("v2.0.0")
+			err := updater.downloadAndReplace("v2.0.0", nil)
 			// Check error is returned
 			if err == nil {
 				t.Fatal("downloadAndReplace() error = nil, want error")
@@ -2119,7 +2119,7 @@ func TestService_downloadAndReplace_ErrorClient(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			svc := NewUpdaterWithDeps("v1.0.0", testSource, &errorGetter{}, nil, nil)
-			if err := svc.downloadAndReplace(tc.version); err == nil {
+			if err := svc.downloadAndReplace(tc.version, nil); err == nil {
 				t.Error("downloadAndReplace with bad client: expected error, got nil")
 			}
 		})
@@ -2217,7 +2217,7 @@ func TestService_finalizeReplacement_RejectsAbsent(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			svc := NewService("v1.0.0", testSource)
-			if err := svc.finalizeReplacement(tc.tmpPath, tc.exec); err == nil {
+			if err := svc.finalizeReplacement(tc.tmpPath, tc.exec, nil); err == nil {
 				t.Error("finalizeReplacement with missing tmp: expected error, got nil")
 			}
 		})
@@ -2239,7 +2239,7 @@ func TestService_writeAndReplaceBinary_RejectsEmpty(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			svc := NewService("v1.0.0", testSource)
-			err := svc.writeAndReplaceBinary(stringReader(""), tc.execPath)
+			err := svc.writeAndReplaceBinary(stringReader(""), tc.execPath, nil)
 			// Empty path should produce an error (can't write to "").
 			if err == nil {
 				t.Error("writeAndReplaceBinary with empty exec path: expected error, got nil")
@@ -2397,7 +2397,7 @@ func TestService_downloadAndReplace(t *testing.T) {
 			//: Wire transport for testing network interaction
 			client := &http.Client{Transport: roundTripperFunc(tc.transport)}
 			svc := NewUpdaterWithDeps("v1.0.0", testSource, client, &osFileSystem{}, &stdIOCopier{})
-			err := svc.downloadAndReplace("v9.9.9")
+			err := svc.downloadAndReplace("v9.9.9", nil)
 			//: Verify error state matches expectation
 			if (err != nil) != tc.wantErr {
 				t.Errorf("downloadAndReplace() error = %v, wantErr = %v", err, tc.wantErr)
@@ -2511,7 +2511,7 @@ func TestService_writeAndReplaceBinary(t *testing.T) {
 			t.Parallel()
 			svc := NewService("v1.0.0", testSource)
 			//: Test binary replacement with specified exec path
-			err := svc.writeAndReplaceBinary(stringReader(""), tc.execPath)
+			err := svc.writeAndReplaceBinary(stringReader(""), tc.execPath, nil)
 			//: Verify error state matches expectation
 			if (err != nil) != tc.wantErr {
 				t.Errorf("writeAndReplaceBinary() error = %v, wantErr = %v", err, tc.wantErr)
@@ -2588,7 +2588,7 @@ func TestService_finalizeReplacement(t *testing.T) {
 			t.Parallel()
 			svc := NewService("v1.0.0", testSource)
 			tmpPath, execPath := tc.setup(t)
-			err := svc.finalizeReplacement(tmpPath, execPath)
+			err := svc.finalizeReplacement(tmpPath, execPath, nil)
 			//: Verify error state matches expectation
 			if (err != nil) != tc.expectError {
 				if tc.expectError && err == nil {

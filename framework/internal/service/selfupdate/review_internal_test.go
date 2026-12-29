@@ -176,7 +176,7 @@ func TestWriteFailureNeverReachesTheRename(t *testing.T) {
 			fs := &renameRecordingFS{}
 			svc := NewUpdaterWithDeps("v1.0.0", testSource, nil, fs, stdIOCopier{})
 
-			err := svc.writeAndReplaceBinary(strings.NewReader("new binary"), "/usr/local/bin/widget")
+			err := svc.writeAndReplaceBinary(strings.NewReader("new binary"), "/usr/local/bin/widget", nil)
 			//: An incomplete stage must surface as a failure.
 			if err == nil {
 				t.Fatal("writeAndReplaceBinary() = nil error, want the staging failure reported")

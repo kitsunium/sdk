@@ -6,17 +6,17 @@
 import "github.com/kitsunium/sdk/framework/internal/service/selfupdate"
 ```
 
-Package selfupdate replaces the running binary with a newer signed release.
+Package selfupdate replaces the running binary with a signed release.
 
-Package selfupdate replaces the running binary with a newer signed release. This file implements SHA-256 integrity verification of downloaded release archives against the checksums.txt manifest published by the release workflow (CWE-494 mitigation: download of code without integrity check).
+Package selfupdate replaces the running binary with a signed release. This file implements SHA-256 integrity verification of downloaded release archives against the checksums.txt manifest published by the release workflow (CWE-494 mitigation: download of code without integrity check).
 
 INTEGRITY ONLY. Nothing here establishes who published the manifest; that is signature.go's job, and matchArchiveDigest must never be reached with a manifest verifyArchive has not authenticated first.
 
-Package selfupdate — range 0.3.66.\* (ADR 0005 §Registry, allocated in codeRangeOwners per ADR 0035).
+Package selfupdate — ranges 0.3.66.\* and 0.4.6.\* (ADR 0005 §Registry, allocated in codeRangeOwners per ADR 0035; 0.4.6.\* holds the codes added since ADR 0158).
 
-The domain's own range is 0.2.34.\* and it holds every refusal the CONTRACT names: an unsigned release, a digest that does not match, a redirect this build will not follow. Those are the outcomes a caller of framework/selfupdate branches on, and none of them is redeclared here.
+The domain's own ranges are 0.2.34.\* and 0.4.5.\*, and they hold every refusal the CONTRACT names: an unsigned release, a digest that does not match, a redirect this build will not follow. Those are the outcomes a caller of framework/selfupdate branches on, and none of them is redeclared here.
 
-What lives in this range is the other half — the failures an IMPLEMENTATION has and a contract does not: a JSON body that will not decode, a tar that will not open, a temp file that cannot be created next to the running binary. The core has no vocabulary for them because a different implementation of the same port would fail in different places.
+What lives in these ranges is the other half — the failures an IMPLEMENTATION has and a contract does not: a JSON body that will not decode, a tar that will not open, a temp file that cannot be created next to the running binary. The core has no vocabulary for them because a different implementation of the same port would fail in different places.
 
 Package selfupdate — consent: whether a caller that did not ask to upgrade may nonetheless replace this binary, and the advice printed when it may not. Package updater — CONSENT for an upgrade nobody typed.
 
@@ -52,7 +52,7 @@ They are ALIASES rather than a second declaration: a service-local copy of a con
 
 Package selfupdate — the vendor key list and the signature domain of ADR 0150: several keys any of which verifies, and a manifest that names its tag and its expiry.
 
-Package selfupdate replaces the running binary with a newer signed release.
+Package selfupdate replaces the running binary with a signed release.
 
 Package selfupdate — the compile-time proof that osFileSystem still satisfies the core FileSystem port. Package updater — compile-time assertion for osFileSystem.
 
@@ -60,7 +60,7 @@ Hoisted from osfilesystem.go per KTN-IFACE-ASSERT-PLACEMENT so the production so
 
 Package selfupdate — the probe of ADR 0150: the previous binary kept as \<binary>.prev, the new one asked to answer, and put back when it does not.
 
-Package selfupdate replaces the running binary with a newer signed release.
+Package selfupdate replaces the running binary with a signed release.
 
 Package selfupdate — the one platform the replacement step refuses, and why the refusal comes before anything is downloaded.
 
@@ -72,11 +72,11 @@ This file supplies the missing half: a DETACHED ed25519 signature over checksums
 
 ABSENT SIGNATURE: FAIL CLOSED, NO TRANSITION WINDOW.
 
-A client that installs an unsigned release when the .sig asset is missing has no authenticity check at all — an attacker who can publish assets can also decline to publish one, so "accept it when it is absent" is exactly equivalent to "never require it". There is no grandfathering window and no environment variable that reopens one. The cost is bounded and known: an upgrade always moves FORWARD to a release published by the workflow that ships with this code, so the only refusals are \`upgrade --candidate \<tag>\` against a pre-signing release candidate, which is a developer channel with a source checkout one command away.
+A client that installs an unsigned release when the .sig asset is missing has no authenticity check at all — an attacker who can publish assets can also decline to publish one, so "accept it when it is absent" is exactly equivalent to "never require it". There is no grandfathering window and no environment variable that reopens one. The cost is bounded and known. Upgrade only moves FORWARD, to a release published by the workflow that ships with this code. UpgradeTo and DownloadCandidate can name a version published before releases were signed, stable or candidate, and it is refused SignatureMissing. That refusal is intended and nothing lifts it.
 
 Package selfupdate — the release source: which project's releases this binary updates itself from, and what its artefacts are called.
 
-Package selfupdate replaces the running binary with a newer signed release.
+Package selfupdate replaces the running binary with a signed release.
 
 Package selfupdate — the compile-time proof that stdIOCopier still satisfies the core Copier port. Package updater — compile-time assertion for stdIOCopier.
 
@@ -86,9 +86,9 @@ Package selfupdate — the HTTP policy every real Service uses: bounded, https-o
 
 Everything here treats the GitHub API and the release CDN as untrusted input, because they are: stable releases resolve through a PUBLIC mirror repository (see repoForTag), which is a second publishing origin, and a redirect chain or a response body is chosen entirely by whatever answers.
 
-Package selfupdate replaces the running binary with a newer signed release.
+Package selfupdate replaces the running binary with a signed release.
 
-Package selfupdate replaces the running binary with a newer signed release. It checks GitHub releases for newer versions and downloads/replaces the binary.
+Package selfupdate replaces the running binary with a signed release. It checks GitHub releases for newer versions and downloads/replaces the binary.
 
 Package selfupdate — the two shapes every error in this package is built with, so the choice at a call site is which sentinel rather than which spelling.
 
@@ -119,6 +119,7 @@ The split between them is whether this package DECIDED the failure or was TOLD a
   - [func \(\*Service\) DownloadCandidate\(tag string\) \(info UpdateValue, downloadErr error\)](<#Service.DownloadCandidate>)
   - [func \(\*Service\) ListCandidates\(\) \(candidates \[\]CandidateValue, listErr error\)](<#Service.ListCandidates>)
   - [func \(\*Service\) Upgrade\(\) \(info UpdateValue, upgradeErr error\)](<#Service.Upgrade>)
+  - [func \(\*Service\) UpgradeTo\(tag string, ready func\(\) error\) \(info UpdateValue, installErr error\)](<#Service.UpgradeTo>)
   - [func \(\*Service\) WithAutomaticConsent\(\) \*Service](<#Service.WithAutomaticConsent>)
   - [func \(\*Service\) WithCompanions\(names ...string\) \*Service](<#Service.WithCompanions>)
   - [func \(\*Service\) WithProbe\(args \[\]string, timeout time.Duration\) \*Service](<#Service.WithProbe>)
@@ -200,6 +201,15 @@ const CodeReleaseMetadataUnreadable errs.Code = 213506
 CodeReleaseMetadataUnreadable identifies a release-API answer that arrived whole and did not decode as release metadata.
 
 Code `0.3.66.2`
+
+<a name="CodeReleaseTagRequired"></a>
+```go
+const CodeReleaseTagRequired errs.Code = 263681
+```
+
+CodeReleaseTagRequired identifies the installation of a named version asked for without naming it.
+
+Code `0.4.6.1`
 
 <a name="CodeReplacementFailed"></a>
 ```go
@@ -286,6 +296,17 @@ ReleaseMetadataUnreadable is returned when the release API answers within its si
 It is separate from the download sentinels on purpose: the bytes arrived, so no retry policy keyed on a transport failure applies, and the thing to look at is what the host actually sent.
 
 Code `0.3.66.2` · reason `RELEASE_METADATA_UNREADABLE` · public "the release host's answer could not be read as release metadata"
+
+<a name="ReleaseTagRequired"></a>
+```go
+var ReleaseTagRequired *errs.Error
+```
+
+ReleaseTagRequired is returned by UpgradeTo for an empty tag.
+
+The empty tag is not read as "the latest": Upgrade installs the latest release, and only when it is newer. A caller that lost the version it meant to name must hear about it, not get another one.
+
+Code `0.4.6.1` · reason `RELEASE_TAG_REQUIRED` · public "a named version is installed by naming its tag, and no tag was named"
 
 <a name="ReplacementFailed"></a>
 ```go
@@ -512,7 +533,7 @@ Get performs an HTTP GET request.
 <a name="Service"></a>
 ## type [Service](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/selfupdate/updater.go>)
 
-Service replaces the running binary with a newer signed release of the product its SourceValue names. It manages version checking via GitHub API and binary replacement. goos/goarch are captured at construction time so the per-platform asset resolution (\`getBinaryName\`, \`getArchiveSuffix\`, \`innerBinaryName\`) is stable per-instance — tests can construct a literal with explicit values instead of mutating package-level \`runtimeGOOS\`/\`runtimeGOARCH\` (which would race under t.Parallel).
+Service replaces the running binary with a signed release of the product its SourceValue names: a newer one by itself, or the one its caller names. It manages version checking via GitHub API and binary replacement. goos/goarch are captured at construction time so the per-platform asset resolution (\`getBinaryName\`, \`getArchiveSuffix\`, \`innerBinaryName\`) is stable per-instance — tests can construct a literal with explicit values instead of mutating package-level \`runtimeGOOS\`/\`runtimeGOARCH\` (which would race under t.Parallel).
 
 ```go
 type Service struct{}
@@ -562,6 +583,23 @@ func (*Service) Upgrade() (info UpdateValue, upgradeErr error)
 ```
 
 Upgrade downloads and applies the latest version.
+
+<a name="Service.UpgradeTo"></a>
+### func \(Service\) [UpgradeTo](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/selfupdate/upgrade_to.go>)
+
+```go
+func (*Service) UpgradeTo(tag string, ready func() error) (info UpdateValue, installErr error)
+```
+
+UpgradeTo installs the stable release tag names, even when it is older than the running version.
+
+It is the one way to an older stable release, and it is never taken by default: the caller names the version, and Upgrade still installs nothing that is not newer. Naming a version relaxes no check. The vendor key, the signature over the manifest, the archive's SHA-256, the companions and the probe are those of Upgrade, and a manifest that expired under WithSignatureDomain is refused here too.
+
+ready, when not nil, is what the caller has to do before its files change: it is called once, after the archive was authenticated and every new file staged, and before the first rename, \<binary>.prev included. Its error stops the replacement, removes the staged files and is returned as it is. It is not called when there is nothing to install, nor when a check refuses the release. The SDK does not undo what ready did: when the replacement fails afterwards (a refused rename, a failed probe), the caller learns it from the error and puts its own files back.
+
+Once the named version is installed, Available is true and LatestVersion is tag, even when tag is older: it does not say that a newer release exists.
+
+The version already running is a success with Available false, and nothing is fetched. Otherwise the release is read from Source.StableRepo. An empty tag is ReleaseTagRequired, a malformed one InvalidTag, a prerelease NotStable, an absent release ReleaseNotFound and a draft DraftRelease; each is refused before anything is downloaded.
 
 <a name="Service.WithAutomaticConsent"></a>
 ### func \(Service\) [WithAutomaticConsent](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/selfupdate/consent_product.go>)
@@ -735,7 +773,10 @@ type UpdateValue struct {
 	// LatestVersion is the version that was found, or the empty string when
 	// none was.
 	LatestVersion  string
-	// Available reports whether LatestVersion is newer than CurrentVersion.
+	// Available reports, for CheckForUpdate and Upgrade, that LatestVersion is
+	// newer than CurrentVersion. After UpgradeTo or DownloadCandidate it is true
+	// once the named version was installed, even an older one, and UpgradeTo
+	// leaves it false when that version was already running.
 	Available      bool
 }
 ```

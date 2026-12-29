@@ -181,12 +181,12 @@ func TestTheFacadeCarriesWhatACallerCannotReimplement(t *testing.T) {
 // raises" is, and so is "no two of them collide", because two names for one
 // value is a caller routing to the wrong branch with no error anywhere.
 //
-// Twenty-five: eighteen from the domain contract (0.2.34.*) and seven from the
-// implementation (0.3.66.*).
+// Twenty-nine: twenty from the domain contract (0.2.34.*, 0.4.5.*) and nine from
+// the implementation (0.3.66.*, 0.4.6.*).
 func TestEveryFailureThisPackageCanReturnHasAPublicName(t *testing.T) {
 	t.Parallel()
 
-	const wantCodes int = 25
+	const wantCodes int = 29
 
 	// exported is every failure code this facade publishes, against the dotted
 	// quad it must resolve to. The literal is deliberate: reading it back from
@@ -214,6 +214,8 @@ func TestEveryFailureThisPackageCanReturnHasAPublicName(t *testing.T) {
 		{"CodeBinaryNotInArchive", selfupdate.CodeBinaryNotInArchive, "0.2.34.16"},
 		{"CodeUnknownArchive", selfupdate.CodeUnknownArchive, "0.2.34.17"},
 		{"CodeElevationNotAuthorised", selfupdate.CodeElevationNotAuthorised, "0.2.34.18"},
+		{"CodeReleaseNotFound", selfupdate.CodeReleaseNotFound, "0.4.5.1"},
+		{"CodeNotStable", selfupdate.CodeNotStable, "0.4.5.2"},
 		{"CodeCandidateTagRequired", selfupdate.CodeCandidateTagRequired, "0.3.66.1"},
 		{"CodeReleaseMetadataUnreadable", selfupdate.CodeReleaseMetadataUnreadable, "0.3.66.2"},
 		{"CodeArchiveUnreadable", selfupdate.CodeArchiveUnreadable, "0.3.66.3"},
@@ -221,6 +223,8 @@ func TestEveryFailureThisPackageCanReturnHasAPublicName(t *testing.T) {
 		{"CodeStagingFailed", selfupdate.CodeStagingFailed, "0.3.66.5"},
 		{"CodeReplacementFailed", selfupdate.CodeReplacementFailed, "0.3.66.6"},
 		{"CodeElevationFailed", selfupdate.CodeElevationFailed, "0.3.66.7"},
+		{"CodeProbeFailed", selfupdate.CodeProbeFailed, "0.3.66.8"},
+		{"CodeReleaseTagRequired", selfupdate.CodeReleaseTagRequired, "0.4.6.1"},
 	}
 
 	//: A short table is a re-export somebody forgot; a long one is a duplicate.
@@ -258,7 +262,7 @@ func TestEveryFailureThisPackageCanReturnHasAPublicName(t *testing.T) {
 func TestEverySentinelIsTheOneTheEngineRaises(t *testing.T) {
 	t.Parallel()
 
-	const wantSentinels int = 25
+	const wantSentinels int = 29
 
 	// exported is every sentinel this facade publishes, beside the code it
 	// must carry. The code is the independent witness: it comes from the
@@ -287,6 +291,8 @@ func TestEverySentinelIsTheOneTheEngineRaises(t *testing.T) {
 		{"BinaryNotInArchive", selfupdate.BinaryNotInArchive, selfupdate.CodeBinaryNotInArchive},
 		{"UnknownArchive", selfupdate.UnknownArchive, selfupdate.CodeUnknownArchive},
 		{"ElevationNotAuthorised", selfupdate.ElevationNotAuthorised, selfupdate.CodeElevationNotAuthorised},
+		{"ReleaseNotFound", selfupdate.ReleaseNotFound, selfupdate.CodeReleaseNotFound},
+		{"NotStable", selfupdate.NotStable, selfupdate.CodeNotStable},
 		{"CandidateTagRequired", selfupdate.CandidateTagRequired, selfupdate.CodeCandidateTagRequired},
 		{"ReleaseMetadataUnreadable", selfupdate.ReleaseMetadataUnreadable, selfupdate.CodeReleaseMetadataUnreadable},
 		{"ArchiveUnreadable", selfupdate.ArchiveUnreadable, selfupdate.CodeArchiveUnreadable},
@@ -294,6 +300,8 @@ func TestEverySentinelIsTheOneTheEngineRaises(t *testing.T) {
 		{"StagingFailed", selfupdate.StagingFailed, selfupdate.CodeStagingFailed},
 		{"ReplacementFailed", selfupdate.ReplacementFailed, selfupdate.CodeReplacementFailed},
 		{"ElevationFailed", selfupdate.ElevationFailed, selfupdate.CodeElevationFailed},
+		{"ProbeFailed", selfupdate.ProbeFailed, selfupdate.CodeProbeFailed},
+		{"ReleaseTagRequired", selfupdate.ReleaseTagRequired, selfupdate.CodeReleaseTagRequired},
 	}
 
 	//: One sentinel per code, both ways round: a short table is one somebody
@@ -349,6 +357,7 @@ func TestSentinelsDoNotMatchEachOther(t *testing.T) {
 	}{
 		{"a forged release is not a flaky network", selfupdate.SignatureInvalid, selfupdate.DownloadFailed},
 		{"an unsigned release is not a forged one", selfupdate.SignatureMissing, selfupdate.SignatureInvalid},
+		{"an absent release is not an absent candidate", selfupdate.ReleaseNotFound, selfupdate.CandidateNotFound},
 		{"staging is not replacement", selfupdate.StagingFailed, selfupdate.ReplacementFailed},
 		{"a refused escalation is not a failed one", selfupdate.ElevationNotAuthorised, selfupdate.ElevationFailed},
 		{"an unreadable archive is not a bad checksum", selfupdate.ArchiveUnreadable, selfupdate.ChecksumMismatch},

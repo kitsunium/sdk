@@ -3,13 +3,15 @@
 ## Purpose
 
 The contract for a binary that replaces itself (ADR 0077): the three ports it
-needs from its environment, the values it reports, and the eighteen sentinels it
+needs from its environment, the values it reports, and the twenty sentinels it
 can refuse with. Interfaces and immutable values only.
 
-Code range `0.2.34.*` (`0x00_02_22_*`), owned solely by this package. It is a
+Code ranges `0.2.34.*` (`0x00_02_22_*`) and `0.4.5.*` (`0x00_04_05_*`), owned solely
+by this package. The first is a
 layer-2 value although the package is the framework's: it moved here from the
 SDK library's `internal/core/selfupdate` with ADR 0158, and a code keeps its
-value when it moves (ADR 0160). Imports: the standard library and
+value when it moves (ADR 0160). A code added since is layer 4, the second range
+(ADR 0158 §4): `ReleaseNotFound` and `NotStable` (ADR 0286). Imports: the standard library and
 `internal/kernel/errs`, nothing else (framework/CLAUDE.md rule 1).
 
 ## Contents
@@ -19,7 +21,7 @@ value when it moves (ADR 0160). Imports: the standard library and
 | `doc.go` | the package comment — kit writes it from the design (ADR 0167): why the ORDER of the trust chain is the contract |
 | `selfupdate_interface.go` | `Getter` (network), `FileSystem` (disk), `Copier` (the stream between) |
 | `update_value.go` | `UpdateValue`, `CandidateValue` |
-| `gen_codes.go` | the range and its eighteen sentinels — written by kit gen from `design/framework/selfupdate.yaml` (ADR 0164) |
+| `gen_codes.go` | the ranges' twenty sentinels — written by kit gen from `design/framework/selfupdate.yaml` (ADR 0164) |
 
 ## Why-this-shape
 
@@ -33,7 +35,7 @@ value when it moves (ADR 0160). Imports: the standard library and
   have authenticated the release, and there is no weaker check to fall back to.
   The alternative — verify when a key is present, skip when it is absent — fails
   OPEN and makes the guarantee depend on a build flag nobody inspects.
-- **Eighteen codes, not one.** A caller has to tell apart what a retry fixes
+- **Twenty codes, not one.** A caller has to tell apart what a retry fixes
   (`DownloadFailed`), what an opt-in fixes (`ElevationNotAuthorised`), and what
   nothing fixes and no manual workaround is safe for (`SignatureMissing` /
   `SignatureInvalid`). Collapsing them would make the advice generic exactly

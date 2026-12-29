@@ -6,7 +6,7 @@
 import "github.com/kitsunium/sdk/framework/internal/core/selfupdate"
 ```
 
-Package selfupdate — the error-code range owned by this domain (ADR 0005 §Registry).
+Package selfupdate — the error-code ranges owned by this domain (ADR 0005 §Registry).
 
 Package selfupdate — the sentinels every implementation of this domain returns.
 
@@ -167,6 +167,24 @@ const CodeNotPrerelease errs.Code = 139789
 CodeNotPrerelease identifies a tag requested as a candidate that the host reports as a stable release.
 
 Code `0.2.34.13`
+
+<a name="CodeNotStable"></a>
+```go
+const CodeNotStable errs.Code = 263426
+```
+
+CodeNotStable identifies a tag that was asked for as a stable release and is a prerelease.
+
+Code `0.4.5.2`
+
+<a name="CodeReleaseNotFound"></a>
+```go
+const CodeReleaseNotFound errs.Code = 263425
+```
+
+CodeReleaseNotFound identifies a stable release that does not exist, when its installation was asked for by tag.
+
+Code `0.4.5.1`
 
 <a name="CodeSignatureInvalid"></a>
 ```go
@@ -331,6 +349,24 @@ var NotPrerelease *errs.Error
 NotPrerelease is returned when a tag requested as a candidate is reported as a stable release.
 
 Code `0.2.34.13` · reason `NOT_PRERELEASE` · public "that tag is a stable release, not a candidate"
+
+<a name="NotStable"></a>
+```go
+var NotStable *errs.Error
+```
+
+NotStable is returned when a tag requested as a stable release is a prerelease, by its own form or by what the release host reports. It is the opposite of NotPrerelease.
+
+Code `0.4.5.2` · reason `NOT_STABLE` · public "the requested release is a prerelease"
+
+<a name="ReleaseNotFound"></a>
+```go
+var ReleaseNotFound *errs.Error
+```
+
+ReleaseNotFound is returned when the stable release a caller named does not exist. It is not CandidateNotFound: the two are looked up in repositories that can differ, so each says which channel was read.
+
+Code `0.4.5.1` · reason `RELEASE_NOT_FOUND` · public "no such release"
 
 <a name="SignatureInvalid"></a>
 ```go
@@ -512,7 +548,7 @@ Get performs an HTTP GET request.
 <a name="UpdateValue"></a>
 ## type [UpdateValue](<https://github.com/kitsunium/sdk/blob/main/framework/internal/core/selfupdate/update_value.go>)
 
-UpdateValue is the outcome of a version check or an install: whether a newer release exists, and the two versions that were compared.
+UpdateValue is the outcome of a version check or an install: the two versions concerned, and Available, which says after a check that a newer release exists and after a named installation that the named version was installed.
 
 Available is reported separately from a version comparison the caller could redo, because the comparison is semver-aware and a string compare of the two fields would disagree with it on a prerelease.
 
@@ -523,7 +559,10 @@ type UpdateValue struct {
 	// LatestVersion is the version that was found, or the empty string when
 	// none was.
 	LatestVersion  string
-	// Available reports whether LatestVersion is newer than CurrentVersion.
+	// Available reports, for CheckForUpdate and Upgrade, that LatestVersion is
+	// newer than CurrentVersion. After UpgradeTo or DownloadCandidate it is true
+	// once the named version was installed, even an older one, and UpgradeTo
+	// leaves it false when that version was already running.
 	Available      bool
 }
 ```

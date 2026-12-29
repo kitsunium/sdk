@@ -67,10 +67,18 @@ const CodeUnknownArchive errs.Code = coreupd.CodeUnknownArchive
 // operator did not opt into. Recoverable, but only through the opt-in.
 const CodeElevationNotAuthorised errs.Code = coreupd.CodeElevationNotAuthorised
 
-// The seven codes below are the IMPLEMENTATION's, range 0.3.66.*, for failures
+// CodeReleaseNotFound identifies a stable release that does not exist, when
+// Service.UpgradeTo was asked for it by tag.
+const CodeReleaseNotFound errs.Code = coreupd.CodeReleaseNotFound
+
+// CodeNotStable identifies a tag given to Service.UpgradeTo that is a
+// prerelease. A candidate is installed with Service.DownloadCandidate.
+const CodeNotStable errs.Code = coreupd.CodeNotStable
+
+// The codes below are the IMPLEMENTATION's, ranges 0.3.66.* and 0.4.6.*, for failures
 // this domain's contract does not name because a different implementation of
 // the same port would fail in different places. They are re-exported for the
-// same reason the eighteen above are: a code a consumer can match on but cannot
+// same reason the ones above are: a code a consumer can match on but cannot
 // NAME is only half a public surface, and matching a whole range with
 // errs.NewPrefixMatcher is routing rather than classification.
 //
@@ -114,6 +122,10 @@ const CodeElevationFailed errs.Code = svcupd.CodeElevationFailed
 // probe the product declared with Service.WithProbe; the previous binary is put
 // back from <binary>.prev when it was kept (ADR 0150).
 const CodeProbeFailed errs.Code = svcupd.CodeProbeFailed
+
+// CodeReleaseTagRequired identifies a call to Service.UpgradeTo that names
+// no version.
+const CodeReleaseTagRequired errs.Code = svcupd.CodeReleaseTagRequired
 
 // CandidateListSentinel is the tag value meaning "list the candidates rather
 // than install one".
@@ -224,6 +236,14 @@ var (
 	// the opt-in, which ExplainUpgradeFailure names.
 	ElevationNotAuthorised = coreupd.ElevationNotAuthorised
 
+	// ReleaseNotFound is returned when the stable release named to
+	// UpgradeTo does not exist.
+	ReleaseNotFound = coreupd.ReleaseNotFound
+
+	// NotStable is returned when the tag named to UpgradeTo is a
+	// prerelease, which DownloadCandidate installs.
+	NotStable = coreupd.NotStable
+
 	// CandidateTagRequired is returned by DownloadCandidate for an empty tag.
 	// It wraps errors.ErrUnsupported, so a caller matching that instead still
 	// matches.
@@ -260,6 +280,10 @@ var (
 	// ProbeFailed is returned when the replaced binary did not answer its
 	// probe; rolled_back says whether <binary>.prev was put back.
 	ProbeFailed = svcupd.ProbeFailed
+
+	// ReleaseTagRequired is returned by UpgradeTo for an empty tag, which
+	// is never read as "the latest".
+	ReleaseTagRequired = svcupd.ReleaseTagRequired
 )
 
 // Getter performs the HTTP GETs a self-update needs. It aliases the core port.
@@ -285,8 +309,9 @@ type Candidate = svcupd.CandidateValue
 // places with the engine rather than in the contract layer.
 type Source = svcupd.SourceValue
 
-// Service replaces the running binary with a newer signed release. It aliases
-// the service type — the engine handle, per ADR 0074.
+// Service replaces the running binary with a signed release, a newer one by
+// itself or the one its caller names. It aliases the service type — the engine
+// handle, per ADR 0074.
 type Service = svcupd.Service
 
 // New returns a Service for the given running version and release source.

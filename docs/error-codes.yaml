@@ -4169,6 +4169,18 @@ codes:
     const: CodeRolledBack
     hex: "0x00_04_04_01"
     package: framework/app/storetest
+  - code: "0.4.5.1"
+    const: CodeReleaseNotFound
+    hex: "0x00_04_05_01"
+    package: framework/internal/core/selfupdate
+  - code: "0.4.5.2"
+    const: CodeNotStable
+    hex: "0x00_04_05_02"
+    package: framework/internal/core/selfupdate
+  - code: "0.4.6.1"
+    const: CodeReleaseTagRequired
+    hex: "0x00_04_06_01"
+    package: framework/internal/service/selfupdate
   - code: "0.4.16.1"
     const: CodeURLMalformed
     hex: "0x00_04_10_01"

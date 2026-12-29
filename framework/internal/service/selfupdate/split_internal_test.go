@@ -146,6 +146,8 @@ func TestEveryPublicSentenceIsWireSafe(t *testing.T) {
 		{"StagingFailed", StagingFailed},
 		{"ReplacementFailed", ReplacementFailed},
 		{"ElevationFailed", ElevationFailed},
+		{"ProbeFailed", ProbeFailed},
+		{"ReleaseTagRequired", ReleaseTagRequired},
 	}
 	for _, tc := range sentinels {
 		t.Run(tc.name, func(t *testing.T) {
@@ -190,6 +192,8 @@ func TestClassifyCarriesTheSentinelVerbatim(t *testing.T) {
 		{"StagingFailed", StagingFailed},
 		{"ReplacementFailed", ReplacementFailed},
 		{"ElevationFailed", ElevationFailed},
+		{"ProbeFailed", ProbeFailed},
+		{"ReleaseTagRequired", ReleaseTagRequired},
 		{"ExecutablePathUnresolved", ExecutablePathUnresolved},
 		{"ReleaseMetadataUnreadable", ReleaseMetadataUnreadable},
 		{"CandidateTagRequired", CandidateTagRequired},

@@ -123,6 +123,22 @@ constants:
         value: coreupd.CodeElevationNotAuthorised
     name: CodeElevationNotAuthorised
   - doc: |-
+      CodeReleaseNotFound identifies a stable release that does not exist, when
+      Service.UpgradeTo was asked for it by tag.
+    items:
+      - name: CodeReleaseNotFound
+        type: errs.Code
+        value: coreupd.CodeReleaseNotFound
+    name: CodeReleaseNotFound
+  - doc: |-
+      CodeNotStable identifies a tag given to Service.UpgradeTo that is a
+      prerelease. A candidate is installed with Service.DownloadCandidate.
+    items:
+      - name: CodeNotStable
+        type: errs.Code
+        value: coreupd.CodeNotStable
+    name: CodeNotStable
+  - doc: |-
       CodeCandidateTagRequired identifies a candidate install asked for without
       naming which candidate. It wraps errors.ErrUnsupported, so a caller matching
       that instead still matches.
@@ -192,6 +208,14 @@ constants:
         value: svcupd.CodeProbeFailed
     name: CodeProbeFailed
   - doc: |-
+      CodeReleaseTagRequired identifies a call to Service.UpgradeTo that names
+      no version.
+    items:
+      - name: CodeReleaseTagRequired
+        type: errs.Code
+        value: svcupd.CodeReleaseTagRequired
+    name: CodeReleaseTagRequired
+  - doc: |-
       CandidateListSentinel is the tag value meaning "list the candidates rather
       than install one".
 
@@ -226,6 +250,8 @@ files:
       - CodeBinaryNotInArchive
       - CodeUnknownArchive
       - CodeElevationNotAuthorised
+      - CodeReleaseNotFound
+      - CodeNotStable
       - CodeCandidateTagRequired
       - CodeReleaseMetadataUnreadable
       - CodeArchiveUnreadable
@@ -234,6 +260,7 @@ files:
       - CodeReplacementFailed
       - CodeElevationFailed
       - CodeProbeFailed
+      - CodeReleaseTagRequired
       - CandidateListSentinel
       - NoVendorKey
       - Getter
@@ -264,7 +291,7 @@ package:
   docFile: doc.go
   importPath: github.com/kitsunium/sdk/framework/selfupdate
   name: selfupdate
-  purpose: Package selfupdate replaces the running binary with a newer signed release.
+  purpose: "Package selfupdate replaces the running binary with a signed release: a newer one by itself, or the one its caller names."
 types:
   - alias: true
     doc: Getter performs the HTTP GETs a self-update needs. It aliases the core port.
@@ -307,8 +334,9 @@ types:
     underlying: svcupd.SourceValue
   - alias: true
     doc: |-
-      Service replaces the running binary with a newer signed release. It aliases
-      the service type — the engine handle, per ADR 0074.
+      Service replaces the running binary with a signed release, a newer one by
+      itself or the one its caller names. It aliases the service type — the engine
+      handle, per ADR 0074.
     kind: alias
     name: Service
     underlying: svcupd.Service
@@ -432,6 +460,16 @@ vars:
         name: ElevationNotAuthorised
         value: coreupd.ElevationNotAuthorised
       - doc: |-
+          ReleaseNotFound is returned when the stable release named to
+          UpgradeTo does not exist.
+        name: ReleaseNotFound
+        value: coreupd.ReleaseNotFound
+      - doc: |-
+          NotStable is returned when the tag named to UpgradeTo is a
+          prerelease, which DownloadCandidate installs.
+        name: NotStable
+        value: coreupd.NotStable
+      - doc: |-
           CandidateTagRequired is returned by DownloadCandidate for an empty tag.
           It wraps errors.ErrUnsupported, so a caller matching that instead still
           matches.
@@ -476,4 +514,9 @@ vars:
           probe; rolled_back says whether <binary>.prev was put back.
         name: ProbeFailed
         value: svcupd.ProbeFailed
+      - doc: |-
+          ReleaseTagRequired is returned by UpgradeTo for an empty tag, which
+          is never read as "the latest".
+        name: ReleaseTagRequired
+        value: svcupd.ReleaseTagRequired
     name: NoVendorKey

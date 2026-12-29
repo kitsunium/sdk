@@ -6,7 +6,7 @@
 import "github.com/kitsunium/sdk/framework/selfupdate"
 ```
 
-Package selfupdate replaces the running binary with a newer signed release.
+Package selfupdate replaces the running binary with a signed release: a newer one by itself, or the one its caller names.
 
 It is the framework's public package over framework/internal/service/selfupdate (ADR 0158): the value types and ports are aliases of the core selfupdate types and the functions delegate straight to the service implementation, which is built on pkg/v1 and nothing below it.
 
@@ -57,6 +57,10 @@ Service.WithVendorKeys links several keys, in order, and a release verifies agai
 
 A product that ships more than one executable in its release archive — a thin client beside a daemon — declares the others with Service.WithCompanions. Each one installed beside the running binary is replaced from the archive that was already authenticated, as one set with the binary: every file staged, every previous one kept, then renamed, and a rename or a probe that fails puts back the files already replaced. One that is not installed is not created.
 
+### A named version, older ones included
+
+Service.Upgrade installs the latest release, and only when it is newer. Service.UpgradeTo installs the stable release the caller names, older or not, through the same key, signature and SHA-256 checks: going back is a decision, so nothing takes it by default. The function it takes runs once, after those checks and before the first rename, and its error stops the replacement and comes back as it is (ADR 0286).
+
 ### Two limits a caller must know before relying on this
 
 \*\*Without a signature domain, a compromised release host can serve an OLDER signed release.\*\* The historical manifest is signed but carries no release tag, so a host that answers a request for v2 with v1's manifest, signature and archive passes every check and installs v1. WithSignatureDomain closes it by putting the tag and an expiry INSIDE the signed document; a product that has not adopted the format keeps the gap.
@@ -94,6 +98,7 @@ It does not roll back on its own. The replacement is atomic (temp file, chmod, r
   - [func \(\*Service\) DownloadCandidate\(tag string\) \(info UpdateValue, downloadErr error\)](<#Service.DownloadCandidate>)
   - [func \(\*Service\) ListCandidates\(\) \(candidates \[\]CandidateValue, listErr error\)](<#Service.ListCandidates>)
   - [func \(\*Service\) Upgrade\(\) \(info UpdateValue, upgradeErr error\)](<#Service.Upgrade>)
+  - [func \(\*Service\) UpgradeTo\(tag string, ready func\(\) error\) \(info UpdateValue, installErr error\)](<#Service.UpgradeTo>)
   - [func \(\*Service\) WithAutomaticConsent\(\) \*Service](<#Service.WithAutomaticConsent>)
   - [func \(\*Service\) WithCompanions\(names ...string\) \*Service](<#Service.WithCompanions>)
   - [func \(\*Service\) WithProbe\(args \[\]string, timeout time.Duration\) \*Service](<#Service.WithProbe>)
@@ -320,6 +325,17 @@ Initialised with `github.com/kitsunium/sdk/framework/internal/core/selfupdate.Co
 
 Code `0.2.34.13`
 
+<a name="CodeNotStable"></a>
+```go
+const CodeNotStable errs.Code = 263426
+```
+
+CodeNotStable identifies a tag given to Service.UpgradeTo that is a prerelease. A candidate is installed with Service.DownloadCandidate.
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/core/selfupdate.CodeNotStable`.
+
+Code `0.4.5.2`
+
 <a name="CodeProbeFailed"></a>
 ```go
 const CodeProbeFailed errs.Code = 213512
@@ -341,6 +357,28 @@ CodeReleaseMetadataUnreadable identifies a release-API answer that arrived whole
 Initialised with `github.com/kitsunium/sdk/framework/internal/service/selfupdate.CodeReleaseMetadataUnreadable`.
 
 Code `0.3.66.2`
+
+<a name="CodeReleaseNotFound"></a>
+```go
+const CodeReleaseNotFound errs.Code = 263425
+```
+
+CodeReleaseNotFound identifies a stable release that does not exist, when Service.UpgradeTo was asked for it by tag.
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/core/selfupdate.CodeReleaseNotFound`.
+
+Code `0.4.5.1`
+
+<a name="CodeReleaseTagRequired"></a>
+```go
+const CodeReleaseTagRequired errs.Code = 263681
+```
+
+CodeReleaseTagRequired identifies a call to Service.UpgradeTo that names no version.
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/service/selfupdate.CodeReleaseTagRequired`.
+
+Code `0.4.6.1`
 
 <a name="CodeReplacementFailed"></a>
 ```go
@@ -608,6 +646,17 @@ Initialised with `github.com/kitsunium/sdk/framework/internal/core/selfupdate.No
 
 Code `0.2.34.13` · reason `NOT_PRERELEASE` · public "that tag is a stable release, not a candidate"
 
+<a name="NotStable"></a>
+```go
+var NotStable *errs.Error
+```
+
+NotStable is returned when the tag named to UpgradeTo is a prerelease, which DownloadCandidate installs.
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/core/selfupdate.NotStable`.
+
+Code `0.4.5.2` · reason `NOT_STABLE` · public "the requested release is a prerelease"
+
 <a name="ProbeFailed"></a>
 ```go
 var ProbeFailed *errs.Error
@@ -629,6 +678,28 @@ ReleaseMetadataUnreadable is returned when the release API answers within its ca
 Initialised with `github.com/kitsunium/sdk/framework/internal/service/selfupdate.ReleaseMetadataUnreadable`.
 
 Code `0.3.66.2` · reason `RELEASE_METADATA_UNREADABLE` · public "the release host's answer could not be read as release metadata"
+
+<a name="ReleaseNotFound"></a>
+```go
+var ReleaseNotFound *errs.Error
+```
+
+ReleaseNotFound is returned when the stable release named to UpgradeTo does not exist.
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/core/selfupdate.ReleaseNotFound`.
+
+Code `0.4.5.1` · reason `RELEASE_NOT_FOUND` · public "no such release"
+
+<a name="ReleaseTagRequired"></a>
+```go
+var ReleaseTagRequired *errs.Error
+```
+
+ReleaseTagRequired is returned by UpgradeTo for an empty tag, which is never read as "the latest".
+
+Initialised with `github.com/kitsunium/sdk/framework/internal/service/selfupdate.ReleaseTagRequired`.
+
+Code `0.4.6.1` · reason `RELEASE_TAG_REQUIRED` · public "a named version is installed by naming its tag, and no tag was named"
 
 <a name="ReplacementFailed"></a>
 ```go
@@ -889,7 +960,7 @@ Get performs an HTTP GET request.
 <a name="Service"></a>
 ## type [Service](<https://github.com/kitsunium/sdk/blob/main/framework/selfupdate/selfupdate.go>)
 
-Service replaces the running binary with a newer signed release. It aliases the service type — the engine handle, per ADR 0074.
+Service replaces the running binary with a signed release, a newer one by itself or the one its caller names. It aliases the service type — the engine handle, per ADR 0074.
 
 ```go
 type Service = svcupd.Service
@@ -945,6 +1016,23 @@ func (*Service) Upgrade() (info UpdateValue, upgradeErr error)
 ```
 
 Upgrade downloads and applies the latest version.
+
+<a name="Service.UpgradeTo"></a>
+### func \(Service\) [UpgradeTo](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/selfupdate/upgrade_to.go>)
+
+```go
+func (*Service) UpgradeTo(tag string, ready func() error) (info UpdateValue, installErr error)
+```
+
+UpgradeTo installs the stable release tag names, even when it is older than the running version.
+
+It is the one way to an older stable release, and it is never taken by default: the caller names the version, and Upgrade still installs nothing that is not newer. Naming a version relaxes no check. The vendor key, the signature over the manifest, the archive's SHA-256, the companions and the probe are those of Upgrade, and a manifest that expired under WithSignatureDomain is refused here too.
+
+ready, when not nil, is what the caller has to do before its files change: it is called once, after the archive was authenticated and every new file staged, and before the first rename, \<binary>.prev included. Its error stops the replacement, removes the staged files and is returned as it is. It is not called when there is nothing to install, nor when a check refuses the release. The SDK does not undo what ready did: when the replacement fails afterwards (a refused rename, a failed probe), the caller learns it from the error and puts its own files back.
+
+Once the named version is installed, Available is true and LatestVersion is tag, even when tag is older: it does not say that a newer release exists.
+
+The version already running is a success with Available false, and nothing is fetched. Otherwise the release is read from Source.StableRepo. An empty tag is ReleaseTagRequired, a malformed one InvalidTag, a prerelease NotStable, an absent release ReleaseNotFound and a draft DraftRelease; each is refused before anything is downloaded.
 
 <a name="Service.WithAutomaticConsent"></a>
 ### func \(Service\) [WithAutomaticConsent](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/selfupdate/consent_product.go>)
@@ -1120,7 +1208,10 @@ type Update struct {
 	// LatestVersion is the version that was found, or the empty string when
 	// none was.
 	LatestVersion  string
-	// Available reports whether LatestVersion is newer than CurrentVersion.
+	// Available reports, for CheckForUpdate and Upgrade, that LatestVersion is
+	// newer than CurrentVersion. After UpgradeTo or DownloadCandidate it is true
+	// once the named version was installed, even an older one, and UpgradeTo
+	// leaves it false when that version was already running.
 	Available      bool
 }
 ```
