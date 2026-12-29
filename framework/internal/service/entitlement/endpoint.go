@@ -272,6 +272,7 @@ func (s *Service) judgeAnswer(answer *endpointAnswer, subject string, now time.T
 			Subject: subject, VerifiedAt: now, NotAfter: deadline, Endpoint: true,
 			State: term.State(now, s.expiryNotice), ExpiresAt: term.ExpiresAt, GraceEndsAt: term.GraceEndsAt,
 			Rights: readRights(answer.Rights), Seats: readSeats(answer.Seats),
+			ReportID: string(answer.ReportID),
 		}}, nil
 	}
 	//: A word a later access point may know. It is never a yes, nor a "no" this build

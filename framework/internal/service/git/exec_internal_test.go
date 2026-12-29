@@ -11,8 +11,8 @@ import (
 	"testing"
 )
 
-// Test_runGitOutput verifies success returns trimmed stdout and failure folds
-// stderr into a non-nil error with an empty string result.
+// Test_runGitOutput verifies success returns stdout and failure folds stderr
+// into a non-nil error with an empty string result.
 func Test_runGitOutput(t *testing.T) {
 	t.Parallel()
 
@@ -262,9 +262,9 @@ func TestExtDiffGuard(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{name: "diff is guarded", args: []string{"diff", "-U0"}, want: []string{"diff", "--no-ext-diff", "-U0"}},
-		{name: "show is guarded", args: []string{"show", "HEAD:f"}, want: []string{"show", "--no-ext-diff", "HEAD:f"}},
-		{name: "log is guarded", args: []string{"log", "-1"}, want: []string{"log", "--no-ext-diff", "-1"}},
+		{name: "diff is guarded", args: []string{"diff", "-U0"}, want: []string{"diff", "--no-ext-diff", "--no-textconv", "-U0"}},
+		{name: "show is guarded", args: []string{"show", "HEAD:f"}, want: []string{"show", "--no-ext-diff", "--no-textconv", "HEAD:f"}},
+		{name: "log is guarded", args: []string{"log", "-1"}, want: []string{"log", "--no-ext-diff", "--no-textconv", "-1"}},
 		{name: "rev-parse is untouched", args: []string{"rev-parse", "HEAD"}, want: []string{"rev-parse", "HEAD"}},
 		{name: "ls-files is untouched", args: []string{"ls-files", "-z"}, want: []string{"ls-files", "-z"}},
 		{name: "merge-base is untouched", args: []string{"merge-base", "a", "b"}, want: []string{"merge-base", "a", "b"}},

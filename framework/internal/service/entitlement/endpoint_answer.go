@@ -3,6 +3,7 @@ package entitlement
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 
 	coreent "github.com/kitsunium/sdk/framework/internal/core/entitlement"
@@ -18,7 +19,47 @@ const (
 	// answerDevice is the kind of an answer about a machine. Another kind is about
 	// something else that bears the same identifier.
 	answerDevice string = "device"
+	// maxReportIDBytes bounds the identifier an answer may give a license.
+	maxReportIDBytes int = 128
+	// reportIDSeparators are what an identifier may hold but not begin with.
+	reportIDSeparators string = "._-"
+	// reportIDAlphabet is every byte an identifier may hold: the ASCII letters and
+	// digits, and the separators.
+	reportIDAlphabet string = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" + reportIDSeparators
 )
+
+// reportID is the identifier an answer gives a license, or "" for none.
+type reportID string
+
+// UnmarshalJSON reads the identifier, and reads as none a value that is not a text,
+// and a text isReportID refuses. It never fails: the identifier authorises nothing, so it
+// cannot be what has an answer refused.
+func (r *reportID) UnmarshalJSON(data []byte) error {
+	var text string
+	//: Not a text, or not one to hand a caller.
+	if decodeErr := json.Unmarshal(data, &text); decodeErr != nil || !isReportID(text) {
+		text = ""
+	}
+	*r = reportID(text)
+	//: The rest of the answer stands.
+	return nil
+}
+
+// isReportID reports whether text is 1 to maxReportIDBytes ASCII letters, digits,
+// '.', '_' and '-', the first a letter or a digit. A product writes it into
+// documents and may name a file or a link after it, so it is held to what is inert
+// in each.
+func isReportID(text string) bool {
+	//: empty or too long is none; the rest is a matter of its bytes.
+	return text != "" && len(text) <= maxReportIDBytes && isInert(text)
+}
+
+// isInert reports whether text, which is not empty, begins with no separator and
+// holds no byte outside the alphabet of an identifier.
+func isInert(text string) bool {
+	//: every byte of the alphabet is ASCII, so trimming it leaves nothing.
+	return strings.IndexByte(reportIDSeparators, text[0]) < 0 && strings.Trim(text, reportIDAlphabet) == ""
+}
 
 // endpointEnvelope is an answer as it travels: the signed bytes and the signature.
 type endpointEnvelope struct {
@@ -54,6 +95,8 @@ type endpointAnswer struct {
 	IssuedAt time.Time `json:"issuedAt"`
 	// ValidUntil is until when it may be used without asking again.
 	ValidUntil time.Time `json:"validUntil"`
+	// ReportID is what the documents written under the license may carry, or empty.
+	ReportID reportID `json:"reportId,omitempty"`
 }
 
 // answerSubject is who an answer is about.

@@ -1002,6 +1002,14 @@ type Grant struct {
 	// is known: none was signed, or one that is no positive whole number. Nothing here
 	// counts seats or refuses one, and zero is not a promise that there is no limit.
 	Seats       int
+	// ReportID is the opaque identifier the access point gave this license for the
+	// documents a product writes. It is not derived from the subject. It is "" when there
+	// is none: the roster decided, no access point is set, the seat is a CI one, or the
+	// answer gave none that can be read, which is a text of 1 to 128 ASCII letters, digits,
+	// '.', '_' and '-' beginning with a letter or a digit.
+	//
+	// It changes nothing about the grant's authority or deadline.
+	ReportID    string
 }
 ```
 

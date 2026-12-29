@@ -12,7 +12,7 @@ import (
 func Test_addDiff_propagatesGitError(t *testing.T) {
 	t.Parallel()
 	//: `git diff` in a non-repo dir fails; addDiff must surface that error.
-	if err := addDiff(t.Context(), t.TempDir(), NewChangedSetValue(t.TempDir()), nil, "HEAD"); err == nil {
+	if err := addDiff(t.Context(), t.TempDir(), runOptions{}, NewChangedSetValue(t.TempDir()), nil, "HEAD"); err == nil {
 		t.Error("addDiff should propagate a git failure, got nil")
 	}
 }

@@ -42,19 +42,23 @@ whole call cost about 56 times the parsing. The 64-file row is not faster than t
 10-file one; the difference is the load. What the two rows say together is that
 the number of files does not show in the time, at these sizes.
 
+**The rows above were measured at 12 processes; a resolution now starts the
+number below.**
+
 **The number of processes is exact.** git counts them itself (`GIT_TRACE2_EVENT`
 on a directory, one file per process), after the timed loop. It depends on the refs, not on
 the files:
 
 | Asked for | Processes |
 |---|---|
-| top level, shallow, `origin/HEAD`, merge-base, HEAD | 5 |
+| top level, shallow, `origin/HEAD`, merge-base, HEAD with the index to copy | 5 |
 | the branch, the index and the working tree, twice each (`--name-status -z`, then `-U0`) | 6 |
-| untracked files | 1 |
-| **a clone** | **12** |
-| no remote and only a local `main`: three refs asked for before it | **15** |
+| which filters to empty: the configuration, then the submodules, listed with the untracked files (two more per submodule, three when it has submodules of its own) | 2 |
+| a comparison that holds a file git calls binary, to name those files | 0 or 1 each |
+| **a clone** | **13** |
+| no remote and only a local `main`: three refs asked for before it | **16** |
 
-`TestResolveStartsAFixedNumberOfGitProcesses` pins 12 and 15.
+`TestResolveStartsAFixedNumberOfGitProcesses` pins 13 and 16.
 
 So **the parser is not where a slow changed-set comes from.** If `Resolve` feels
 slow, it is the processes or the repository, and profiling the parser will find
@@ -100,7 +104,7 @@ A linter run over a 64-file branch, in round numbers:
 | `ContainsFile` per file | 2 000 | 46 ns | 92 µs |
 | `ContainsLine` per finding | 10 000 | 49 ns | 490 µs |
 
-**≈740 µs total** for everything this package computes itself. The 12 git
+**≈740 µs total** for everything this package computes itself. The git
 processes come on top, once per run, and they are the larger part (§1): if there
 is something to optimise here, it is their number and not the parsing or the
 queries.

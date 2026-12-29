@@ -46,3 +46,7 @@ None for a consumer of the SDK.
 ## References
 
 - GitHub: a job skipped by a condition reports success, and a required check accepts it.
+
+## Amendment 2026-12-29 — which gate sees a Release-bump request on a passage
+
+This makes decision 6 precise for a `Release-bump:` request. `check-pr-size.sh` reads the labels of a passage and returns before it reads any commit message, so before the merge it refuses a `release:*` label only. A request written in the passage's merge message is seen by `cut-tags.sh` alone, after the merge, which refuses and publishes nothing, and one left in the description has no effect.

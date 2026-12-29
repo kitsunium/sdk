@@ -92,6 +92,15 @@
 // executing an attacker-chosen command on a read-only query before the guard,
 // and not after.
 //
+// `--no-textconv` joins `--no-ext-diff`, and every filter the configuration
+// defines is emptied before a command that reads the working tree.
+// `diff.submodule` is pinned to `short`, so that no diff runs inside a
+// submodule with that submodule's drivers. `color.diff` and
+// `diff.interHunkContext` are pinned too, and `--ignore-submodules=untracked`
+// is passed: each changes what a diff holds. A file git calls binary has no
+// hunk, so it is in the set whole, unless it was deleted, or renamed or copied
+// with its content, and then it has no line.
+//
 // A second group executes nothing and is guarded for a different reason.
 // `diff.srcPrefix`, `diff.dstPrefix`, `diff.mnemonicPrefix` and `diff.noprefix`
 // rename the `a/` and `b/` prefixes of a diff header, which files the line

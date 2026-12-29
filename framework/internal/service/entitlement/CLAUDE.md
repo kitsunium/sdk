@@ -37,7 +37,7 @@ reaches the SDK only through `pkg/v1/*` and `internal/kernel/errs`
 | `oidc.go` | the token's claim set and its strict decoding |
 | `roughtime*.go` | signed network time — advisory, fail-open, servers ship empty |
 | `status.go` | `CachedStatus` — what the cached roster says of the key this machine names, through `Verify`'s own checks up to `identify`; of its own, no network, no write, no guard, no proof; what the `Identity`'s methods do is their author's (ADR 0273) |
-| `endpoint.go`, `endpoint_wire.go`, `endpoint_answer.go`, `endpoint_kept.go` | the access point asked before the roster (ADR 0276): the option and the order; the two requests and the signed texts; what makes an answer count; the last one kept, per subject, in the process and in `grant.<digest>.signed.json` |
+| `endpoint.go`, `endpoint_wire.go`, `endpoint_answer.go`, `endpoint_kept.go` | the access point asked before the roster (ADR 0276): the option and the order; the two requests and the signed texts; what makes an answer count, and its optional `reportId`, read as none when unreadable and never a refusal (ADR 0285); the last one kept, per subject, in the process and in `grant.<digest>.signed.json` |
 | `verified_bundle.go` | `LastVerifiedBundle` — a copy of the bytes last accepted, for a caller that hands them on; filled by `rosterFrom` and `cachedRoster` only, after their last refusal (ADR 0268) |
 | `version.go` | the version floor a roster can mandate; `UpdateRequiredError` also carries the grant `authorise` gave, or why it gave none (ADR 0271), and since when the build is below the floor (`floorSince`, ADR 0277) |
 | `product.go` | `ProductValue`, `Label`, `PublishedOrigins`, `Validate` |

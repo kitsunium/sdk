@@ -63,6 +63,8 @@ Modified counts TRACKED files only, staged or not; an untracked file does not ma
 
 Every invocation is hardened against a hostile \`.git/config\`, which travels with a clone. \`core.fsmonitor\` and \`core.hooksPath\` are neutralised with -c (which beats every config file), and \`--no-ext-diff\` is injected into the subcommands that honour \`diff.external\` — setting that key empty does not disable it, it makes git try to execute "" and abort. Both were demonstrated executing an attacker-chosen command on a read-only query before the guard, and not after.
 
+\`--no-textconv\` joins \`--no-ext-diff\`, and every filter the configuration defines is emptied before a command that reads the working tree. \`diff.submodule\` is pinned to \`short\`, so that no diff runs inside a submodule with that submodule's drivers. \`color.diff\` and \`diff.interHunkContext\` are pinned too, and \`--ignore-submodules=untracked\` is passed: each changes what a diff holds. A file git calls binary has no hunk, so it is in the set whole, unless it was deleted, or renamed or copied with its content, and then it has no line.
+
 A second group executes nothing and is guarded for a different reason. \`diff.srcPrefix\`, \`diff.dstPrefix\`, \`diff.mnemonicPrefix\` and \`diff.noprefix\` rename the \`a/\` and \`b/\` prefixes of a diff header, which files the line ranges under a path nobody queries: measured, ContainsFile stayed true and ContainsLine went false for a line that had just changed. All four are pinned to git's defaults. See the service package's CLAUDE.md for what was deliberately NOT hardened, and why.
 
 ## Index

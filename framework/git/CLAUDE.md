@@ -47,6 +47,13 @@ path under the link's target, so a non-degraded, non-empty set answered false to
 every query — the silent under-report, reached through the one path a caller
 does not choose. An indirection elsewhere in a queried path is still lexical.
 
+## A read runs no filter, and writes no index
+
+No filter, textconv or external diff a configuration names is run, and the index
+is left as it was (ADR 0284). What a caller can see: a file a filter manages (Git
+LFS, for one) is compared as it lies in the working tree, so once its stat is
+stale it reads as changed, in `Resolve`'s set and in `Head`'s `Modified`.
+
 ## `Head` is the engine's value, not the port's
 
 `HeadState` aliases the SERVICE (ADR 0074, ADR 0100): the vcs port answers what
