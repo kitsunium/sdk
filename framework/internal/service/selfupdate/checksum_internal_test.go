@@ -177,7 +177,7 @@ func TestService_downloadAndReplace_checksumGate(t *testing.T) {
 			svc := NewUpdaterWithDeps("v1.0.0", testSource, client, newRealBackedFS(execPath), &stdIOCopier{}).
 				WithVendorKey(vendorPub)
 
-			err := svc.downloadAndReplace("v2.0.0")
+			err := svc.downloadAndReplace("v2.0.0", nil)
 
 			//: Refusal scenarios: classify the sentinel and prove no replacement.
 			if tc.wantErrIs != nil {

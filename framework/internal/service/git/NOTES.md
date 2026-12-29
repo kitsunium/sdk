@@ -44,11 +44,75 @@ because it OVERRIDES the two explicit prefixes: neutralising them without it
 changes nothing. All four are set to git's documented defaults rather than
 disabled, since `a/` and `b/` are what the parser is written against.
 
-Deliberately NOT hardened, to avoid hardening against nothing: `core.pager`
-(tested — git detects the non-TTY and skips paging), `diff.<driver>.textconv`
-(did not fire on any invocation this package makes), and the network-only keys
-(`credential.helper`, `core.sshCommand`, `protocol.*`), since nothing here talks
-to a remote.
+Two more run a program (ADR 0284). `diff.<driver>.textconv` fires on the patch
+pass, `git diff -U0` (not on `--name-status`): `--no-textconv` is injected beside
+`--no-ext-diff`. `filter.<driver>.clean` and `.process` run when git reads a
+working-tree file, in the repository and in a submodule with its own
+configuration: `filterGuard` empties each by name, with `required=false`, or git
+fails a required filter it cannot run. The name may be empty, `filter..clean`,
+for an attribute written `filter=`. A name holding `=`, or one that is no UTF-8,
+refuses the command on every system: neither is sure to reach git unchanged.
+
+git is run where the caller is, and index paths are from the top of the tree it
+finds there, which is elsewhere when the caller is below it, comes through a
+link, or `core.worktree` moves it, in a submodule too. The walk therefore joins
+them to `rev-parse --show-toplevel`, and reads each real directory once.
+
+`GIT_CONFIG` is taken out: `git config`, which lists the filters, would read the
+file it names and no other. Two inherited variables are overridden on every
+command, each measured to change
+the answer: `GIT_LITERAL_PATHSPECS`, which empties the listing, and
+`GIT_DIFF_OPTS`, which adds context to `-U0`. `GIT_GLOB_PATHSPECS`,
+`GIT_NOGLOB_PATHSPECS` and `GIT_ICASE_PATHSPECS` changed nothing.
+
+Four more change what the parser reads, each measured before it was pinned:
+`color.ui=always` colours the headers and loses every line range;
+`diff.submodule=diff` diffs a submodule inline, with its drivers and without
+the two flags; `diff.interHunkContext` marks unchanged lines as changed;
+`diff.ignoreSubmodules=all` and `submodule.<name>.ignore=all` drop a changed
+submodule, which `--ignore-submodules=untracked` on `diff` and `status`
+prevents (`none` would make a file nobody added in a submodule a modification).
+An attribute `-diff` or `binary` gives a file no hunk and loses its lines: a
+patch with a `Binary files` line has the same comparison asked again with
+`--numstat -z`, and those files are in the set whole, but for the deleted ones
+and those renamed or copied with their content. git scores the same lines in
+another order as 100% similar, so the score is not what tells: the patch of a
+file whose content differs goes on after `rename to`. `diff.context`,
+`diff.wordRegex`, `diff.colorMoved`, `diff.relative`, `core.pager` and
+`diff.renames` changed nothing here, and a missing `diff.orderFile` fails the
+diff, which degrades.
+
+Deliberately NOT hardened: `core.pager` (tested — git detects the non-TTY and
+skips paging).
+
+### The index is read through a copy
+
+A name git prints is read whole: the runner removes the newline git ends its
+output with and nothing else, since a tree, a git directory or an index may be
+named with a space, a tab or a newline at either end.
+
+`git diff` against the working tree refreshes stale stat data and writes the
+index back. Measured on git 2.47: the index is rewritten with and without
+`--no-optional-locks`; `diff.autoRefreshIndex=false` leaves it alone and reports
+each stale, unchanged file as modified. `privateIndex` therefore hands git a
+copy, outside the repository unless `TMPDIR` is inside it, removed when the
+reading ends, and named by an absolute path whatever `TMPDIR` is. It is made
+first: the filters to empty, the untracked files and the three comparisons are
+read from it, so that a change of the index meanwhile cannot take a file out of
+all of them, or bring in a submodule whose filters were not read. Where the copy
+lies in the tree, its own files are left out of the untracked ones. An empty `<copy>.lock` beside it makes git
+give up writing it, so that no write of an index, and no hook a write runs,
+happens. The copy keeps the original's modification time:
+git reads a file's content when its entry is as recent as the index, and a copy
+stamped now reports such a change as clean. Only a regular file is copied, a
+pipe or a device having no end to read to, and the copy stops with the context.
+`core.splitIndex=false` keeps a
+shared index out of the repository; git still
+touches the modification time of a shared index it reads, which this package
+does not prevent. `diff --cached` reads the same copy, so that a file staged between the two
+comparisons is in one of them. It and the branch's diff name the commit `HEAD`
+was at, so that a commit made meanwhile loses nothing. `diff <base> HEAD`, `ls-files` and
+`status --no-optional-locks` leave the index as it is.
 
 ### Two spellings of one root, and only two
 
@@ -62,8 +126,8 @@ package exists to refuse, arriving through the one path a caller does not
 choose.
 
 `spelledTopLevel` derives the caller's own spelling of the top level once, with
-the only `EvalSymlinks` calls this package performs (one on the hint, one on the
-canonical root), and only when the hint is not already inside the canonical
+one `EvalSymlinks` on the hint and one on the
+canonical root, and only when the hint is not already inside the canonical
 root — so the ordinary case pays nothing. Every
 entry is then recorded under BOTH spellings while the set is being built, by
 `ChangedSetValue.spelledAs`.

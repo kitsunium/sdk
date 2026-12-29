@@ -70,7 +70,7 @@ sequences:
           when: "!release.Prerelease"
       - set: err
         to: u.downloadAndReplace
-        value: u.downloadAndReplace(tag)
+        value: u.downloadAndReplace(tag, nil)
       - opt:
           do:
             - return: "UpdateValue{CurrentVersion: u.version}, err"
@@ -135,6 +135,17 @@ sequences:
         kind: actor
       - id: (*Service).getReleaseByTag
         kind: self
+      - id: u.fetchReleaseByTag
+        kind: internal
+    steps:
+      - return: u.fetchReleaseByTag(u.src.candidateRepo(), tag, coreupd.CandidateNotFound)
+        to: u.fetchReleaseByTag
+  - of: (*Service).fetchReleaseByTag
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).fetchReleaseByTag
+        kind: self
       - id: fmt
         kind: stdlib
       - id: u.client.Get
@@ -143,7 +154,7 @@ sequences:
         kind: internal
     steps:
       - bind: url
-        eval: fmt.Sprintf(releaseByTagURL, u.src.Owner, u.src.candidateRepo(), tag)
+        eval: fmt.Sprintf(releaseByTagURL, u.src.Owner, repo, tag)
         to: fmt
       - bind: resp, err
         eval: u.client.Get(url)
@@ -164,7 +175,7 @@ sequences:
           	}()
       - opt:
           do:
-            - return: releaseInfo{}, refuse(coreupd.CandidateNotFound, errs.String("tag", tag))
+            - return: releaseInfo{}, refuse(absent, errs.String("tag", tag))
           when: resp.StatusCode == http.StatusNotFound
       - opt:
           do:
@@ -467,6 +478,8 @@ sequences:
         kind: self
       - id: u.stageSet
         kind: internal
+      - id: runReady
+        kind: internal
       - id: u.keepSet
         kind: internal
       - id: u.renameSet
@@ -488,8 +501,14 @@ sequences:
             - return: err
           when: err != nil
       - set: err
-        to: u.keepSet
-        value: u.keepSet(set)
+        to: runReady
+        value: runReady(ready)
+      - opt:
+          do:
+            - set: err
+              to: u.keepSet
+              value: u.keepSet(set)
+          when: err == nil
       - opt:
           do:
             - set: err
@@ -2038,7 +2057,7 @@ sequences:
           when: "!info.Available"
       - set: err
         to: u.downloadAndReplace
-        value: u.downloadAndReplace(info.LatestVersion)
+        value: u.downloadAndReplace(info.LatestVersion, nil)
       - opt:
           do:
             - return: info, err
@@ -2227,7 +2246,7 @@ sequences:
           when: err != nil
       - opt:
           do:
-            - return: u.replaceSet(archive, execPath, installed)
+            - return: u.replaceSet(archive, execPath, installed, ready)
               to: u.replaceSet
           when: len(installed) > 0
       - bind: binReader, cleanup, err
@@ -2239,7 +2258,7 @@ sequences:
               to: classify
           when: err != nil
       - defer: cleanup()
-      - return: u.writeAndReplaceBinary(binReader, execPath)
+      - return: u.writeAndReplaceBinary(binReader, execPath, ready)
         to: u.writeAndReplaceBinary
   - of: (*Service).openInnerBinary
     participants:
@@ -2574,7 +2593,7 @@ sequences:
             eval: tmpFile.Close()
             to: tmpFile.Close
           when: closeErr != nil
-      - return: u.finalizeReplacement(tmpPath, execPath)
+      - return: u.finalizeReplacement(tmpPath, execPath, ready)
         to: u.finalizeReplacement
   - of: (*Service).writeTempFileContent
     participants:
@@ -2608,6 +2627,8 @@ sequences:
         kind: value
       - id: classify
         kind: internal
+      - id: runReady
+        kind: internal
       - id: u.keepPrevious
         kind: internal
       - id: u.fs.Rename
@@ -2624,6 +2645,16 @@ sequences:
               to: u.fs.Remove
             - return: classify(StagingFailed, err, errs.String("step", "chmod_temp"))
               to: classify
+          when: err != nil
+      - opt:
+          do:
+            - eval: u.fs.Remove(tmpPath)
+              to: u.fs.Remove
+            - return: err
+          init:
+            bind: err
+            eval: runReady(ready)
+            to: runReady
           when: err != nil
       - bind: kept
         eval: u.keepPrevious(execPath)
@@ -2686,6 +2717,115 @@ sequences:
             - return: u.src.Product + ".exe"
           when: u.goos == "windows"
       - return: u.src.Product
+  - of: (*Service).UpgradeTo
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).UpgradeTo
+        kind: self
+      - id: checkStableTag
+        kind: internal
+      - id: u.checkStableRelease
+        kind: internal
+      - id: u.downloadAndReplace
+        kind: internal
+    steps:
+      - set: info
+        value: "UpdateValue{CurrentVersion: u.version}"
+      - opt:
+          do:
+            - return: info, err
+          init:
+            bind: err
+            eval: checkStableTag(tag)
+            to: checkStableTag
+          when: err != nil
+      - opt:
+          do:
+            - set: info.LatestVersion
+              value: tag
+            - return: info, nil
+          when: normalizeVersion(u.version) == tag
+      - opt:
+          do:
+            - return: info, err
+          init:
+            bind: err
+            eval: u.checkStableRelease(tag)
+            to: u.checkStableRelease
+          when: err != nil
+      - opt:
+          do:
+            - return: info, err
+          init:
+            bind: err
+            eval: u.downloadAndReplace(tag, ready)
+            to: u.downloadAndReplace
+          when: err != nil
+      - set: info.Available, info.LatestVersion
+        value: true, tag
+      - return: info, nil
+  - of: runReady
+    steps:
+      - opt:
+          do:
+            - return: nil
+          when: ready == nil
+      - return: ready()
+  - of: checkStableTag
+    participants:
+      - id: caller
+        kind: actor
+      - id: checkStableTag
+        kind: self
+      - id: refuse
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: refuse(ReleaseTagRequired)
+              to: refuse
+          when: tag == ""
+      - opt:
+          do:
+            - return: refuse(coreupd.InvalidTag, errs.String("tag", tag))
+              to: refuse
+          when: "!tagPattern.MatchString(tag) || !semver.IsValid(tag)"
+      - opt:
+          do:
+            - return: refuse(coreupd.NotStable, errs.String("tag", tag))
+              to: refuse
+          when: semver.Prerelease(tag) != ""
+      - return: nil
+  - of: (*Service).checkStableRelease
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).checkStableRelease
+        kind: self
+      - id: u.fetchReleaseByTag
+        kind: internal
+      - id: refuse
+        kind: internal
+    steps:
+      - bind: release, err
+        eval: u.fetchReleaseByTag(u.src.StableRepo, tag, coreupd.ReleaseNotFound)
+        to: u.fetchReleaseByTag
+      - opt:
+          do:
+            - return: err
+          when: err != nil
+      - opt:
+          do:
+            - return: refuse(coreupd.DraftRelease, errs.String("tag", tag))
+              to: refuse
+          when: release.Draft
+      - opt:
+          do:
+            - return: refuse(coreupd.NotStable, errs.String("tag", tag))
+              to: refuse
+          when: release.Prerelease
+      - return: nil
   - of: refuse
     participants:
       - id: caller

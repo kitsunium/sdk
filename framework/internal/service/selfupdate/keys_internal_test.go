@@ -206,7 +206,7 @@ func TestAFailedProbePutsThePreviousBinaryBack(t *testing.T) {
 			}
 			return errs.NewRuntime(0x00_03_42_FF, "PROBE_TEST", "the new binary crashed", "test")
 		}
-		err := u.finalizeReplacement(tmp, exe)
+		err := u.finalizeReplacement(tmp, exe, nil)
 		got, readErr := os.ReadFile(exe)
 		if readErr != nil {
 			t.Fatal(readErr)

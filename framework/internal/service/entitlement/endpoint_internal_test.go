@@ -116,6 +116,21 @@ func (a *accessPoint) fetch(method, url string, body []byte) (*http.Response, er
 // sealAnswer signs an answer as an access point does.
 func sealAnswer(key ed25519.PrivateKey, answer endpointAnswer) []byte {
 	document, _ := json.Marshal(answer)
+	return sealBytes(key, document)
+}
+
+// sealDocument signs a document spelled member by member.
+func sealDocument(t *testing.T, key ed25519.PrivateKey, members map[string]json.RawMessage) []byte {
+	t.Helper()
+	document, err := json.Marshal(members)
+	if err != nil {
+		t.Fatalf("the document: %v", err)
+	}
+	return sealBytes(key, document)
+}
+
+// sealBytes signs the bytes of a document.
+func sealBytes(key ed25519.PrivateKey, document []byte) []byte {
 	message := append([]byte("widget licence v1 grant\n"), document...)
 	sealed, _ := json.Marshal(map[string]any{"keyId": "k1", "grant": document, "signature": ed25519.Sign(key, message)})
 	return sealed
@@ -772,6 +787,123 @@ func TestService_GrantEndpointFloor(t *testing.T) {
 	if !errors.Is(err, coreent.ErrUpdateRequired) {
 		t.Errorf("Verify() error = %v, want %v", err, coreent.ErrUpdateRequired)
 	}
+}
+
+// TestService_GrantEndpointReportID: the identifier an access point gives a license comes
+// with every grant that rests on its answer, given now or kept, and with nothing else.
+// One that cannot be read counts as none, and the answer still decides.
+func TestService_GrantEndpointReportID(t *testing.T) {
+	outsideCI(t)
+	const given = `"R3PORT"`
+	longest := strings.Repeat("r", 128)
+	now := time.Now().Truncate(time.Second)
+	tests := []struct {
+		name string
+		// member is the JSON value of reportId, or empty for an answer without it.
+		member string
+		status string
+		// silent has the access point answer nothing from the start.
+		silent bool
+		// unset leaves the verifier without an access point.
+		unset bool
+		// graced has the term over, and served through the grace signed with it.
+		graced bool
+		// floor is the version the roster asks for.
+		floor string
+		want  string
+		err   error
+	}{
+		{name: "a text", member: given, want: "R3PORT"},
+		{name: "every character it may hold", member: `"aZ09._-"`, want: "aZ09._-"},
+		{name: "a digit first", member: `"3R"`, want: "3R"},
+		{name: "a hyphen first", member: `"-R3"`},
+		{name: "a dot first", member: `".R3"`},
+		{name: "an underscore first", member: `"_R3"`},
+		{name: "with a slash", member: `"R3/PORT"`},
+		{name: "with a quote", member: `"R3\"PORT"`},
+		{name: "the longest one", member: `"` + longest + `"`, want: longest},
+		{name: "beside the version floor", member: given, floor: "2.0.0", want: "R3PORT", err: coreent.ErrUpdateRequired},
+		{name: "a term in its grace", member: given, graced: true, want: "R3PORT"},
+		{name: "an access point that gives none"},
+		{name: "a number", member: `42`},
+		{name: "an object", member: `{"id":"R3PORT"}`},
+		{name: "a list", member: `["R3PORT"]`},
+		{name: "a boolean", member: `true`},
+		{name: "null", member: `null`},
+		{name: "an empty text", member: `""`},
+		{name: "over the bound", member: `"` + longest + `r"`},
+		{name: "with a space", member: `"R3 PORT"`},
+		{name: "with a line feed", member: `"R3\nPORT"`},
+		{name: "with a delete character", member: "\"R3\x7fPORT\""},
+		{name: "outside ASCII", member: `"R3PORTé"`},
+		{name: "the roster decides", member: given, silent: true},
+		{name: "no access point", member: given, unset: true},
+		{name: "a refusal", member: given, status: answerRevoked, err: coreent.ErrRevoked},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b := newBench(t, now)
+			status := tt.status
+			if status == "" {
+				status = answerActive
+			}
+			answer := pointAnswer(status, now)
+			state := coreent.TermActive
+			if tt.graced {
+				graceEnds, err := json.Marshal(now.Add(48 * time.Hour))
+				if err != nil {
+					t.Fatalf("the end of the grace: %v", err)
+				}
+				answer.ExpiresAt, answer.GraceEndsAt, state = now.Add(-time.Hour), graceEnds, coreent.TermInGrace
+			}
+			b.point.body = sealWithReportID(t, b.point.key, answer, tt.member)
+			b.point.down = tt.silent
+			roster := replaySeatedRoster(now.Add(-time.Minute), nil, false)
+			roster.RequiredVersion = tt.floor
+			b.origin.bundle = signedBundle(t, b.vendor, roster)
+			v := b.verifier().WithVersion("1.0.0")
+			if tt.unset {
+				v.WithEndpoint(EndpointValue{})
+			}
+			//: Given now, then by the answer that was kept.
+			for _, when := range []string{"now", "kept"} {
+				grant, err := v.Verify(now)
+				if !errors.Is(err, tt.err) {
+					t.Fatalf("%s: Verify() = %v, want %v", when, err, tt.err)
+				}
+				if refusal, ok := errors.AsType[*UpdateRequiredError](err); ok && refusal.Grant != nil {
+					grant = *refusal.Grant
+				}
+				decided := !tt.silent && !tt.unset
+				if tt.err == nil && grant.Endpoint != decided {
+					t.Errorf("%s: Verify() Endpoint = %v, want %v", when, grant.Endpoint, decided)
+				}
+				if tt.graced && grant.State != state {
+					t.Errorf("%s: Verify() State = %v, want %v", when, grant.State, state)
+				}
+				if grant.ReportID != tt.want {
+					t.Errorf("%s: Verify() ReportID = %q, want %q", when, grant.ReportID, tt.want)
+				}
+				b.point.down = true
+			}
+		})
+	}
+}
+
+// sealWithReportID signs answer with member as the JSON value of its reportId, which
+// the typed answer cannot spell, or without one for an empty member.
+func sealWithReportID(t *testing.T, key ed25519.PrivateKey, answer endpointAnswer, member string) []byte {
+	t.Helper()
+	plain, plainErr := json.Marshal(answer)
+	document := map[string]json.RawMessage{}
+	if err := errors.Join(plainErr, json.Unmarshal(plain, &document)); err != nil {
+		t.Fatalf("the answer: %v", err)
+	}
+	delete(document, "reportId")
+	if member != "" {
+		document["reportId"] = json.RawMessage(member)
+	}
+	return sealDocument(t, key, document)
 }
 
 // Test_endpoint_vectors pins the bytes both sides sign. An access point written

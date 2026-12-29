@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -53,7 +54,8 @@ type HeadValue struct {
 // Head reports what the working tree containing dir is at: the commit HEAD
 // names, its time, and whether tracked files differ from it.
 //
-// It runs three read-only git commands, all through the hardened runner, so a
+// It runs three read-only git commands, and before the last the ones that name
+// the filters to empty, all through the hardened runner, so a
 // hostile .git/config cannot turn the query into command execution the way it
 // can a bare `git status` (see hardenedGitConfig). The commit time is read
 // from the raw commit object rather than through `git log`, because log
@@ -69,7 +71,9 @@ type HeadValue struct {
 // commit yet (an unborn branch), a bare repository, and a failed read are
 // CommandFailed, with the subcommand and git's stderr in Private.
 func Head(ctx context.Context, dir string) (head HeadValue, err error) {
-	revision, revErr := runGitOutput(ctx, dir, "rev-parse", "--verify", "HEAD^{commit}")
+	//: one process answers both: the top of the tree, which the walk for
+	//: filters needs, then the commit.
+	answer, revErr := runGitOutput(ctx, dir, "rev-parse", "--show-toplevel", "--verify", "HEAD^{commit}")
 	//: a cancelled or expired context failed the command: a probe on the same
 	//: context would fail too, and call a stopped question "no repository".
 	if revErr != nil && ctx.Err() != nil {
@@ -81,6 +85,7 @@ func Head(ctx context.Context, dir string) (head HeadValue, err error) {
 		//: RepositoryUnresolved or CommandFailed, decided by a probe.
 		return HeadValue{}, headFailure(ctx, dir, revErr)
 	}
+	top, revision, _ := strings.CutLast(answer, "\n")
 	commit, catErr := runGitOutput(ctx, dir, "cat-file", "commit", revision)
 	//: the object HEAD names could not be read.
 	if catErr != nil {
@@ -94,15 +99,10 @@ func Head(ctx context.Context, dir string) (head HeadValue, err error) {
 		return HeadValue{}, errs.Wrap(coregit.CommandFailed, errs.WrapParams{},
 			errs.String("revision", revision), errs.String("problem", "no readable committer line"))
 	}
-	guard, guardErr := filterGuard(ctx, dir)
-	//: a configuration that names a filter this runner cannot neutralise is
-	//: not read around: the status is not asked for.
-	if guardErr != nil {
-		//: CommandFailed.
-		return HeadValue{}, guardErr
-	}
-	status, statusErr := runGitOutput(ctx, dir, append(guard,
-		"--no-optional-locks", "status", "--porcelain", "--untracked-files=no")...)
+	//: the runner empties the configured filters before a status, and refuses
+	//: to run it when it cannot.
+	status, statusErr := runGitWith(ctx, dir, runOptions{config: []string{"--no-optional-locks"}, top: filepath.Clean(top)},
+		"status", "--porcelain", "--untracked-files=no")
 	//: a tree whose status cannot be read is not reported clean — that would
 	//: be a claim git refused to make.
 	if statusErr != nil {
@@ -209,48 +209,4 @@ func parseOffset(zone string) (seconds int, ok bool) {
 	}
 	//: east of UTC.
 	return seconds, true
-}
-
-// filterGuard returns the -c overrides that make every filter driver the
-// repository's configuration defines no filter at all, for the one command
-// Head runs that reads worktree content.
-//
-// git status converts a tracked file whose stat changed through its clean
-// filter — or its long-running process filter — to compare it with the index,
-// and a filter is a command a .git/config names. The hardened runner already
-// empties core.fsmonitor for the same reason; a filter cannot be emptied the
-// same way without its name, so the names are read first (reading the
-// configuration runs nothing) and each driver's clean and process commands
-// are set to "", which git treats as no filter. -c beats every config file.
-//
-// A driver whose name holds '=' cannot be written as a -c key: that
-// configuration is refused with CommandFailed rather than read around.
-func filterGuard(ctx context.Context, dir string) (guard []string, err error) {
-	keys, listErr := runGitOutput(ctx, dir, "config", "--list", "--name-only")
-	//: a configuration git cannot list is not one to run status under.
-	if listErr != nil {
-		//: CommandFailed, as the runner typed it.
-		return nil, listErr
-	}
-	seen := map[string]bool{}
-	//: one key per line: section.subsection.variable, the variable last.
-	for key := range strings.SplitSeq(keys, "\n") {
-		rest, isFilter := strings.CutPrefix(key, "filter.")
-		cut := strings.LastIndexByte(rest, '.')
-		//: a filter driver's command keys only.
-		if !isFilter || cut <= 0 || seen[rest[:cut]] {
-			continue
-		}
-		name := rest[:cut]
-		//: git -c splits at the first '=': such a name cannot be addressed.
-		if strings.Contains(name, "=") {
-			//: CommandFailed, naming the problem and not the name.
-			return nil, errs.Wrap(coregit.CommandFailed, errs.WrapParams{},
-				errs.String("problem", "a filter driver name holds '=', which git -c cannot address"))
-		}
-		seen[name] = true
-		guard = append(guard, "-c", "filter."+name+".clean=", "-c", "filter."+name+".process=")
-	}
-	//: the overrides, or none.
-	return guard, nil
 }

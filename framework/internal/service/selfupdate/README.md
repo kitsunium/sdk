@@ -119,6 +119,7 @@ The split between them is whether this package DECIDED the failure or was TOLD a
   - [func \(\*Service\) DownloadCandidate\(tag string\) \(info UpdateValue, downloadErr error\)](<#Service.DownloadCandidate>)
   - [func \(\*Service\) ListCandidates\(\) \(candidates \[\]CandidateValue, listErr error\)](<#Service.ListCandidates>)
   - [func \(\*Service\) Upgrade\(\) \(info UpdateValue, upgradeErr error\)](<#Service.Upgrade>)
+  - [func \(\*Service\) UpgradeTo\(tag string, ready func\(\) error\) \(info UpdateValue, installErr error\)](<#Service.UpgradeTo>)
   - [func \(\*Service\) WithAutomaticConsent\(\) \*Service](<#Service.WithAutomaticConsent>)
   - [func \(\*Service\) WithCompanions\(names ...string\) \*Service](<#Service.WithCompanions>)
   - [func \(\*Service\) WithProbe\(args \[\]string, timeout time.Duration\) \*Service](<#Service.WithProbe>)
@@ -200,6 +201,15 @@ const CodeReleaseMetadataUnreadable errs.Code = 213506
 CodeReleaseMetadataUnreadable identifies a release-API answer that arrived whole and did not decode as release metadata.
 
 Code `0.3.66.2`
+
+<a name="CodeReleaseTagRequired"></a>
+```go
+const CodeReleaseTagRequired errs.Code = 213513
+```
+
+CodeReleaseTagRequired identifies the installation of a named version asked for without naming it.
+
+Code `0.3.66.9`
 
 <a name="CodeReplacementFailed"></a>
 ```go
@@ -286,6 +296,17 @@ ReleaseMetadataUnreadable is returned when the release API answers within its si
 It is separate from the download sentinels on purpose: the bytes arrived, so no retry policy keyed on a transport failure applies, and the thing to look at is what the host actually sent.
 
 Code `0.3.66.2` · reason `RELEASE_METADATA_UNREADABLE` · public "the release host's answer could not be read as release metadata"
+
+<a name="ReleaseTagRequired"></a>
+```go
+var ReleaseTagRequired *errs.Error
+```
+
+ReleaseTagRequired is returned by UpgradeTo for an empty tag.
+
+The empty tag is not read as "the latest": Upgrade installs the latest release, and only when it is newer. A caller that lost the version it meant to name must hear about it, not get another one.
+
+Code `0.3.66.9` · reason `RELEASE_TAG_REQUIRED` · public "a named version is installed by naming its tag, and no tag was named"
 
 <a name="ReplacementFailed"></a>
 ```go
@@ -562,6 +583,21 @@ func (*Service) Upgrade() (info UpdateValue, upgradeErr error)
 ```
 
 Upgrade downloads and applies the latest version.
+
+<a name="Service.UpgradeTo"></a>
+### func \(Service\) [UpgradeTo](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/selfupdate/upgrade_to.go>)
+
+```go
+func (*Service) UpgradeTo(tag string, ready func() error) (info UpdateValue, installErr error)
+```
+
+UpgradeTo installs the stable release tag names, even when it is older than the running version.
+
+It is the one way to an older release, and it is never taken by default: the caller names the version, and Upgrade still installs nothing that is not newer. Naming a version relaxes no check. The vendor key, the signature over the manifest, the archive's SHA-256, the companions and the probe are those of Upgrade, and a manifest that expired under WithSignatureDomain is refused here too.
+
+ready, when not nil, is what the caller has to do before its files change: it is called once, after the archive was authenticated and every new file staged, and before the first rename, \<binary>.prev included. Its error stops the replacement, removes the staged files and is returned as it is. It is not called when there is nothing to install, nor when a check refuses the release. The SDK does not undo what ready did: when the replacement fails afterwards (a refused rename, a failed probe), the caller learns it from the error and puts its own files back.
+
+The version already running is a success with Available false, and nothing is fetched. Otherwise the release is read from Source.StableRepo. An empty tag is ReleaseTagRequired, a malformed one InvalidTag, a prerelease NotStable, an absent release ReleaseNotFound and a draft DraftRelease; each is refused before anything is downloaded.
 
 <a name="Service.WithAutomaticConsent"></a>
 ### func \(Service\) [WithAutomaticConsent](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/selfupdate/consent_product.go>)

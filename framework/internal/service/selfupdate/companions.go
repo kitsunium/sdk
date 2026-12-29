@@ -109,10 +109,10 @@ func (u *Service) memberName(name string) string {
 }
 
 // replaceSet replaces the binary at execPath and every installed companion
-// from the verified archive, as one set: all staged, all kept, then renamed
-// in order, and every renamed file put back when a later one, or the probe,
-// fails.
-func (u *Service) replaceSet(archive []byte, execPath string, companions []companionTarget) error {
+// from the verified archive, as one set: all staged, the caller's ready step
+// run, all kept, then renamed in order, and every renamed file put back when a
+// later one, or the probe, fails.
+func (u *Service) replaceSet(archive []byte, execPath string, companions []companionTarget, ready func() error) error {
 	targets := append([]companionTarget{{member: u.innerBinaryName(), path: execPath}}, companions...)
 	set, err := u.stageSet(archive, targets)
 	//: A member missing from the archive, or a directory that cannot be
@@ -121,8 +121,13 @@ func (u *Service) replaceSet(archive []byte, execPath string, companions []compa
 		//: Bare bubble — stageSet removed what it had staged.
 		return err
 	}
-	err = u.keepSet(set)
+	//: The caller's last step, before keepSet touches any <file>.prev. Its
+	//: error leaves this function as it is.
+	err = runReady(ready)
 	//: Each step runs only once the previous one held.
+	if err == nil {
+		err = u.keepSet(set)
+	}
 	if err == nil {
 		err = u.renameSet(set)
 	}

@@ -85,6 +85,15 @@
 // rename or a probe that fails puts back the files already replaced. One that
 // is not installed is not created.
 //
+// # A named version, older ones included
+//
+// Service.Upgrade installs the latest release, and only when it is newer.
+// Service.UpgradeTo installs the stable release the caller names, older or
+// not, through the same key, signature and SHA-256 checks: going back is a
+// decision, so nothing takes it by default. The function it takes runs once, after
+// those checks and before the first rename, and its error stops the replacement
+// and comes back as it is (ADR 0286).
+//
 // # Two limits a caller must know before relying on this
 //
 // **Without a signature domain, a compromised release host can serve an OLDER

@@ -28,6 +28,7 @@ go_library(
         "transport.go",
         "update_info.go",
         "updater.go",
+        "upgrade_to.go",
         "wrap.go",
     ],
     importpath = "github.com/kitsunium/sdk/framework/internal/service/selfupdate",
@@ -84,6 +85,7 @@ go_test(
         "transport_internal_test.go",
         "updater_external_test.go",
         "updater_internal_test.go",
+        "upgrade_to_internal_test.go",
     ],
     embed = [":selfupdate"],
     deps = [

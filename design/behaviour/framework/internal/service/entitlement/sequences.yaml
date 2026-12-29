@@ -1587,6 +1587,7 @@ sequences:
                     			Subject: subject, VerifiedAt: now, NotAfter: deadline, Endpoint: true,
                     			State: term.State(now, s.expiryNotice), ExpiresAt: term.ExpiresAt, GraceEndsAt: term.GraceEndsAt,
                     			Rights: readRights(answer.Rights), Seats: readSeats(answer.Seats),
+                    			ReportID: string(answer.ReportID),
                     		}}, nil
           "on": answer.Status
       - return: nil, undecided("a status this build does not know")
@@ -1664,6 +1665,36 @@ sequences:
             - return: coreent.GrantValue{}, rosterErr
           when: v == nil
       - return: coreent.GrantValue{}, annotate(rosterErr, errs.String("endpoint", particulars(v.cause)))
+  - of: (*reportID).UnmarshalJSON
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*reportID).UnmarshalJSON
+        kind: self
+      - id: json
+        kind: stdlib
+    steps:
+      - var:
+          name: text
+          type: string
+      - opt:
+          do:
+            - set: text
+              value: "\"\""
+          init:
+            bind: decodeErr
+            eval: json.Unmarshal(data, &text)
+            to: json
+          when: decodeErr != nil || !isReportID(text)
+      - set: "*r"
+        value: reportID(text)
+      - return: nil
+  - of: isReportID
+    steps:
+      - return: text != "" && len(text) <= maxReportIDBytes && isInert(text)
+  - of: isInert
+    steps:
+      - return: strings.IndexByte(reportIDSeparators, text[0]) < 0 && strings.Trim(text, reportIDAlphabet) == ""
   - of: (*Service).openAnswer
     participants:
       - id: caller

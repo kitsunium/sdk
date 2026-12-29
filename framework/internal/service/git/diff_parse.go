@@ -24,6 +24,27 @@ const nameStatusRenameWidth int = 3
 // record (after the status and the old path).
 const nameStatusNewPathOffset int = 2
 
+// binaryLine opens, after a newline, the line a patch gives a file instead of
+// hunks when git calls it binary. A line of content begins with "+" or "-".
+const binaryLine string = "\nBinary files "
+
+// escapedBytes are the bytes git writes as a backslash and one character, and
+// escapeLetters are those characters, in the same order.
+const (
+	escapedBytes  string = "\a\b\t\n\v\f\r\"\\"
+	escapeLetters string = "abtnvfr\"\\"
+)
+
+// binaryOpens and binaryGone enclose the old name in the line a patch gives a
+// binary file that was deleted.
+const (
+	binaryOpens string = "Binary files "
+	binaryGone  string = " and /dev/null differ"
+)
+
+// binaryCount is what --numstat writes for both counts of a binary file.
+const binaryCount string = "-"
+
 // fileBlock is the per-file parser state accumulated while scanning one
 // "diff --git" block: the post-edit path, the pre-edit path, and whether any
 // +side hunk was seen.
@@ -336,4 +357,131 @@ func parseStartCount(token string) (start, count int, ok bool) {
 	}
 	//: Return the explicit start and count.
 	return start, count, true
+}
+
+// hasBinaryPatch reports whether a unified diff holds a file without hunks
+// because git calls it binary.
+func hasBinaryPatch(patch string) bool {
+	//: a patch opens with "diff --git", so the line never comes first.
+	return strings.Contains(patch, binaryLine)
+}
+
+// deletionLine is the line a patch gives the binary file at path when it
+// deletes it, the name written whole, as git writes it behind its "a/".
+func deletionLine(path string) string {
+	//: compared whole: a name may itself hold " and ".
+	return binaryOpens + quotedName("a/"+path) + binaryGone
+}
+
+// deletedBinaries returns the lines of a unified diff that delete a binary
+// file.
+func deletedBinaries(patch string) map[string]bool {
+	gone := map[string]bool{}
+	//: one line at a time.
+	for line := range strings.SplitSeq(patch, "\n") {
+		//: a line of content opens with "+" or "-", so this one is git's.
+		if strings.HasPrefix(line, binaryOpens) && strings.HasSuffix(line, binaryGone) {
+			gone[line] = true
+		}
+	}
+	//: by the whole line.
+	return gone
+}
+
+// movedUnchanged returns the files a unified diff gives as a rename or a copy
+// of a file whose content they keep, named as the diff writes them: such a
+// block ends at the name, where one whose content differs goes on. The
+// similarity git prints does not tell, since the same lines in another order
+// score 100%.
+func movedUnchanged(patch string) map[string]bool {
+	moved := map[string]bool{}
+	last := ""
+	//: the line before the next block, or before the end.
+	end := func() {
+		//: a line of content opens with "+" or "-", so this one is git's.
+		if name, found := cutAnyPrefix(last, "rename to ", "copy to "); found {
+			moved[name] = true
+		}
+	}
+	//: one line at a time.
+	for line := range strings.SplitSeq(patch, "\n") {
+		//: the block above is over.
+		if strings.HasPrefix(line, "diff --git ") {
+			end()
+		}
+		last = line
+	}
+	end()
+	//: by the name after "rename to".
+	return moved
+}
+
+// quotedName is path as a patch writes it: as it is, or between quotes with C
+// escapes where it holds a quote, a backslash or a control byte. Other bytes
+// are verbatim, since core.quotepath is off.
+func quotedName(path string) string {
+	//: nothing to escape, the usual case.
+	if strings.IndexFunc(path, needsQuoting) < 0 {
+		//: as it is.
+		return path
+	}
+	quoted := []byte{'"'}
+	//: byte by byte, as git does.
+	for i := range len(path) {
+		quoted = appendQuoted(quoted, path[i])
+	}
+	//: closed.
+	return string(append(quoted, '"'))
+}
+
+// needsQuoting reports whether git quotes a name for holding r.
+func needsQuoting(r rune) bool {
+	//: a quote, a backslash, a control character.
+	return r == '"' || r == '\\' || r < ' ' || r == rune(asciiDEL)
+}
+
+// appendQuoted appends b to a quoted name, as git escapes it.
+func appendQuoted(quoted []byte, b byte) []byte {
+	//: the control bytes C names by a letter.
+	if at := strings.IndexByte(escapedBytes, b); at >= 0 {
+		//: backslash and letter.
+		return append(quoted, '\\', escapeLetters[at])
+	}
+	//: the other control bytes, in three octal digits.
+	if b < ' ' || b == asciiDEL {
+		//: backslash and digits.
+		return append(quoted, '\\', '0'+b>>6, '0'+(b>>3)&7, '0'+b&7)
+	}
+	//: any other byte, verbatim.
+	return append(quoted, b)
+}
+
+// binaryPaths returns the files a `--numstat -z` output marks as binary, by the
+// name they have now.
+//
+// A record is "added<TAB>deleted<TAB>path<NUL>", and for a rename or a copy
+// "added<TAB>deleted<TAB><NUL>old<NUL>new<NUL>".
+func binaryPaths(numstat string) []string {
+	var paths []string
+	fields := strings.Split(numstat, "\x00")
+	//: one record, of one field or three.
+	for i := 0; i < len(fields); i++ {
+		added, rest, _ := strings.Cut(fields[i], "\t")
+		deleted, path, counted := strings.Cut(rest, "\t")
+		//: the empty field after the last NUL.
+		if !counted {
+			continue
+		}
+		//: the two names follow.
+		if path == "" && i+2 < len(fields) {
+			path = fields[i+2]
+			i += 2
+		}
+		//: git counts no lines in a binary file.
+		if added == binaryCount && deleted == binaryCount {
+			paths = append(paths, path)
+		}
+	}
+	//: in git's order.
+	return paths
 }

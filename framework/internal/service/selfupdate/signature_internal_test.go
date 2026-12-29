@@ -418,7 +418,7 @@ func TestService_downloadAndReplace_authenticityGate(t *testing.T) {
 				}
 			})
 
-			err := svc.downloadAndReplace("v2.0.0")
+			err := svc.downloadAndReplace("v2.0.0", nil)
 
 			//: Refusal rows: nothing installed, nothing extracted, nothing
 			//: written anywhere near the executable.

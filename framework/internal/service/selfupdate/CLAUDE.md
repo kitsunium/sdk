@@ -32,7 +32,8 @@ semver that ADR 0158 §2 routes every version through.
 | `consent_product.go` | ADR 0150: `Service.WithAutomaticConsent` (the product's consent; an explicit `<PREFIX>_AUTO_UPGRADE=0` still refuses) `Service.WithoutElevation` (never escalate), and `Service.AuthoriseUnattendedUpgrade` (the environment's answer, then the product's, then the source's prompt) |
 | `elevation.go` | the second, separate opt-in for a non-writable install directory |
 | `replace_platform.go` | `canReplace` — the Windows refusal of the replacement step, before anything is downloaded |
-| `candidate.go` | the release-candidate channel |
+| `candidate.go` | the release-candidate channel, and `fetchReleaseByTag`, which `upgrade_to.go` shares |
+| `upgrade_to.go` | ADR 0286: `UpgradeTo` — the stable release the caller names, older or not: no `isNewer`, every other check `Upgrade`'s; its `ready` step runs from `finalizeReplacement` or `replaceSet`, every new file staged and nothing installed changed, `<binary>.prev` included, and its error leaves as it is (`runReady`) |
 | `gen_codes.go` | this package's own range `0.3.66.*` and its sentinels — written by kit gen from `design/framework/selfupdate.yaml` (ADR 0164) |
 | `wrap.go` | `refuse` and `classify` — the only two ways an error is built here |
 | `diagnose.go` | the half of an error `Error()` never renders, for the reader entitled to it |
@@ -60,11 +61,13 @@ written by `tools/genindex` from `docs/api`, as every framework package's is
    With `WithCompanions` and at least one companion installed beside the
    binary, step 6 replaces the SET instead (see "Companions" below).
 
-Step 4's order is load-bearing and the suite asserts it.
+Step 4's order is load-bearing and the suite asserts it. `UpgradeTo` replaces
+steps 1 and 2 with a lookup by tag in `StableRepo`, and keeps the rest; step 6 first
+calls the caller's `ready`, the one error here that is not built by `wrap.go`.
 
 ### Errors
 
-Eighteen typed sentinels in `core/selfupdate`, in three classes:
+Twenty typed sentinels in `core/selfupdate`, in three classes:
 
 | Class | Codes |
 |---|---|
@@ -72,7 +75,7 @@ Eighteen typed sentinels in `core/selfupdate`, in three classes:
 | recoverable by opt-in | `ElevationNotAuthorised` |
 | supply chain — do not retry, do not install by hand | `SignatureMissing`, `SignatureInvalid`, `ChecksumMismatch`, `ChecksumMissing`, `NoVendorKey` |
 
-Seven more are this package's own, range `0.3.66.*`, for the failures an
+Nine more are this package's own, range `0.3.66.*`, for the failures an
 implementation has and a contract does not:
 
 | Sentinel | Raised when |
@@ -84,6 +87,8 @@ implementation has and a contract does not:
 | `StagingFailed` | the replacement failed BEFORE the rename — installed binary untouched |
 | `ReplacementFailed` | the rename over the running executable did not land |
 | `ElevationFailed` | an authorised `sudo -n mv` was refused by the system |
+| `ProbeFailed` | the replaced binary did not answer its probe |
+| `ReleaseTagRequired` | `UpgradeTo` was given no tag |
 
 Every public sentence is wire-safe: none names a tag, an asset, a path, a URL,
 a status code or anything the host said. Those live in `Fields` and in the
@@ -147,6 +152,8 @@ temp file that cannot be created next to the running binary.
 
 ## Do NOT
 
+- Give an older version a way in that no caller named: no default, no empty tag
+  read as a version, no `isNewer` dropped from `Upgrade` (ADR 0286).
 - Swap `newReleaseHTTPClient` for `pkg/v1/net/client` while the guarded transport
   ignores the environment's proxy (see the section above).
 - Hand `newReleaseHTTPClient` a nil `Transport` or `http.DefaultTransport`

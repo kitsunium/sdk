@@ -1401,6 +1401,14 @@ codes:
     const: CodeElevationNotAuthorised
     hex: "0x00_02_22_12"
     package: framework/internal/core/selfupdate
+  - code: "0.2.34.19"
+    const: CodeReleaseNotFound
+    hex: "0x00_02_22_13"
+    package: framework/internal/core/selfupdate
+  - code: "0.2.34.20"
+    const: CodeNotStable
+    hex: "0x00_02_22_14"
+    package: framework/internal/core/selfupdate
   - code: "0.2.35.1"
     const: CodeNoLicence
     hex: "0x00_02_23_01"
@@ -2956,6 +2964,10 @@ codes:
   - code: "0.3.66.8"
     const: CodeProbeFailed
     hex: "0x00_03_42_08"
+    package: framework/internal/service/selfupdate
+  - code: "0.3.66.9"
+    const: CodeReleaseTagRequired
+    hex: "0x00_03_42_09"
     package: framework/internal/service/selfupdate
   - code: "0.3.67.1"
     const: CodeCacheUnwritable

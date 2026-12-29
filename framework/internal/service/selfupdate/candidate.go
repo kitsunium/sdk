@@ -89,7 +89,7 @@ func (u *Service) DownloadCandidate(tag string) (info UpdateValue, downloadErr e
 	}
 
 	// Download and replace binary with candidate version
-	err = u.downloadAndReplace(tag)
+	err = u.downloadAndReplace(tag, nil)
 	//: Propagate download errors to caller.
 	if err != nil {
 		//: Return error from download/replace operation.
@@ -143,10 +143,17 @@ func (u *Service) getReleases() (releases []releaseInfo, getErr error) {
 	return releases, nil
 }
 
-// getReleaseByTag fetches a specific release by its tag name.
+// getReleaseByTag fetches a specific release candidate by its tag name.
 func (u *Service) getReleaseByTag(tag string) (release releaseInfo, getErr error) {
+	//: Candidates live in their own repository, and an absent one says so.
+	return u.fetchReleaseByTag(u.src.candidateRepo(), tag, coreupd.CandidateNotFound)
+}
+
+// fetchReleaseByTag fetches the release tag names in repo; absent is the
+// refusal for a release the host does not hold.
+func (u *Service) fetchReleaseByTag(repo, tag string, absent *errs.Error) (release releaseInfo, getErr error) {
 	// Build API URL for specific tag
-	url := fmt.Sprintf(releaseByTagURL, u.src.Owner, u.src.candidateRepo(), tag)
+	url := fmt.Sprintf(releaseByTagURL, u.src.Owner, repo, tag)
 	// Make HTTP request
 	resp, err := u.client.Get(url)
 	//: Propagate network errors to caller.
@@ -166,7 +173,7 @@ func (u *Service) getReleaseByTag(tag string) (release releaseInfo, getErr error
 	//: Distinguish 404 from other errors for clearer messaging.
 	if resp.StatusCode == http.StatusNotFound {
 		//: Return specific error when release does not exist.
-		return releaseInfo{}, refuse(coreupd.CandidateNotFound, errs.String("tag", tag))
+		return releaseInfo{}, refuse(absent, errs.String("tag", tag))
 	}
 
 	//: Fail fast on HTTP errors before parsing.

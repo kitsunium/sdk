@@ -4,12 +4,22 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"os/exec"
+	"slices"
 	"strings"
 
 	coregit "github.com/kitsunium/sdk/framework/internal/core/git"
 	"github.com/kitsunium/sdk/internal/kernel/errs"
 )
+
+// configVariable has `git config`, which lists the filters to empty, read the
+// one file it names, where every other command reads the configuration it
+// would anyway. It is taken out of every invocation.
+const configVariable string = "GIT_CONFIG"
+
+// privateFileMode is the mode of the copy of an index: its owner's alone.
+const privateFileMode os.FileMode = 0o600
 
 // hardenedGitConfig neutralises the git configuration keys that make a git
 // child process execute an arbitrary command chosen by the repository it is
@@ -36,10 +46,14 @@ import (
 //
 // Deliberately NOT included, to avoid hardening against nothing:
 //   - core.pager: tested, does not execute — git detects the non-TTY and skips paging.
-//   - diff.<driver>.textconv: did not fire on any invocation this package makes.
-//   - core.hooksPath: none of these subcommands run hooks.
-//   - credential.helper / core.sshCommand / protocol.*: network operations only,
-//     and this package performs none.
+//
+// Two more run a program and are closed elsewhere:
+//
+//   - diff.<driver>.textconv: `git diff` runs it to build a patch. Disabled by
+//     --no-textconv, injected beside --no-ext-diff.
+//   - filter.<driver>.clean and .process: run when git reads a working-tree
+//     file. No fixed -c reaches them, since the driver's name is the
+//     repository's to choose: see filterGuard.
 //
 // A third group was added after the first two, and it executes nothing: the
 // four keys that choose the a//b/ prefixes of a unified-diff header. They do
@@ -59,6 +73,19 @@ import (
 // carries no prefixes at all; only the line ranges are lost. diff.noprefix wins
 // over diff.srcPrefix/diff.dstPrefix, so pinning the two prefixes is not enough
 // on its own and all four are set.
+//
+// A last group decides what a diff holds. Each was measured to change what the
+// parser reads:
+//
+//   - color.diff: with color.ui=always the headers arrive coloured, and the
+//     line ranges are lost.
+//   - diff.submodule: "diff" runs a second diff inside the submodule, without
+//     the two flags above, so with the submodule's own drivers.
+//   - diff.interHunkContext: joins two hunks, so unchanged lines between them
+//     read as changed.
+//
+// One more setting takes entries out of that list, and no -c reaches it:
+// diff.ignoreSubmodules and submodule.<name>.ignore. See submoduleGuard.
 var (
 	hardenedGitConfig []string = []string{
 		//: core.quotepath=off makes git print non-ASCII path bytes verbatim
@@ -70,12 +97,9 @@ var (
 		//: residual cases.
 		"-c", "core.quotepath=off",
 		"-c", "core.fsmonitor=",
-		//: No subcommand this package runs consults a hook — diff, status,
-		//: ls-files, rev-parse and merge-base are all read-only. It is set
-		//: anyway so the guarantee does not depend on that list staying
-		//: read-only: the next person to add a subcommand here should not have
-		//: to re-derive which ones execute hooks. internal/worktree, which does
-		//: commit, needs it for real.
+		//: A write of an index runs a hook, and privateIndex keeps git from
+		//: writing one. This also keeps the hooks directory's own from running,
+		//: whatever a subcommand added here later does.
 		"-c", "core.hooksPath=",
 		//: The four keys that choose a unified-diff header's path prefixes.
 		//: They execute nothing; they make "+++ b/x.go" arrive as "+++ w/x.go"
@@ -89,6 +113,10 @@ var (
 		"-c", "diff.mnemonicPrefix=false",
 		"-c", "diff.srcPrefix=a/",
 		"-c", "diff.dstPrefix=b/",
+		//: The shape of a diff, pinned for the parser: see the group above.
+		"-c", "color.diff=false",
+		"-c", "diff.submodule=short",
+		"-c", "diff.interHunkContext=0",
 	}
 
 	// extDiffSubcommands lists the git subcommands that honour diff.external
@@ -99,11 +127,33 @@ var (
 		"show": true,
 		"log":  true,
 	}
+
+	// worktreeSubcommands lists the git subcommands this package runs that
+	// read working-tree content, and so would run a configured filter.
+	worktreeSubcommands map[string]bool = map[string]bool{
+		"diff":   true,
+		"status": true,
+	}
+
+	// repositoryVariables name a repository over the directory git is run in.
+	// git clears them itself before it enters a submodule.
+	repositoryVariables []string = []string{
+		"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
+		"GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE",
+	}
+
+	// fixedEnvironment is set on every invocation, over whatever this process
+	// inherited.
+	//
+	// GIT_LITERAL_PATHSPECS, which `git --literal-pathspecs` hands to a hook,
+	// reads ":/" as a file of that name, and the listing of a tree comes back
+	// empty. GIT_DIFF_OPTS overrides the -U0 the line ranges are read from.
+	fixedEnvironment []string = []string{"GIT_LITERAL_PATHSPECS=0", "GIT_DIFF_OPTS="}
 )
 
-// extDiffGuard returns args with --no-ext-diff inserted directly after the
-// subcommand when that subcommand honours diff.external, and unchanged
-// otherwise.
+// extDiffGuard returns args with --no-ext-diff and --no-textconv inserted
+// directly after the subcommand when that subcommand produces diffs, and
+// unchanged otherwise.
 //
 // It takes the git subcommand and its arguments, and returns them with the
 // flag injected when applicable.
@@ -115,24 +165,95 @@ func extDiffGuard(args []string) []string {
 		return args
 	}
 	//: Insert immediately after the subcommand, before any other argument.
-	guarded := make([]string, 0, len(args)+1)
-	guarded = append(guarded, args[0], "--no-ext-diff")
+	guarded := make([]string, 0, len(args)+2)
+	guarded = append(guarded, args[0], "--no-ext-diff", "--no-textconv")
 	guarded = append(guarded, args[1:]...)
 	//: Return the computed result to the caller.
 	return guarded
 }
 
-// runGitOutput executes a git subcommand inside repo and returns trimmed
-// stdout. stderr is captured and folded into the returned error so a failed
-// invocation is debuggable without a silent discard.
+// submoduleGuard returns args with --ignore-submodules=untracked after a subcommand
+// that lists what changed in the working tree or the index.
+//
+// diff.ignoreSubmodules and submodule.<name>.ignore, which .gitmodules can set,
+// take a changed submodule out of that list. The flag beats both; a -c beats
+// only the first. untracked and not none: a file nobody added in a submodule
+// does not make it changed, as HeadValue.Modified promises. git then enters the
+// submodule, with the filters filterGuard emptied there.
+func submoduleGuard(args []string) []string {
+	//: only the two subcommands that compare trees take the flag here.
+	if len(args) == 0 || !worktreeSubcommands[args[0]] {
+		//: untouched.
+		return args
+	}
+	//: before any other argument, a "--" included.
+	return slices.Concat([]string{args[0], "--ignore-submodules=untracked"}, args[1:])
+}
+
+// runOptions is what one invocation adds to the hardened defaults. The zero
+// value adds nothing.
+type runOptions struct {
+	// config is global options placed before the subcommand, after
+	// hardenedGitConfig.
+	config []string
+	// env is variables set over the process's environment.
+	env []string
+	// copyDir is the directory of the private copy of the index env names, or
+	// empty.
+	copyDir string
+	// guarded says config already carries filterGuard's overrides, so that one
+	// operation reads the filter names once.
+	guarded bool
+	// top is the top level of the tree git finds from the directory it is run
+	// in, when the caller knows it; filterGuard asks git otherwise.
+	top string
+	// submodule runs the command without the variables that would point it at
+	// another repository than the directory it is run in.
+	submodule bool
+}
+
+// environment is the environment of the invocation: the process's own without
+// configVariable, with fixedEnvironment and the options' variables over it.
+func (o runOptions) environment() []string {
+	env := slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		//: a submodule's command answers for the submodule.
+		return name == configVariable || o.submodule && slices.Contains(repositoryVariables, name)
+	})
+	//: the last of two settings wins.
+	return slices.Concat(env, fixedEnvironment, o.env)
+}
+
+// runGitOutput executes a git subcommand inside repo and returns its standard
+// output without the newline git ends it with, every other byte kept. stderr is
+// captured and folded into the returned error so a failed invocation is
+// debuggable without a silent discard.
 //
 // Every invocation carries hardenedGitConfig so a hostile `.git/config` in the
 // target repository cannot turn a read-only query into code execution.
 func runGitOutput(ctx context.Context, repo string, args ...string) (gitOutput string, err error) {
+	//: the common case: nothing beyond the hardening.
+	return runGitWith(ctx, repo, runOptions{}, args...)
+}
+
+// runGitWith is runGitOutput with options for this one invocation.
+func runGitWith(ctx context.Context, repo string, opts runOptions, args ...string) (gitOutput string, err error) {
 	//: Config hardening plus path-quoting, centralised so every parsed git
 	//: invocation in this package benefits. See hardenedGitConfig.
-	full := append(append([]string{"-C", repo}, hardenedGitConfig...), extDiffGuard(args)...)
+	full := append([]string{"-C", repo}, hardenedGitConfig...)
+	//: guarded here, so that no caller can forget to.
+	if !opts.guarded && len(args) > 0 && worktreeSubcommands[args[0]] {
+		guard, guardErr := filterGuard(ctx, repo, opts.top)
+		//: a command that would run a filter is not run.
+		if guardErr != nil {
+			//: CommandFailed.
+			return "", guardErr
+		}
+		full = append(full, guard...)
+	}
+	full = append(append(full, opts.config...), submoduleGuard(extDiffGuard(args))...)
 	cmd := exec.CommandContext(ctx, "git", full...)
+	cmd.Env = opts.environment()
 
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -151,17 +272,17 @@ func runGitOutput(ctx context.Context, repo string, args ...string) (gitOutput s
 		})
 	}
 
-	//: Return trimmed stdout to the caller.
-	return strings.TrimSpace(string(stdout)), nil
+	//: without git's own last newline and nothing else: a path may begin or end
+	//: with a space, a tab or a newline.
+	return strings.TrimSuffix(string(stdout), "\n"), nil
 }
 
-// runGitBlob is runGitOutput without the trim: it returns stdout verbatim, and
+// runGitBlob is runGitOutput keeping the last newline too: it returns stdout verbatim, and
 // hands the failure back unwrapped so the caller can decide which refusal it is.
 //
-// The trim is right for every probe in this package — a SHA, a ref name, a
+// Dropping it is right for every probe in this package — a SHA, a ref name, a
 // top-level path all arrive with a trailing newline nobody wants. It is wrong
-// for a file's contents, where leading and trailing whitespace is the file's,
-// and where a whitespace-only blob would otherwise come back empty.
+// for a file's contents, whose last newline is the file's.
 //
 // The error is NOT typed here, unlike everywhere else in this file. A blob read
 // fails for two reasons a caller has to tell apart — the commit is unreachable,
@@ -172,6 +293,7 @@ func runGitBlob(ctx context.Context, repo string, args ...string) (blob, stderrT
 	//: Same hardening as every other invocation; only the trim differs.
 	full := append(append([]string{"-C", repo}, hardenedGitConfig...), extDiffGuard(args)...)
 	cmd := exec.CommandContext(ctx, "git", full...)
+	cmd.Env = runOptions{}.environment()
 
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
