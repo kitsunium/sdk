@@ -24,8 +24,8 @@ Every code keeps its value (ADR 0160).
 | `New` / `NewWithDeps` | func | delegate verbatim |
 | `StdinIsTerminal()` | func | whether a human could answer a prompt on stdin — the `interactive` argument `Source.AuthoriseUnattendedUpgrade` takes |
 | `CandidateListSentinel` | const | the tag value meaning "list the candidates", which a CLI flag taking an optional value must spell exactly |
-| `Code*` | const | all 26 codes, for `errs.HasCode` — the contract's eighteen (`0.2.34.*`) and the implementation's eight (`0.3.66.*`, `CodeProbeFailed` the eighth — ADR 0150) |
-| `NoVendorKey` … `ProbeFailed` | var | the 26 sentinels, one per code, for `errors.Is`; each keeps its `*errs.Error` |
+| `Code*` | const | all 29 codes, for `errs.HasCode` — the contract's twenty (`0.2.34.*`) and the implementation's nine (`0.3.66.*`) |
+| `NoVendorKey` … `ReleaseTagRequired` | var | the 29 sentinels, one per code, for `errors.Is`; each keeps its `*errs.Error` |
 
 The codes are re-exported deliberately, following `pkg/v1/security/authz`: a consumer of
 THIS domain must distinguish a transient failure from a supply-chain refusal, and
@@ -51,6 +51,13 @@ cannot tell the two apart.
 nothing. Chain `WithVendorKey` with the build's linked-in anchor, or
 `WithVendorKeys` with an ordered list of at most four when the key rotates
 (ADR 0150).
+
+## Going back to a named version
+
+`Service.UpgradeTo(tag, ready)` is the only way to an older release, because the caller
+names it; the signature and the SHA-256 stay mandatory and `Upgrade` still installs
+nothing older. `ready` is the caller's step before the first rename: its error stops
+the replacement and comes back unwrapped, and the SDK does not undo what it did (ADR 0286).
 
 ## README is generated
 

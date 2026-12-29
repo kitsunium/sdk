@@ -184,6 +184,7 @@ files:
       - (*Service).DownloadCandidate
       - (*Service).getReleases
       - (*Service).getReleaseByTag
+      - (*Service).fetchReleaseByTag
     name: candidate.go
   - decls:
       - checksumsAssetName
@@ -349,6 +350,12 @@ files:
       - (*Service).getArchiveSuffix
       - (*Service).innerBinaryName
     name: updater.go
+  - decls:
+      - (*Service).UpgradeTo
+      - runReady
+      - checkStableTag
+      - (*Service).checkStableRelease
+    name: upgrade_to.go
   - decls:
       - refuse
       - classify
@@ -583,6 +590,18 @@ functions:
       with the failed cleanup site (zip entry, gzip reader, etc.).
     name: closeBestEffort
     params: c io.Closer, what string
+  - doc: |-
+      runReady calls the caller's last step, when it gave one. Its error is
+      neither wrapped nor classified: the caller matches its own value.
+    name: runReady
+    params: ready func() error
+    results: error
+  - doc: |-
+      checkStableTag refuses a tag that cannot name a stable release, from its
+      form alone.
+    name: checkStableTag
+    params: tag string
+    results: error
   - doc: |-
       refuse reports a refusal this package reached on its own.
 
@@ -961,9 +980,16 @@ types:
         name: getReleases
         recv: u *Service
         results: releases []releaseInfo, getErr error
-      - doc: getReleaseByTag fetches a specific release by its tag name.
+      - doc: getReleaseByTag fetches a specific release candidate by its tag name.
         name: getReleaseByTag
         params: tag string
+        recv: u *Service
+        results: release releaseInfo, getErr error
+      - doc: |-
+          fetchReleaseByTag fetches the release tag names in repo; absent is the
+          refusal for a release the host does not hold.
+        name: fetchReleaseByTag
+        params: repo, tag string, absent *errs.Error
         recv: u *Service
         results: release releaseInfo, getErr error
       - doc: |-
@@ -1012,11 +1038,11 @@ types:
         results: string
       - doc: |-
           replaceSet replaces the binary at execPath and every installed companion
-          from the verified archive, as one set: all staged, all kept, then renamed
-          in order, and every renamed file put back when a later one, or the probe,
-          fails.
+          from the verified archive, as one set: all staged, the caller's ready step
+          run, all kept, then renamed in order, and every renamed file put back when a
+          later one, or the probe, fails.
         name: replaceSet
-        params: archive []byte, execPath string, companions []companionTarget
+        params: archive []byte, execPath string, companions []companionTarget, ready func() error
         recv: u *Service
         results: error
       - doc: |-
@@ -1273,7 +1299,7 @@ types:
           Windows target, whose running executable cannot be renamed over
           (proc.UnsupportedPlatform, see canReplace).
         name: downloadAndReplace
-        params: version string
+        params: version string, ready func() error
         recv: u *Service
         results: error
       - doc: |-
@@ -1303,7 +1329,7 @@ types:
         results: execPath string, resolveErr error
       - doc: writeAndReplaceBinary writes content to temp file and replaces executable.
         name: writeAndReplaceBinary
-        params: content io.Reader, execPath string
+        params: content io.Reader, execPath string, ready func() error
         recv: u *Service
         results: err error
       - doc: writeTempFileContent writes content to a file writer.
@@ -1313,7 +1339,7 @@ types:
         results: error
       - doc: finalizeReplacement sets permissions and replaces the binary.
         name: finalizeReplacement
-        params: tmpPath, execPath string
+        params: tmpPath, execPath string, ready func() error
         recv: u *Service
         results: error
       - doc: |-
@@ -1340,6 +1366,17 @@ types:
         name: innerBinaryName
         recv: u *Service
         results: string
+      - name: UpgradeTo
+        params: tag string, ready func() error
+        recv: u *Service
+        results: info UpdateValue, installErr error
+      - doc: |-
+          checkStableRelease refuses a tag the stable repository does not hold as a
+          published stable release.
+        name: checkStableRelease
+        params: tag string
+        recv: u *Service
+        results: error
     name: Service
 vars:
   - doc: tagPattern validates that a tag contains only safe characters for URL construction.

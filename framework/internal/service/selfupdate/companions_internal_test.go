@@ -229,7 +229,7 @@ func TestWithCompanionsReplacesTheSetFromOneVerifiedArchive(t *testing.T) {
 		}
 		svc := signedServiceFor(t, fixture.pub, fsys, serveFixture(t, &fixture)).WithCompanions(companionName)
 
-		err := svc.downloadAndReplace("v2.0.0")
+		err := svc.downloadAndReplace("v2.0.0", nil)
 
 		if tc.wantErrIs == nil && err != nil {
 			t.Fatalf("downloadAndReplace() = %v (%s)", err, diagnose(err))
@@ -275,7 +275,7 @@ func TestWithCompanionsReplacesASymlinkedCompanionAtItsRealPath(t *testing.T) {
 	fixture := setFixture(t, makeTarGzMembers(t, [2]string{testSource.Product, "new binary"}, [2]string{companionName, "new companion"}))
 	svc := signedServiceFor(t, fixture.pub, setFS{exe: exe}, serveFixture(t, &fixture)).WithCompanions(companionName)
 
-	if err := svc.downloadAndReplace("v2.0.0"); err != nil {
+	if err := svc.downloadAndReplace("v2.0.0", nil); err != nil {
 		t.Fatalf("downloadAndReplace() = %v (%s)", err, diagnose(err))
 	}
 	if got := readOr(t, elsewhere); got != "new companion" {
@@ -316,7 +316,7 @@ func TestWithCompanionsAFailedProbePutsTheWholeSetBack(t *testing.T) {
 			return errs.NewRuntime(0x00_03_42_FF, "PROBE_TEST", "the new binary crashed", "test")
 		}
 
-		err := svc.downloadAndReplace("v2.0.0")
+		err := svc.downloadAndReplace("v2.0.0", nil)
 
 		gotExe, gotCompanion := readOr(t, exe), readOr(t, companion)
 		switch {

@@ -168,6 +168,24 @@ CodeNotPrerelease identifies a tag requested as a candidate that the host report
 
 Code `0.2.34.13`
 
+<a name="CodeNotStable"></a>
+```go
+const CodeNotStable errs.Code = 139796
+```
+
+CodeNotStable identifies a tag that was asked for as a stable release and is a prerelease.
+
+Code `0.2.34.20`
+
+<a name="CodeReleaseNotFound"></a>
+```go
+const CodeReleaseNotFound errs.Code = 139795
+```
+
+CodeReleaseNotFound identifies a stable release that does not exist, when its installation was asked for by tag.
+
+Code `0.2.34.19`
+
 <a name="CodeSignatureInvalid"></a>
 ```go
 const CodeSignatureInvalid errs.Code = 139779
@@ -331,6 +349,24 @@ var NotPrerelease *errs.Error
 NotPrerelease is returned when a tag requested as a candidate is reported as a stable release.
 
 Code `0.2.34.13` · reason `NOT_PRERELEASE` · public "that tag is a stable release, not a candidate"
+
+<a name="NotStable"></a>
+```go
+var NotStable *errs.Error
+```
+
+NotStable is returned when a tag requested as a stable release is a prerelease, by its own form or by what the release host reports. It is the opposite of NotPrerelease.
+
+Code `0.2.34.20` · reason `NOT_STABLE` · public "the requested release is a prerelease"
+
+<a name="ReleaseNotFound"></a>
+```go
+var ReleaseNotFound *errs.Error
+```
+
+ReleaseNotFound is returned when the stable release a caller named does not exist. It is not CandidateNotFound: the two are looked up in repositories that can differ, so each says which channel was read.
+
+Code `0.2.34.19` · reason `RELEASE_NOT_FOUND` · public "no such release"
 
 <a name="SignatureInvalid"></a>
 ```go

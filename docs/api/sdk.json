@@ -288,7 +288,7 @@
       "name": "selfupdate",
       "dir": "framework/selfupdate",
       "layer": "framework",
-      "doc": "Package selfupdate replaces the running binary with a newer signed release.\n\nIt is the framework's public package over framework/internal/service/selfupdate\n(ADR 0158): the value types and ports are aliases of the core selfupdate types\nand the functions delegate straight to the service implementation, which is\nbuilt on pkg/v1 and nothing below it.\n\n# The order is the security property\n\nThe hard part of a self-update is not the download. It is the order in which a\ncandidate becomes trusted, and this package fixes it:\n\n 1. a detached ed25519 signature over the checksum manifest, verified against\n    the vendor key linked into the build;\n 2. the archive's SHA-256 against that now-authenticated manifest;\n 3. only then does anything touch the disk.\n\nA digest checked against an unauthenticated manifest proves nothing — an\nattacker who can substitute the archive can substitute the manifest beside it.\nReversing steps 1 and 2 therefore turns the whole chain into decoration, which\nis why the order is asserted by the suite rather than left to a comment.\n\nA build with no vendor key installs NOTHING. That direction is deliberate: the\nalternative, skipping verification when no key is present, makes the security\nproperty depend on a build flag nobody checks.\n\n# Usage\n\n\tsrc := selfupdate.Source{\n\t\tOwner:      \"acme\",\n\t\tStableRepo: \"widget\",\n\t\tProduct:    \"widget\",\n\t}\n\tsvc := selfupdate.New(version, src).WithVendorKey(vendorKey)\n\n\tinfo, err := svc.CheckForUpdate()\n\tif err != nil { /* errs.HasCode(err, selfupdate.CodeDevBuild) … */ }\n\tif info.Available {\n\t\t_, err = svc.Upgrade()\n\t}\n\n# Consent is separate from the upgrade, and escalation is separate again\n\nAn explicit upgrade command is a deliberate act and needs no permission. An\nupgrade a caller did NOT ask for — a version floor enforced mid-run — does,\nand Source.AuthoriseUnattendedUpgrade is where that is decided: an explicit\nenvironment value settles it in either direction, otherwise a human is asked,\notherwise the answer is no. Silence is not permission.\n\nReplacing a binary in a directory the user cannot write needs a SECOND opt-in.\nThe two are deliberately different variables: opting into unattended upgrades\nmust not silently grant privilege escalation.\n\nBoth variable names are derived from Source.Product — `widget` yields\nWIDGET_AUTO_UPGRADE and WIDGET_ALLOW_SUDO — by uppercasing and folding\npunctuation to underscore.\n\nA product whose updates are silent by design builds its Service\nWithAutomaticConsent — its own consent, given at build, which\nService.AuthoriseUnattendedUpgrade reads and an operator still overrules\nwith <PREFIX>_AUTO_UPGRADE=0. It grants no escalation, and WithoutElevation\nforbids escalation outright, whatever <PREFIX>_ALLOW_SUDO says (ADR 0150).\n\n# Keys that rotate, a signature that names its release, a probe that rolls back\n\nService.WithVendorKeys links several keys, in order, and a release verifies\nagainst any of them: a rotation publishes under the new key while builds that\ncarry both accept it, and neither side has to be updated first (ADR 0150).\nService.WithSignatureDomain makes each signature cover a domain — so a key\nthat also signs other documents cannot have one read as a release — and makes\nthe signed manifest say which tag it is and until when it may be installed\n(\"# tag v1.4.0\", \"# expires 2026-12-31T00:00:00Z\"): an older release replayed\nunder a newer name, or a stale one, is refused. Service.WithProbe keeps the\nprevious binary as <binary>.prev and runs the new one with the product's\nprobe arguments; a probe that fails puts the previous one back\n(CodeProbeFailed).\n\n# Companions: a second executable from the same archive\n\nA product that ships more than one executable in its release archive — a\nthin client beside a daemon — declares the others with\nService.WithCompanions. Each one installed beside the running binary is\nreplaced from the archive that was already authenticated, as one set with\nthe binary: every file staged, every previous one kept, then renamed, and a\nrename or a probe that fails puts back the files already replaced. One that\nis not installed is not created.\n\n# Two limits a caller must know before relying on this\n\n**Without a signature domain, a compromised release host can serve an OLDER\nsigned release.** The historical manifest is signed but carries no release\ntag, so a host that answers a request for v2 with v1's manifest, signature\nand archive passes every check and installs v1. WithSignatureDomain closes it\nby putting the tag and an expiry INSIDE the signed document; a product that\nhas not adopted the format keeps the gap.\n\n**Windows is not supported for the replacement step.** Windows will not let\na running executable be renamed over, so on a Windows build Upgrade refuses\nwith the SDK's UNSUPPORTED_PLATFORM — errors.Is(err, proc.UnsupportedPlatform)\n— before it downloads anything. CheckForUpdate works there: a product can\nstill tell its user that a newer release exists. A build with no vendor key\nis told about the key first, on every platform.\n\nBoth are recorded in ADR 0077 §Deferred rather than left to be discovered,\nand the Windows refusal in ADR 0095.\n\n# What this package does not do\n\nIt does not roll back on its own. The replacement is atomic (temp file,\nchmod, rename) so there is no window where the binary is half-written, and\nwithout WithProbe the previous version is gone once the rename lands; with a\nprobe it is kept as <binary>.prev and put back when the probe fails.\n"
+      "doc": "Package selfupdate replaces the running binary with a newer signed release.\n\nIt is the framework's public package over framework/internal/service/selfupdate\n(ADR 0158): the value types and ports are aliases of the core selfupdate types\nand the functions delegate straight to the service implementation, which is\nbuilt on pkg/v1 and nothing below it.\n\n# The order is the security property\n\nThe hard part of a self-update is not the download. It is the order in which a\ncandidate becomes trusted, and this package fixes it:\n\n 1. a detached ed25519 signature over the checksum manifest, verified against\n    the vendor key linked into the build;\n 2. the archive's SHA-256 against that now-authenticated manifest;\n 3. only then does anything touch the disk.\n\nA digest checked against an unauthenticated manifest proves nothing — an\nattacker who can substitute the archive can substitute the manifest beside it.\nReversing steps 1 and 2 therefore turns the whole chain into decoration, which\nis why the order is asserted by the suite rather than left to a comment.\n\nA build with no vendor key installs NOTHING. That direction is deliberate: the\nalternative, skipping verification when no key is present, makes the security\nproperty depend on a build flag nobody checks.\n\n# Usage\n\n\tsrc := selfupdate.Source{\n\t\tOwner:      \"acme\",\n\t\tStableRepo: \"widget\",\n\t\tProduct:    \"widget\",\n\t}\n\tsvc := selfupdate.New(version, src).WithVendorKey(vendorKey)\n\n\tinfo, err := svc.CheckForUpdate()\n\tif err != nil { /* errs.HasCode(err, selfupdate.CodeDevBuild) … */ }\n\tif info.Available {\n\t\t_, err = svc.Upgrade()\n\t}\n\n# Consent is separate from the upgrade, and escalation is separate again\n\nAn explicit upgrade command is a deliberate act and needs no permission. An\nupgrade a caller did NOT ask for — a version floor enforced mid-run — does,\nand Source.AuthoriseUnattendedUpgrade is where that is decided: an explicit\nenvironment value settles it in either direction, otherwise a human is asked,\notherwise the answer is no. Silence is not permission.\n\nReplacing a binary in a directory the user cannot write needs a SECOND opt-in.\nThe two are deliberately different variables: opting into unattended upgrades\nmust not silently grant privilege escalation.\n\nBoth variable names are derived from Source.Product — `widget` yields\nWIDGET_AUTO_UPGRADE and WIDGET_ALLOW_SUDO — by uppercasing and folding\npunctuation to underscore.\n\nA product whose updates are silent by design builds its Service\nWithAutomaticConsent — its own consent, given at build, which\nService.AuthoriseUnattendedUpgrade reads and an operator still overrules\nwith <PREFIX>_AUTO_UPGRADE=0. It grants no escalation, and WithoutElevation\nforbids escalation outright, whatever <PREFIX>_ALLOW_SUDO says (ADR 0150).\n\n# Keys that rotate, a signature that names its release, a probe that rolls back\n\nService.WithVendorKeys links several keys, in order, and a release verifies\nagainst any of them: a rotation publishes under the new key while builds that\ncarry both accept it, and neither side has to be updated first (ADR 0150).\nService.WithSignatureDomain makes each signature cover a domain — so a key\nthat also signs other documents cannot have one read as a release — and makes\nthe signed manifest say which tag it is and until when it may be installed\n(\"# tag v1.4.0\", \"# expires 2026-12-31T00:00:00Z\"): an older release replayed\nunder a newer name, or a stale one, is refused. Service.WithProbe keeps the\nprevious binary as <binary>.prev and runs the new one with the product's\nprobe arguments; a probe that fails puts the previous one back\n(CodeProbeFailed).\n\n# Companions: a second executable from the same archive\n\nA product that ships more than one executable in its release archive — a\nthin client beside a daemon — declares the others with\nService.WithCompanions. Each one installed beside the running binary is\nreplaced from the archive that was already authenticated, as one set with\nthe binary: every file staged, every previous one kept, then renamed, and a\nrename or a probe that fails puts back the files already replaced. One that\nis not installed is not created.\n\n# A named version, older ones included\n\nService.Upgrade installs the latest release, and only when it is newer.\nService.UpgradeTo installs the stable release the caller names, older or\nnot, through the same key, signature and SHA-256 checks: going back is a\ndecision, so nothing takes it by default. The function it takes runs once, after\nthose checks and before the first rename, and its error stops the replacement\nand comes back as it is (ADR 0286).\n\n# Two limits a caller must know before relying on this\n\n**Without a signature domain, a compromised release host can serve an OLDER\nsigned release.** The historical manifest is signed but carries no release\ntag, so a host that answers a request for v2 with v1's manifest, signature\nand archive passes every check and installs v1. WithSignatureDomain closes it\nby putting the tag and an expiry INSIDE the signed document; a product that\nhas not adopted the format keeps the gap.\n\n**Windows is not supported for the replacement step.** Windows will not let\na running executable be renamed over, so on a Windows build Upgrade refuses\nwith the SDK's UNSUPPORTED_PLATFORM — errors.Is(err, proc.UnsupportedPlatform)\n— before it downloads anything. CheckForUpdate works there: a product can\nstill tell its user that a newer release exists. A build with no vendor key\nis told about the key first, on every platform.\n\nBoth are recorded in ADR 0077 §Deferred rather than left to be discovered,\nand the Windows refusal in ADR 0095.\n\n# What this package does not do\n\nIt does not roll back on its own. The replacement is atomic (temp file,\nchmod, rename) so there is no window where the binary is half-written, and\nwithout WithProbe the previous version is gone once the rename lands; with a\nprobe it is kept as <binary>.prev and put back when the probe fails.\n"
     },
     {
       "path": "github.com/kitsunium/sdk/framework/telemetry",
@@ -21034,6 +21034,36 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/selfupdate.CodeNotStable",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/selfupdate",
+      "name": "CodeNotStable",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "139796",
+      "code": {
+        "value": "0.2.34.20"
+      },
+      "doc": "CodeNotStable identifies a tag that was asked for as a stable release and is a\nprerelease.\n",
+      "file": "framework/internal/core/selfupdate/gen_codes.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/selfupdate.CodeReleaseNotFound",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/selfupdate",
+      "name": "CodeReleaseNotFound",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "139795",
+      "code": {
+        "value": "0.2.34.19"
+      },
+      "doc": "CodeReleaseNotFound identifies a stable release that does not exist, when its\ninstallation was asked for by tag.\n",
+      "file": "framework/internal/core/selfupdate/gen_codes.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/internal/core/selfupdate.CodeSignatureInvalid",
       "kind": "const",
       "package": "github.com/kitsunium/sdk/framework/internal/core/selfupdate",
@@ -21347,6 +21377,38 @@
         "public": "that tag is a stable release, not a candidate"
       },
       "doc": "NotPrerelease is returned when a tag requested as a candidate is reported\nas a stable release.\n",
+      "file": "framework/internal/core/selfupdate/gen_codes.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/selfupdate.NotStable",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/selfupdate",
+      "name": "NotStable",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.34.20",
+        "reason": "NOT_STABLE",
+        "public": "the requested release is a prerelease"
+      },
+      "doc": "NotStable is returned when a tag requested as a stable release is a\nprerelease, by its own form or by what the release host reports. It is\nthe opposite of NotPrerelease.\n",
+      "file": "framework/internal/core/selfupdate/gen_codes.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/core/selfupdate.ReleaseNotFound",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/framework/internal/core/selfupdate",
+      "name": "ReleaseNotFound",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.2.34.19",
+        "reason": "RELEASE_NOT_FOUND",
+        "public": "no such release"
+      },
+      "doc": "ReleaseNotFound is returned when the stable release a caller named does\nnot exist. It is not CandidateNotFound: the two are looked up in\nrepositories that can differ, so each says which channel was read.\n",
       "file": "framework/internal/core/selfupdate/gen_codes.go",
       "layer": "framework"
     },
@@ -22616,6 +22678,21 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/service/selfupdate.CodeReleaseTagRequired",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/internal/service/selfupdate",
+      "name": "CodeReleaseTagRequired",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "213513",
+      "code": {
+        "value": "0.3.66.9"
+      },
+      "doc": "CodeReleaseTagRequired identifies the installation of a named version asked\nfor without naming it.\n",
+      "file": "framework/internal/service/selfupdate/gen_codes.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/internal/service/selfupdate.CodeReplacementFailed",
       "kind": "const",
       "package": "github.com/kitsunium/sdk/framework/internal/service/selfupdate",
@@ -22768,6 +22845,22 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/service/selfupdate.ReleaseTagRequired",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/framework/internal/service/selfupdate",
+      "name": "ReleaseTagRequired",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "code": {
+        "value": "0.3.66.9",
+        "reason": "RELEASE_TAG_REQUIRED",
+        "public": "a named version is installed by naming its tag, and no tag was named"
+      },
+      "doc": "ReleaseTagRequired is returned by UpgradeTo for an empty tag.\n\nThe empty tag is not read as \"the latest\": Upgrade installs the latest\nrelease, and only when it is newer. A caller that lost the version it\nmeant to name must hear about it, not get another one.\n",
+      "file": "framework/internal/service/selfupdate/gen_codes.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/internal/service/selfupdate.ReplacementFailed",
       "kind": "var",
       "package": "github.com/kitsunium/sdk/framework/internal/service/selfupdate",
@@ -22852,6 +22945,18 @@
       "canonical": "func() (info github.com/kitsunium/sdk/framework/internal/service/selfupdate.UpdateValue, upgradeErr error)",
       "doc": "Upgrade downloads and applies the latest version.\n",
       "file": "framework/internal/service/selfupdate/updater.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/internal/service/selfupdate.(*Service).UpgradeTo",
+      "kind": "method",
+      "package": "github.com/kitsunium/sdk/framework/internal/service/selfupdate",
+      "name": "UpgradeTo",
+      "recv": "Service",
+      "spelled": "func(tag string, ready func() error) (info UpdateValue, installErr error)",
+      "canonical": "func(tag string, ready func() error) (info github.com/kitsunium/sdk/framework/internal/service/selfupdate.UpdateValue, installErr error)",
+      "doc": "UpgradeTo installs the stable release tag names, even when it is older\nthan the running version.\n\nIt is the one way to an older release, and it is never taken by default:\nthe caller names the version, and Upgrade still installs nothing that is not\nnewer. Naming a version relaxes no check. The vendor key, the signature over\nthe manifest, the archive's SHA-256, the companions and the probe are those\nof Upgrade, and a manifest that expired under WithSignatureDomain is refused\nhere too.\n\nready, when not nil, is what the caller has to do before its files change:\nit is called once, after the archive was authenticated and every new file\nstaged, and before the first rename, <binary>.prev included. Its error stops\nthe replacement, removes the staged files and is returned as it is. It is not\ncalled when there is nothing to install, nor when a check refuses the\nrelease. The SDK does not undo what ready did: when the replacement fails\nafterwards (a refused rename, a failed probe), the caller learns it from the\nerror and puts its own files back.\n\nThe version already running is a success with Available false, and nothing\nis fetched. Otherwise the release is read from Source.StableRepo. An empty\ntag is ReleaseTagRequired, a malformed one InvalidTag, a prerelease\nNotStable, an absent release ReleaseNotFound and a draft DraftRelease; each\nis refused before anything is downloaded.\n",
+      "file": "framework/internal/service/selfupdate/upgrade_to.go",
       "layer": "framework"
     },
     {
@@ -37658,6 +37763,22 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/selfupdate.CodeNotStable",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/selfupdate",
+      "name": "CodeNotStable",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "139796",
+      "init": "go:github.com/kitsunium/sdk/framework/internal/core/selfupdate.CodeNotStable",
+      "code": {
+        "value": "0.2.34.20"
+      },
+      "doc": "CodeNotStable identifies a tag given to Service.UpgradeTo that is a\nprerelease. A candidate is installed with Service.DownloadCandidate.\n",
+      "file": "framework/selfupdate/selfupdate.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/selfupdate.CodeProbeFailed",
       "kind": "const",
       "package": "github.com/kitsunium/sdk/framework/selfupdate",
@@ -37686,6 +37807,38 @@
         "value": "0.3.66.2"
       },
       "doc": "CodeReleaseMetadataUnreadable identifies a release-API answer that arrived\nwhole and did not decode. The bytes came, so no transport retry applies.\n",
+      "file": "framework/selfupdate/selfupdate.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/selfupdate.CodeReleaseNotFound",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/selfupdate",
+      "name": "CodeReleaseNotFound",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "139795",
+      "init": "go:github.com/kitsunium/sdk/framework/internal/core/selfupdate.CodeReleaseNotFound",
+      "code": {
+        "value": "0.2.34.19"
+      },
+      "doc": "CodeReleaseNotFound identifies a stable release that does not exist, when\nService.UpgradeTo was asked for it by tag.\n",
+      "file": "framework/selfupdate/selfupdate.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/selfupdate.CodeReleaseTagRequired",
+      "kind": "const",
+      "package": "github.com/kitsunium/sdk/framework/selfupdate",
+      "name": "CodeReleaseTagRequired",
+      "spelled": "errs.Code",
+      "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
+      "value": "213513",
+      "init": "go:github.com/kitsunium/sdk/framework/internal/service/selfupdate.CodeReleaseTagRequired",
+      "code": {
+        "value": "0.3.66.9"
+      },
+      "doc": "CodeReleaseTagRequired identifies a call to Service.UpgradeTo that names\nno version.\n",
       "file": "framework/selfupdate/selfupdate.go",
       "layer": "framework"
     },
@@ -38014,6 +38167,23 @@
       "layer": "framework"
     },
     {
+      "id": "go:github.com/kitsunium/sdk/framework/selfupdate.NotStable",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/framework/selfupdate",
+      "name": "NotStable",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "init": "go:github.com/kitsunium/sdk/framework/internal/core/selfupdate.NotStable",
+      "code": {
+        "value": "0.2.34.20",
+        "reason": "NOT_STABLE",
+        "public": "the requested release is a prerelease"
+      },
+      "doc": "NotStable is returned when the tag named to UpgradeTo is a\nprerelease, which DownloadCandidate installs.\n",
+      "file": "framework/selfupdate/selfupdate.go",
+      "layer": "framework"
+    },
+    {
       "id": "go:github.com/kitsunium/sdk/framework/selfupdate.ProbeFailed",
       "kind": "var",
       "package": "github.com/kitsunium/sdk/framework/selfupdate",
@@ -38044,6 +38214,40 @@
         "public": "the release host's answer could not be read as release metadata"
       },
       "doc": "ReleaseMetadataUnreadable is returned when the release API answers\nwithin its cap and the body does not decode. The bytes arrived, so no\ntransport retry applies.\n",
+      "file": "framework/selfupdate/selfupdate.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/selfupdate.ReleaseNotFound",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/framework/selfupdate",
+      "name": "ReleaseNotFound",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "init": "go:github.com/kitsunium/sdk/framework/internal/core/selfupdate.ReleaseNotFound",
+      "code": {
+        "value": "0.2.34.19",
+        "reason": "RELEASE_NOT_FOUND",
+        "public": "no such release"
+      },
+      "doc": "ReleaseNotFound is returned when the stable release named to\nUpgradeTo does not exist.\n",
+      "file": "framework/selfupdate/selfupdate.go",
+      "layer": "framework"
+    },
+    {
+      "id": "go:github.com/kitsunium/sdk/framework/selfupdate.ReleaseTagRequired",
+      "kind": "var",
+      "package": "github.com/kitsunium/sdk/framework/selfupdate",
+      "name": "ReleaseTagRequired",
+      "spelled": "*errs.Error",
+      "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
+      "init": "go:github.com/kitsunium/sdk/framework/internal/service/selfupdate.ReleaseTagRequired",
+      "code": {
+        "value": "0.3.66.9",
+        "reason": "RELEASE_TAG_REQUIRED",
+        "public": "a named version is installed by naming its tag, and no tag was named"
+      },
+      "doc": "ReleaseTagRequired is returned by UpgradeTo for an empty tag, which\nis never read as \"the latest\".\n",
       "file": "framework/selfupdate/selfupdate.go",
       "layer": "framework"
     },

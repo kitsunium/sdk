@@ -3,7 +3,7 @@
 ## Purpose
 
 The contract for a binary that replaces itself (ADR 0077): the three ports it
-needs from its environment, the values it reports, and the eighteen sentinels it
+needs from its environment, the values it reports, and the twenty sentinels it
 can refuse with. Interfaces and immutable values only.
 
 Code range `0.2.34.*` (`0x00_02_22_*`), owned solely by this package. It is a
@@ -19,7 +19,7 @@ value when it moves (ADR 0160). Imports: the standard library and
 | `doc.go` | the package comment — kit writes it from the design (ADR 0167): why the ORDER of the trust chain is the contract |
 | `selfupdate_interface.go` | `Getter` (network), `FileSystem` (disk), `Copier` (the stream between) |
 | `update_value.go` | `UpdateValue`, `CandidateValue` |
-| `gen_codes.go` | the range and its eighteen sentinels — written by kit gen from `design/framework/selfupdate.yaml` (ADR 0164) |
+| `gen_codes.go` | the range and its twenty sentinels — written by kit gen from `design/framework/selfupdate.yaml` (ADR 0164) |
 
 ## Why-this-shape
 
@@ -33,7 +33,7 @@ value when it moves (ADR 0160). Imports: the standard library and
   have authenticated the release, and there is no weaker check to fall back to.
   The alternative — verify when a key is present, skip when it is absent — fails
   OPEN and makes the guarantee depend on a build flag nobody inspects.
-- **Eighteen codes, not one.** A caller has to tell apart what a retry fixes
+- **Twenty codes, not one.** A caller has to tell apart what a retry fixes
   (`DownloadFailed`), what an opt-in fixes (`ElevationNotAuthorised`), and what
   nothing fixes and no manual workaround is safe for (`SignatureMissing` /
   `SignatureInvalid`). Collapsing them would make the advice generic exactly

@@ -193,7 +193,7 @@ func (u *Service) Upgrade() (info UpdateValue, upgradeErr error) {
 	}
 
 	// Download and replace binary with new version
-	err = u.downloadAndReplace(info.LatestVersion)
+	err = u.downloadAndReplace(info.LatestVersion, nil)
 	//: Propagate download errors to caller.
 	if err != nil {
 		//: Return error from download/replace operation.
@@ -302,7 +302,7 @@ func normalizeVersion(v string) string {
 // coreupd.ChecksumMismatch), and — with nothing downloaded either — on a
 // Windows target, whose running executable cannot be renamed over
 // (proc.UnsupportedPlatform, see canReplace).
-func (u *Service) downloadAndReplace(version string) error {
+func (u *Service) downloadAndReplace(version string, ready func() error) error {
 	//: Refuse before spending a download the result can never be used for.
 	//: An unanchored build cannot authenticate anything, and finding that
 	//: out after 30MB is a poor way to say so.
@@ -366,7 +366,7 @@ func (u *Service) downloadAndReplace(version string) error {
 	//: Only a companion that is installed turns the replacement into a set.
 	if len(installed) > 0 {
 		//: Bare bubble — replaceSet classifies every step it runs.
-		return u.replaceSet(archive, execPath, installed)
+		return u.replaceSet(archive, execPath, installed, ready)
 	}
 
 	// Extract the inner binary from the verified archive bytes.
@@ -381,7 +381,7 @@ func (u *Service) downloadAndReplace(version string) error {
 	defer cleanup()
 
 	//: Stream extracted binary to temp file and atomically replace executable.
-	return u.writeAndReplaceBinary(binReader, execPath)
+	return u.writeAndReplaceBinary(binReader, execPath, ready)
 }
 
 // openInnerBinary returns a reader over the product executable contained
@@ -587,7 +587,7 @@ func (u *Service) resolveExecutablePath() (execPath string, resolveErr error) {
 }
 
 // writeAndReplaceBinary writes content to temp file and replaces executable.
-func (u *Service) writeAndReplaceBinary(content io.Reader, execPath string) (err error) {
+func (u *Service) writeAndReplaceBinary(content io.Reader, execPath string, ready func() error) (err error) {
 	// Stage the download next to the target so the common case (a
 	// user-writable install dir) gets a same-filesystem, atomic rename with
 	// no elevation involved.
@@ -643,7 +643,7 @@ func (u *Service) writeAndReplaceBinary(content io.Reader, execPath string) (err
 	}
 
 	//: Proceed with atomic replacement of executable.
-	return u.finalizeReplacement(tmpPath, execPath)
+	return u.finalizeReplacement(tmpPath, execPath, ready)
 }
 
 // writeTempFileContent writes content to a file writer.
@@ -661,7 +661,7 @@ func (u *Service) writeTempFileContent(writer io.Writer, content io.Reader) erro
 }
 
 // finalizeReplacement sets permissions and replaces the binary.
-func (u *Service) finalizeReplacement(tmpPath, execPath string) error {
+func (u *Service) finalizeReplacement(tmpPath, execPath string, ready func() error) error {
 	// Set executable permissions on temp file
 	err := u.fs.Chmod(tmpPath, executablePerm)
 	//: Propagate chmod errors and clean up on failure.
@@ -670,6 +670,14 @@ func (u *Service) finalizeReplacement(tmpPath, execPath string) error {
 		//: Wrap error to indicate operation. Still STAGING: the rename has
 		//: not run, so the installed binary is exactly as it was.
 		return classify(StagingFailed, err, errs.String("step", "chmod_temp"))
+	}
+
+	//: The caller's last step, before anything installed changes, an earlier
+	//: <binary>.prev included.
+	if err := runReady(ready); err != nil {
+		u.fs.Remove(tmpPath)
+		//: The caller's own error, as it is.
+		return err
 	}
 
 	//: Keep the previous binary as <binary>.prev when a probe will judge the
