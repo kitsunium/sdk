@@ -176,6 +176,22 @@ pr_commits() {
   [[ "$output" == *"passage"* ]]
 }
 
+@test "a promotion of a fixed commit is a passage, a fork's promote/ branch is not" {
+  pr_from 25 promote/0123456789ab main
+  pr_files 25 pkg/v1/data/data.go
+  pr_labels 25
+  pr_commits 25 $'feat: x\n\nRelease-bump: minor'
+  run "$SCRIPT" --pr=25
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"passage"* ]]
+  pr_from 26 promote/0123456789ab main someone/sdk
+  pr_files 26 pkg/v1/data/data.go
+  pr_labels 26
+  pr_commits 26 $'feat: x\n\nRelease-bump: minor'
+  run "$SCRIPT" --pr=26
+  [ "$status" -eq 1 ]
+}
+
 @test "a release label on a passage fails, naming the way to size everything" {
   pr_from 21 develop main
   pr_files 21 pkg/v1/data/data.go

@@ -132,11 +132,13 @@ release_repo() {
 }
 
 # RELEASE_PASSAGE_JQ — the jq definition of a PASSAGE (ADR 0283): the pull
-# request that takes this repository's `develop` to `main`. Its commit is the
-# only one the first-parent walk of main sees, and the pull requests whose
-# labels size the release are behind it. The head's repository is part of the
-# question: a fork may name its branch `develop`, and that pull request is a
-# contribution like any other.
+# request that takes this repository's `develop` to `main`, from `develop` itself
+# or from the `promote/<commit>` branch the promotion command cuts at one of its
+# commits. Its commit is the only one the first-parent walk of main sees, and the
+# pull requests whose labels size the release are behind it: a passage read as an
+# ordinary pull request carries no label, and its release is a silent patch. The
+# head's repository is part of the question: a fork may name its branch
+# `develop`, and that pull request is a contribution like any other.
 #
 # passage_merged_as($sha), over the pull requests GitHub names for a commit,
 # says that commit IS the merge of a passage. Its merge commit says so whoever
@@ -144,7 +146,7 @@ release_repo() {
 # rebased passage, whose other commits are no merge commit, is told by standing
 # alone. One line, since the program is a single argument of `gh`.
 # shellcheck disable=SC2034 # read by the scripts that source this file
-RELEASE_PASSAGE_JQ='def passage: .base.ref == "main" and .head.ref == "develop" and .head.repo.full_name != null and .head.repo.full_name == .base.repo.full_name; def passage_merged_as($sha): any(.[]; passage and .merge_commit_sha == $sha) or (length > 0 and all(.[]; passage));'
+RELEASE_PASSAGE_JQ='def passage: .base.ref == "main" and (.head.ref == "develop" or (.head.ref | startswith("promote/"))) and .head.repo.full_name != null and .head.repo.full_name == .base.repo.full_name; def passage_merged_as($sha): any(.[]; passage and .merge_commit_sha == $sha) or (length > 0 and all(.[]; passage));'
 
 # prs_of_commit <sha> — what GitHub knows about the merge that put <sha> on the
 # branch, one `<kind><TAB><value>` line each:
