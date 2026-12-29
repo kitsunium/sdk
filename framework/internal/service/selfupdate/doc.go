@@ -12,7 +12,7 @@
 // Package selfupdate — range 0.3.66.* (ADR 0005 §Registry, allocated in
 // codeRangeOwners per ADR 0035).
 //
-// The domain's own range is 0.2.34.* and it holds every refusal the CONTRACT
+// The domain's own ranges are 0.2.34.* and 0.4.5.*, and they hold every refusal the CONTRACT
 // names: an unsigned release, a digest that does not match, a redirect this
 // build will not follow. Those are the outcomes a caller of framework/selfupdate
 // branches on, and none of them is redeclared here.

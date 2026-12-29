@@ -497,6 +497,12 @@ codes:
       note: ADR 0149
     - range: 0.4.4
       owner: framework/app/storetest
+    - range: 0.4.5
+      owner: framework/internal/core/selfupdate
+      note: "ADR 0286: a new code of the framework is layer 4 (ADR 0158 §4)"
+    - range: 0.4.6
+      owner: framework/internal/service/selfupdate
+      note: "ADR 0286: a new code of the framework is layer 4 (ADR 0158 §4)"
     - range: 0.4.16
       owner: framework/connectors/postgres
     - range: 0.4.17

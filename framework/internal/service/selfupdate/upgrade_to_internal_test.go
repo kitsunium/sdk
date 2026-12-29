@@ -126,25 +126,38 @@ func TestUpgradeToInstallsTheNamedVersionOlderOrNot(t *testing.T) {
 // Naming the running version is a success that fetches and writes nothing.
 func TestUpgradeToOfTheRunningVersionFetchesNothing(t *testing.T) {
 	t.Parallel()
-	for _, running := range []string{"v2.0.0", "2.0.0"} {
-		t.Run(running, func(t *testing.T) {
-			t.Parallel()
-			getter := &recordingGetter{}
-			svc := NewUpdaterWithDeps(running, testSource, getter, untouchedFS(t), &mockCopier{})
+	type tc struct {
+		name    string
+		running string
+	}
+	tests := []tc{
+		{name: "with its v", running: "v2.0.0"},
+		{name: "without its v", running: "2.0.0"},
+	}
 
-			info, err := svc.UpgradeTo("v2.0.0", func() error {
-				t.Error("ready was called with nothing to replace")
-				return nil
-			})
-			if err != nil {
-				t.Fatalf("UpgradeTo of the running version = %v", err)
-			}
-			if want := (UpdateValue{CurrentVersion: running, LatestVersion: "v2.0.0"}); info != want {
-				t.Errorf("info = %+v, want %+v", info, want)
-			}
-			if fetched := getter.urls(); len(fetched) != 0 {
-				t.Errorf("fetched %v, want nothing", fetched)
-			}
+	runCase := func(t *testing.T, c tc) {
+		getter := &recordingGetter{}
+		svc := NewUpdaterWithDeps(c.running, testSource, getter, untouchedFS(t), &mockCopier{})
+
+		info, err := svc.UpgradeTo("v2.0.0", func() error {
+			t.Error("ready was called with nothing to replace")
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("UpgradeTo of the running version = %v", err)
+		}
+		if want := (UpdateValue{CurrentVersion: c.running, LatestVersion: "v2.0.0"}); info != want {
+			t.Errorf("info = %+v, want %+v", info, want)
+		}
+		if fetched := getter.urls(); len(fetched) != 0 {
+			t.Errorf("fetched %v, want nothing", fetched)
+		}
+	}
+
+	for _, c := range tests {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			runCase(t, c)
 		})
 	}
 }
@@ -169,6 +182,10 @@ func TestUpgradeToRefusesWhatIsNotAPublishedStableRelease(t *testing.T) {
 		{name: "an incomplete version", tag: "v2.0", wantErrIs: coreupd.InvalidTag},
 		{name: "a tag that would leave its URL segment", tag: "v2.0.0/../v1.0.0", wantErrIs: coreupd.InvalidTag},
 		{name: "a prerelease no version admits", tag: "v2.0.0-01", wantErrIs: coreupd.InvalidTag},
+		{name: "empty build metadata", tag: "v1.45.2+", wantErrIs: coreupd.InvalidTag},
+		{name: "build metadata that would leave its URL segment", tag: "v1.45.2+a/b", wantErrIs: coreupd.InvalidTag},
+		{name: "build metadata with an empty identifier", tag: "v1.45.2+a..b", wantErrIs: coreupd.InvalidTag},
+		{name: "a prerelease carrying build metadata", tag: "v1.45.2-rc.1+b", wantErrIs: coreupd.NotStable},
 		{name: "a prerelease by its form", tag: "v2.0.0-rc.1", wantErrIs: coreupd.NotStable},
 		{
 			name: "an absent release", tag: "v2.0.0", status: http.StatusNotFound, body: `{"message":"Not Found"}`,
@@ -344,39 +361,52 @@ func TestUpgradeToPutsTheRunningBinaryBackWhenTheProbeFails(t *testing.T) {
 func TestUpgradeToCallsReadyBeforeAnythingInstalledChanges(t *testing.T) {
 	t.Parallel()
 	const tag = "v2.0.0"
-	for name, withCompanion := range map[string]bool{"a lone binary": false, "a set": true} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			exe, companion := installSet(t, withCompanion)
-			fixture := setFixture(t, makeTarGzMembers(t,
-				[2]string{testSource.Product, "named binary"}, [2]string{companionName, "named companion"}))
-			svc := signedServiceFor(t, fixture.pub, setFS{exe: exe}, serveRelease(t, &eventLog{}, stableRelease(tag), &fixture)).
-				WithCompanions(companionName)
-			calls := 0
+	type tc struct {
+		name          string
+		withCompanion bool
+	}
+	tests := []tc{
+		{name: "a lone binary"},
+		{name: "a set", withCompanion: true},
+	}
 
-			_, err := svc.UpgradeTo(tag, func() error {
-				calls++
-				if got := readOr(t, exe); got != "old binary" {
-					t.Errorf("binary at the call = %q, want the old one", got)
-				}
-				if got := readOr(t, companion); withCompanion && got != "old companion" {
-					t.Errorf("companion at the call = %q, want the old one", got)
-				}
-				staged := func(entry string) bool { return strings.Contains(entry, "-update-") }
-				if got := dirEntries(t, filepath.Dir(exe)); !slices.ContainsFunc(got, staged) {
-					t.Errorf("directory at the call = %v, want the new files staged", got)
-				}
-				return nil
-			})
-			if err != nil || calls != 1 {
-				t.Fatalf("UpgradeTo = %v with %d call(s) of ready, want success and one", err, calls)
+	runCase := func(t *testing.T, c tc) {
+		exe, companion := installSet(t, c.withCompanion)
+		fixture := setFixture(t, makeTarGzMembers(t,
+			[2]string{testSource.Product, "named binary"}, [2]string{companionName, "named companion"}))
+		svc := signedServiceFor(t, fixture.pub, setFS{exe: exe}, serveRelease(t, &eventLog{}, stableRelease(tag), &fixture)).
+			WithCompanions(companionName)
+		calls := 0
+
+		_, err := svc.UpgradeTo(tag, func() error {
+			calls++
+			if got := readOr(t, exe); got != "old binary" {
+				t.Errorf("binary at the call = %q, want the old one", got)
 			}
-			if got := readOr(t, exe); got != "named binary" {
-				t.Errorf("binary = %q, want the named version's", got)
+			if got := readOr(t, companion); c.withCompanion && got != "old companion" {
+				t.Errorf("companion at the call = %q, want the old one", got)
 			}
-			if got := readOr(t, companion); withCompanion && got != "named companion" {
-				t.Errorf("companion = %q, want the named version's", got)
+			staged := func(entry string) bool { return strings.Contains(entry, "-update-") }
+			if got := dirEntries(t, filepath.Dir(exe)); !slices.ContainsFunc(got, staged) {
+				t.Errorf("directory at the call = %v, want the new files staged", got)
 			}
+			return nil
+		})
+		if err != nil || calls != 1 {
+			t.Fatalf("UpgradeTo = %v with %d call(s) of ready, want success and one", err, calls)
+		}
+		if got := readOr(t, exe); got != "named binary" {
+			t.Errorf("binary = %q, want the named version's", got)
+		}
+		if got := readOr(t, companion); c.withCompanion && got != "named companion" {
+			t.Errorf("companion = %q, want the named version's", got)
+		}
+	}
+
+	for _, c := range tests {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			runCase(t, c)
 		})
 	}
 }
@@ -440,6 +470,55 @@ func TestUpgradeToReturnsTheErrorOfReadyAsItIs(t *testing.T) {
 			t.Parallel()
 			runCase(t, c)
 		})
+	}
+}
+
+// A stable tag with build metadata is installed, under that very tag in every
+// URL built.
+func TestUpgradeToInstallsATagWithBuildMetadata(t *testing.T) {
+	t.Parallel()
+	const tag = "v1.45.2+mirror-build.1"
+	exe, _ := installSet(t, false)
+	log := &eventLog{}
+	fixture := setFixture(t, makeTarGzMembers(t, [2]string{testSource.Product, "named binary"}))
+	svc := signedServiceFor(t, fixture.pub, setFS{exe: exe}, serveRelease(t, log, stableRelease(tag), &fixture))
+
+	if _, err := svc.UpgradeTo(tag, nil); err != nil {
+		t.Fatalf("UpgradeTo(%s) = %v (%s)", tag, err, diagnose(err))
+	}
+	if got := readOr(t, exe); got != "named binary" {
+		t.Errorf("binary = %q, want the named version's", got)
+	}
+	assets := "get /" + testSource.Owner + "/" + testSource.StableRepo + "/releases/download/" + tag + "/"
+	want := []string{"get " + stableTagPath(tag), assets + hostAssetName(), assets + checksumsAssetName, assets + signatureAssetName}
+	got := log.all()
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("requests = %v, want %v", got, want)
+	}
+}
+
+// DownloadCandidate reads tags by the same pattern: a candidate that carries
+// build metadata is installed from the candidates' repository.
+func TestDownloadCandidateAcceptsBuildMetadata(t *testing.T) {
+	t.Parallel()
+	const tag = "v2.0.0-rc.1+build.5"
+	exe, _ := installSet(t, false)
+	log := &eventLog{}
+	fixture := setFixture(t, makeTarGzMembers(t, [2]string{testSource.Product, "candidate binary"}))
+	meta := releaseMetadata{
+		path:   "/repos/" + testSource.Owner + "/" + testSource.DevRepo + "/releases/tags/" + tag,
+		status: http.StatusOK, body: `{"tag_name":"` + tag + `","prerelease":true}`,
+	}
+	svc := signedServiceFor(t, fixture.pub, setFS{exe: exe}, serveRelease(t, log, meta, &fixture))
+
+	info, err := svc.DownloadCandidate(tag)
+	if err != nil || !info.Available {
+		t.Fatalf("DownloadCandidate(%s) = %+v, %v (%s)", tag, info, err, diagnose(err))
+	}
+	if got := readOr(t, exe); got != "candidate binary" {
+		t.Errorf("binary = %q, want the candidate's", got)
 	}
 }
 

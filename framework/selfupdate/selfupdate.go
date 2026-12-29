@@ -75,7 +75,7 @@ const CodeReleaseNotFound errs.Code = coreupd.CodeReleaseNotFound
 // prerelease. A candidate is installed with Service.DownloadCandidate.
 const CodeNotStable errs.Code = coreupd.CodeNotStable
 
-// The codes below are the IMPLEMENTATION's, range 0.3.66.*, for failures
+// The codes below are the IMPLEMENTATION's, ranges 0.3.66.* and 0.4.6.*, for failures
 // this domain's contract does not name because a different implementation of
 // the same port would fail in different places. They are re-exported for the
 // same reason the ones above are: a code a consumer can match on but cannot

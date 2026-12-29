@@ -14,7 +14,7 @@ INTEGRITY ONLY. Nothing here establishes who published the manifest; that is sig
 
 Package selfupdate — range 0.3.66.\* (ADR 0005 §Registry, allocated in codeRangeOwners per ADR 0035).
 
-The domain's own range is 0.2.34.\* and it holds every refusal the CONTRACT names: an unsigned release, a digest that does not match, a redirect this build will not follow. Those are the outcomes a caller of framework/selfupdate branches on, and none of them is redeclared here.
+The domain's own ranges are 0.2.34.\* and 0.4.5.\*, and they hold every refusal the CONTRACT names: an unsigned release, a digest that does not match, a redirect this build will not follow. Those are the outcomes a caller of framework/selfupdate branches on, and none of them is redeclared here.
 
 What lives in this range is the other half — the failures an IMPLEMENTATION has and a contract does not: a JSON body that will not decode, a tar that will not open, a temp file that cannot be created next to the running binary. The core has no vocabulary for them because a different implementation of the same port would fail in different places.
 
@@ -204,12 +204,12 @@ Code `0.3.66.2`
 
 <a name="CodeReleaseTagRequired"></a>
 ```go
-const CodeReleaseTagRequired errs.Code = 213513
+const CodeReleaseTagRequired errs.Code = 263681
 ```
 
 CodeReleaseTagRequired identifies the installation of a named version asked for without naming it.
 
-Code `0.3.66.9`
+Code `0.4.6.1`
 
 <a name="CodeReplacementFailed"></a>
 ```go
@@ -306,7 +306,7 @@ ReleaseTagRequired is returned by UpgradeTo for an empty tag.
 
 The empty tag is not read as "the latest": Upgrade installs the latest release, and only when it is newer. A caller that lost the version it meant to name must hear about it, not get another one.
 
-Code `0.3.66.9` · reason `RELEASE_TAG_REQUIRED` · public "a named version is installed by naming its tag, and no tag was named"
+Code `0.4.6.1` · reason `RELEASE_TAG_REQUIRED` · public "a named version is installed by naming its tag, and no tag was named"
 
 <a name="ReplacementFailed"></a>
 ```go
@@ -597,6 +597,8 @@ It is the one way to an older release, and it is never taken by default: the cal
 
 ready, when not nil, is what the caller has to do before its files change: it is called once, after the archive was authenticated and every new file staged, and before the first rename, \<binary>.prev included. Its error stops the replacement, removes the staged files and is returned as it is. It is not called when there is nothing to install, nor when a check refuses the release. The SDK does not undo what ready did: when the replacement fails afterwards (a refused rename, a failed probe), the caller learns it from the error and puts its own files back.
 
+Once the named version is installed, Available is true and LatestVersion is tag, even when tag is older: it does not say that a newer release exists.
+
 The version already running is a success with Available false, and nothing is fetched. Otherwise the release is read from Source.StableRepo. An empty tag is ReleaseTagRequired, a malformed one InvalidTag, a prerelease NotStable, an absent release ReleaseNotFound and a draft DraftRelease; each is refused before anything is downloaded.
 
 <a name="Service.WithAutomaticConsent"></a>
@@ -771,7 +773,10 @@ type UpdateValue struct {
 	// LatestVersion is the version that was found, or the empty string when
 	// none was.
 	LatestVersion  string
-	// Available reports whether LatestVersion is newer than CurrentVersion.
+	// Available reports, for CheckForUpdate and Upgrade, that LatestVersion is
+	// newer than CurrentVersion. After UpgradeTo or DownloadCandidate it is true
+	// once the named version was installed, even an older one, and UpgradeTo
+	// leaves it false when that version was already running.
 	Available      bool
 }
 ```

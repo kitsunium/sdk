@@ -12,7 +12,7 @@ import (
 )
 
 // tagPattern validates that a tag contains only safe characters for URL construction.
-var tagPattern *regexp.Regexp = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*)?$`)
+var tagPattern *regexp.Regexp = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*)?(\+[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*)?$`)
 
 // CandidateValue is one release candidate. It ALIASES the core value rather
 // than redeclaring it, for the same reason UpdateValue does.

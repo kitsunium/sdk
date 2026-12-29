@@ -181,8 +181,8 @@ func TestTheFacadeCarriesWhatACallerCannotReimplement(t *testing.T) {
 // raises" is, and so is "no two of them collide", because two names for one
 // value is a caller routing to the wrong branch with no error anywhere.
 //
-// Twenty-nine: twenty from the domain contract (0.2.34.*) and nine from the
-// implementation (0.3.66.*).
+// Twenty-nine: twenty from the domain contract (0.2.34.*, 0.4.5.*) and nine from
+// the implementation (0.3.66.*, 0.4.6.*).
 func TestEveryFailureThisPackageCanReturnHasAPublicName(t *testing.T) {
 	t.Parallel()
 
@@ -214,8 +214,8 @@ func TestEveryFailureThisPackageCanReturnHasAPublicName(t *testing.T) {
 		{"CodeBinaryNotInArchive", selfupdate.CodeBinaryNotInArchive, "0.2.34.16"},
 		{"CodeUnknownArchive", selfupdate.CodeUnknownArchive, "0.2.34.17"},
 		{"CodeElevationNotAuthorised", selfupdate.CodeElevationNotAuthorised, "0.2.34.18"},
-		{"CodeReleaseNotFound", selfupdate.CodeReleaseNotFound, "0.2.34.19"},
-		{"CodeNotStable", selfupdate.CodeNotStable, "0.2.34.20"},
+		{"CodeReleaseNotFound", selfupdate.CodeReleaseNotFound, "0.4.5.1"},
+		{"CodeNotStable", selfupdate.CodeNotStable, "0.4.5.2"},
 		{"CodeCandidateTagRequired", selfupdate.CodeCandidateTagRequired, "0.3.66.1"},
 		{"CodeReleaseMetadataUnreadable", selfupdate.CodeReleaseMetadataUnreadable, "0.3.66.2"},
 		{"CodeArchiveUnreadable", selfupdate.CodeArchiveUnreadable, "0.3.66.3"},
@@ -224,7 +224,7 @@ func TestEveryFailureThisPackageCanReturnHasAPublicName(t *testing.T) {
 		{"CodeReplacementFailed", selfupdate.CodeReplacementFailed, "0.3.66.6"},
 		{"CodeElevationFailed", selfupdate.CodeElevationFailed, "0.3.66.7"},
 		{"CodeProbeFailed", selfupdate.CodeProbeFailed, "0.3.66.8"},
-		{"CodeReleaseTagRequired", selfupdate.CodeReleaseTagRequired, "0.3.66.9"},
+		{"CodeReleaseTagRequired", selfupdate.CodeReleaseTagRequired, "0.4.6.1"},
 	}
 
 	//: A short table is a re-export somebody forgot; a long one is a duplicate.

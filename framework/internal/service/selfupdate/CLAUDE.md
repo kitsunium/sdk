@@ -7,7 +7,8 @@ Implements the `core/selfupdate` contract: fetch a release, authenticate it, and
 replace the running binary (ADR 0077). Internal service behind `framework/selfupdate`.
 
 It was the SDK library's `internal/service/selfupdate` until ADR 0158 made it the
-framework's; its range `0.3.66.*` kept its value (ADR 0160). It reaches the SDK
+framework's; its range `0.3.66.*` kept its value (ADR 0160), and a code added since
+is layer 4, range `0.4.6.*` (ADR 0158 §4). It reaches the SDK
 through `pkg/v1/*` and `internal/kernel/errs` alone (framework/CLAUDE.md rule
 1): the Windows refusal is `pkg/v1/proc`'s `UnsupportedPlatform`.
 
@@ -75,7 +76,7 @@ Twenty typed sentinels in `core/selfupdate`, in three classes:
 | recoverable by opt-in | `ElevationNotAuthorised` |
 | supply chain — do not retry, do not install by hand | `SignatureMissing`, `SignatureInvalid`, `ChecksumMismatch`, `ChecksumMissing`, `NoVendorKey` |
 
-Nine more are this package's own, range `0.3.66.*`, for the failures an
+Nine more are this package's own, ranges `0.3.66.*` and `0.4.6.*`, for the failures an
 implementation has and a contract does not:
 
 | Sentinel | Raised when |
@@ -144,8 +145,8 @@ public sentence. That is the whole answer to "the operator lost `no space left
 on device`": they did not, it just stopped travelling in the half that crosses
 boundaries. `TestExplainUpgradeFailurePrintsTheDiagnosticHalf` pins it.
 
-**The range.** `0.3.66.*`, allocated in `codeRangeOwners` (ADR 0035). The
-domain's own `0.2.34.*` holds every refusal the CONTRACT names and none of them
+**The ranges.** `0.3.66.*`, and `0.4.6.*` for a code added since the move,
+allocated in `codeRangeOwners` (ADR 0035). The domain's own `0.2.34.*` and `0.4.5.*` hold every refusal the CONTRACT names and none of them
 is redeclared here; this range holds only what an implementation has and a
 contract does not — a body that will not decode, a tar that will not open, a
 temp file that cannot be created next to the running binary.

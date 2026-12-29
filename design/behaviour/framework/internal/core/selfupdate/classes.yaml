@@ -63,7 +63,11 @@ types:
           none was.
         name: LatestVersion
         type: string
-      - doc: Available reports whether LatestVersion is newer than CurrentVersion.
+      - doc: |-
+          Available reports, for CheckForUpdate and Upgrade, that LatestVersion is
+          newer than CurrentVersion. After UpgradeTo or DownloadCandidate it is true
+          once the named version was installed, even an older one, and UpgradeTo
+          leaves it false when that version was already running.
         name: Available
         type: bool
     kind: struct

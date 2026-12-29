@@ -327,14 +327,14 @@ Code `0.2.34.13`
 
 <a name="CodeNotStable"></a>
 ```go
-const CodeNotStable errs.Code = 139796
+const CodeNotStable errs.Code = 263426
 ```
 
 CodeNotStable identifies a tag given to Service.UpgradeTo that is a prerelease. A candidate is installed with Service.DownloadCandidate.
 
 Initialised with `github.com/kitsunium/sdk/framework/internal/core/selfupdate.CodeNotStable`.
 
-Code `0.2.34.20`
+Code `0.4.5.2`
 
 <a name="CodeProbeFailed"></a>
 ```go
@@ -360,25 +360,25 @@ Code `0.3.66.2`
 
 <a name="CodeReleaseNotFound"></a>
 ```go
-const CodeReleaseNotFound errs.Code = 139795
+const CodeReleaseNotFound errs.Code = 263425
 ```
 
 CodeReleaseNotFound identifies a stable release that does not exist, when Service.UpgradeTo was asked for it by tag.
 
 Initialised with `github.com/kitsunium/sdk/framework/internal/core/selfupdate.CodeReleaseNotFound`.
 
-Code `0.2.34.19`
+Code `0.4.5.1`
 
 <a name="CodeReleaseTagRequired"></a>
 ```go
-const CodeReleaseTagRequired errs.Code = 213513
+const CodeReleaseTagRequired errs.Code = 263681
 ```
 
 CodeReleaseTagRequired identifies a call to Service.UpgradeTo that names no version.
 
 Initialised with `github.com/kitsunium/sdk/framework/internal/service/selfupdate.CodeReleaseTagRequired`.
 
-Code `0.3.66.9`
+Code `0.4.6.1`
 
 <a name="CodeReplacementFailed"></a>
 ```go
@@ -655,7 +655,7 @@ NotStable is returned when the tag named to UpgradeTo is a prerelease, which Dow
 
 Initialised with `github.com/kitsunium/sdk/framework/internal/core/selfupdate.NotStable`.
 
-Code `0.2.34.20` · reason `NOT_STABLE` · public "the requested release is a prerelease"
+Code `0.4.5.2` · reason `NOT_STABLE` · public "the requested release is a prerelease"
 
 <a name="ProbeFailed"></a>
 ```go
@@ -688,7 +688,7 @@ ReleaseNotFound is returned when the stable release named to UpgradeTo does not 
 
 Initialised with `github.com/kitsunium/sdk/framework/internal/core/selfupdate.ReleaseNotFound`.
 
-Code `0.2.34.19` · reason `RELEASE_NOT_FOUND` · public "no such release"
+Code `0.4.5.1` · reason `RELEASE_NOT_FOUND` · public "no such release"
 
 <a name="ReleaseTagRequired"></a>
 ```go
@@ -699,7 +699,7 @@ ReleaseTagRequired is returned by UpgradeTo for an empty tag, which is never rea
 
 Initialised with `github.com/kitsunium/sdk/framework/internal/service/selfupdate.ReleaseTagRequired`.
 
-Code `0.3.66.9` · reason `RELEASE_TAG_REQUIRED` · public "a named version is installed by naming its tag, and no tag was named"
+Code `0.4.6.1` · reason `RELEASE_TAG_REQUIRED` · public "a named version is installed by naming its tag, and no tag was named"
 
 <a name="ReplacementFailed"></a>
 ```go
@@ -1030,6 +1030,8 @@ It is the one way to an older release, and it is never taken by default: the cal
 
 ready, when not nil, is what the caller has to do before its files change: it is called once, after the archive was authenticated and every new file staged, and before the first rename, \<binary>.prev included. Its error stops the replacement, removes the staged files and is returned as it is. It is not called when there is nothing to install, nor when a check refuses the release. The SDK does not undo what ready did: when the replacement fails afterwards (a refused rename, a failed probe), the caller learns it from the error and puts its own files back.
 
+Once the named version is installed, Available is true and LatestVersion is tag, even when tag is older: it does not say that a newer release exists.
+
 The version already running is a success with Available false, and nothing is fetched. Otherwise the release is read from Source.StableRepo. An empty tag is ReleaseTagRequired, a malformed one InvalidTag, a prerelease NotStable, an absent release ReleaseNotFound and a draft DraftRelease; each is refused before anything is downloaded.
 
 <a name="Service.WithAutomaticConsent"></a>
@@ -1206,7 +1208,10 @@ type Update struct {
 	// LatestVersion is the version that was found, or the empty string when
 	// none was.
 	LatestVersion  string
-	// Available reports whether LatestVersion is newer than CurrentVersion.
+	// Available reports, for CheckForUpdate and Upgrade, that LatestVersion is
+	// newer than CurrentVersion. After UpgradeTo or DownloadCandidate it is true
+	// once the named version was installed, even an older one, and UpgradeTo
+	// leaves it false when that version was already running.
 	Available      bool
 }
 ```

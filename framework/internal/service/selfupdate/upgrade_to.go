@@ -25,6 +25,9 @@ import (
 // afterwards (a refused rename, a failed probe), the caller learns it from the
 // error and puts its own files back.
 //
+// Once the named version is installed, Available is true and LatestVersion is
+// tag, even when tag is older: it does not say that a newer release exists.
+//
 // The version already running is a success with Available false, and nothing
 // is fetched. Otherwise the release is read from Source.StableRepo. An empty
 // tag is ReleaseTagRequired, a malformed one InvalidTag, a prerelease
