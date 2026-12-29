@@ -19,7 +19,7 @@ an archive by hand, which skips the signature and the checksum.
 1. **`Service.UpgradeTo(tag, ready)` installs the stable release its caller names, older or not.**
 
 2. **An older version is allowed because the caller names it.** Nothing chooses one by
-   default: an empty tag is refused (`RELEASE_TAG_REQUIRED`, `0.3.66.9`), never read as "the
+   default: an empty tag is refused (`RELEASE_TAG_REQUIRED`, `0.4.6.1`), never read as "the
    latest", and `Upgrade` still installs nothing that is not newer.
 
 3. **Naming a version removes no check.** The vendor key, the signature over the manifest,
@@ -32,11 +32,11 @@ an archive by hand, which skips the signature and the checksum.
    | Case | Result |
    |---|---|
    | the running version | success, `Available` false, nothing fetched |
-   | an empty tag | `RELEASE_TAG_REQUIRED` (`0.3.66.9`) |
+   | an empty tag | `RELEASE_TAG_REQUIRED` (`0.4.6.1`) |
    | a malformed tag | `INVALID_TAG` (`0.2.34.15`) |
-   | a prerelease, by its tag or by what the host reports | `NOT_STABLE` (`0.2.34.20`) |
+   | a prerelease, by its tag or by what the host reports | `NOT_STABLE` (`0.4.5.2`) |
    | a draft | `DRAFT_RELEASE` (`0.2.34.14`) |
-   | no such release | `RELEASE_NOT_FOUND` (`0.2.34.19`) |
+   | no such release | `RELEASE_NOT_FOUND` (`0.4.5.1`) |
 
 5. **`ready` is the caller's last step before its files change.** A product whose files on
    disk change their form between two versions writes them in the older form there. It is
@@ -64,6 +64,12 @@ an archive by hand, which skips the signature and the checksum.
 - `DEV_BUILD` stays the answer of a version check. A build with no release version may
   install a named one, if it carries a vendor key.
 - `UpdateValue.Available` is true after an installation, older or not.
+
+- The three codes are the framework's new ones, so they are layer 4 (ADR 0158 §4): the
+  ranges `0.4.5` for the contract's package and `0.4.6` for the engine's. The codes these
+  packages already had keep their values.
+- A tag may carry build metadata (`v1.45.2+mirror-build.1`); `DownloadCandidate`, which
+  reads tags by the same pattern, accepts it too.
 
 ## Breaking changes
 

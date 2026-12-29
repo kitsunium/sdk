@@ -121,14 +121,14 @@ packages:
               CodeReleaseNotFound identifies a stable release that does not exist, when its
               installation was asked for by tag.
             name: CodeReleaseNotFound
-            value: "0x00_02_22_13"
+            value: "0x00_04_05_01"
         type: errs.Code
       - const:
           - doc: |-
               CodeNotStable identifies a tag that was asked for as a stable release and is a
               prerelease.
             name: CodeNotStable
-            value: "0x00_02_22_14"
+            value: "0x00_04_05_02"
         type: errs.Code
     doc: |-
       Package selfupdate — the error-code range owned by this domain (ADR 0005 §Registry).
@@ -434,8 +434,9 @@ packages:
                   type: error
         name: Copier
       - doc: |-
-          UpdateValue is the outcome of a version check or an install: whether a newer
-          release exists, and the two versions that were compared.
+          UpdateValue is the outcome of a version check or an install: the two versions
+          concerned, and Available, which says after a check that a newer release exists
+          and after a named installation that the named version was installed.
 
           Available is reported separately from a version comparison the caller could
           redo, because the comparison is semver-aware and a string compare of the two
@@ -451,7 +452,11 @@ packages:
                 none was.
               name: LatestVersion
               type: string
-            - doc: Available reports whether LatestVersion is newer than CurrentVersion.
+            - doc: |-
+                Available reports, for CheckForUpdate and Upgrade, that LatestVersion is
+                newer than CurrentVersion. After UpgradeTo or DownloadCandidate it is true
+                once the named version was installed, even an older one, and UpgradeTo
+                leaves it false when that version was already running.
               name: Available
               type: bool
       - doc: |-
@@ -576,7 +581,7 @@ packages:
               CodeReleaseTagRequired identifies the installation of a named version asked
               for without naming it.
             name: CodeReleaseTagRequired
-            value: "0x00_03_42_09"
+            value: "0x00_04_06_01"
         type: errs.Code
     constants:
       - blockDoc: Service constants for GitHub API, versioning, and file operations.
@@ -599,7 +604,7 @@ packages:
       Package selfupdate — range 0.3.66.* (ADR 0005 §Registry, allocated in
       codeRangeOwners per ADR 0035).
 
-      The domain's own range is 0.2.34.* and it holds every refusal the CONTRACT
+      The domain's own ranges are 0.2.34.* and 0.4.5.*, and they hold every refusal the CONTRACT
       names: an unsigned release, a digest that does not match, a redirect this
       build will not follow. Those are the outcomes a caller of framework/selfupdate
       branches on, and none of them is redeclared here.
@@ -1125,6 +1130,9 @@ packages:
               afterwards (a refused rename, a failed probe), the caller learns it from the
               error and puts its own files back.
 
+              Once the named version is installed, Available is true and LatestVersion is
+              tag, even when tag is older: it does not say that a newer release exists.
+
               The version already running is a success with Available false, and nothing
               is fetched. Otherwise the release is read from Source.StableRepo. An empty
               tag is ReleaseTagRequired, a malformed one InvalidTag, a prerelease
@@ -1418,13 +1426,13 @@ packages:
           Service.UpgradeTo was asked for it by tag.
         name: CodeReleaseNotFound
         type: errs.Code
-        value: "0x00_02_22_13"
+        value: "0x00_04_05_01"
       - doc: |-
           CodeNotStable identifies a tag given to Service.UpgradeTo that is a
           prerelease. A candidate is installed with Service.DownloadCandidate.
         name: CodeNotStable
         type: errs.Code
-        value: "0x00_02_22_14"
+        value: "0x00_04_05_02"
       - doc: |-
           CodeCandidateTagRequired identifies a candidate install asked for without
           naming which candidate. It wraps errors.ErrUnsupported, so a caller matching
@@ -1483,7 +1491,7 @@ packages:
           no version.
         name: CodeReleaseTagRequired
         type: errs.Code
-        value: "0x00_03_42_09"
+        value: "0x00_04_06_01"
       - doc: |-
           CandidateListSentinel is the tag value meaning "list the candidates rather
           than install one".

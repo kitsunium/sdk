@@ -9,7 +9,8 @@ can refuse with. Interfaces and immutable values only.
 Code range `0.2.34.*` (`0x00_02_22_*`), owned solely by this package. It is a
 layer-2 value although the package is the framework's: it moved here from the
 SDK library's `internal/core/selfupdate` with ADR 0158, and a code keeps its
-value when it moves (ADR 0160). Imports: the standard library and
+value when it moves (ADR 0160). A code added since is layer 4, range `0.4.5.*`
+(ADR 0158 §4): `ReleaseNotFound` and `NotStable` (ADR 0286). Imports: the standard library and
 `internal/kernel/errs`, nothing else (framework/CLAUDE.md rule 1).
 
 ## Contents

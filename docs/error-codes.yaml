@@ -1401,14 +1401,6 @@ codes:
     const: CodeElevationNotAuthorised
     hex: "0x00_02_22_12"
     package: framework/internal/core/selfupdate
-  - code: "0.2.34.19"
-    const: CodeReleaseNotFound
-    hex: "0x00_02_22_13"
-    package: framework/internal/core/selfupdate
-  - code: "0.2.34.20"
-    const: CodeNotStable
-    hex: "0x00_02_22_14"
-    package: framework/internal/core/selfupdate
   - code: "0.2.35.1"
     const: CodeNoLicence
     hex: "0x00_02_23_01"
@@ -2965,10 +2957,6 @@ codes:
     const: CodeProbeFailed
     hex: "0x00_03_42_08"
     package: framework/internal/service/selfupdate
-  - code: "0.3.66.9"
-    const: CodeReleaseTagRequired
-    hex: "0x00_03_42_09"
-    package: framework/internal/service/selfupdate
   - code: "0.3.67.1"
     const: CodeCacheUnwritable
     hex: "0x00_03_43_01"
@@ -4181,6 +4169,18 @@ codes:
     const: CodeRolledBack
     hex: "0x00_04_04_01"
     package: framework/app/storetest
+  - code: "0.4.5.1"
+    const: CodeReleaseNotFound
+    hex: "0x00_04_05_01"
+    package: framework/internal/core/selfupdate
+  - code: "0.4.5.2"
+    const: CodeNotStable
+    hex: "0x00_04_05_02"
+    package: framework/internal/core/selfupdate
+  - code: "0.4.6.1"
+    const: CodeReleaseTagRequired
+    hex: "0x00_04_06_01"
+    package: framework/internal/service/selfupdate
   - code: "0.4.16.1"
     const: CodeURLMalformed
     hex: "0x00_04_10_01"

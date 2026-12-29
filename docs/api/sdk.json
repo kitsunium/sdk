@@ -267,7 +267,7 @@
       "name": "selfupdate",
       "dir": "framework/internal/service/selfupdate",
       "layer": "framework",
-      "doc": "Package selfupdate replaces the running binary with a newer signed release.\n\nPackage selfupdate replaces the running binary with a newer signed release.\nThis file implements SHA-256 integrity verification of downloaded release\narchives against the checksums.txt manifest published by the release\nworkflow (CWE-494 mitigation: download of code without integrity check).\n\nINTEGRITY ONLY. Nothing here establishes who published the manifest; that\nis signature.go's job, and matchArchiveDigest must never be reached with a\nmanifest verifyArchive has not authenticated first.\n\nPackage selfupdate — range 0.3.66.* (ADR 0005 §Registry, allocated in\ncodeRangeOwners per ADR 0035).\n\nThe domain's own range is 0.2.34.* and it holds every refusal the CONTRACT\nnames: an unsigned release, a digest that does not match, a redirect this\nbuild will not follow. Those are the outcomes a caller of framework/selfupdate\nbranches on, and none of them is redeclared here.\n\nWhat lives in this range is the other half — the failures an IMPLEMENTATION\nhas and a contract does not: a JSON body that will not decode, a tar that\nwill not open, a temp file that cannot be created next to the running\nbinary. The core has no vocabulary for them because a different\nimplementation of the same port would fail in different places.\n\nPackage selfupdate — consent: whether a caller that did not ask to upgrade\nmay nonetheless replace this binary, and the advice printed when it may not.\nPackage updater — CONSENT for an upgrade nobody typed.\n\nAn explicit `upgrade` command is a deliberate act and needs no permission: a\nit IS the permission. The licence gate is the opposite case. It fires from\nthe root command's PersistentPreRun on every invocation, so a plain\nroutine command that could reach a code path downloading an archive,\nchmods it 0755, moves it over the running executable and, where sudoers\nallows it, does that last step as root — none of which the person who\ntyped `run` asked for. The gate's own comment already conceded the point:\n\"this is the one moment a user is staring at a pause they did not ask for\".\n\nA mandatory update that simply refuses is useless, so refusing is not what\nthis does. It asks when someone is there to answer, takes an explicit\nout-of-band authorisation when nobody is (CI, devcontainers, hooks), and\nwhen it does decline it prints every way forward rather than leaving a\ndead end.\n\nPackage selfupdate — The consent a product declares, and the escalation it forbids (ADR 0150).\nBoth are properties of the Service a product builds rather than fields of\nSourceValue: a source says where releases come from, a Service how this\nbinary treats them.\n\nPackage selfupdate — the half of an error that never goes on a wire, made\navailable to the one reader who is entitled to all of it.\n\nerrs.Error.Error() renders \"[<code> <REASON>] <public>\" and deliberately\nnothing else: no private detail, no fields, and not one word from the cause.\nThat is right for anything crossing a boundary, and it is exactly wrong for\nthe person who just typed `upgrade` and is owed \"no space left on device\".\n\nSo the split is not \"throw the detail away\", it is \"send it somewhere else\".\nThis file is that somewhere else.\n\nPackage selfupdate — privilege escalation: the second, separate opt-in that a\nreplacement into a directory this user cannot write requires.\nPackage updater — privilege escalation, and the explicit consent it now\nrequires.\n\nfinalizeReplacement falls back to `sudo -n mv` when the plain rename over\nthe running executable is refused for permissions. That fallback used to\nfire unconditionally, which meant an ordinary gated command — a\ncommand nobody asked to install anything — could end up executing a\nprivileged move of a file it had just downloaded. Where sudoers grants\nNOPASSWD (devcontainers, CI images, plenty of laptops) that completes\nsilently and writes an attacker-chosen file into a root-owned directory.\n\nEscalation is now opt-in. Not asking is the default, and the refusal names\nthe two ways forward so it is never a dead end.\n\nPackage selfupdate — the sentinels this IMPLEMENTATION emits, as opposed to\nthe ones the domain contract names.\n\nEach var's name equals its errs.Define Reason in SCREAMING_SNAKE form.\n\nEvery Public here is wire-safe, so none of them names a path, a URL, a host,\na tag or an asset. That is not squeamishness: the public half is the one\ndocumented safe to put in a response body, and this package's inputs are a\nrelease host and a filesystem — every particular it could name came from one\nof the two. What it says instead is the one thing an operator has to take\naway, which is whether the binary they are running was replaced.\n\nWhere it happened and what the filesystem said live in Private and Fields.\nThey are not lost to the operator: diagnose renders them and\nExplainUpgradeFailure prints them under the sentence, because a terminal the\noperator owns is not a wire.\n\nPackage selfupdate — the ports, aliased from core.\n\nThey are ALIASES rather than a second declaration: a service-local copy of a\ncontract the core layer owns compiles fine and drifts silently, and a caller\nholding one of each would find them interchangeable right up until a method\nis added to one of them.\n\nPackage selfupdate — the vendor key list and the signature domain of ADR\n0150: several keys any of which verifies, and a manifest that names its tag\nand its expiry.\n\nPackage selfupdate replaces the running binary with a newer signed release.\n\nPackage selfupdate — the compile-time proof that osFileSystem still satisfies\nthe core FileSystem port.\nPackage updater — compile-time assertion for osFileSystem.\n\nHoisted from osfilesystem.go per KTN-IFACE-ASSERT-PLACEMENT so the\nproduction source carries no purely verificational declarations.\n\nPackage selfupdate — the probe of ADR 0150: the previous binary kept as\n<binary>.prev, the new one asked to answer, and put back when it does not.\n\nPackage selfupdate replaces the running binary with a newer signed release.\n\nPackage selfupdate — the one platform the replacement step refuses, and why\nthe refusal comes before anything is downloaded.\n\nPackage selfupdate — authenticity: the detached ed25519 signature over the\nchecksum manifest, and the vendor key it is verified against.\nPackage updater — release AUTHENTICITY, which is a different property from\nthe integrity checksum.go already proves.\n\nchecksums.txt establishes that the archive arrived intact. It cannot\nestablish who published it: the manifest is fetched from the SAME release,\non the SAME origin, with the same write credentials as the archive beside\nit (see fetchChecksums — it reuses `downloadURL` verbatim). Stable releases\nare additionally served from a public MIRROR repository, a second\npublishing origin entirely. Anyone able to write assets to that release\nreplaces the archive and regenerates the manifest in the same breath, and\nevery SHA-256 still matches. The digest defends against a corrupted\ndownload, never against a hostile publisher.\n\nThis file supplies the missing half: a DETACHED ed25519 signature over\nchecksums.txt, verified against the vendor public key linked into the\nbinary at build time. It is deliberately the same primitive, the same\nalgorithm and the same key that pkg/license already uses to authenticate\nthe roster (pkg/license/bundle.go ParseBundle, anchored on\nlinked in at build time by the consuming binary) — a second scheme would be a second thing\nto get wrong. Once the manifest is authenticated the origin stops\nmattering: a substituted mirror can serve any bytes it likes and cannot\nproduce a signature over them.\n\nABSENT SIGNATURE: FAIL CLOSED, NO TRANSITION WINDOW.\n\nA client that installs an unsigned release when the .sig asset is missing\nhas no authenticity check at all — an attacker who can publish assets can\nalso decline to publish one, so \"accept it when it is absent\" is exactly\nequivalent to \"never require it\". There is no grandfathering window and no\nenvironment variable that reopens one. The cost is bounded and known: an\nupgrade always moves FORWARD to a release published by the workflow that\nships with this code, so the only refusals are `upgrade --candidate <tag>`\nagainst a pre-signing release candidate, which is a developer channel with\na source checkout one command away.\n\nPackage selfupdate — the release source: which project's releases this binary\nupdates itself from, and what its artefacts are called.\n\nPackage selfupdate replaces the running binary with a newer signed release.\n\nPackage selfupdate — the compile-time proof that stdIOCopier still satisfies\nthe core Copier port.\nPackage updater — compile-time assertion for stdIOCopier.\n\nHoisted from stdiocopier.go per KTN-IFACE-ASSERT-PLACEMENT so the\nproduction source carries no purely verificational declarations.\n\nPackage selfupdate — the HTTP policy every real Service uses: bounded,\nhttps-only redirects and a cap on how much of a response is read.\nPackage updater — the transport the release endpoints are reached over,\nand the bound on what they are allowed to make this process do.\n\nEverything here treats the GitHub API and the release CDN as untrusted\ninput, because they are: stable releases resolve through a PUBLIC mirror\nrepository (see repoForTag), which is a second publishing origin, and a\nredirect chain or a response body is chosen entirely by whatever answers.\n\nPackage selfupdate replaces the running binary with a newer signed release.\n\nPackage selfupdate replaces the running binary with a newer signed release.\nIt checks GitHub releases for newer versions and downloads/replaces the binary.\n\nPackage selfupdate — the two shapes every error in this package is built\nwith, so the choice at a call site is which sentinel rather than which\nspelling.\n\nThe split between them is whether this package DECIDED the failure or was\nTOLD about one. A decision has no cause to carry — nothing failed, a rule\nwas applied — and the sentinel itself is the whole of it. A report from\noutside has a cause that must survive, because `errors.Is(err, os.ErrPermission)`\nand the text the operating system wrote are the two things a wrapper most\noften destroys.\n"
+      "doc": "Package selfupdate replaces the running binary with a newer signed release.\n\nPackage selfupdate replaces the running binary with a newer signed release.\nThis file implements SHA-256 integrity verification of downloaded release\narchives against the checksums.txt manifest published by the release\nworkflow (CWE-494 mitigation: download of code without integrity check).\n\nINTEGRITY ONLY. Nothing here establishes who published the manifest; that\nis signature.go's job, and matchArchiveDigest must never be reached with a\nmanifest verifyArchive has not authenticated first.\n\nPackage selfupdate — range 0.3.66.* (ADR 0005 §Registry, allocated in\ncodeRangeOwners per ADR 0035).\n\nThe domain's own ranges are 0.2.34.* and 0.4.5.*, and they hold every refusal the CONTRACT\nnames: an unsigned release, a digest that does not match, a redirect this\nbuild will not follow. Those are the outcomes a caller of framework/selfupdate\nbranches on, and none of them is redeclared here.\n\nWhat lives in this range is the other half — the failures an IMPLEMENTATION\nhas and a contract does not: a JSON body that will not decode, a tar that\nwill not open, a temp file that cannot be created next to the running\nbinary. The core has no vocabulary for them because a different\nimplementation of the same port would fail in different places.\n\nPackage selfupdate — consent: whether a caller that did not ask to upgrade\nmay nonetheless replace this binary, and the advice printed when it may not.\nPackage updater — CONSENT for an upgrade nobody typed.\n\nAn explicit `upgrade` command is a deliberate act and needs no permission: a\nit IS the permission. The licence gate is the opposite case. It fires from\nthe root command's PersistentPreRun on every invocation, so a plain\nroutine command that could reach a code path downloading an archive,\nchmods it 0755, moves it over the running executable and, where sudoers\nallows it, does that last step as root — none of which the person who\ntyped `run` asked for. The gate's own comment already conceded the point:\n\"this is the one moment a user is staring at a pause they did not ask for\".\n\nA mandatory update that simply refuses is useless, so refusing is not what\nthis does. It asks when someone is there to answer, takes an explicit\nout-of-band authorisation when nobody is (CI, devcontainers, hooks), and\nwhen it does decline it prints every way forward rather than leaving a\ndead end.\n\nPackage selfupdate — The consent a product declares, and the escalation it forbids (ADR 0150).\nBoth are properties of the Service a product builds rather than fields of\nSourceValue: a source says where releases come from, a Service how this\nbinary treats them.\n\nPackage selfupdate — the half of an error that never goes on a wire, made\navailable to the one reader who is entitled to all of it.\n\nerrs.Error.Error() renders \"[<code> <REASON>] <public>\" and deliberately\nnothing else: no private detail, no fields, and not one word from the cause.\nThat is right for anything crossing a boundary, and it is exactly wrong for\nthe person who just typed `upgrade` and is owed \"no space left on device\".\n\nSo the split is not \"throw the detail away\", it is \"send it somewhere else\".\nThis file is that somewhere else.\n\nPackage selfupdate — privilege escalation: the second, separate opt-in that a\nreplacement into a directory this user cannot write requires.\nPackage updater — privilege escalation, and the explicit consent it now\nrequires.\n\nfinalizeReplacement falls back to `sudo -n mv` when the plain rename over\nthe running executable is refused for permissions. That fallback used to\nfire unconditionally, which meant an ordinary gated command — a\ncommand nobody asked to install anything — could end up executing a\nprivileged move of a file it had just downloaded. Where sudoers grants\nNOPASSWD (devcontainers, CI images, plenty of laptops) that completes\nsilently and writes an attacker-chosen file into a root-owned directory.\n\nEscalation is now opt-in. Not asking is the default, and the refusal names\nthe two ways forward so it is never a dead end.\n\nPackage selfupdate — the sentinels this IMPLEMENTATION emits, as opposed to\nthe ones the domain contract names.\n\nEach var's name equals its errs.Define Reason in SCREAMING_SNAKE form.\n\nEvery Public here is wire-safe, so none of them names a path, a URL, a host,\na tag or an asset. That is not squeamishness: the public half is the one\ndocumented safe to put in a response body, and this package's inputs are a\nrelease host and a filesystem — every particular it could name came from one\nof the two. What it says instead is the one thing an operator has to take\naway, which is whether the binary they are running was replaced.\n\nWhere it happened and what the filesystem said live in Private and Fields.\nThey are not lost to the operator: diagnose renders them and\nExplainUpgradeFailure prints them under the sentence, because a terminal the\noperator owns is not a wire.\n\nPackage selfupdate — the ports, aliased from core.\n\nThey are ALIASES rather than a second declaration: a service-local copy of a\ncontract the core layer owns compiles fine and drifts silently, and a caller\nholding one of each would find them interchangeable right up until a method\nis added to one of them.\n\nPackage selfupdate — the vendor key list and the signature domain of ADR\n0150: several keys any of which verifies, and a manifest that names its tag\nand its expiry.\n\nPackage selfupdate replaces the running binary with a newer signed release.\n\nPackage selfupdate — the compile-time proof that osFileSystem still satisfies\nthe core FileSystem port.\nPackage updater — compile-time assertion for osFileSystem.\n\nHoisted from osfilesystem.go per KTN-IFACE-ASSERT-PLACEMENT so the\nproduction source carries no purely verificational declarations.\n\nPackage selfupdate — the probe of ADR 0150: the previous binary kept as\n<binary>.prev, the new one asked to answer, and put back when it does not.\n\nPackage selfupdate replaces the running binary with a newer signed release.\n\nPackage selfupdate — the one platform the replacement step refuses, and why\nthe refusal comes before anything is downloaded.\n\nPackage selfupdate — authenticity: the detached ed25519 signature over the\nchecksum manifest, and the vendor key it is verified against.\nPackage updater — release AUTHENTICITY, which is a different property from\nthe integrity checksum.go already proves.\n\nchecksums.txt establishes that the archive arrived intact. It cannot\nestablish who published it: the manifest is fetched from the SAME release,\non the SAME origin, with the same write credentials as the archive beside\nit (see fetchChecksums — it reuses `downloadURL` verbatim). Stable releases\nare additionally served from a public MIRROR repository, a second\npublishing origin entirely. Anyone able to write assets to that release\nreplaces the archive and regenerates the manifest in the same breath, and\nevery SHA-256 still matches. The digest defends against a corrupted\ndownload, never against a hostile publisher.\n\nThis file supplies the missing half: a DETACHED ed25519 signature over\nchecksums.txt, verified against the vendor public key linked into the\nbinary at build time. It is deliberately the same primitive, the same\nalgorithm and the same key that pkg/license already uses to authenticate\nthe roster (pkg/license/bundle.go ParseBundle, anchored on\nlinked in at build time by the consuming binary) — a second scheme would be a second thing\nto get wrong. Once the manifest is authenticated the origin stops\nmattering: a substituted mirror can serve any bytes it likes and cannot\nproduce a signature over them.\n\nABSENT SIGNATURE: FAIL CLOSED, NO TRANSITION WINDOW.\n\nA client that installs an unsigned release when the .sig asset is missing\nhas no authenticity check at all — an attacker who can publish assets can\nalso decline to publish one, so \"accept it when it is absent\" is exactly\nequivalent to \"never require it\". There is no grandfathering window and no\nenvironment variable that reopens one. The cost is bounded and known: an\nupgrade always moves FORWARD to a release published by the workflow that\nships with this code, so the only refusals are `upgrade --candidate <tag>`\nagainst a pre-signing release candidate, which is a developer channel with\na source checkout one command away.\n\nPackage selfupdate — the release source: which project's releases this binary\nupdates itself from, and what its artefacts are called.\n\nPackage selfupdate replaces the running binary with a newer signed release.\n\nPackage selfupdate — the compile-time proof that stdIOCopier still satisfies\nthe core Copier port.\nPackage updater — compile-time assertion for stdIOCopier.\n\nHoisted from stdiocopier.go per KTN-IFACE-ASSERT-PLACEMENT so the\nproduction source carries no purely verificational declarations.\n\nPackage selfupdate — the HTTP policy every real Service uses: bounded,\nhttps-only redirects and a cap on how much of a response is read.\nPackage updater — the transport the release endpoints are reached over,\nand the bound on what they are allowed to make this process do.\n\nEverything here treats the GitHub API and the release CDN as untrusted\ninput, because they are: stable releases resolve through a PUBLIC mirror\nrepository (see repoForTag), which is a second publishing origin, and a\nredirect chain or a response body is chosen entirely by whatever answers.\n\nPackage selfupdate replaces the running binary with a newer signed release.\n\nPackage selfupdate replaces the running binary with a newer signed release.\nIt checks GitHub releases for newer versions and downloads/replaces the binary.\n\nPackage selfupdate — the two shapes every error in this package is built\nwith, so the choice at a call site is which sentinel rather than which\nspelling.\n\nThe split between them is whether this package DECIDED the failure or was\nTOLD about one. A decision has no cause to carry — nothing failed, a rule\nwas applied — and the sentinel itself is the whole of it. A report from\noutside has a cause that must survive, because `errors.Is(err, os.ErrPermission)`\nand the text the operating system wrote are the two things a wrapper most\noften destroys.\n"
     },
     {
       "path": "github.com/kitsunium/sdk/framework/model",
@@ -21040,9 +21040,9 @@
       "name": "CodeNotStable",
       "spelled": "errs.Code",
       "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
-      "value": "139796",
+      "value": "263426",
       "code": {
-        "value": "0.2.34.20"
+        "value": "0.4.5.2"
       },
       "doc": "CodeNotStable identifies a tag that was asked for as a stable release and is a\nprerelease.\n",
       "file": "framework/internal/core/selfupdate/gen_codes.go",
@@ -21055,9 +21055,9 @@
       "name": "CodeReleaseNotFound",
       "spelled": "errs.Code",
       "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
-      "value": "139795",
+      "value": "263425",
       "code": {
-        "value": "0.2.34.19"
+        "value": "0.4.5.1"
       },
       "doc": "CodeReleaseNotFound identifies a stable release that does not exist, when its\ninstallation was asked for by tag.\n",
       "file": "framework/internal/core/selfupdate/gen_codes.go",
@@ -21388,7 +21388,7 @@
       "spelled": "*errs.Error",
       "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
       "code": {
-        "value": "0.2.34.20",
+        "value": "0.4.5.2",
         "reason": "NOT_STABLE",
         "public": "the requested release is a prerelease"
       },
@@ -21404,7 +21404,7 @@
       "spelled": "*errs.Error",
       "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
       "code": {
-        "value": "0.2.34.19",
+        "value": "0.4.5.1",
         "reason": "RELEASE_NOT_FOUND",
         "public": "no such release"
       },
@@ -21497,10 +21497,10 @@
         {
           "name": "Available",
           "type": "bool",
-          "doc": "Available reports whether LatestVersion is newer than CurrentVersion.\n"
+          "doc": "Available reports, for CheckForUpdate and Upgrade, that LatestVersion is\nnewer than CurrentVersion. After UpgradeTo or DownloadCandidate it is true\nonce the named version was installed, even an older one, and UpgradeTo\nleaves it false when that version was already running.\n"
         }
       ],
-      "doc": "UpdateValue is the outcome of a version check or an install: whether a newer\nrelease exists, and the two versions that were compared.\n\nAvailable is reported separately from a version comparison the caller could\nredo, because the comparison is semver-aware and a string compare of the two\nfields would disagree with it on a prerelease.\n",
+      "doc": "UpdateValue is the outcome of a version check or an install: the two versions\nconcerned, and Available, which says after a check that a newer release exists\nand after a named installation that the named version was installed.\n\nAvailable is reported separately from a version comparison the caller could\nredo, because the comparison is semver-aware and a string compare of the two\nfields would disagree with it on a prerelease.\n",
       "file": "framework/internal/core/selfupdate/update_value.go",
       "layer": "framework"
     },
@@ -22684,9 +22684,9 @@
       "name": "CodeReleaseTagRequired",
       "spelled": "errs.Code",
       "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
-      "value": "213513",
+      "value": "263681",
       "code": {
-        "value": "0.3.66.9"
+        "value": "0.4.6.1"
       },
       "doc": "CodeReleaseTagRequired identifies the installation of a named version asked\nfor without naming it.\n",
       "file": "framework/internal/service/selfupdate/gen_codes.go",
@@ -22852,7 +22852,7 @@
       "spelled": "*errs.Error",
       "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
       "code": {
-        "value": "0.3.66.9",
+        "value": "0.4.6.1",
         "reason": "RELEASE_TAG_REQUIRED",
         "public": "a named version is installed by naming its tag, and no tag was named"
       },
@@ -22955,7 +22955,7 @@
       "recv": "Service",
       "spelled": "func(tag string, ready func() error) (info UpdateValue, installErr error)",
       "canonical": "func(tag string, ready func() error) (info github.com/kitsunium/sdk/framework/internal/service/selfupdate.UpdateValue, installErr error)",
-      "doc": "UpgradeTo installs the stable release tag names, even when it is older\nthan the running version.\n\nIt is the one way to an older release, and it is never taken by default:\nthe caller names the version, and Upgrade still installs nothing that is not\nnewer. Naming a version relaxes no check. The vendor key, the signature over\nthe manifest, the archive's SHA-256, the companions and the probe are those\nof Upgrade, and a manifest that expired under WithSignatureDomain is refused\nhere too.\n\nready, when not nil, is what the caller has to do before its files change:\nit is called once, after the archive was authenticated and every new file\nstaged, and before the first rename, <binary>.prev included. Its error stops\nthe replacement, removes the staged files and is returned as it is. It is not\ncalled when there is nothing to install, nor when a check refuses the\nrelease. The SDK does not undo what ready did: when the replacement fails\nafterwards (a refused rename, a failed probe), the caller learns it from the\nerror and puts its own files back.\n\nThe version already running is a success with Available false, and nothing\nis fetched. Otherwise the release is read from Source.StableRepo. An empty\ntag is ReleaseTagRequired, a malformed one InvalidTag, a prerelease\nNotStable, an absent release ReleaseNotFound and a draft DraftRelease; each\nis refused before anything is downloaded.\n",
+      "doc": "UpgradeTo installs the stable release tag names, even when it is older\nthan the running version.\n\nIt is the one way to an older release, and it is never taken by default:\nthe caller names the version, and Upgrade still installs nothing that is not\nnewer. Naming a version relaxes no check. The vendor key, the signature over\nthe manifest, the archive's SHA-256, the companions and the probe are those\nof Upgrade, and a manifest that expired under WithSignatureDomain is refused\nhere too.\n\nready, when not nil, is what the caller has to do before its files change:\nit is called once, after the archive was authenticated and every new file\nstaged, and before the first rename, <binary>.prev included. Its error stops\nthe replacement, removes the staged files and is returned as it is. It is not\ncalled when there is nothing to install, nor when a check refuses the\nrelease. The SDK does not undo what ready did: when the replacement fails\nafterwards (a refused rename, a failed probe), the caller learns it from the\nerror and puts its own files back.\n\nOnce the named version is installed, Available is true and LatestVersion is\ntag, even when tag is older: it does not say that a newer release exists.\n\nThe version already running is a success with Available false, and nothing\nis fetched. Otherwise the release is read from Source.StableRepo. An empty\ntag is ReleaseTagRequired, a malformed one InvalidTag, a prerelease\nNotStable, an absent release ReleaseNotFound and a draft DraftRelease; each\nis refused before anything is downloaded.\n",
       "file": "framework/internal/service/selfupdate/upgrade_to.go",
       "layer": "framework"
     },
@@ -37769,10 +37769,10 @@
       "name": "CodeNotStable",
       "spelled": "errs.Code",
       "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
-      "value": "139796",
+      "value": "263426",
       "init": "go:github.com/kitsunium/sdk/framework/internal/core/selfupdate.CodeNotStable",
       "code": {
-        "value": "0.2.34.20"
+        "value": "0.4.5.2"
       },
       "doc": "CodeNotStable identifies a tag given to Service.UpgradeTo that is a\nprerelease. A candidate is installed with Service.DownloadCandidate.\n",
       "file": "framework/selfupdate/selfupdate.go",
@@ -37817,10 +37817,10 @@
       "name": "CodeReleaseNotFound",
       "spelled": "errs.Code",
       "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
-      "value": "139795",
+      "value": "263425",
       "init": "go:github.com/kitsunium/sdk/framework/internal/core/selfupdate.CodeReleaseNotFound",
       "code": {
-        "value": "0.2.34.19"
+        "value": "0.4.5.1"
       },
       "doc": "CodeReleaseNotFound identifies a stable release that does not exist, when\nService.UpgradeTo was asked for it by tag.\n",
       "file": "framework/selfupdate/selfupdate.go",
@@ -37833,10 +37833,10 @@
       "name": "CodeReleaseTagRequired",
       "spelled": "errs.Code",
       "canonical": "github.com/kitsunium/sdk/internal/kernel/errs.Code",
-      "value": "213513",
+      "value": "263681",
       "init": "go:github.com/kitsunium/sdk/framework/internal/service/selfupdate.CodeReleaseTagRequired",
       "code": {
-        "value": "0.3.66.9"
+        "value": "0.4.6.1"
       },
       "doc": "CodeReleaseTagRequired identifies a call to Service.UpgradeTo that names\nno version.\n",
       "file": "framework/selfupdate/selfupdate.go",
@@ -38175,7 +38175,7 @@
       "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
       "init": "go:github.com/kitsunium/sdk/framework/internal/core/selfupdate.NotStable",
       "code": {
-        "value": "0.2.34.20",
+        "value": "0.4.5.2",
         "reason": "NOT_STABLE",
         "public": "the requested release is a prerelease"
       },
@@ -38226,7 +38226,7 @@
       "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
       "init": "go:github.com/kitsunium/sdk/framework/internal/core/selfupdate.ReleaseNotFound",
       "code": {
-        "value": "0.2.34.19",
+        "value": "0.4.5.1",
         "reason": "RELEASE_NOT_FOUND",
         "public": "no such release"
       },
@@ -38243,7 +38243,7 @@
       "canonical": "*github.com/kitsunium/sdk/internal/kernel/errs.Error",
       "init": "go:github.com/kitsunium/sdk/framework/internal/service/selfupdate.ReleaseTagRequired",
       "code": {
-        "value": "0.3.66.9",
+        "value": "0.4.6.1",
         "reason": "RELEASE_TAG_REQUIRED",
         "public": "a named version is installed by naming its tag, and no tag was named"
       },

@@ -1,7 +1,8 @@
 package selfupdate
 
-// UpdateValue is the outcome of a version check or an install: whether a newer
-// release exists, and the two versions that were compared.
+// UpdateValue is the outcome of a version check or an install: the two versions
+// concerned, and Available, which says after a check that a newer release exists
+// and after a named installation that the named version was installed.
 //
 // Available is reported separately from a version comparison the caller could
 // redo, because the comparison is semver-aware and a string compare of the two
@@ -12,7 +13,10 @@ type UpdateValue struct {
 	// LatestVersion is the version that was found, or the empty string when
 	// none was.
 	LatestVersion string
-	// Available reports whether LatestVersion is newer than CurrentVersion.
+	// Available reports, for CheckForUpdate and Upgrade, that LatestVersion is
+	// newer than CurrentVersion. After UpgradeTo or DownloadCandidate it is true
+	// once the named version was installed, even an older one, and UpgradeTo
+	// leaves it false when that version was already running.
 	Available bool
 }
 
