@@ -26,9 +26,10 @@ by default — one tag `pkg/v1/<family>/vX.Y.Z` (ADR 0171); a change to `interna
 cuts `internal/vX.Y.Z`. Anything that adds an exported symbol needs a **minor**, and the size is
 set by a maintainer as a LABEL on the pull request — `release:minor` (or
 `release:major`, or `release:patch` to decline a request) — before the merge,
-never by text in a commit message. The release reads the label when it runs,
-right after CI passes on `main`; a label added once a release is cut sizes
-nothing.
+never by text in a commit message. The pull request targets `develop`, and the
+label goes on it, not on the passage that later takes `develop` to `main`
+(ADR 0283). The release reads the labels when it runs, right after CI passes on
+`main`; a label added once a release is cut sizes nothing.
 
     gh pr edit <number> --add-label release:minor
 

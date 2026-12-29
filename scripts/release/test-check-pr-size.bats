@@ -16,7 +16,15 @@ setup() {
 pr_files() {
   local n="$1"
   shift
+  [ -f "$GH_FIXTURES/pulls_${n}.json" ] || pr_from "$n" topic main
   jq -n '$ARGS.positional | map({filename: .})' --args "$@" >"$GH_FIXTURES/pulls_${n}_files.json"
+}
+
+# pr_from <n> <head> <base> [repo] — the branches of pull request <n>; the head
+# is this repository's unless [repo] names a fork.
+pr_from() {
+  jq -n --arg h "$2" --arg b "$3" --arg r "${4:-kitsunium/sdk}" \
+    '{head: {ref: $h, repo: {full_name: $r}}, base: {ref: $b, repo: {full_name: "kitsunium/sdk"}}}' >"$GH_FIXTURES/pulls_$1.json"
 }
 
 # pr_labels <n> [label…] — the labels pull request <n> carries.
@@ -152,4 +160,52 @@ pr_commits() {
   [ "$status" -eq 64 ]
   run "$SCRIPT" --pr=12abc
   [ "$status" -eq 64 ]
+}
+
+# ── the passage of develop to main (ADR 0283) ───────────────────────────────
+
+# Its commits are every contributor's: read as one pull request's, one request
+# granted or declined on its own pull request would fail the passage.
+@test "a passage is sized by the pull requests it brings, not by its commits" {
+  pr_from 20 develop main
+  pr_files 20 pkg/v1/data/data.go
+  pr_labels 20
+  pr_commits 20 $'feat: x\n\nRelease-bump: minor'
+  run "$SCRIPT" --pr=20
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"passage"* ]]
+}
+
+@test "a release label on a passage fails, naming the way to size everything" {
+  pr_from 21 develop main
+  pr_files 21 pkg/v1/data/data.go
+  pr_labels 21 release:minor
+  pr_commits 21 'feat: x'
+  run "$SCRIPT" --pr=21
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"passage"* ]]
+  [[ "$output" == *"bump="* ]]
+}
+
+@test "a pull request to develop, and a fork's develop, are asked like any other" {
+  pr_from 22 topic develop
+  pr_files 22 pkg/v1/data/data.go
+  pr_labels 22
+  pr_commits 22 $'feat: x\n\nRelease-bump: minor'
+  run "$SCRIPT" --pr=22
+  [ "$status" -eq 1 ]
+  pr_from 23 develop main someone/sdk
+  pr_files 23 pkg/v1/data/data.go
+  pr_labels 23
+  pr_commits 23 $'feat: x\n\nRelease-bump: minor'
+  run "$SCRIPT" --pr=23
+  [ "$status" -eq 1 ]
+}
+
+@test "a pull request whose branches GitHub could not give fails, never passes" {
+  pr_files 24 pkg/v1/data/data.go
+  pr_labels 24
+  : >"$GH_FIXTURES/pulls_24.fail"
+  run "$SCRIPT" --pr=24
+  [ "$status" -eq 2 ]
 }

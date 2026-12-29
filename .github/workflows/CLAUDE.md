@@ -21,7 +21,7 @@ What each piece does on a `merge_group` run (there is no `github.event.pull_requ
 - **The scope** (ADR 0250): `scripts/ci/scope.sh plan` answers `full` on `merge_group` and on a `gh-readonly-queue/…` branch push, so the queue — and `main` after it — tests everything a pull request's scope left out. Until the queue is enabled, that full run is the push to `main` after the merge, and the nightly run.
 - **`net-kernel-gate.yml`** runs on the queue: `BASE_SHA` falls back to `merge_group.base_sha` and the evaluated commit is `github.sha`, the queue's head, so the filter and the bench judge what will land. Its concurrency never cancels a queue entry.
 - **To require it** (a ruleset setting, not a file): add the status check `net-kernel-gate` — the aggregator, integration GitHub Actions — to the rules of `main` (ruleset 21496691 or the branch protection) and to the merge queue's required checks. Requiring `bench` or a `lane …` job as well adds nothing: the aggregator already fails with them, and a skipped job reports as passing, so only the aggregator tells a justified skip from a missing run. Leave `cancel-in-progress` and the triggers as they are: a required check must report on every pull request and every queue entry, which is why the filter is a job and not a `paths:` key.
-- **Not covered**: `e2e-cross.yml` runs on a push to any branch, so a queue branch push may start it (to be measured on the first queue run). It is not required and not a queue check.
+- **Not covered**: `e2e-cross.yml` has no `merge_group` trigger, so its `cross-platform` status never reports on a queue entry: once that status is required on `main`, the queue would wait for it for ever. Add the trigger before enabling the queue there (ADR 0283).
 
 ## bazel-ci.yml (the SDK lane)
 
@@ -61,7 +61,7 @@ Concurrency: `${{ github.workflow }}-${{ github.ref }}` with cancel-in-progress 
 
 ## Test matrix (rule 12)
 
-Which tests run where, module × package × platform. 29 modules in the census, 333 packages with tests on Linux (332 on Windows, where one package's tests are all Unix-only). The table is a full run's — the merge queue, `main`, the nightly run, a manual run. A pull request (a branch push for `e2e-cross.yml`) runs, in each row, the packages its change reaches on that platform, and none in a lane it does not reach (ADR 0250, §What a run tests); each workflow's `scope-summary` says which.
+Which tests run where, module × package × platform. 29 modules in the census, 333 packages with tests on Linux (332 on Windows, where one package's tests are all Unix-only). The table is a full run's — the merge queue, `main`, the nightly run, a manual run. A pull request runs, in each `bazel-ci` row, the packages its change reaches on that platform, and none in a lane it does not reach (ADR 0250, §What a run tests). The `e2e-cross` rows run whole or not at all: whole on a pull request to `main` that is not a draft, every night and on a manual run; not on a pull request to `develop`, nor on a push (ADR 0283). Each workflow's `scope-summary` says which.
 
 | Platform | Lane | Packages executed | Mode |
 |---|---|---|---|
@@ -83,7 +83,7 @@ Before this matrix the BSD and solarish guests ran the 21-package list (plus `pk
 
 Durations, wall clock. Before (`e2e-cross` run 39143005853 on `main`): 505 s — macOS 494 s, Windows 380 s, the BSDs 107-154 s, illumos and Solaris 194-211 s, the 21-package list everywhere but macOS and Windows. After (run 39163747111, every package everywhere, its Go caches cold as on any branch before `main` saved them): 622 s — the guests 467-619 s, of which 170-230 s compile the 333 binaries, 30-120 s boot, 140-215 s run every suite; macOS 126-189 s and Windows 153-229 s per shard. `bazel-ci.yml` is unchanged in shape (751 s before, 827 s after, the `bazel` job 559-701 s against 634 s): its disk cache was already restored, and was being evicted by `vmactions`' images.
 
-Caches. `bazel` restores Bazel's disk and repository caches (`setup-bazel`) and setup-go's on every `go.sum`. `e2e-cross` keeps the Go build cache (GOCACHE + GOMODCACHE) per job and target with `actions/cache`, key `go-<native|guest>-<target>-<hash of every go.sum>-<ISO week>`, restored on every run, saved only by a push to `main` when the week's entry is missing — a branch reads `main`'s, and the repository's 10 GB is not spent on an entry per commit. `vmactions` kept its OmniOS and Solaris images in the same 10 GB, 3.1 GB per branch, and was evicting the Bazel disk cache: `disable-cache: true` downloads the image instead.
+Caches. `bazel` restores Bazel's disk and repository caches (`setup-bazel`) and setup-go's on every `go.sum`. `e2e-cross` keeps the Go build cache (GOCACHE + GOMODCACHE) per job and target with `actions/cache`, key `go-<native|guest>-<target>-<hash of every go.sum>-<ISO week>`, restored on every run, saved only by a run on `main` — the nightly, or a manual one — when the week's entry is missing — a branch reads `main`'s, and the repository's 10 GB is not spent on an entry per commit. `vmactions` kept its OmniOS and Solaris images in the same 10 GB, 3.1 GB per branch, and was evicting the Bazel disk cache: `disable-cache: true` downloads the image instead.
 
 ## Conventions
 

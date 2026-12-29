@@ -106,7 +106,9 @@ Usage: $0 [--dry-run | --no-push] [--allow-bootstrap] [--range=<rev>..HEAD]
 Each module's size is the largest 'release:patch|minor|major' label on the
 merged pull requests behind the first-parent commits of ITS range — from the
 first parent of its own last tag — that changed a path of it which could cut a
-release (ADR 0135, ADR 0171); no label is a patch. A commit whose message asks
+release (ADR 0135, ADR 0171); no label is a patch. Behind a passage, the merge
+of develop into main, they are the pull requests merged into develop; a release
+label on the passage itself is refused (ADR 0283). A commit whose message asks
 for more than a patch in a 'Release-bump:' line, with no label to decide it, is
 refused. A module never tagged starts at v0.1.0. --range sizes every module
 over the one range given.
@@ -243,6 +245,14 @@ declare -A PR_INFO=()
 # behind a first-parent commit is the one a maintainer merged, which is where
 # the label is.
 #
+# Why a passage is opened up (ADR 0283): `develop` reaches main as ONE merge, so
+# the walk of main meets that commit and none of the pull requests a maintainer
+# labelled. Each passage is replaced by develop's own first-parent commits
+# (passage_commits), which are then read exactly as main's are — the same rule,
+# one branch earlier, and still never a contributor's commit. The passage itself
+# sizes nothing: a label or a request on it would size every module it carries
+# at once, or be dropped in silence, so either is refused.
+#
 # Why the scoping stays per commit: a label is honoured only if its merge could
 # cut a release (ADR 0089). Scoping the whole range at once would let any
 # commit's paths vouch for any other commit's label.
@@ -255,6 +265,8 @@ declare -A PR_INFO=()
 range_size() {
   local range="$1" dir="$2" shas="" sha="" short="" info="" prs="" labels="" rc=0
   local lsize="" msg="" ask="" size="" r=0 why="" err="" trc=0 who=""
+  local passage="" via="" inner="" i=0
+  local -a queue=() brought=()
   local best="patch" best_rank=0 best_sha="" best_from=""
   RANGE_SIZE=""
   if [ "$dir" = "." ]; then who="the SDK module"; else who="$dir"; fi
@@ -268,7 +280,11 @@ range_size() {
   # One file for every lookup's stderr, so a warning gh prints on success can
   # never be read back as a label.
   err="$(mktemp)"
-  while IFS= read -r sha; do
+  # A queue, since a passage adds the commits it brought: `<sha>` for a commit
+  # of main, `<sha> <passage>` for one of develop.
+  mapfile -t queue <<<"$shas"
+  for ((i = 0; i < ${#queue[@]}; i++)); do
+    read -r sha via <<<"${queue[$i]}" || true
     [ -z "$sha" ] && continue
     # The commit's paths, and a git that failed is a refusal: it used to be a
     # process substitution into the classifier, whose status hid git's, so a
@@ -288,7 +304,7 @@ range_size() {
     short="$(git rev-parse --short "$sha")"
 
     if [ -z "${PR_INFO[$sha]+set}" ]; then
-      if ! info="$(pr_labels_of_commit "$sha" 2>"$err")"; then
+      if ! info="$(prs_of_commit "$sha" 2>"$err")"; then
         echo "cut-tags: $short could cut a release, and the pull request behind it could not be read — refusing to size this release" >&2
         sed 's/^/cut-tags:   /' "$err" >&2
         echo "cut-tags:   a lookup that failed is not a merge without a label (ADR 0135). Re-run once GitHub answers, or dispatch SDK Release with bump=<patch|minor|major>." >&2
@@ -298,10 +314,34 @@ range_size() {
       PR_INFO[$sha]="$info"
     fi
     info="${PR_INFO[$sha]}"
-    prs="" labels=""
-    if [ -n "$info" ]; then
-      prs="${info%%$'\n'*}"
-      case "$info" in *$'\n'*) labels="${info#*$'\n'}" ;; esac
+    prs="$(prs_field pull <<<"$info" | paste -sd, -)"
+    labels="$(prs_field pull-label <<<"$info")"
+    passage="$(prs_field passage <<<"$info" | paste -sd, -)"
+    msg="$(git log -1 --format=%B "$sha")"
+    ask="$(text_ask <<<"$msg")"
+
+    # The merge of a passage: opened up, whoever else holds that commit.
+    if [ -z "$via" ] && [ -n "$(prs_field is-passage <<<"$info")" ]; then
+      labels="$(prs_field passage-label <<<"$info")"
+      if ! lsize="$(label_size <<<"$labels" 2>/dev/null)" || [ -n "$lsize" ] || [ -n "$ask" ]; then
+        echo "cut-tags: the passage $passage ($short) carries a release label or a 'Release-bump:' request — refusing to size this release" >&2
+        echo "cut-tags:   a passage sizes nothing: each module is sized by the pull requests merged into develop that touched it (ADR 0283)." >&2
+        echo "cut-tags:   move the label to the pull request that deserves it and re-run this job," >&2
+        echo "cut-tags:   or dispatch SDK Release with bump=<patch|minor|major>, which sizes the whole range." >&2
+        rm -f "$err"
+        return 1
+      fi
+      if ! inner="$(passage_commits "$sha" 2>"$err")"; then
+        echo "cut-tags: the passage $passage ($short) was not merged with a merge commit, so the pull requests it brought cannot be read — refusing to size this release" >&2
+        sed 's/^/cut-tags:   /' "$err" >&2
+        echo "cut-tags:   dispatch SDK Release with bump=<patch|minor|major>, which sizes the whole range (ADR 0283)." >&2
+        rm -f "$err"
+        return 1
+      fi
+      brought=()
+      if [ -n "$inner" ]; then mapfile -t brought <<<"$inner"; fi
+      if [ "${#brought[@]}" -gt 0 ]; then queue+=("${brought[@]/%/ $passage}"); fi
+      continue
     fi
 
     if ! lsize="$(label_size <<<"$labels" 2>"$err")"; then
@@ -309,9 +349,6 @@ range_size() {
       rm -f "$err"
       return 1
     fi
-
-    msg="$(git log -1 --format=%B "$sha")"
-    ask="$(text_ask <<<"$msg")"
 
     if ! size="$(decide_size "$lsize" "$ask")"; then
       if [ -n "$prs" ]; then
@@ -339,9 +376,9 @@ range_size() {
       best_rank="$r"
       best="$size"
       best_sha="$sha"
-      best_from="label release:$lsize on $prs ($short)"
+      best_from="label release:$lsize on $prs ($short${via:+, brought by the passage $via})"
     fi
-  done <<<"$shas"
+  done
   rm -f "$err"
 
   # Say where the size came from — the only trace a maintainer reading the run
