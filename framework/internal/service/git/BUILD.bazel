@@ -60,6 +60,7 @@ go_test(
         "index_env_external_test.go",
         "index_external_test.go",
         "index_internal_test.go",
+        "index_posix_test.go",
         "resolve_baseref_external_test.go",
         "resolve_deferred_external_test.go",
         "resolve_external_test.go",

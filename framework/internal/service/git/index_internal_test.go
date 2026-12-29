@@ -3,6 +3,8 @@ package git
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,7 +30,7 @@ func Test_privateIndex_isNotWritten(t *testing.T) {
 	if err := os.Chtimes(file, later, later); err != nil {
 		t.Fatalf("touch: %v", err)
 	}
-	opts, release, err := privateIndex(root, filepath.Join(".git", "index"))
+	opts, release, err := privateIndex(t.Context(), root, filepath.Join(".git", "index"))
 	if err != nil {
 		t.Fatalf("privateIndex: %v", err)
 	}
@@ -56,5 +58,25 @@ func Test_privateIndex_isNotWritten(t *testing.T) {
 	}
 	if !bytes.Equal(before, after) {
 		t.Error("git wrote the copy of the index")
+	}
+}
+
+// Test_copyKeepingModTime_stopsWithItsContext pins that a copy asked under a
+// context already done writes nothing and says so.
+func Test_copyKeepingModTime_stopsWithItsContext(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	source := filepath.Join(dir, "index")
+	if err := os.WriteFile(source, []byte("index"), 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	target := filepath.Join(dir, "copy")
+	if err := copyKeepingModTime(ctx, source, target); !errors.Is(err, context.Canceled) {
+		t.Errorf("copyKeepingModTime() = %v, want context.Canceled", err)
+	}
+	if got, err := os.ReadFile(target); err != nil || len(got) != 0 {
+		t.Errorf("the copy holds %q, %v; want nothing", got, err)
 	}
 }

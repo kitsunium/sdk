@@ -458,7 +458,7 @@ type treeRead struct {
 // then those of the index the comparisons are made with. git also answers the
 // working-tree comparison by rewriting the index it reads.
 func collectChanges(ctx context.Context, root string, read treeRead, set *ChangedSetValue, include IncludeFunc) (reason string, err error) {
-	private, release, err := privateIndex(root, read.index)
+	private, release, err := privateIndex(ctx, root, read.index)
 	//: no copy, no reading: the real index is not a fallback.
 	if err != nil {
 		//: Propagate so the caller falls back loudly.
@@ -540,8 +540,7 @@ func addDiff(ctx context.Context, root string, opts runOptions, set *ChangedSetV
 	//: Membership first: the -z name-status list cannot be defeated by
 	//: c-quoting, so a file whose unified-diff header is unresolvable
 	//: (tab/newline in the name) is still file-touched — no silent drops, ever.
-	deleted, err := addNameStatus(ctx, root, opts, set, include, extraArgs...)
-	if err != nil {
+	if err := addNameStatus(ctx, root, opts, set, include, extraArgs...); err != nil {
 		//: Propagate the failure to trigger a loud full-scan fallback.
 		return err
 	}
@@ -566,15 +565,13 @@ func addDiff(ctx context.Context, root string, opts runOptions, set *ChangedSetV
 		return nil
 	}
 	//: the same comparison, asked which files those are.
-	return addBinaryFiles(ctx, root, opts, set, include, comparison{patch: out, deleted: deleted, args: extraArgs})
+	return addBinaryFiles(ctx, root, opts, set, include, comparison{patch: out, args: extraArgs})
 }
 
 // comparison is what one diff source has said so far.
 type comparison struct {
 	// patch is its unified diff.
 	patch string
-	// deleted are the files it deletes.
-	deleted map[string]bool
 	// args name the source, after the fixed arguments of a pass.
 	args []string
 }
@@ -593,11 +590,13 @@ func addBinaryFiles(ctx context.Context, root string, opts runOptions, set *Chan
 		//: Propagate the failure to trigger a loud full-scan fallback.
 		return err
 	}
-	moved := movedUnchanged(source.patch)
+	//: what the patch itself says has no line: the tree may have changed since the
+	//: list of files was read.
+	moved, gone := movedUnchanged(source.patch), deletedBinaries(source.patch)
 	//: one path per binary file, relative to root.
 	for _, rel := range binaryPaths(out) {
 		//: nothing in it is new.
-		if source.deleted[rel] || moved[quotedName(rel)] {
+		if gone[deletionLine(rel)] || moved[quotedName(rel)] {
 			continue
 		}
 		//: the caller's filter decides.
@@ -611,10 +610,10 @@ func addBinaryFiles(ctx context.Context, root string, opts runOptions, set *Chan
 
 // addNameStatus runs `git diff --name-status -z -M -C <extraArgs...>` and folds
 // the NUL-separated file list into set as file/package membership (no line
-// ranges — those come from the unified-diff pass). It returns the files the
-// list calls deleted. A genuine git failure (or timeout) is returned; an empty
-// list (exit 0) contributes nothing and is not an error.
-func addNameStatus(ctx context.Context, root string, opts runOptions, set *ChangedSetValue, include IncludeFunc, extraArgs ...string) (deleted map[string]bool, err error) {
+// ranges — those come from the unified-diff pass). A genuine git failure (or
+// timeout) is returned; an empty list (exit 0) contributes nothing and is not
+// an error.
+func addNameStatus(ctx context.Context, root string, opts runOptions, set *ChangedSetValue, include IncludeFunc, extraArgs ...string) error {
 	//: Concat clones the package-level prefix so appending extraArgs never
 	//: mutates the shared backing array.
 	args := slices.Concat(nameStatusBaseArgs, extraArgs)
@@ -622,10 +621,16 @@ func addNameStatus(ctx context.Context, root string, opts runOptions, set *Chang
 	//: A real git failure (or timeout) must surface — never a silent partial.
 	if err != nil {
 		//: Propagate the failure to trigger a loud full-scan fallback.
-		return nil, err
+		return err
 	}
-	//: Membership folded in, and what was deleted.
-	return parseNameStatus(out, root, set, include), nil
+	//: An empty list (exit 0, no changes) legitimately contributes nothing.
+	if out == "" {
+		//: Nothing to fold in from this source.
+		return nil
+	}
+	parseNameStatus(out, root, set, include)
+	//: Membership folded in successfully.
+	return nil
 }
 
 // addUntracked folds the untracked files into set as whole-file changes, so

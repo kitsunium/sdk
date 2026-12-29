@@ -19,6 +19,20 @@ workflows:
           range: ranges
           value: r
       - return: "false"
+  - of: deletedBinaries
+    steps:
+      - bind: gone
+        eval: map[string]bool{}
+      - loop:
+          do:
+            - opt:
+                do:
+                  - set: gone[line]
+                    value: "true"
+                when: strings.HasPrefix(line, binaryOpens) && strings.HasSuffix(line, binaryGone)
+          key: line
+          range: strings.SplitSeq(patch, "\n")
+      - return: gone
   - of: isRefName
     steps:
       - opt:

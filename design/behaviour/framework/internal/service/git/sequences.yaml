@@ -405,8 +405,6 @@ sequences:
       - id: markPath
         kind: internal
     steps:
-      - bind: deleted
-        eval: map[string]bool{}
       - bind: tokens
         eval: strings.Split(payload, "\x00")
         to: strings
@@ -425,7 +423,7 @@ sequences:
                 do:
                   - opt:
                       do:
-                        - return: deleted
+                        - return: ""
                       when: i+nameStatusNewPathOffset >= len(tokens)
                   - eval: markPath(set, tokens[i+1], root, include)
                     to: markPath
@@ -438,20 +436,14 @@ sequences:
                 when: status[0] == 'R' || status[0] == 'C'
             - opt:
                 do:
-                  - return: deleted
+                  - return: ""
                 when: i+1 >= len(tokens)
             - eval: markPath(set, tokens[i+1], root, include)
               to: markPath
-            - opt:
-                do:
-                  - set: deleted[tokens[i+1]]
-                    value: "true"
-                when: status == deletedStatus
             - op: +=
               set: i
               value: nameStatusSingleWidth
           init: i := 0
-      - return: deleted
   - of: parseHunkPlusRange
     participants:
       - id: caller
@@ -558,6 +550,9 @@ sequences:
     steps:
       - return: strings.Contains(patch, binaryLine)
         to: strings
+  - of: deletionLine
+    steps:
+      - return: binaryOpens + quotedName("a/"+path) + binaryGone
   - of: movedUnchanged
     participants:
       - id: caller
@@ -1495,7 +1490,7 @@ sequences:
             - return: runOptions{}, nil, indexFailure(errors.Join(err, release()))
           init:
             bind: err
-            eval: copyKeepingModTime(path, copied)
+            eval: copyKeepingModTime(ctx, path, copied)
             to: copyKeepingModTime
           when: err != nil
       - opt:
@@ -1520,13 +1515,15 @@ sequences:
         kind: self
       - id: os
         kind: stdlib
+      - id: regularFile
+        kind: internal
       - id: from.Stat
         kind: value
       - id: writeNewFile
         kind: internal
     steps:
-      - bind: from, err
-        eval: os.Open(source)
+      - bind: named, err
+        eval: os.Stat(source)
         to: os
       - opt:
           do:
@@ -1534,6 +1531,21 @@ sequences:
                 do:
                   - return: nil
                 when: errors.Is(err, fs.ErrNotExist)
+            - return: err
+          when: err != nil
+      - opt:
+          do:
+            - return: err
+          init:
+            bind: err
+            eval: regularFile(source, named)
+            to: regularFile
+          when: err != nil
+      - bind: from, err
+        eval: os.Open(source)
+        to: os
+      - opt:
+          do:
             - return: err
           when: err != nil
       - defer: func() { _ = from.Close() }()
@@ -1549,11 +1561,26 @@ sequences:
             - return: err
           init:
             bind: err
-            eval: writeNewFile(target, from)
+            eval: regularFile(source, info)
+            to: regularFile
+          when: err != nil
+      - opt:
+          do:
+            - return: err
+          init:
+            bind: err
+            eval: writeNewFile(ctx, target, from)
             to: writeNewFile
           when: err != nil
       - return: os.Chtimes(target, info.ModTime(), info.ModTime())
         to: os
+  - of: regularFile
+    steps:
+      - opt:
+          do:
+            - return: nil
+          when: info.Mode().IsRegular()
+      - return: "&fs.PathError{Op: \"copy\", Path: path, Err: fs.ErrInvalid}"
   - of: writeNewFile
     participants:
       - id: caller
@@ -1564,6 +1591,8 @@ sequences:
         kind: stdlib
       - id: io
         kind: stdlib
+      - id: ctx.Err
+        kind: value
     steps:
       - bind: into, err
         eval: os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, privateFileMode)
@@ -1573,10 +1602,23 @@ sequences:
             - return: err
           when: err != nil
       - defer: func() { err = errors.Join(err, into.Close()) }()
-      - set: _, err
-        to: io
-        value: io.Copy(into, content)
-      - return: err
+      - loop:
+          cond: ctx.Err() == nil
+          do:
+            - opt:
+                do:
+                  - opt:
+                      do:
+                        - return: nil
+                      when: errors.Is(err, io.EOF)
+                  - return: err
+                init:
+                  bind: _, err
+                  eval: io.CopyN(into, content, copyChunk)
+                  to: io
+                when: err != nil
+      - return: ctx.Err()
+        to: ctx.Err
   - of: indexFailure
     participants:
       - id: caller
@@ -1967,7 +2009,7 @@ sequences:
         kind: internal
     steps:
       - bind: private, release, err
-        eval: privateIndex(root, read.index)
+        eval: privateIndex(ctx, root, read.index)
         to: privateIndex
       - opt:
           do:
@@ -2078,12 +2120,13 @@ sequences:
       - id: addBinaryFiles
         kind: internal
     steps:
-      - bind: deleted, err
-        eval: addNameStatus(ctx, root, opts, set, include, extraArgs...)
-        to: addNameStatus
       - opt:
           do:
             - return: err
+          init:
+            bind: err
+            eval: addNameStatus(ctx, root, opts, set, include, extraArgs...)
+            to: addNameStatus
           when: err != nil
       - bind: args
         eval: slices.Concat(diffBaseArgs, extraArgs)
@@ -2105,7 +2148,7 @@ sequences:
           do:
             - return: nil
           when: "!hasBinaryPatch(out)"
-      - return: "addBinaryFiles(ctx, root, opts, set, include, comparison{patch: out, deleted: deleted, args: extraArgs})"
+      - return: "addBinaryFiles(ctx, root, opts, set, include, comparison{patch: out, args: extraArgs})"
         to: addBinaryFiles
   - of: addBinaryFiles
     participants:
@@ -2116,8 +2159,6 @@ sequences:
       - id: slices
         kind: stdlib
       - id: runGitWith
-        kind: internal
-      - id: movedUnchanged
         kind: internal
       - id: scopedAbs
         kind: internal
@@ -2134,15 +2175,14 @@ sequences:
           do:
             - return: err
           when: err != nil
-      - bind: moved
-        eval: movedUnchanged(source.patch)
-        to: movedUnchanged
+      - bind: moved, gone
+        eval: movedUnchanged(source.patch), deletedBinaries(source.patch)
       - loop:
           do:
             - opt:
                 do:
                   - continue: true
-                when: source.deleted[rel] || moved[quotedName(rel)]
+                when: gone[deletionLine(rel)] || moved[quotedName(rel)]
             - opt:
                 do:
                   - eval: set.addWholeFile(abs)
@@ -2177,10 +2217,15 @@ sequences:
         to: runGitWith
       - opt:
           do:
-            - return: nil, err
+            - return: err
           when: err != nil
-      - return: parseNameStatus(out, root, set, include), nil
+      - opt:
+          do:
+            - return: nil
+          when: out == ""
+      - eval: parseNameStatus(out, root, set, include)
         to: parseNameStatus
+      - return: nil
   - of: addUntracked
     participants:
       - id: caller

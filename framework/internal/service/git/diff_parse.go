@@ -35,8 +35,12 @@ const (
 	escapeLetters string = "abtnvfr\"\\"
 )
 
-// deletedStatus is the --name-status of a file that was deleted.
-const deletedStatus string = "D"
+// binaryOpens and binaryGone enclose the old name in the line a patch gives a
+// binary file that was deleted.
+const (
+	binaryOpens string = "Binary files "
+	binaryGone  string = " and /dev/null differ"
+)
 
 // binaryCount is what --numstat writes for both counts of a binary file.
 const binaryCount string = "-"
@@ -240,9 +244,8 @@ func trimHeaderTab(raw string) string {
 // guarantees a file whose unified-diff header the parser cannot resolve
 // (residual c-quoting) is still recorded as file-touched, never silently
 // dropped. Records are `<status>NUL<path>NUL`, with renames/copies carrying two
-// paths: `R100NUL<old>NUL<new>NUL`. It returns the files the list calls deleted.
-func parseNameStatus(payload, root string, set *ChangedSetValue, include IncludeFunc) map[string]bool {
-	deleted := map[string]bool{}
+// paths: `R100NUL<old>NUL<new>NUL`.
+func parseNameStatus(payload, root string, set *ChangedSetValue, include IncludeFunc) {
 	//: Index-based walk (not SplitSeq): rename records need two-token lookahead.
 	tokens := strings.Split(payload, "\x00")
 	//: Advance record by record; each record is 2 or 3 tokens wide.
@@ -259,7 +262,7 @@ func parseNameStatus(payload, root string, set *ChangedSetValue, include Include
 			//: than misalign the remaining stream.
 			if i+nameStatusNewPathOffset >= len(tokens) {
 				//: Stop parsing instead of misreading the remaining tokens.
-				return deleted
+				return
 			}
 			//: The old side keeps its directory touched (mirrors flushFile).
 			markPath(set, tokens[i+1], root, include)
@@ -271,17 +274,11 @@ func parseNameStatus(payload, root string, set *ChangedSetValue, include Include
 		//: Single-path record (A/M/D/T/U): one path follows the status.
 		if i+1 >= len(tokens) {
 			//: Truncated single-path record — stop rather than misalign.
-			return deleted
+			return
 		}
 		markPath(set, tokens[i+1], root, include)
-		//: a deleted file has no line to be in the set.
-		if status == deletedStatus {
-			deleted[tokens[i+1]] = true
-		}
 		i += nameStatusSingleWidth
 	}
-	//: by the path git gives, relative to the top of the tree.
-	return deleted
 }
 
 // parseHunkPlusRange parses the "+"-side of a unified-diff hunk header
@@ -367,6 +364,28 @@ func parseStartCount(token string) (start, count int, ok bool) {
 func hasBinaryPatch(patch string) bool {
 	//: a patch opens with "diff --git", so the line never comes first.
 	return strings.Contains(patch, binaryLine)
+}
+
+// deletionLine is the line a patch gives the binary file at path when it
+// deletes it, the name written whole, as git writes it behind its "a/".
+func deletionLine(path string) string {
+	//: compared whole: a name may itself hold " and ".
+	return binaryOpens + quotedName("a/"+path) + binaryGone
+}
+
+// deletedBinaries returns the lines of a unified diff that delete a binary
+// file.
+func deletedBinaries(patch string) map[string]bool {
+	gone := map[string]bool{}
+	//: one line at a time.
+	for line := range strings.SplitSeq(patch, "\n") {
+		//: a line of content opens with "+" or "-", so this one is git's.
+		if strings.HasPrefix(line, binaryOpens) && strings.HasSuffix(line, binaryGone) {
+			gone[line] = true
+		}
+	}
+	//: by the whole line.
+	return gone
 }
 
 // movedUnchanged returns the files a unified diff gives as a rename or a copy

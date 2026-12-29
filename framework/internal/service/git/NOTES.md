@@ -104,7 +104,9 @@ lies in the tree, its own files are left out of the untracked ones. An empty `<c
 give up writing it, so that no write of an index, and no hook a write runs,
 happens. The copy keeps the original's modification time:
 git reads a file's content when its entry is as recent as the index, and a copy
-stamped now reports such a change as clean. `core.splitIndex=false` keeps a
+stamped now reports such a change as clean. Only a regular file is copied, a
+pipe or a device having no end to read to, and the copy stops with the context.
+`core.splitIndex=false` keeps a
 shared index out of the repository; git still
 touches the modification time of a shared index it reads, which this package
 does not prevent. `diff --cached` reads the same copy, so that a file staged between the two

@@ -590,3 +590,35 @@ func TestABinaryFileWithNoContentOfItsOwnHasNoLine(t *testing.T) {
 		}
 	}
 }
+
+// TestABinaryFileBackSinceItWasListedKeepsItsLines pins that what has no line
+// is read from the patch: a file listed as deleted, and there again when the
+// patch is made, is in the set whole.
+func TestABinaryFileBackSinceItWasListedKeepsItsLines(t *testing.T) {
+	t.Parallel()
+	root := initRepo(t)
+	writeRepoFile(t, root, filepath.Join(".git", "info", "attributes"), "*.bin binary\n")
+	writeRepoFile(t, root, "back.bin", "as committed\n")
+	runGit(t, root, "add", ".")
+	runGit(t, root, "commit", "-q", "-m", "binary")
+	runGit(t, root, "checkout", "-q", "-b", "feature")
+	path := filepath.Join(root, "back.bin")
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	back := false
+	res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root, Include: func(listed string) bool {
+		//: the list of files is being read; the patch comes after.
+		if !back && filepath.Base(listed) == "back.bin" {
+			back = true
+			writeRepoFile(t, root, "back.bin", "another content\n")
+		}
+		return true
+	}})
+	if res.Degraded() {
+		t.Fatalf("Resolve degraded: %s", res.Reason)
+	}
+	if !back || !res.Set.ContainsLine(path, 1) {
+		t.Errorf("back again = %v; the lines of back.bin are not in the set", back)
+	}
+}

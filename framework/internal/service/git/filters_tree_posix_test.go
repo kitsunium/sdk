@@ -177,3 +177,33 @@ func TestARenameKeepsTheNameWhole(t *testing.T) {
 		}
 	}
 }
+
+// TestADeletedBinaryFileWithAnyNameHasNoLine pins the line a patch gives a
+// deleted binary file, whatever its name.
+func TestADeletedBinaryFileWithAnyNameHasNoLine(t *testing.T) {
+	t.Parallel()
+	names := []string{"plain.go", "this and that.go", "ends with a space.go ", "a \"quoted\"\\\t.go", "né.go"}
+	root := initRepo(t)
+	writeRepoFile(t, root, filepath.Join(".git", "info", "attributes"), "* -diff\n")
+	for _, name := range names {
+		writeRepoFile(t, root, name, name+"\n")
+	}
+	runGit(t, root, "add", ".")
+	runGit(t, root, "commit", "-q", "-m", "named")
+	runGit(t, root, "checkout", "-q", "-b", "feature")
+	for _, name := range names {
+		if err := os.Remove(filepath.Join(root, name)); err != nil {
+			t.Fatalf("remove: %v", err)
+		}
+	}
+	res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root})
+	if res.Degraded() {
+		t.Fatalf("Resolve degraded: %s", res.Reason)
+	}
+	for _, name := range names {
+		path := filepath.Join(root, name)
+		if !res.Set.ContainsFile(path) || res.Set.ContainsLine(path, 1) {
+			t.Errorf("%q is not in the set as a file without lines", name)
+		}
+	}
+}

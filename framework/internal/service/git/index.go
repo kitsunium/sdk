@@ -1,6 +1,7 @@
 package git
 
 import (
+	"context"
 	"errors"
 	"io"
 	"io/fs"
@@ -18,6 +19,9 @@ const (
 	copyName string = "index"
 	// lockSuffix names the file git creates beside an index before writing it.
 	lockSuffix string = ".lock"
+	// copyChunk is how much of an index is copied between two looks at the
+	// context.
+	copyChunk int64 = 1 << 20
 )
 
 // privateIndex copies the index the tree at root uses, which git names as
@@ -46,8 +50,9 @@ const (
 //
 // The index is the one git would use: GIT_INDEX_FILE is honoured, and a linked
 // worktree has its own. A tree with no index gets none, and git reads it the
-// same way.
-func privateIndex(root, path string) (opts runOptions, release func() error, err error) {
+// same way. One that is not a regular file is refused, and the copy stops with
+// ctx.
+func privateIndex(ctx context.Context, root, path string) (opts runOptions, release func() error, err error) {
 	//: git answers relative to the directory it was asked from.
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(root, path)
@@ -72,7 +77,7 @@ func privateIndex(root, path string) (opts runOptions, release func() error, err
 	}
 	copied := filepath.Join(absolute, copyName)
 	//: the copy, or none where there is no index.
-	if err := copyKeepingModTime(path, copied); err != nil {
+	if err := copyKeepingModTime(ctx, path, copied); err != nil {
 		//: CommandFailed.
 		return runOptions{}, nil, indexFailure(errors.Join(err, release()))
 	}
@@ -90,12 +95,15 @@ func privateIndex(root, path string) (opts runOptions, release func() error, err
 }
 
 // copyKeepingModTime copies source to target and gives target source's
-// modification time. An absent source copies nothing.
+// modification time. An absent source copies nothing, one that is not a regular
+// file is refused, and the copy stops with ctx.
 //
 // The time is read from the open file, so it belongs to the bytes read even if
 // git renames a new index over the path meanwhile.
-func copyKeepingModTime(source, target string) error {
-	from, err := os.Open(source)
+func copyKeepingModTime(ctx context.Context, source, target string) error {
+	//: asked before the open, which on a pipe waits for a writer. A link is
+	//: followed, as git follows it.
+	named, err := os.Stat(source)
 	//: no copy to make, or none that can be made.
 	if err != nil {
 		//: no index yet: git treats a missing GIT_INDEX_FILE the same way.
@@ -106,6 +114,17 @@ func copyKeepingModTime(source, target string) error {
 		//: unreadable; the caller types it.
 		return err
 	}
+	//: a pipe or a device has no end to read to.
+	if err := regularFile(source, named); err != nil {
+		//: the caller types it.
+		return err
+	}
+	from, err := os.Open(source)
+	//: gone or closed to us since.
+	if err != nil {
+		//: the caller types it.
+		return err
+	}
 	//: read only: its Close has nothing to report.
 	defer func() { _ = from.Close() }()
 	info, err := from.Stat()
@@ -114,8 +133,13 @@ func copyKeepingModTime(source, target string) error {
 		//: the caller types it.
 		return err
 	}
+	//: the file that was opened, should the path name another by now.
+	if err := regularFile(source, info); err != nil {
+		//: the caller types it.
+		return err
+	}
 	//: a short write surfaces on the copy or on its Close.
-	if err := writeNewFile(target, from); err != nil {
+	if err := writeNewFile(ctx, target, from); err != nil {
 		//: the caller types it.
 		return err
 	}
@@ -123,9 +147,20 @@ func copyKeepingModTime(source, target string) error {
 	return os.Chtimes(target, info.ModTime(), info.ModTime())
 }
 
+// regularFile refuses an index at path that info says is no regular file.
+func regularFile(path string, info fs.FileInfo) error {
+	//: the one kind an index is.
+	if info.Mode().IsRegular() {
+		//: it can be read to its end.
+		return nil
+	}
+	//: the standard error of a path that cannot be used as asked.
+	return &fs.PathError{Op: "copy", Path: path, Err: fs.ErrInvalid}
+}
+
 // writeNewFile creates path, which must not exist, with the mode of a private
-// copy, holding what content does.
-func writeNewFile(path string, content io.Reader) (err error) {
+// copy, holding what content does, as long as ctx lasts.
+func writeNewFile(ctx context.Context, path string, content io.Reader) (err error) {
 	into, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, privateFileMode)
 	//: the fresh directory refused a file.
 	if err != nil {
@@ -134,9 +169,21 @@ func writeNewFile(path string, content io.Reader) (err error) {
 	}
 	//: a written file's Close can be where the write fails.
 	defer func() { err = errors.Join(err, into.Close()) }()
-	_, err = io.Copy(into, content)
-	//: every byte, or the reason.
-	return err
+	//: one chunk at a time, until the content ends or ctx does.
+	for ctx.Err() == nil {
+		//: the last chunk ends with EOF.
+		if _, err := io.CopyN(into, content, copyChunk); err != nil {
+			//: every byte.
+			if errors.Is(err, io.EOF) {
+				//: done.
+				return nil
+			}
+			//: the reason.
+			return err
+		}
+	}
+	//: recognisable by errors.Is.
+	return ctx.Err()
 }
 
 // indexFailure types a failure to copy the index.

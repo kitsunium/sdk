@@ -70,12 +70,18 @@ constants:
         type: string
         value: "\"abtnvfr\\\"\\\\\""
     name: escapedBytes
-  - doc: deletedStatus is the --name-status of a file that was deleted.
+  - doc: |-
+      binaryOpens and binaryGone enclose the old name in the line a patch gives a
+      binary file that was deleted.
+    grouped: true
     items:
-      - name: deletedStatus
+      - name: binaryOpens
         type: string
-        value: "\"D\""
-    name: deletedStatus
+        value: "\"Binary files \""
+      - name: binaryGone
+        type: string
+        value: "\" and /dev/null differ\""
+    name: binaryOpens
   - doc: binaryCount is what --numstat writes for both counts of a binary file.
     items:
       - name: binaryCount
@@ -167,6 +173,12 @@ constants:
         name: lockSuffix
         type: string
         value: "\".lock\""
+      - doc: |-
+          copyChunk is how much of an index is copied between two looks at the
+          context.
+        name: copyChunk
+        type: int64
+        value: 1 << 20
     name: copyDirPrefix
   - doc: |-
       originHEAD is the remote-tracking symbolic ref that names the default branch.
@@ -241,7 +253,7 @@ files:
       - nameStatusNewPathOffset
       - binaryLine
       - escapedBytes
-      - deletedStatus
+      - binaryOpens
       - binaryCount
       - fileBlock
       - parseUnifiedDiff
@@ -259,6 +271,8 @@ files:
       - plusToken
       - parseStartCount
       - hasBinaryPatch
+      - deletionLine
+      - deletedBinaries
       - movedUnchanged
       - quotedName
       - needsQuoting
@@ -319,6 +333,7 @@ files:
       - copyDirPrefix
       - privateIndex
       - copyKeepingModTime
+      - regularFile
       - writeNewFile
       - indexFailure
     name: index.go
@@ -451,10 +466,9 @@ functions:
       guarantees a file whose unified-diff header the parser cannot resolve
       (residual c-quoting) is still recorded as file-touched, never silently
       dropped. Records are `<status>NUL<path>NUL`, with renames/copies carrying two
-      paths: `R100NUL<old>NUL<new>NUL`. It returns the files the list calls deleted.
+      paths: `R100NUL<old>NUL<new>NUL`.
     name: parseNameStatus
     params: payload, root string, set *ChangedSetValue, include IncludeFunc
-    results: map[string]bool
   - doc: |-
       parseHunkPlusRange parses the "+"-side of a unified-diff hunk header
       ("@@ -a,b +c,d @@") into an inclusive 1-based range. ok is false when the
@@ -484,6 +498,18 @@ functions:
     name: hasBinaryPatch
     params: patch string
     results: bool
+  - doc: |-
+      deletionLine is the line a patch gives the binary file at path when it
+      deletes it, the name written whole, as git writes it behind its "a/".
+    name: deletionLine
+    params: path string
+    results: string
+  - doc: |-
+      deletedBinaries returns the lines of a unified diff that delete a binary
+      file.
+    name: deletedBinaries
+    params: patch string
+    results: map[string]bool
   - doc: |-
       movedUnchanged returns the files a unified diff gives as a rename or a copy
       of a file whose content they keep, named as the diff writes them: such a
@@ -725,24 +751,30 @@ functions:
 
       The index is the one git would use: GIT_INDEX_FILE is honoured, and a linked
       worktree has its own. A tree with no index gets none, and git reads it the
-      same way.
+      same way. One that is not a regular file is refused, and the copy stops with
+      ctx.
     name: privateIndex
-    params: root, path string
+    params: ctx context.Context, root, path string
     results: opts runOptions, release func() error, err error
   - doc: |-
       copyKeepingModTime copies source to target and gives target source's
-      modification time. An absent source copies nothing.
+      modification time. An absent source copies nothing, one that is not a regular
+      file is refused, and the copy stops with ctx.
 
       The time is read from the open file, so it belongs to the bytes read even if
       git renames a new index over the path meanwhile.
     name: copyKeepingModTime
-    params: source, target string
+    params: ctx context.Context, source, target string
+    results: error
+  - doc: regularFile refuses an index at path that info says is no regular file.
+    name: regularFile
+    params: path string, info fs.FileInfo
     results: error
   - doc: |-
       writeNewFile creates path, which must not exist, with the mode of a private
-      copy, holding what content does.
+      copy, holding what content does, as long as ctx lasts.
     name: writeNewFile
-    params: path string, content io.Reader
+    params: ctx context.Context, path string, content io.Reader
     results: err error
   - doc: indexFailure types a failure to copy the index.
     name: indexFailure
@@ -917,12 +949,12 @@ functions:
   - doc: |-
       addNameStatus runs `git diff --name-status -z -M -C <extraArgs...>` and folds
       the NUL-separated file list into set as file/package membership (no line
-      ranges — those come from the unified-diff pass). It returns the files the
-      list calls deleted. A genuine git failure (or timeout) is returned; an empty
-      list (exit 0) contributes nothing and is not an error.
+      ranges — those come from the unified-diff pass). A genuine git failure (or
+      timeout) is returned; an empty list (exit 0) contributes nothing and is not
+      an error.
     name: addNameStatus
     params: ctx context.Context, root string, opts runOptions, set *ChangedSetValue, include IncludeFunc, extraArgs ...string
-    results: deleted map[string]bool, err error
+    results: error
   - doc: |-
       addUntracked folds the untracked files into set as whole-file changes, so
       every one of their lines is in scope.
@@ -1245,9 +1277,6 @@ types:
       - doc: patch is its unified diff.
         name: patch
         type: string
-      - doc: deleted are the files it deletes.
-        name: deleted
-        type: map[string]bool
       - doc: args name the source, after the fixed arguments of a pass.
         name: args
         type: "[]string"
