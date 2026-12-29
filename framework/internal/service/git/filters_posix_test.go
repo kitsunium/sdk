@@ -226,3 +226,38 @@ func TestAFilterNameThatCannotBeNeutralisedDegrades(t *testing.T) {
 		})
 	}
 }
+
+// TestAReadRunsNoFilterOfASubmoduleAddedWhileItReads pins that the submodules
+// whose filters are emptied are those of the index the comparisons read: one
+// added meanwhile is in neither.
+func TestAReadRunsNoFilterOfASubmoduleAddedWhileItReads(t *testing.T) {
+	t.Parallel()
+	origin := initRepo(t)
+	root := initRepoOnFeature(t)
+	writeRepoFile(t, root, "committed.go", "package p\n\nvar committed int\n")
+	runGit(t, root, "add", "committed.go")
+	runGit(t, root, "commit", "-q", "-m", "committed")
+	runGit(t, root, "clone", "-q", origin, "mod")
+	sub := filepath.Join(root, "mod")
+	command, assertNone := plantedRuns(t)
+	runGit(t, sub, "config", "filter.late.clean", command)
+	runGit(t, sub, "config", "filter.late.required", "true")
+	writeRepoFile(t, sub, filepath.Join(".git", "info", "attributes"), "*.go filter=late\n")
+	staleStat(t, sub, "base.go")
+	added := false
+	res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root, Include: func(path string) bool {
+		//: the branch comparison, which comes after the filters are read.
+		if !added && filepath.Base(path) == "committed.go" {
+			added = true
+			runGit(t, root, "add", "mod")
+		}
+		return true
+	}})
+	if res.Degraded() {
+		t.Fatalf("Resolve degraded: %s", res.Reason)
+	}
+	if !added {
+		t.Fatal("no submodule was added")
+	}
+	assertNone()
+}

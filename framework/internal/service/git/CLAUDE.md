@@ -56,6 +56,8 @@ what the author sees:
 | unstaged | `diff` |
 | untracked | `ls-files -t --stage --others --exclude-standard`, which also names the submodules |
 
+Everything that reads the index reads one private copy of it, made first.
+
 Renames and copies are detected (`-M -C`). A pure rename or a deletion marks the
 file and its directory touched while contributing no line range.
 
@@ -113,8 +115,11 @@ Superseded by ADR 0154 (the charter); ADR 0087 stays as the incident's record, a
 - **Inherited variables that change an answer are overridden**
   (`fixedEnvironment`): `GIT_LITERAL_PATHSPECS`, `GIT_DIFF_OPTS`; `GIT_CONFIG`
   is taken out.
+- **A name git prints is read whole**: the runner drops git's last newline and
+  nothing else. Never `TrimSpace` an output that can hold a path.
 - **A file git calls binary is in the set whole** (`addBinaryFiles`): an
-  attribute gives a source file no hunk. Never `--text`.
+  attribute gives a source file no hunk. Never `--text`. A deleted one, and one
+  renamed or copied with its content, has no line (`movedUnchanged`).
 - **`ShowFile` classifies on the failure path**, the commit probed before the
   path; the `GitDir` memo is re-validated by two `os.Lstat` and `os.SameFile`.
 - *Lesson*: a repository reached through a link resolved, was neither degraded

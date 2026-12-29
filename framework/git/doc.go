@@ -98,7 +98,8 @@
 // submodule with that submodule's drivers. `color.diff` and
 // `diff.interHunkContext` are pinned too, and `--ignore-submodules=untracked`
 // is passed: each changes what a diff holds. A file git calls binary has no
-// hunk, so it is in the set whole.
+// hunk, so it is in the set whole, unless it was deleted, or renamed or copied
+// with its content, and then it has no line.
 //
 // A second group executes nothing and is guarded for a different reason.
 // `diff.srcPrefix`, `diff.dstPrefix`, `diff.mnemonicPrefix` and `diff.noprefix`

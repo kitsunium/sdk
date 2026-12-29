@@ -2,6 +2,7 @@
 package git_test
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -532,6 +533,60 @@ func TestAChangedSubmoduleIsListedWhateverTheSettingSays(t *testing.T) {
 					t.Errorf("Head() Modified = %v, want %v", head.Modified, c.changed)
 				}
 			})
+		}
+	}
+}
+
+// TestABinaryFileWithNoContentOfItsOwnHasNoLine pins that a binary file renamed
+// with its content, or deleted, is in the set without lines, whatever else
+// changed, and that one renamed and changed keeps them.
+func TestABinaryFileWithNoContentOfItsOwnHasNoLine(t *testing.T) {
+	t.Parallel()
+	// body is sixty lines of its own, so that git pairs a rename with its source.
+	body := func(name string) (lines []string) {
+		for i := range 60 {
+			lines = append(lines, fmt.Sprintf("%s line %02d, long enough to be told apart\n", name, i))
+		}
+		return lines
+	}
+	root := initRepo(t)
+	writeRepoFile(t, root, filepath.Join(".git", "info", "attributes"), "*.bin binary\n")
+	for _, name := range []string{"pure", "changed", "reordered", "other", filepath.Join("gone", "committed"), "staged", "removed"} {
+		writeRepoFile(t, root, name+".bin", strings.Join(body(name), ""))
+	}
+	runGit(t, root, "add", ".")
+	runGit(t, root, "commit", "-q", "-m", "binaries")
+	runGit(t, root, "checkout", "-q", "-b", "feature")
+	runGit(t, root, "rm", "-q", "gone/committed.bin")
+	runGit(t, root, "commit", "-q", "-m", "gone")
+	runGit(t, root, "mv", "pure.bin", "pure-moved.bin")
+	runGit(t, root, "mv", "changed.bin", "changed-moved.bin")
+	writeRepoFile(t, root, "changed-moved.bin", strings.Join(body("changed"), "")+"one more\n")
+	runGit(t, root, "mv", "reordered.bin", "reordered-moved.bin")
+	// The same lines in another order, which git scores as the same content.
+	writeRepoFile(t, root, "reordered-moved.bin", strings.Join(append(body("reordered")[30:], body("reordered")[:30]...), ""))
+	writeRepoFile(t, root, "other.bin", "other content\n")
+	runGit(t, root, "add", "changed-moved.bin", "reordered-moved.bin", "other.bin")
+	runGit(t, root, "rm", "-q", "staged.bin")
+	if err := os.Remove(filepath.Join(root, "removed.bin")); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root})
+	if res.Degraded() {
+		t.Fatalf("Resolve degraded: %s", res.Reason)
+	}
+	for _, rel := range []string{"pure-moved.bin", "gone/committed.bin", "staged.bin", "removed.bin"} {
+		path := filepath.Join(root, filepath.FromSlash(rel))
+		if !res.Set.ContainsFile(path) || !res.Set.ContainsDir(filepath.Dir(path)) {
+			t.Errorf("%s is not in the set", rel)
+		}
+		if res.Set.ContainsLine(path, 1) {
+			t.Errorf("%s has lines in the set", rel)
+		}
+	}
+	for _, rel := range []string{"changed-moved.bin", "reordered-moved.bin", "other.bin"} {
+		if !res.Set.ContainsLine(filepath.Join(root, rel), 1) {
+			t.Errorf("the lines of %s are not in the set", rel)
 		}
 	}
 }

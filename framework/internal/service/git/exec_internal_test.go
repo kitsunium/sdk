@@ -11,8 +11,8 @@ import (
 	"testing"
 )
 
-// Test_runGitOutput verifies success returns trimmed stdout and failure folds
-// stderr into a non-nil error with an empty string result.
+// Test_runGitOutput verifies success returns stdout and failure folds stderr
+// into a non-nil error with an empty string result.
 func Test_runGitOutput(t *testing.T) {
 	t.Parallel()
 

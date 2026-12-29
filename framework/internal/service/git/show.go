@@ -12,9 +12,8 @@ import (
 // path resolution to the -C directory instead of the repository top level).
 //
 // The content is returned VERBATIM. It deliberately does not go through
-// runGitOutput, whose trim is right for a SHA or a ref name and wrong for a
-// file: leading and trailing whitespace is the file's own, and a
-// whitespace-only blob would otherwise come back indistinguishable from empty.
+// runGitOutput, which drops the last newline: right for a SHA or a path git
+// prints, wrong for a file, whose last newline is its own.
 //
 // A failure is one of two refusals and never the same one twice. PathAbsent
 // says the commit is there and holds no object at that path, which is what a

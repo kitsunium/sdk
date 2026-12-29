@@ -65,11 +65,33 @@ func Test_walkFilters_readsADirectoryOnce(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	walk, err := walkFilters(ctx, root, root, false)
+	walk, err := walkFilters(ctx, root, root, runOptions{}, false)
 	if err != nil {
 		t.Fatalf("the walk did not end: %v", err)
 	}
 	if len(walk.trees) != 1 {
 		t.Errorf("directories read = %d, want 1", len(walk.trees))
+	}
+}
+
+// Test_topLevel_keepsTheNameWhole pins that the top of a submodule is used by
+// its whole name, which the walk asks for where one holds submodules itself.
+func Test_topLevel_keepsTheNameWhole(t *testing.T) {
+	t.Parallel()
+	for name, end := range map[string]string{"a space": " ", "a newline": "\n"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := filepath.Join(t.TempDir(), "tree"+end)
+			if err := os.Mkdir(dir, 0o750); err != nil {
+				t.Fatalf("mkdir: %v", err)
+			}
+			if _, err := runGitOutput(t.Context(), dir, "init", "-q"); err != nil {
+				t.Fatalf("init: %v", err)
+			}
+			top, err := topLevel(t.Context(), dir, runOptions{})
+			if err != nil || filepath.Base(top) != "tree"+end {
+				t.Errorf("topLevel() = %q, %v; want the directory named %q", top, err, "tree"+end)
+			}
+		})
 	}
 }

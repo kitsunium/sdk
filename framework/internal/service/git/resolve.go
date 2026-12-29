@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -28,6 +29,10 @@ const refSyntaxBytes string = "~^:?*[\\"
 // separator is the OS path separator as a string, for the prefix and suffix
 // tests that rewrite one spelling of the repository root into the other.
 const separator string = string(filepath.Separator)
+
+// diffFailedReason is the reason given for a set whose comparisons could not be
+// made.
+const diffFailedReason string = "git diff failed or timed out — everything in scope"
 
 var (
 	// defaultBranchCandidates are the fallback refs tried, in order, when
@@ -124,21 +129,14 @@ func Resolve(ctx context.Context, cfg Config) coregit.ResolutionValue {
 		return fullFallback("HEAD unresolved — everything in scope")
 	}
 
-	walk, err := walkFilters(ctx, root, root, true)
-	//: a filter that cannot be emptied is not read around.
-	if err != nil {
-		//: Degrade loudly: everything is in scope.
-		return fullFallback("the configured filters cannot be neutralised — everything in scope")
-	}
-
 	set := newChangedSetValue(root, spelled)
 	//: A git failure or timeout while collecting the diff yields a PARTIAL
 	//: changed-set; surfacing that would silently hide real issues. Degrade
 	//: loudly to a full scan instead (fail-safe: never a silent empty diff).
-	read := treeRead{base: baseSHA, head: headSHA, index: indexPath, guard: walk.guard, untracked: walk.untracked}
-	if err := collectChanges(ctx, root, read, set, cfg.Include); err != nil {
-		//: Degrade loudly on any diff-collection failure.
-		return fullFallback("git diff failed or timed out — everything in scope")
+	read := treeRead{base: baseSHA, head: headSHA, index: indexPath}
+	if reason, err := collectChanges(ctx, root, read, set, cfg.Include); err != nil {
+		//: Degrade loudly, saying which reading failed.
+		return fullFallback(reason)
 	}
 
 	//: Successful resolution — the set is trustworthy.
@@ -437,7 +435,7 @@ func mergeBase(ctx context.Context, root, baseRef string) (string, bool) {
 	return out, true
 }
 
-// treeRead is what is read of a working tree before its diffs.
+// treeRead names what the sources of a changed set are read against.
 type treeRead struct {
 	// base is the commit the branch left the default one at.
 	base string
@@ -446,49 +444,26 @@ type treeRead struct {
 	head string
 	// index is the index git reads, as git names it.
 	index string
-	// guard empties the configured filters.
-	guard []string
-	// untracked are the files the index does not hold.
-	untracked []string
 }
 
 // collectChanges populates set from the four diff sources that together define
 // "changed vs the default branch": committed (merge-base→HEAD), staged
 // (index), unstaged (working tree), and untracked files. Any git failure or
-// timeout is returned so the caller can degrade loudly to a full scan rather
-// than surface a partial (silently under-reported) changed-set.
-func collectChanges(ctx context.Context, root string, read treeRead, set *ChangedSetValue, include IncludeFunc) error {
-	//: the filter names are read once for the whole resolution.
-	opts := runOptions{config: read.guard, guarded: true}
-	//: Committed delta from the merge-base to HEAD (the branch's contribution).
-	if err := addDiff(ctx, root, opts, set, include, read.base, read.head); err != nil {
-		//: Propagate so the caller falls back loudly.
-		return err
-	}
-	//: Staged, then unstaged edits, against one copy of the index.
-	if err := addIndexDiffs(ctx, root, read, opts, set, include); err != nil {
-		//: Propagate so the caller falls back loudly.
-		return err
-	}
-	//: Untracked files (whole-file changes), listed before the diffs.
-	addUntracked(root, read.untracked, set, include)
-	//: Every source folded in.
-	return nil
-}
-
-// addIndexDiffs folds the staged and then the unstaged edits into set, both read
-// through one private copy of the index (see privateIndex). git answers the
-// working-tree comparison by rewriting the index it reads, and a file staged
-// between two comparisons that each read the index as it then was would be in
-// neither.
-func addIndexDiffs(ctx context.Context, root string, read treeRead, opts runOptions, set *ChangedSetValue, include IncludeFunc) (err error) {
+// timeout is returned, with the reason to give for it, so the caller can
+// degrade loudly to a full scan rather than surface a partial (silently
+// under-reported) changed-set.
+//
+// Everything that reads the index reads one private copy of it (see
+// privateIndex), made first: the filters to empty and the untracked files are
+// then those of the index the comparisons are made with. git also answers the
+// working-tree comparison by rewriting the index it reads.
+func collectChanges(ctx context.Context, root string, read treeRead, set *ChangedSetValue, include IncludeFunc) (reason string, err error) {
 	private, release, err := privateIndex(root, read.index)
-	//: no copy, no comparison: the real index is not a fallback.
+	//: no copy, no reading: the real index is not a fallback.
 	if err != nil {
 		//: Propagate so the caller falls back loudly.
-		return err
+		return diffFailedReason, err
 	}
-	//: the untracked files were listed before it existed, wherever TMPDIR points.
 	defer func() {
 		removed := release()
 		//: a directory left in TMPDIR changes nothing of a set that was read, so
@@ -497,8 +472,34 @@ func addIndexDiffs(ctx context.Context, root string, read treeRead, opts runOpti
 			err = errors.Join(err, removed)
 		}
 	}()
-	opts.config = slices.Concat(opts.config, private.config)
-	opts.env = private.env
+	walk, err := walkFilters(ctx, root, root, private, true)
+	//: a filter that cannot be emptied is not read around.
+	if err != nil {
+		//: Degrade loudly: everything is in scope.
+		return "the configured filters cannot be neutralised — everything in scope", err
+	}
+	//: the filter names are read once for the whole resolution.
+	opts := runOptions{config: slices.Concat(walk.guard, private.config), env: private.env, guarded: true}
+	//: the three comparisons.
+	if err := addDiffs(ctx, root, read, opts, set, include); err != nil {
+		//: Propagate so the caller falls back loudly.
+		return diffFailedReason, err
+	}
+	//: where TMPDIR is in the tree, the copy is listed with the untracked files.
+	untracked := slices.DeleteFunc(walk.untracked, copyFiles(root, private.copyDir))
+	addUntracked(root, untracked, set, include)
+	//: Every source folded in.
+	return "", nil
+}
+
+// addDiffs folds into set the committed delta from the merge-base to HEAD, the
+// staged edits and the unstaged ones.
+func addDiffs(ctx context.Context, root string, read treeRead, opts runOptions, set *ChangedSetValue, include IncludeFunc) error {
+	//: Committed delta from the merge-base to HEAD (the branch's contribution).
+	if err := addDiff(ctx, root, opts, set, include, read.base, read.head); err != nil {
+		//: Propagate so the caller falls back loudly.
+		return err
+	}
 	//: Staged but uncommitted edits.
 	if err := addDiff(ctx, root, opts, set, include, "--cached", read.head); err != nil {
 		//: Propagate so the caller falls back loudly.
@@ -506,6 +507,27 @@ func addIndexDiffs(ctx context.Context, root string, read treeRead, opts runOpti
 	}
 	//: Unstaged working-tree edits.
 	return addDiff(ctx, root, opts, set, include)
+}
+
+// copyFiles reports whether a path of the tree at root is a file of a copy of
+// an index: this resolution's, which lies in dir, or one that another makes
+// beside it meanwhile.
+func copyFiles(root, dir string) func(rel string) bool {
+	temporary, err := os.Stat(filepath.Dir(dir))
+	//: the answer for one path, relative to root.
+	return func(rel string) bool {
+		name, parent := filepath.Base(rel), filepath.Dir(rel)
+		//: by the names first, which costs nothing.
+		if err != nil || (name != copyName && name != copyName+lockSuffix) ||
+			!strings.HasPrefix(filepath.Base(parent), copyDirPrefix) {
+			//: a file of the tree.
+			return false
+		}
+		//: by the temporary directory itself, however TMPDIR spells it.
+		holder, holderErr := os.Stat(filepath.Join(root, filepath.Dir(parent)))
+		//: the same directory, or a tree that only has these names.
+		return holderErr == nil && os.SameFile(temporary, holder)
+	}
 }
 
 // addDiff folds one diff source into set in two passes: first the NUL-separated
@@ -518,7 +540,8 @@ func addDiff(ctx context.Context, root string, opts runOptions, set *ChangedSetV
 	//: Membership first: the -z name-status list cannot be defeated by
 	//: c-quoting, so a file whose unified-diff header is unresolvable
 	//: (tab/newline in the name) is still file-touched — no silent drops, ever.
-	if err := addNameStatus(ctx, root, opts, set, include, extraArgs...); err != nil {
+	deleted, err := addNameStatus(ctx, root, opts, set, include, extraArgs...)
+	if err != nil {
 		//: Propagate the failure to trigger a loud full-scan fallback.
 		return err
 	}
@@ -543,24 +566,40 @@ func addDiff(ctx context.Context, root string, opts runOptions, set *ChangedSetV
 		return nil
 	}
 	//: the same comparison, asked which files those are.
-	return addBinaryFiles(ctx, root, opts, set, include, extraArgs...)
+	return addBinaryFiles(ctx, root, opts, set, include, comparison{patch: out, deleted: deleted, args: extraArgs})
+}
+
+// comparison is what one diff source has said so far.
+type comparison struct {
+	// patch is its unified diff.
+	patch string
+	// deleted are the files it deletes.
+	deleted map[string]bool
+	// args name the source, after the fixed arguments of a pass.
+	args []string
 }
 
 // addBinaryFiles folds into set, as whole-file changes, the files of one diff
 // source that git calls binary. An attribute (`-diff`, `binary`) makes a source
 // file one. git is not asked for their text instead, which a large binary would
-// make as large.
-func addBinaryFiles(ctx context.Context, root string, opts runOptions, set *ChangedSetValue, include IncludeFunc, extraArgs ...string) error {
+// make as large. One that was deleted, or renamed or copied with its content,
+// has no line of its own and stays as the file list left it.
+func addBinaryFiles(ctx context.Context, root string, opts runOptions, set *ChangedSetValue, include IncludeFunc, source comparison) error {
 	//: Concat clones the package-level prefix, as in addDiff.
-	args := slices.Concat(numstatBaseArgs, extraArgs)
+	args := slices.Concat(numstatBaseArgs, source.args)
 	out, err := runGitWith(ctx, root, opts, args...)
 	//: a source that cannot say is one that would lose lines.
 	if err != nil {
 		//: Propagate the failure to trigger a loud full-scan fallback.
 		return err
 	}
+	moved := movedUnchanged(source.patch)
 	//: one path per binary file, relative to root.
 	for _, rel := range binaryPaths(out) {
+		//: nothing in it is new.
+		if source.deleted[rel] || moved[quotedName(rel)] {
+			continue
+		}
 		//: the caller's filter decides.
 		if abs, ok := scopedAbs(rel, root, include); ok {
 			set.addWholeFile(abs)
@@ -572,10 +611,10 @@ func addBinaryFiles(ctx context.Context, root string, opts runOptions, set *Chan
 
 // addNameStatus runs `git diff --name-status -z -M -C <extraArgs...>` and folds
 // the NUL-separated file list into set as file/package membership (no line
-// ranges — those come from the unified-diff pass). A genuine git failure (or
-// timeout) is returned; an empty list (exit 0) contributes nothing and is not
-// an error.
-func addNameStatus(ctx context.Context, root string, opts runOptions, set *ChangedSetValue, include IncludeFunc, extraArgs ...string) error {
+// ranges — those come from the unified-diff pass). It returns the files the
+// list calls deleted. A genuine git failure (or timeout) is returned; an empty
+// list (exit 0) contributes nothing and is not an error.
+func addNameStatus(ctx context.Context, root string, opts runOptions, set *ChangedSetValue, include IncludeFunc, extraArgs ...string) (deleted map[string]bool, err error) {
 	//: Concat clones the package-level prefix so appending extraArgs never
 	//: mutates the shared backing array.
 	args := slices.Concat(nameStatusBaseArgs, extraArgs)
@@ -583,16 +622,10 @@ func addNameStatus(ctx context.Context, root string, opts runOptions, set *Chang
 	//: A real git failure (or timeout) must surface — never a silent partial.
 	if err != nil {
 		//: Propagate the failure to trigger a loud full-scan fallback.
-		return err
+		return nil, err
 	}
-	//: An empty list (exit 0, no changes) legitimately contributes nothing.
-	if out == "" {
-		//: Nothing to fold in from this source.
-		return nil
-	}
-	parseNameStatus(out, root, set, include)
-	//: Membership folded in successfully.
-	return nil
+	//: Membership folded in, and what was deleted.
+	return parseNameStatus(out, root, set, include), nil
 }
 
 // addUntracked folds the untracked files into set as whole-file changes, so

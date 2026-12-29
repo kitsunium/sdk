@@ -74,3 +74,73 @@ func TestAReadUnderGitConfig(t *testing.T) {
 	}
 	assertNone()
 }
+
+// TestAReadKeepsTheSpaceAnIndexNameEndsWith pins that the index git names is
+// read by its whole name: one that ends in a space is not another file.
+func TestAReadKeepsTheSpaceAnIndexNameEndsWith(t *testing.T) {
+	root := initRepoOnFeature(t)
+	data, err := os.ReadFile(filepath.Join(root, ".git", "index"))
+	if err != nil {
+		t.Fatalf("read the index: %v", err)
+	}
+	named := filepath.Join(t.TempDir(), "index ")
+	if err := os.WriteFile(named, data, 0o600); err != nil {
+		t.Fatalf("write the named index: %v", err)
+	}
+	t.Setenv("GIT_INDEX_FILE", named)
+	writeRepoFile(t, root, "staged.go", "package p\n")
+	runGit(t, root, "add", "staged.go")
+	res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root})
+	if res.Degraded() {
+		t.Fatalf("Resolve degraded: %s", res.Reason)
+	}
+	if !res.Set.ContainsLine(filepath.Join(root, "staged.go"), 1) {
+		t.Error("staged.go is not in the set")
+	}
+	if res.Set.ContainsFile(filepath.Join(root, "base.go")) {
+		t.Error("base.go, which did not change, is in the set")
+	}
+}
+
+// TestResolveKeepsItsCopyOutOfTheSet pins that the copy of the index is not
+// listed among the untracked files when the temporary directory is inside the
+// tree, reached by its own name or by a link.
+func TestResolveKeepsItsCopyOutOfTheSet(t *testing.T) {
+	for _, linked := range []bool{false, true} {
+		t.Run(map[bool]string{false: "by its name", true: "by a link"}[linked], func(t *testing.T) {
+			root := initRepoOnFeature(t)
+			writeRepoFile(t, root, filepath.Join("tmp", "other.go"), "package p\n")
+			//: the copy another resolution has there meanwhile.
+			writeRepoFile(t, root, filepath.Join("tmp", "git-index-other", "index"), "")
+			temp := filepath.Join(root, "tmp")
+			if linked {
+				link := filepath.Join(t.TempDir(), "link")
+				//: a system that gives no link has nothing to pin here.
+				if err := os.Symlink(temp, link); err != nil {
+					return
+				}
+				temp = link
+			}
+			t.Setenv("TMPDIR", temp)
+			var listed []string
+			res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root, Include: func(path string) bool {
+				listed = append(listed, filepath.Base(path))
+				return true
+			}})
+			if res.Degraded() {
+				t.Fatalf("Resolve degraded: %s", res.Reason)
+			}
+			if !res.Set.ContainsLine(filepath.Join(root, "tmp", "other.go"), 1) {
+				t.Error("the untracked file beside the copy is not in the set")
+			}
+			if res.Set.ContainsFile(filepath.Join(root, "base.go")) {
+				t.Error("base.go, which did not change, is in the set")
+			}
+			for _, name := range listed {
+				if name == "index" || name == "index.lock" {
+					t.Errorf("the copy of the index was listed as %s", name)
+				}
+			}
+		})
+	}
+}

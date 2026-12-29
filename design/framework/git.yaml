@@ -158,7 +158,8 @@ packages:
       submodule with that submodule's drivers. `color.diff` and
       `diff.interHunkContext` are pinned too, and `--ignore-submodules=untracked`
       is passed: each changes what a diff holds. A file git calls binary has no
-      hunk, so it is in the set whole.
+      hunk, so it is in the set whole, unless it was deleted, or renamed or copied
+      with its content, and then it has no line.
 
       A second group executes nothing and is guarded for a different reason.
       `diff.srcPrefix`, `diff.dstPrefix`, `diff.mnemonicPrefix` and `diff.noprefix`
@@ -609,9 +610,8 @@ packages:
           path resolution to the -C directory instead of the repository top level).
 
           The content is returned VERBATIM. It deliberately does not go through
-          runGitOutput, whose trim is right for a SHA or a ref name and wrong for a
-          file: leading and trailing whitespace is the file's own, and a
-          whitespace-only blob would otherwise come back indistinguishable from empty.
+          runGitOutput, which drops the last newline: right for a SHA or a path git
+          prints, wrong for a file, whose last newline is its own.
 
           A failure is one of two refusals and never the same one twice. PathAbsent
           says the commit is there and holds no object at that path, which is what a

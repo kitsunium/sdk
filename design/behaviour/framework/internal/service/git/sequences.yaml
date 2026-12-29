@@ -405,6 +405,8 @@ sequences:
       - id: markPath
         kind: internal
     steps:
+      - bind: deleted
+        eval: map[string]bool{}
       - bind: tokens
         eval: strings.Split(payload, "\x00")
         to: strings
@@ -423,7 +425,7 @@ sequences:
                 do:
                   - opt:
                       do:
-                        - return: ""
+                        - return: deleted
                       when: i+nameStatusNewPathOffset >= len(tokens)
                   - eval: markPath(set, tokens[i+1], root, include)
                     to: markPath
@@ -436,14 +438,20 @@ sequences:
                 when: status[0] == 'R' || status[0] == 'C'
             - opt:
                 do:
-                  - return: ""
+                  - return: deleted
                 when: i+1 >= len(tokens)
             - eval: markPath(set, tokens[i+1], root, include)
               to: markPath
+            - opt:
+                do:
+                  - set: deleted[tokens[i+1]]
+                    value: "true"
+                when: status == deletedStatus
             - op: +=
               set: i
               value: nameStatusSingleWidth
           init: i := 0
+      - return: deleted
   - of: parseHunkPlusRange
     participants:
       - id: caller
@@ -550,6 +558,92 @@ sequences:
     steps:
       - return: strings.Contains(patch, binaryLine)
         to: strings
+  - of: movedUnchanged
+    participants:
+      - id: caller
+        kind: actor
+      - id: movedUnchanged
+        kind: self
+      - id: cutAnyPrefix
+        kind: internal
+    steps:
+      - bind: moved
+        eval: map[string]bool{}
+      - bind: last
+        eval: "\"\""
+      - bind: end
+        eval:
+          closure:
+            steps:
+              - opt:
+                  do:
+                    - set: moved[name]
+                      value: "true"
+                  init:
+                    bind: name, found
+                    eval: cutAnyPrefix(last, "rename to ", "copy to ")
+                    to: cutAnyPrefix
+                  when: found
+      - loop:
+          do:
+            - opt:
+                do:
+                  - eval: end()
+                when: strings.HasPrefix(line, "diff --git ")
+            - set: last
+              value: line
+          key: line
+          range: strings.SplitSeq(patch, "\n")
+      - eval: end()
+      - return: moved
+  - of: quotedName
+    participants:
+      - id: caller
+        kind: actor
+      - id: quotedName
+        kind: self
+      - id: appendQuoted
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - return: path
+          when: strings.IndexFunc(path, needsQuoting) < 0
+      - bind: quoted
+        eval: "[]byte{'\"'}"
+      - loop:
+          do:
+            - set: quoted
+              to: appendQuoted
+              value: appendQuoted(quoted, path[i])
+          key: i
+          range: len(path)
+      - return: string(append(quoted, '"'))
+  - of: needsQuoting
+    steps:
+      - return: r == '"' || r == '\\' || r < ' ' || r == rune(asciiDEL)
+  - of: appendQuoted
+    participants:
+      - id: caller
+        kind: actor
+      - id: appendQuoted
+        kind: self
+      - id: strings
+        kind: stdlib
+    steps:
+      - opt:
+          do:
+            - return: append(quoted, '\\', escapeLetters[at])
+          init:
+            bind: at
+            eval: strings.IndexByte(escapedBytes, b)
+            to: strings
+          when: at >= 0
+      - opt:
+          do:
+            - return: append(quoted, '\\', '0'+b>>6, '0'+(b>>3)&7, '0'+b&7)
+          when: b < ' ' || b == asciiDEL
+      - return: append(quoted, b)
   - of: binaryPaths
     participants:
       - id: caller
@@ -709,7 +803,7 @@ sequences:
                 			Private: "service/git: git " + strings.Join(args, " ") + ": " + strings.TrimSpace(stderr.String()),
                 		})
           when: runErr != nil
-      - return: strings.TrimSpace(string(stdout)), nil
+      - return: strings.TrimSuffix(string(stdout), "\n"), nil
         to: strings
   - of: runGitBlob
     participants:
@@ -812,7 +906,7 @@ sequences:
         kind: internal
     steps:
       - bind: walk, err
-        eval: walkFilters(ctx, dir, top, false)
+        eval: walkFilters(ctx, dir, top, runOptions{}, false)
         to: walkFilters
       - opt:
           do:
@@ -835,7 +929,7 @@ sequences:
             - return: nil, err
           init:
             bind: err
-            eval: walk.tree(ctx, filepath.Clean(dir), top, runOptions{}, others)
+            eval: walk.tree(ctx, filepath.Clean(dir), top, opts, others)
             to: walk.tree
           when: err != nil
       - return: walk, nil
@@ -965,22 +1059,17 @@ sequences:
         kind: self
       - id: runGitWith
         kind: internal
-      - id: strings
-        kind: stdlib
       - id: filepath
         kind: stdlib
     steps:
       - bind: answer, err
-        eval: runGitWith(ctx, dir, opts, "rev-parse", "--show-toplevel", "--is-inside-work-tree")
+        eval: runGitWith(ctx, dir, opts, "rev-parse", "--show-toplevel")
         to: runGitWith
       - opt:
           do:
             - return: "\"\", err"
           when: err != nil
-      - set: top, _, _
-        to: strings
-        value: strings.CutLast(answer, "\n")
-      - return: filepath.Clean(top), nil
+      - return: filepath.Clean(answer), nil
         to: filepath
   - of: realDirectory
     participants:
@@ -1378,7 +1467,7 @@ sequences:
               value: filepath.Join(root, path)
           when: "!filepath.IsAbs(path)"
       - bind: dir, err
-        eval: os.MkdirTemp("", "git-index-*")
+        eval: os.MkdirTemp("", copyDirPrefix+"*")
         to: os
       - opt:
           do:
@@ -1399,7 +1488,7 @@ sequences:
             - return: runOptions{}, nil, indexFailure(errors.Join(err, release()))
           when: err != nil
       - bind: copied
-        eval: filepath.Join(absolute, "index")
+        eval: filepath.Join(absolute, copyName)
         to: filepath
       - opt:
           do:
@@ -1419,8 +1508,9 @@ sequences:
           when: err != nil
       - return: |-
           runOptions{
-          		config: []string{"-c", "core.splitIndex=false"},
-          		env:    []string{"GIT_INDEX_FILE=" + copied, "GIT_OPTIONAL_LOCKS=0"},
+          		config:  []string{"-c", "core.splitIndex=false"},
+          		env:     []string{"GIT_INDEX_FILE=" + copied, "GIT_OPTIONAL_LOCKS=0"},
+          		copyDir: absolute,
           	}, release, nil
   - of: copyKeepingModTime
     participants:
@@ -1527,8 +1617,6 @@ sequences:
         kind: internal
       - id: strings
         kind: stdlib
-      - id: walkFilters
-        kind: internal
       - id: newChangedSetValue
         kind: internal
       - id: collectChanges
@@ -1594,25 +1682,17 @@ sequences:
             - return: fullFallback("HEAD unresolved — everything in scope")
               to: fullFallback
           when: err != nil || !both
-      - bind: walk, err
-        eval: walkFilters(ctx, root, root, true)
-        to: walkFilters
-      - opt:
-          do:
-            - return: fullFallback("the configured filters cannot be neutralised — everything in scope")
-              to: fullFallback
-          when: err != nil
       - bind: set
         eval: newChangedSetValue(root, spelled)
         to: newChangedSetValue
       - bind: read
-        eval: "treeRead{base: baseSHA, head: headSHA, index: indexPath, guard: walk.guard, untracked: walk.untracked}"
+        eval: "treeRead{base: baseSHA, head: headSHA, index: indexPath}"
       - opt:
           do:
-            - return: fullFallback("git diff failed or timed out — everything in scope")
+            - return: fullFallback(reason)
               to: fullFallback
           init:
-            bind: err
+            bind: reason, err
             eval: collectChanges(ctx, root, read, set, cfg.Include)
             to: collectChanges
           when: err != nil
@@ -1875,15 +1955,65 @@ sequences:
         kind: actor
       - id: collectChanges
         kind: self
-      - id: addDiff
+      - id: privateIndex
         kind: internal
-      - id: addIndexDiffs
+      - id: walkFilters
         kind: internal
+      - id: addDiffs
+        kind: internal
+      - id: slices
+        kind: stdlib
       - id: addUntracked
         kind: internal
     steps:
+      - bind: private, release, err
+        eval: privateIndex(root, read.index)
+        to: privateIndex
+      - opt:
+          do:
+            - return: diffFailedReason, err
+          when: err != nil
+      - defer: |-
+          func() {
+          		removed := release()
+          		//: a directory left in TMPDIR changes nothing of a set that was read, so
+          		//: it is reported only beside a failure.
+          		if err != nil {
+          			err = errors.Join(err, removed)
+          		}
+          	}()
+      - bind: walk, err
+        eval: walkFilters(ctx, root, root, private, true)
+        to: walkFilters
+      - opt:
+          do:
+            - return: "\"the configured filters cannot be neutralised — everything in scope\", err"
+          when: err != nil
       - bind: opts
-        eval: "runOptions{config: read.guard, guarded: true}"
+        eval: "runOptions{config: slices.Concat(walk.guard, private.config), env: private.env, guarded: true}"
+      - opt:
+          do:
+            - return: diffFailedReason, err
+          init:
+            bind: err
+            eval: addDiffs(ctx, root, read, opts, set, include)
+            to: addDiffs
+          when: err != nil
+      - bind: untracked
+        eval: slices.DeleteFunc(walk.untracked, copyFiles(root, private.copyDir))
+        to: slices
+      - eval: addUntracked(root, untracked, set, include)
+        to: addUntracked
+      - return: "\"\", nil"
+  - of: addDiffs
+    participants:
+      - id: caller
+        kind: actor
+      - id: addDiffs
+        kind: self
+      - id: addDiff
+        kind: internal
+    steps:
       - opt:
           do:
             - return: err
@@ -1897,56 +2027,40 @@ sequences:
             - return: err
           init:
             bind: err
-            eval: addIndexDiffs(ctx, root, read, opts, set, include)
-            to: addIndexDiffs
-          when: err != nil
-      - eval: addUntracked(root, read.untracked, set, include)
-        to: addUntracked
-      - return: nil
-  - of: addIndexDiffs
-    participants:
-      - id: caller
-        kind: actor
-      - id: addIndexDiffs
-        kind: self
-      - id: privateIndex
-        kind: internal
-      - id: slices
-        kind: stdlib
-      - id: addDiff
-        kind: internal
-    steps:
-      - bind: private, release, err
-        eval: privateIndex(root, read.index)
-        to: privateIndex
-      - opt:
-          do:
-            - return: err
-          when: err != nil
-      - defer: |-
-          func() {
-          		removed := release()
-          		//: a directory left in TMPDIR changes nothing of a set that was read, so
-          		//: it is reported only beside a failure.
-          		if err != nil {
-          			err = errors.Join(err, removed)
-          		}
-          	}()
-      - set: opts.config
-        to: slices
-        value: slices.Concat(opts.config, private.config)
-      - set: opts.env
-        value: private.env
-      - opt:
-          do:
-            - return: err
-          init:
-            bind: err
             eval: addDiff(ctx, root, opts, set, include, "--cached", read.head)
             to: addDiff
           when: err != nil
       - return: addDiff(ctx, root, opts, set, include)
         to: addDiff
+  - of: copyFiles
+    participants:
+      - id: caller
+        kind: actor
+      - id: copyFiles
+        kind: self
+      - id: os
+        kind: stdlib
+    steps:
+      - bind: temporary, err
+        eval: os.Stat(filepath.Dir(dir))
+        to: os
+      - return:
+          closure:
+            params: rel string
+            results: bool
+            steps:
+              - bind: name, parent
+                eval: filepath.Base(rel), filepath.Dir(rel)
+              - opt:
+                  do:
+                    - return: "false"
+                  when: |-
+                    err != nil || (name != copyName && name != copyName+lockSuffix) ||
+                    			!strings.HasPrefix(filepath.Base(parent), copyDirPrefix)
+              - bind: holder, holderErr
+                eval: os.Stat(filepath.Join(root, filepath.Dir(parent)))
+                to: os
+              - return: holderErr == nil && os.SameFile(temporary, holder)
   - of: addDiff
     participants:
       - id: caller
@@ -1964,13 +2078,12 @@ sequences:
       - id: addBinaryFiles
         kind: internal
     steps:
+      - bind: deleted, err
+        eval: addNameStatus(ctx, root, opts, set, include, extraArgs...)
+        to: addNameStatus
       - opt:
           do:
             - return: err
-          init:
-            bind: err
-            eval: addNameStatus(ctx, root, opts, set, include, extraArgs...)
-            to: addNameStatus
           when: err != nil
       - bind: args
         eval: slices.Concat(diffBaseArgs, extraArgs)
@@ -1992,7 +2105,7 @@ sequences:
           do:
             - return: nil
           when: "!hasBinaryPatch(out)"
-      - return: addBinaryFiles(ctx, root, opts, set, include, extraArgs...)
+      - return: "addBinaryFiles(ctx, root, opts, set, include, comparison{patch: out, deleted: deleted, args: extraArgs})"
         to: addBinaryFiles
   - of: addBinaryFiles
     participants:
@@ -2004,13 +2117,15 @@ sequences:
         kind: stdlib
       - id: runGitWith
         kind: internal
+      - id: movedUnchanged
+        kind: internal
       - id: scopedAbs
         kind: internal
       - id: set.addWholeFile
         kind: internal
     steps:
       - bind: args
-        eval: slices.Concat(numstatBaseArgs, extraArgs)
+        eval: slices.Concat(numstatBaseArgs, source.args)
         to: slices
       - bind: out, err
         eval: runGitWith(ctx, root, opts, args...)
@@ -2019,8 +2134,15 @@ sequences:
           do:
             - return: err
           when: err != nil
+      - bind: moved
+        eval: movedUnchanged(source.patch)
+        to: movedUnchanged
       - loop:
           do:
+            - opt:
+                do:
+                  - continue: true
+                when: source.deleted[rel] || moved[quotedName(rel)]
             - opt:
                 do:
                   - eval: set.addWholeFile(abs)
@@ -2055,15 +2177,10 @@ sequences:
         to: runGitWith
       - opt:
           do:
-            - return: err
+            - return: nil, err
           when: err != nil
-      - opt:
-          do:
-            - return: nil
-          when: out == ""
-      - eval: parseNameStatus(out, root, set, include)
+      - return: parseNameStatus(out, root, set, include), nil
         to: parseNameStatus
-      - return: nil
   - of: addUntracked
     participants:
       - id: caller

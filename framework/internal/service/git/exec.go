@@ -198,6 +198,9 @@ type runOptions struct {
 	config []string
 	// env is variables set over the process's environment.
 	env []string
+	// copyDir is the directory of the private copy of the index env names, or
+	// empty.
+	copyDir string
 	// guarded says config already carries filterGuard's overrides, so that one
 	// operation reads the filter names once.
 	guarded bool
@@ -221,9 +224,10 @@ func (o runOptions) environment() []string {
 	return slices.Concat(env, fixedEnvironment, o.env)
 }
 
-// runGitOutput executes a git subcommand inside repo and returns trimmed
-// stdout. stderr is captured and folded into the returned error so a failed
-// invocation is debuggable without a silent discard.
+// runGitOutput executes a git subcommand inside repo and returns its standard
+// output without the newline git ends it with, every other byte kept. stderr is
+// captured and folded into the returned error so a failed invocation is
+// debuggable without a silent discard.
 //
 // Every invocation carries hardenedGitConfig so a hostile `.git/config` in the
 // target repository cannot turn a read-only query into code execution.
@@ -268,17 +272,17 @@ func runGitWith(ctx context.Context, repo string, opts runOptions, args ...strin
 		})
 	}
 
-	//: Return trimmed stdout to the caller.
-	return strings.TrimSpace(string(stdout)), nil
+	//: without git's own last newline and nothing else: a path may begin or end
+	//: with a space, a tab or a newline.
+	return strings.TrimSuffix(string(stdout), "\n"), nil
 }
 
-// runGitBlob is runGitOutput without the trim: it returns stdout verbatim, and
+// runGitBlob is runGitOutput keeping the last newline too: it returns stdout verbatim, and
 // hands the failure back unwrapped so the caller can decide which refusal it is.
 //
-// The trim is right for every probe in this package — a SHA, a ref name, a
+// Dropping it is right for every probe in this package — a SHA, a ref name, a
 // top-level path all arrive with a trailing newline nobody wants. It is wrong
-// for a file's contents, where leading and trailing whitespace is the file's,
-// and where a whitespace-only blob would otherwise come back empty.
+// for a file's contents, whose last newline is the file's.
 //
 // The error is NOT typed here, unlike everywhere else in this file. A blob read
 // fails for two reasons a caller has to tell apart — the commit is unreachable,

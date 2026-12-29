@@ -41,7 +41,7 @@ const (
 // dir is where git is run, and top the top level of the tree it finds there, or
 // "" to have git asked.
 func filterGuard(ctx context.Context, dir, top string) (guard []string, err error) {
-	walk, err := walkFilters(ctx, dir, top, false)
+	walk, err := walkFilters(ctx, dir, top, runOptions{}, false)
 	//: a configuration that could not be read through.
 	if err != nil {
 		//: CommandFailed.
@@ -52,12 +52,14 @@ func filterGuard(ctx context.Context, dir, top string) (guard []string, err erro
 }
 
 // walkFilters reads the tree git finds from dir, whose top level is top, and
-// its submodules. With others it also gathers the untracked files of that tree,
-// from the listing that names its submodules, so that one process answers both.
-func walkFilters(ctx context.Context, dir, top string, others bool) (walk *filterWalk, err error) {
+// its submodules. opts is how that tree itself is read, the index it names
+// included; a submodule is read as it is. With others it also gathers the
+// untracked files of that tree, from the listing that names its submodules, so
+// that one process answers both.
+func walkFilters(ctx context.Context, dir, top string, opts runOptions, others bool) (walk *filterWalk, err error) {
 	walk = &filterWalk{drivers: map[string]bool{}, trees: map[string]bool{}}
 	//: the tree at dir, then its submodules.
-	if err := walk.tree(ctx, filepath.Clean(dir), top, runOptions{}, others); err != nil {
+	if err := walk.tree(ctx, filepath.Clean(dir), top, opts, others); err != nil {
 		//: CommandFailed.
 		return nil, err
 	}
@@ -162,17 +164,14 @@ func (w *filterWalk) listed(ctx context.Context, dir string, opts runOptions, ot
 
 // topLevel asks git for the top level of the tree it finds from dir.
 func topLevel(ctx context.Context, dir string, opts runOptions) (top string, err error) {
-	//: a second answer after the path, so that the runner's trim cannot reach
-	//: a space the directory's name ends with.
-	answer, err := runGitWith(ctx, dir, opts, "rev-parse", "--show-toplevel", "--is-inside-work-tree")
+	answer, err := runGitWith(ctx, dir, opts, "rev-parse", "--show-toplevel")
 	//: no work tree git can name.
 	if err != nil {
 		//: CommandFailed, as the runner typed it.
 		return "", err
 	}
-	top, _, _ = strings.CutLast(answer, "\n")
 	//: in the operating system's form.
-	return filepath.Clean(top), nil
+	return filepath.Clean(answer), nil
 }
 
 // realDirectory is dir with its links resolved, or dir when they do not.

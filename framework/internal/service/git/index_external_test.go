@@ -226,6 +226,9 @@ func TestResolveSeesAChangeTheStatCannotShow(t *testing.T) {
 	if !res.Set.ContainsLine(filepath.Join(root, "racy.go"), 1) {
 		t.Error("the change the stat cannot show is not in the set")
 	}
+	if res.Set.ContainsFile(filepath.Join(root, "base.go")) {
+		t.Error("base.go, which did not change, is in the set")
+	}
 }
 
 // TestResolveSeesAFileStagedWhileItReads pins that the staged and the unstaged
@@ -255,6 +258,9 @@ func TestResolveSeesAFileStagedWhileItReads(t *testing.T) {
 	}
 	if !res.Set.ContainsLine(filepath.Join(root, "base.go"), 3) {
 		t.Error("the file staged between the comparisons is not in the set")
+	}
+	if res.Set.ContainsLine(filepath.Join(root, "base.go"), 1) {
+		t.Error("base.go is in the set whole")
 	}
 }
 
@@ -288,5 +294,42 @@ func TestResolveSeesAFileCommittedWhileItReads(t *testing.T) {
 	}
 	if !res.Set.ContainsLine(filepath.Join(root, "staged.go"), 3) {
 		t.Error("the file committed between the comparisons is not in the set")
+	}
+	if res.Set.ContainsFile(filepath.Join(root, "base.go")) {
+		t.Error("base.go, which did not change, is in the set")
+	}
+}
+
+// TestResolveKeepsAFileUnstagedWhileItReads pins that the untracked files and
+// the staged comparison are read from one index: a new file taken out of it
+// meanwhile is in one of the two.
+func TestResolveKeepsAFileUnstagedWhileItReads(t *testing.T) {
+	t.Parallel()
+	root := initRepoOnFeature(t)
+	writeRepoFile(t, root, "committed.go", "package p\n\nvar committed int\n")
+	runGit(t, root, "add", "committed.go")
+	runGit(t, root, "commit", "-q", "-m", "committed")
+	writeRepoFile(t, root, "added.go", "package q\n\nfunc Added() {}\n")
+	runGit(t, root, "add", "added.go")
+	unstaged := false
+	res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root, Include: func(path string) bool {
+		//: the branch comparison, which comes after the files are listed.
+		if !unstaged && filepath.Base(path) == "committed.go" {
+			unstaged = true
+			runGit(t, root, "rm", "-q", "--cached", "added.go")
+		}
+		return true
+	}})
+	if res.Degraded() {
+		t.Fatalf("Resolve degraded: %s", res.Reason)
+	}
+	if !unstaged {
+		t.Fatal("nothing was unstaged")
+	}
+	if !res.Set.ContainsLine(filepath.Join(root, "added.go"), 3) {
+		t.Error("the file unstaged while it was read is not in the set")
+	}
+	if res.Set.ContainsFile(filepath.Join(root, "base.go")) {
+		t.Error("base.go, which did not change, is in the set")
 	}
 }

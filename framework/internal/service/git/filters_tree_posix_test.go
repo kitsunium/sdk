@@ -7,6 +7,7 @@ package git_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	gitpkg "github.com/kitsunium/sdk/framework/internal/service/git"
@@ -82,4 +83,97 @@ func TestHeadRunsNoFilterFromALinkIntoTheTree(t *testing.T) {
 		t.Fatalf("Head() = %v", err)
 	}
 	assertNone()
+}
+
+// TestAReadKeepsTheWhitespaceTheTreesNameEndsWith pins that the top level git
+// names is used whole: Resolve and Head answer for it, and find its submodules.
+func TestAReadKeepsTheWhitespaceTheTreesNameEndsWith(t *testing.T) {
+	t.Parallel()
+	for name, end := range map[string]string{"a space": " ", "a tab": "\t", "a newline": "\n"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := filepath.Join(t.TempDir(), "tree"+end)
+			if err := os.Rename(initRepoOnFeature(t), root); err != nil {
+				t.Fatalf("rename: %v", err)
+			}
+			writeRepoFile(t, root, "base.go", "package p\n\nfunc Base() int { return 2 }\n")
+			assertNone := addGitlink(t, root, filepath.Join(root, "mod"), "mod")
+			head, err := gitpkg.Head(t.Context(), root)
+			if err != nil || !head.Modified {
+				t.Errorf("Head() = %+v, %v; want a modified tree", head, err)
+			}
+			res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root})
+			if res.Degraded() {
+				t.Fatalf("Resolve degraded: %s", res.Reason)
+			}
+			if !res.Set.ContainsLine(filepath.Join(root, "base.go"), 3) {
+				t.Error("the edited line is not in the set")
+			}
+			if res.Set.ContainsLine(filepath.Join(root, "base.go"), 1) {
+				t.Error("base.go is in the set whole")
+			}
+			assertNone()
+		})
+	}
+}
+
+// TestGitDirKeepsTheWhitespaceItsNameEndsWith pins the same for the directory
+// GitDir names.
+func TestGitDirKeepsTheWhitespaceItsNameEndsWith(t *testing.T) {
+	t.Parallel()
+	for name, end := range map[string]string{"a space": " ", "a tab": "\t"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			apart := filepath.Join(t.TempDir(), "apart"+end)
+			runGit(t, root, "init", "-q", "--separate-git-dir="+apart)
+			dir, err := gitpkg.GitDir(t.Context(), root)
+			if err != nil {
+				t.Fatalf("GitDir() = %v", err)
+			}
+			if filepath.Base(dir) != "apart"+end {
+				t.Errorf("GitDir() = %q, want the directory named %q", dir, "apart"+end)
+			}
+		})
+	}
+}
+
+// TestARenameKeepsTheNameWhole pins that the name a patch ends with is not cut:
+// no other file is put in the set, and a binary one, whatever its name, has no
+// line.
+func TestARenameKeepsTheNameWhole(t *testing.T) {
+	t.Parallel()
+	for name, to := range map[string]string{
+		"a space":         "new.go ",
+		"a tab":           "new.go\t",
+		"quoted by git":   "a \"new\"\\\t\x01\x7f.go",
+		"an accented one": "né.go ",
+	} {
+		for _, attribute := range []string{"diff", "-diff"} {
+			t.Run(name+" "+attribute, func(t *testing.T) {
+				t.Parallel()
+				root := initRepo(t)
+				writeRepoFile(t, root, filepath.Join(".git", "info", "attributes"), "* "+attribute+"\n")
+				writeRepoFile(t, root, "moved.go", "package p\n\nvar moved int\n")
+				writeRepoFile(t, root, "other.go", "package p\n\nvar other int\n")
+				runGit(t, root, "add", ".")
+				runGit(t, root, "commit", "-q", "-m", "moved")
+				runGit(t, root, "checkout", "-q", "-b", "feature")
+				runGit(t, root, "mv", "moved.go", to)
+				//: a change beside it, so that a binary comparison is asked again.
+				writeRepoFile(t, root, "base.go", "package p\n\nfunc Base() int { return 2 }\n")
+				runGit(t, root, "add", "base.go")
+				res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root})
+				if res.Degraded() {
+					t.Fatalf("Resolve degraded: %s", res.Reason)
+				}
+				if !res.Set.ContainsFile(filepath.Join(root, to)) || res.Set.ContainsLine(filepath.Join(root, to), 1) {
+					t.Errorf("%q is not in the set as a file without lines", to)
+				}
+				if cut := strings.TrimSpace(to); cut != to && res.Set.ContainsFile(filepath.Join(root, cut)) {
+					t.Errorf("%q, which is no file, is in the set", cut)
+				}
+			})
+		}
+	}
 }

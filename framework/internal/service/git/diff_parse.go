@@ -28,6 +28,16 @@ const nameStatusNewPathOffset int = 2
 // hunks when git calls it binary. A line of content begins with "+" or "-".
 const binaryLine string = "\nBinary files "
 
+// escapedBytes are the bytes git writes as a backslash and one character, and
+// escapeLetters are those characters, in the same order.
+const (
+	escapedBytes  string = "\a\b\t\n\v\f\r\"\\"
+	escapeLetters string = "abtnvfr\"\\"
+)
+
+// deletedStatus is the --name-status of a file that was deleted.
+const deletedStatus string = "D"
+
 // binaryCount is what --numstat writes for both counts of a binary file.
 const binaryCount string = "-"
 
@@ -230,8 +240,9 @@ func trimHeaderTab(raw string) string {
 // guarantees a file whose unified-diff header the parser cannot resolve
 // (residual c-quoting) is still recorded as file-touched, never silently
 // dropped. Records are `<status>NUL<path>NUL`, with renames/copies carrying two
-// paths: `R100NUL<old>NUL<new>NUL`.
-func parseNameStatus(payload, root string, set *ChangedSetValue, include IncludeFunc) {
+// paths: `R100NUL<old>NUL<new>NUL`. It returns the files the list calls deleted.
+func parseNameStatus(payload, root string, set *ChangedSetValue, include IncludeFunc) map[string]bool {
+	deleted := map[string]bool{}
 	//: Index-based walk (not SplitSeq): rename records need two-token lookahead.
 	tokens := strings.Split(payload, "\x00")
 	//: Advance record by record; each record is 2 or 3 tokens wide.
@@ -248,7 +259,7 @@ func parseNameStatus(payload, root string, set *ChangedSetValue, include Include
 			//: than misalign the remaining stream.
 			if i+nameStatusNewPathOffset >= len(tokens) {
 				//: Stop parsing instead of misreading the remaining tokens.
-				return
+				return deleted
 			}
 			//: The old side keeps its directory touched (mirrors flushFile).
 			markPath(set, tokens[i+1], root, include)
@@ -260,11 +271,17 @@ func parseNameStatus(payload, root string, set *ChangedSetValue, include Include
 		//: Single-path record (A/M/D/T/U): one path follows the status.
 		if i+1 >= len(tokens) {
 			//: Truncated single-path record — stop rather than misalign.
-			return
+			return deleted
 		}
 		markPath(set, tokens[i+1], root, include)
+		//: a deleted file has no line to be in the set.
+		if status == deletedStatus {
+			deleted[tokens[i+1]] = true
+		}
 		i += nameStatusSingleWidth
 	}
+	//: by the path git gives, relative to the top of the tree.
+	return deleted
 }
 
 // parseHunkPlusRange parses the "+"-side of a unified-diff hunk header
@@ -350,6 +367,74 @@ func parseStartCount(token string) (start, count int, ok bool) {
 func hasBinaryPatch(patch string) bool {
 	//: a patch opens with "diff --git", so the line never comes first.
 	return strings.Contains(patch, binaryLine)
+}
+
+// movedUnchanged returns the files a unified diff gives as a rename or a copy
+// of a file whose content they keep, named as the diff writes them: such a
+// block ends at the name, where one whose content differs goes on. The
+// similarity git prints does not tell, since the same lines in another order
+// score 100%.
+func movedUnchanged(patch string) map[string]bool {
+	moved := map[string]bool{}
+	last := ""
+	//: the line before the next block, or before the end.
+	end := func() {
+		//: a line of content opens with "+" or "-", so this one is git's.
+		if name, found := cutAnyPrefix(last, "rename to ", "copy to "); found {
+			moved[name] = true
+		}
+	}
+	//: one line at a time.
+	for line := range strings.SplitSeq(patch, "\n") {
+		//: the block above is over.
+		if strings.HasPrefix(line, "diff --git ") {
+			end()
+		}
+		last = line
+	}
+	end()
+	//: by the name after "rename to".
+	return moved
+}
+
+// quotedName is path as a patch writes it: as it is, or between quotes with C
+// escapes where it holds a quote, a backslash or a control byte. Other bytes
+// are verbatim, since core.quotepath is off.
+func quotedName(path string) string {
+	//: nothing to escape, the usual case.
+	if strings.IndexFunc(path, needsQuoting) < 0 {
+		//: as it is.
+		return path
+	}
+	quoted := []byte{'"'}
+	//: byte by byte, as git does.
+	for i := range len(path) {
+		quoted = appendQuoted(quoted, path[i])
+	}
+	//: closed.
+	return string(append(quoted, '"'))
+}
+
+// needsQuoting reports whether git quotes a name for holding r.
+func needsQuoting(r rune) bool {
+	//: a quote, a backslash, a control character.
+	return r == '"' || r == '\\' || r < ' ' || r == rune(asciiDEL)
+}
+
+// appendQuoted appends b to a quoted name, as git escapes it.
+func appendQuoted(quoted []byte, b byte) []byte {
+	//: the control bytes C names by a letter.
+	if at := strings.IndexByte(escapedBytes, b); at >= 0 {
+		//: backslash and letter.
+		return append(quoted, '\\', escapeLetters[at])
+	}
+	//: the other control bytes, in three octal digits.
+	if b < ' ' || b == asciiDEL {
+		//: backslash and digits.
+		return append(quoted, '\\', '0'+b>>6, '0'+(b>>3)&7, '0'+b&7)
+	}
+	//: any other byte, verbatim.
+	return append(quoted, b)
 }
 
 // binaryPaths returns the files a `--numstat -z` output marks as binary, by the

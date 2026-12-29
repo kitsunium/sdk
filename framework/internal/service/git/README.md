@@ -103,7 +103,7 @@ func ShowFile(ctx context.Context, repoRoot string, sha string, relPath string) 
 
 ShowFile returns the content of relPath at commit sha via \`git show\`. relPath is resolved relative to repoRoot (the "./" prefix pins git's path resolution to the -C directory instead of the repository top level).
 
-The content is returned VERBATIM. It deliberately does not go through runGitOutput, whose trim is right for a SHA or a ref name and wrong for a file: leading and trailing whitespace is the file's own, and a whitespace-only blob would otherwise come back indistinguishable from empty.
+The content is returned VERBATIM. It deliberately does not go through runGitOutput, which drops the last newline: right for a SHA or a path git prints, wrong for a file, whose last newline is its own.
 
 A failure is one of two refusals and never the same one twice. PathAbsent says the commit is there and holds no object at that path, which is what a caller reconstructing history needs in order to tell "deleted" from "emptied" — an empty file is a successful read of "". CommandFailed says anything else: an unreachable commit, an unreadable object store, no git.
 

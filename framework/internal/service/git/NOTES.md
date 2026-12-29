@@ -74,7 +74,10 @@ submodule, which `--ignore-submodules=untracked` on `diff` and `status`
 prevents (`none` would make a file nobody added in a submodule a modification).
 An attribute `-diff` or `binary` gives a file no hunk and loses its lines: a
 patch with a `Binary files` line has the same comparison asked again with
-`--numstat -z`, and those files are in the set whole. `diff.context`,
+`--numstat -z`, and those files are in the set whole, but for the deleted ones
+and those renamed or copied with their content. git scores the same lines in
+another order as 100% similar, so the score is not what tells: the patch of a
+file whose content differs goes on after `rename to`. `diff.context`,
 `diff.wordRegex`, `diff.colorMoved`, `diff.relative`, `core.pager` and
 `diff.renames` changed nothing here, and a missing `diff.orderFile` fails the
 diff, which degrades.
@@ -84,13 +87,20 @@ skips paging).
 
 ### The index is read through a copy
 
+A name git prints is read whole: the runner removes the newline git ends its
+output with and nothing else, since a tree, a git directory or an index may be
+named with a space, a tab or a newline at either end.
+
 `git diff` against the working tree refreshes stale stat data and writes the
 index back. Measured on git 2.47: the index is rewritten with and without
 `--no-optional-locks`; `diff.autoRefreshIndex=false` leaves it alone and reports
 each stale, unchanged file as modified. `privateIndex` therefore hands git a
-copy, outside the repository unless `TMPDIR` is inside it, made after the
-untracked files are listed and removed with the comparison, and named by an
-absolute path whatever `TMPDIR` is. An empty `<copy>.lock` beside it makes git
+copy, outside the repository unless `TMPDIR` is inside it, removed when the
+reading ends, and named by an absolute path whatever `TMPDIR` is. It is made
+first: the filters to empty, the untracked files and the three comparisons are
+read from it, so that a change of the index meanwhile cannot take a file out of
+all of them, or bring in a submodule whose filters were not read. Where the copy
+lies in the tree, its own files are left out of the untracked ones. An empty `<copy>.lock` beside it makes git
 give up writing it, so that no write of an index, and no hook a write runs,
 happens. The copy keeps the original's modification time:
 git reads a file's content when its entry is as recent as the index, and a copy

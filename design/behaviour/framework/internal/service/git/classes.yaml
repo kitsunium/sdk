@@ -58,6 +58,24 @@ constants:
         type: string
         value: "\"\\nBinary files \""
     name: binaryLine
+  - doc: |-
+      escapedBytes are the bytes git writes as a backslash and one character, and
+      escapeLetters are those characters, in the same order.
+    grouped: true
+    items:
+      - name: escapedBytes
+        type: string
+        value: "\"\\a\\b\\t\\n\\v\\f\\r\\\"\\\\\""
+      - name: escapeLetters
+        type: string
+        value: "\"abtnvfr\\\"\\\\\""
+    name: escapedBytes
+  - doc: deletedStatus is the --name-status of a file that was deleted.
+    items:
+      - name: deletedStatus
+        type: string
+        value: "\"D\""
+    name: deletedStatus
   - doc: binaryCount is what --numstat writes for both counts of a binary file.
     items:
       - name: binaryCount
@@ -135,12 +153,21 @@ constants:
         type: int
         value: "64"
     name: decimalBase
-  - doc: lockSuffix names the file git creates beside an index before writing it.
+  - grouped: true
     items:
-      - name: lockSuffix
+      - doc: copyDirPrefix opens the name of the directory a copy of an index lies in.
+        name: copyDirPrefix
+        type: string
+        value: "\"git-index-\""
+      - doc: copyName names the copy of an index in its own directory.
+        name: copyName
+        type: string
+        value: "\"index\""
+      - doc: lockSuffix names the file git creates beside an index before writing it.
+        name: lockSuffix
         type: string
         value: "\".lock\""
-    name: lockSuffix
+    name: copyDirPrefix
   - doc: |-
       originHEAD is the remote-tracking symbolic ref that names the default branch.
       It is spelled in full rather than as "origin/HEAD" so rev-parse resolves the
@@ -175,6 +202,14 @@ constants:
         type: string
         value: string(filepath.Separator)
     name: separator
+  - doc: |-
+      diffFailedReason is the reason given for a set whose comparisons could not be
+      made.
+    items:
+      - name: diffFailedReason
+        type: string
+        value: "\"git diff failed or timed out — everything in scope\""
+    name: diffFailedReason
 files:
   - decls:
       - wholeFileEnd
@@ -205,6 +240,8 @@ files:
       - nameStatusRenameWidth
       - nameStatusNewPathOffset
       - binaryLine
+      - escapedBytes
+      - deletedStatus
       - binaryCount
       - fileBlock
       - parseUnifiedDiff
@@ -222,6 +259,10 @@ files:
       - plusToken
       - parseStartCount
       - hasBinaryPatch
+      - movedUnchanged
+      - quotedName
+      - needsQuoting
+      - appendQuoted
       - binaryPaths
     name: diff_parse.go
   - decls: []
@@ -275,7 +316,7 @@ files:
       - parseOffset
     name: head.go
   - decls:
-      - lockSuffix
+      - copyDirPrefix
       - privateIndex
       - copyKeepingModTime
       - writeNewFile
@@ -286,6 +327,7 @@ files:
       - asciiDEL
       - refSyntaxBytes
       - separator
+      - diffFailedReason
       - defaultBranchCandidates
       - fullFallback
       - Resolve
@@ -302,8 +344,10 @@ files:
       - mergeBase
       - treeRead
       - collectChanges
-      - addIndexDiffs
+      - addDiffs
+      - copyFiles
       - addDiff
+      - comparison
       - addBinaryFiles
       - addNameStatus
       - addUntracked
@@ -407,9 +451,10 @@ functions:
       guarantees a file whose unified-diff header the parser cannot resolve
       (residual c-quoting) is still recorded as file-touched, never silently
       dropped. Records are `<status>NUL<path>NUL`, with renames/copies carrying two
-      paths: `R100NUL<old>NUL<new>NUL`.
+      paths: `R100NUL<old>NUL<new>NUL`. It returns the files the list calls deleted.
     name: parseNameStatus
     params: payload, root string, set *ChangedSetValue, include IncludeFunc
+    results: map[string]bool
   - doc: |-
       parseHunkPlusRange parses the "+"-side of a unified-diff hunk header
       ("@@ -a,b +c,d @@") into an inclusive 1-based range. ok is false when the
@@ -439,6 +484,30 @@ functions:
     name: hasBinaryPatch
     params: patch string
     results: bool
+  - doc: |-
+      movedUnchanged returns the files a unified diff gives as a rename or a copy
+      of a file whose content they keep, named as the diff writes them: such a
+      block ends at the name, where one whose content differs goes on. The
+      similarity git prints does not tell, since the same lines in another order
+      score 100%.
+    name: movedUnchanged
+    params: patch string
+    results: map[string]bool
+  - doc: |-
+      quotedName is path as a patch writes it: as it is, or between quotes with C
+      escapes where it holds a quote, a backslash or a control byte. Other bytes
+      are verbatim, since core.quotepath is off.
+    name: quotedName
+    params: path string
+    results: string
+  - doc: needsQuoting reports whether git quotes a name for holding r.
+    name: needsQuoting
+    params: r rune
+    results: bool
+  - doc: appendQuoted appends b to a quoted name, as git escapes it.
+    name: appendQuoted
+    params: quoted []byte, b byte
+    results: "[]byte"
   - doc: |-
       binaryPaths returns the files a `--numstat -z` output marks as binary, by the
       name they have now.
@@ -471,9 +540,10 @@ functions:
     params: args []string
     results: "[]string"
   - doc: |-
-      runGitOutput executes a git subcommand inside repo and returns trimmed
-      stdout. stderr is captured and folded into the returned error so a failed
-      invocation is debuggable without a silent discard.
+      runGitOutput executes a git subcommand inside repo and returns its standard
+      output without the newline git ends it with, every other byte kept. stderr is
+      captured and folded into the returned error so a failed invocation is
+      debuggable without a silent discard.
 
       Every invocation carries hardenedGitConfig so a hostile `.git/config` in the
       target repository cannot turn a read-only query into code execution.
@@ -485,13 +555,12 @@ functions:
     params: ctx context.Context, repo string, opts runOptions, args ...string
     results: gitOutput string, err error
   - doc: |-
-      runGitBlob is runGitOutput without the trim: it returns stdout verbatim, and
+      runGitBlob is runGitOutput keeping the last newline too: it returns stdout verbatim, and
       hands the failure back unwrapped so the caller can decide which refusal it is.
 
-      The trim is right for every probe in this package — a SHA, a ref name, a
+      Dropping it is right for every probe in this package — a SHA, a ref name, a
       top-level path all arrive with a trailing newline nobody wants. It is wrong
-      for a file's contents, where leading and trailing whitespace is the file's,
-      and where a whitespace-only blob would otherwise come back empty.
+      for a file's contents, whose last newline is the file's.
 
       The error is NOT typed here, unlike everywhere else in this file. A blob read
       fails for two reasons a caller has to tell apart — the commit is unreachable,
@@ -554,10 +623,12 @@ functions:
     results: guard []string, err error
   - doc: |-
       walkFilters reads the tree git finds from dir, whose top level is top, and
-      its submodules. With others it also gathers the untracked files of that tree,
-      from the listing that names its submodules, so that one process answers both.
+      its submodules. opts is how that tree itself is read, the index it names
+      included; a submodule is read as it is. With others it also gathers the
+      untracked files of that tree, from the listing that names its submodules, so
+      that one process answers both.
     name: walkFilters
-    params: ctx context.Context, dir, top string, others bool
+    params: ctx context.Context, dir, top string, opts runOptions, others bool
     results: walk *filterWalk, err error
   - doc: topLevel asks git for the top level of the tree it finds from dir.
     name: topLevel
@@ -629,8 +700,8 @@ functions:
     results: seconds int, ok bool
   - doc: |-
       privateIndex copies the index the tree at root uses, which git names as
-      path, into a directory of its own, and returns the options that make git read the copy, and release, which
-      removes it.
+      path, into a directory of its own, and returns the options that make git read
+      the copy, and release, which removes it.
 
       A git command comparing the working tree with the index refreshes the stat
       data it finds stale and writes the index back. git offers no switch for that
@@ -800,20 +871,30 @@ functions:
       collectChanges populates set from the four diff sources that together define
       "changed vs the default branch": committed (merge-base→HEAD), staged
       (index), unstaged (working tree), and untracked files. Any git failure or
-      timeout is returned so the caller can degrade loudly to a full scan rather
-      than surface a partial (silently under-reported) changed-set.
+      timeout is returned, with the reason to give for it, so the caller can
+      degrade loudly to a full scan rather than surface a partial (silently
+      under-reported) changed-set.
+
+      Everything that reads the index reads one private copy of it (see
+      privateIndex), made first: the filters to empty and the untracked files are
+      then those of the index the comparisons are made with. git also answers the
+      working-tree comparison by rewriting the index it reads.
     name: collectChanges
     params: ctx context.Context, root string, read treeRead, set *ChangedSetValue, include IncludeFunc
+    results: reason string, err error
+  - doc: |-
+      addDiffs folds into set the committed delta from the merge-base to HEAD, the
+      staged edits and the unstaged ones.
+    name: addDiffs
+    params: ctx context.Context, root string, read treeRead, opts runOptions, set *ChangedSetValue, include IncludeFunc
     results: error
   - doc: |-
-      addIndexDiffs folds the staged and then the unstaged edits into set, both read
-      through one private copy of the index (see privateIndex). git answers the
-      working-tree comparison by rewriting the index it reads, and a file staged
-      between two comparisons that each read the index as it then was would be in
-      neither.
-    name: addIndexDiffs
-    params: ctx context.Context, root string, read treeRead, opts runOptions, set *ChangedSetValue, include IncludeFunc
-    results: err error
+      copyFiles reports whether a path of the tree at root is a file of a copy of
+      an index: this resolution's, which lies in dir, or one that another makes
+      beside it meanwhile.
+    name: copyFiles
+    params: root, dir string
+    results: func(rel string) bool
   - doc: |-
       addDiff folds one diff source into set in two passes: first the NUL-separated
       `git diff --name-status -z` file list (authoritative file/package membership,
@@ -828,19 +909,20 @@ functions:
       addBinaryFiles folds into set, as whole-file changes, the files of one diff
       source that git calls binary. An attribute (`-diff`, `binary`) makes a source
       file one. git is not asked for their text instead, which a large binary would
-      make as large.
+      make as large. One that was deleted, or renamed or copied with its content,
+      has no line of its own and stays as the file list left it.
     name: addBinaryFiles
-    params: ctx context.Context, root string, opts runOptions, set *ChangedSetValue, include IncludeFunc, extraArgs ...string
+    params: ctx context.Context, root string, opts runOptions, set *ChangedSetValue, include IncludeFunc, source comparison
     results: error
   - doc: |-
       addNameStatus runs `git diff --name-status -z -M -C <extraArgs...>` and folds
       the NUL-separated file list into set as file/package membership (no line
-      ranges — those come from the unified-diff pass). A genuine git failure (or
-      timeout) is returned; an empty list (exit 0) contributes nothing and is not
-      an error.
+      ranges — those come from the unified-diff pass). It returns the files the
+      list calls deleted. A genuine git failure (or timeout) is returned; an empty
+      list (exit 0) contributes nothing and is not an error.
     name: addNameStatus
     params: ctx context.Context, root string, opts runOptions, set *ChangedSetValue, include IncludeFunc, extraArgs ...string
-    results: error
+    results: deleted map[string]bool, err error
   - doc: |-
       addUntracked folds the untracked files into set as whole-file changes, so
       every one of their lines is in scope.
@@ -1028,6 +1110,11 @@ types:
         name: env
         type: "[]string"
       - doc: |-
+          copyDir is the directory of the private copy of the index env names, or
+          empty.
+        name: copyDir
+        type: string
+      - doc: |-
           guarded says config already carries filterGuard's overrides, so that one
           operation reads the filter names once.
         name: guarded
@@ -1138,7 +1225,7 @@ types:
         type: bool
     kind: struct
     name: HeadValue
-  - doc: treeRead is what is read of a working tree before its diffs.
+  - doc: treeRead names what the sources of a changed set are read against.
     fields:
       - doc: base is the commit the branch left the default one at.
         name: base
@@ -1151,14 +1238,21 @@ types:
       - doc: index is the index git reads, as git names it.
         name: index
         type: string
-      - doc: guard empties the configured filters.
-        name: guard
-        type: "[]string"
-      - doc: untracked are the files the index does not hold.
-        name: untracked
-        type: "[]string"
     kind: struct
     name: treeRead
+  - doc: comparison is what one diff source has said so far.
+    fields:
+      - doc: patch is its unified diff.
+        name: patch
+        type: string
+      - doc: deleted are the files it deletes.
+        name: deleted
+        type: map[string]bool
+      - doc: args name the source, after the fixed arguments of a pass.
+        name: args
+        type: "[]string"
+    kind: struct
+    name: comparison
 vars:
   - doc: |-
       _ asserts at compile time that the concrete changed set still implements the

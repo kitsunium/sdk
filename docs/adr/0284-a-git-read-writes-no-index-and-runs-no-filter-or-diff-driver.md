@@ -24,8 +24,10 @@ submodule's index. A filter marked `required` and emptied fails the command.
 
 ## Decision
 
-1. The staged and the working-tree comparisons read one private copy of the
-   index, outside the repository, removed at once. The copy keeps the original's modification time,
+1. A resolution reads one private copy of the index, made first and removed
+   when it ends: the filter names of decision 3, the untracked files and the
+   comparisons come from it. It lies outside the repository unless `TMPDIR` is
+   inside it, and is then left out of the untracked files. The copy keeps the original's modification time,
    without which git reports some changes as clean. An empty lock file beside
    the copy makes git write no index, and so run no hook a write would run.
    Submodules are covered by `GIT_OPTIONAL_LOCKS=0`.
@@ -47,7 +49,11 @@ submodule's index. A filter marked `required` and emptied fails the command.
    the answer.
 6. A file git calls binary has no hunk, and an attribute makes a source file
    one. Its comparison is asked again with `--numstat -z`, and the file is in
-   the set whole.
+   the set whole. A deleted file, and one renamed or copied with its content,
+   has no line, as a text file in the same case has none.
+7. What git prints is read without the newline that ends it, and nothing else
+   is removed: the tree, the git directory or the index may be named with a space, a
+   tab or a newline at either end.
 
 ## Consequences
 

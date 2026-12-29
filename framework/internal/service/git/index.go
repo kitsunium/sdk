@@ -11,12 +11,18 @@ import (
 	"github.com/kitsunium/sdk/internal/kernel/errs"
 )
 
-// lockSuffix names the file git creates beside an index before writing it.
-const lockSuffix string = ".lock"
+const (
+	// copyDirPrefix opens the name of the directory a copy of an index lies in.
+	copyDirPrefix string = "git-index-"
+	// copyName names the copy of an index in its own directory.
+	copyName string = "index"
+	// lockSuffix names the file git creates beside an index before writing it.
+	lockSuffix string = ".lock"
+)
 
 // privateIndex copies the index the tree at root uses, which git names as
-// path, into a directory of its own, and returns the options that make git read the copy, and release, which
-// removes it.
+// path, into a directory of its own, and returns the options that make git read
+// the copy, and release, which removes it.
 //
 // A git command comparing the working tree with the index refreshes the stat
 // data it finds stale and writes the index back. git offers no switch for that
@@ -46,7 +52,7 @@ func privateIndex(root, path string) (opts runOptions, release func() error, err
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(root, path)
 	}
-	dir, err := os.MkdirTemp("", "git-index-*")
+	dir, err := os.MkdirTemp("", copyDirPrefix+"*")
 	//: nowhere to put a copy.
 	if err != nil {
 		//: CommandFailed: the command that needs the copy cannot run.
@@ -64,7 +70,7 @@ func privateIndex(root, path string) (opts runOptions, release func() error, err
 		//: CommandFailed.
 		return runOptions{}, nil, indexFailure(errors.Join(err, release()))
 	}
-	copied := filepath.Join(absolute, "index")
+	copied := filepath.Join(absolute, copyName)
 	//: the copy, or none where there is no index.
 	if err := copyKeepingModTime(path, copied); err != nil {
 		//: CommandFailed.
@@ -77,8 +83,9 @@ func privateIndex(root, path string) (opts runOptions, release func() error, err
 	}
 	//: git reads the copy.
 	return runOptions{
-		config: []string{"-c", "core.splitIndex=false"},
-		env:    []string{"GIT_INDEX_FILE=" + copied, "GIT_OPTIONAL_LOCKS=0"},
+		config:  []string{"-c", "core.splitIndex=false"},
+		env:     []string{"GIT_INDEX_FILE=" + copied, "GIT_OPTIONAL_LOCKS=0"},
+		copyDir: absolute,
 	}, release, nil
 }
 
