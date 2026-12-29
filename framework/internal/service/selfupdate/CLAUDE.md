@@ -35,7 +35,7 @@ semver that ADR 0158 §2 routes every version through.
 | `replace_platform.go` | `canReplace` — the Windows refusal of the replacement step, before anything is downloaded |
 | `candidate.go` | the release-candidate channel, and `fetchReleaseByTag`, which `upgrade_to.go` shares |
 | `upgrade_to.go` | ADR 0286: `UpgradeTo` — the stable release the caller names, older or not: no `isNewer`, every other check `Upgrade`'s; its `ready` step runs from `finalizeReplacement` or `replaceSet`, every new file staged and nothing installed changed, `<binary>.prev` included, and its error leaves as it is (`runReady`) |
-| `gen_codes.go` | this package's own range `0.3.66.*` and its sentinels — written by kit gen from `design/framework/selfupdate.yaml` (ADR 0164) |
+| `gen_codes.go` | this package's own ranges `0.3.66.*` and `0.4.6.*` and their sentinels — written by kit gen from `design/framework/selfupdate.yaml` (ADR 0164) |
 | `wrap.go` | `refuse` and `classify` — the only two ways an error is built here |
 | `diagnose.go` | the half of an error `Error()` never renders, for the reader entitled to it |
 | `release_info.go` | `releaseInfo` / `releaseAsset` — the release host's JSON shape |

@@ -52,8 +52,8 @@ var (
 	runtimeGOARCH stringFunc = func() string { return runtime.GOARCH }
 )
 
-// Service replaces the running binary with a newer signed release of the
-// product its SourceValue names.
+// Service replaces the running binary with a signed release of the product its
+// SourceValue names: a newer one by itself, or the one its caller names.
 // It manages version checking via GitHub API and binary replacement.
 // goos/goarch are captured at construction time so the per-platform asset
 // resolution (`getBinaryName`, `getArchiveSuffix`, `innerBinaryName`) is

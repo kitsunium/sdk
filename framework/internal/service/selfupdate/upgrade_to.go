@@ -9,7 +9,7 @@ import (
 // UpgradeTo installs the stable release tag names, even when it is older
 // than the running version.
 //
-// It is the one way to an older release, and it is never taken by default:
+// It is the one way to an older stable release, and it is never taken by default:
 // the caller names the version, and Upgrade still installs nothing that is not
 // newer. Naming a version relaxes no check. The vendor key, the signature over
 // the manifest, the archive's SHA-256, the companions and the probe are those

@@ -329,6 +329,70 @@ func TestUpgradeToRelaxesNoCheckForAnOlderVersion(t *testing.T) {
 	}
 }
 
+// A version published before releases were signed can be named, stable or
+// candidate: it is refused, and nothing is installed.
+func TestANamedVersionWithoutASignatureInstallsNothing(t *testing.T) {
+	t.Parallel()
+	type tc struct {
+		name    string
+		tag     string
+		meta    releaseMetadata
+		install func(svc *Service, tag string) error
+	}
+	tests := []tc{
+		{
+			name: "a stable release named to UpgradeTo", tag: "v2.0.0", meta: stableRelease("v2.0.0"),
+			install: func(svc *Service, tag string) error {
+				_, err := svc.UpgradeTo(tag, func() error { return errors.New("ready was called") })
+				return err
+			},
+		},
+		{
+			name: "a candidate named to DownloadCandidate", tag: "v2.0.0-rc.1",
+			meta: releaseMetadata{
+				path:   "/repos/" + testSource.Owner + "/" + testSource.DevRepo + "/releases/tags/v2.0.0-rc.1",
+				status: http.StatusOK, body: `{"tag_name":"v2.0.0-rc.1","prerelease":true}`,
+			},
+			install: func(svc *Service, tag string) error {
+				_, err := svc.DownloadCandidate(tag)
+				return err
+			},
+		},
+	}
+
+	runCase := func(t *testing.T, c tc) {
+		exe, _ := installSet(t, false)
+		fixture := setFixture(t, makeTarGzMembers(t, [2]string{testSource.Product, "unsigned binary"}))
+		published := serveRelease(t, &eventLog{}, c.meta, &fixture)
+		//: Everything the release holds but its signature.
+		unsigned := func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/"+signatureAssetName) {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			published(w, r)
+		}
+		svc := signedServiceFor(t, fixture.pub, setFS{exe: exe}, unsigned)
+
+		if err := c.install(svc, c.tag); !errors.Is(err, coreupd.SignatureMissing) {
+			t.Fatalf("installing %s = %v, want errors.Is SignatureMissing", c.tag, err)
+		}
+		if got := readOr(t, exe); got != "old binary" {
+			t.Errorf("binary = %q, want it untouched", got)
+		}
+		if got := dirEntries(t, filepath.Dir(exe)); !slices.Equal(got, []string{testSource.Product}) {
+			t.Errorf("directory = %v, want the binary alone", got)
+		}
+	}
+
+	for _, c := range tests {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			runCase(t, c)
+		})
+	}
+}
+
 // An older version whose binary does not answer its probe gives way to the
 // one that was running.
 func TestUpgradeToPutsTheRunningBinaryBackWhenTheProbeFails(t *testing.T) {

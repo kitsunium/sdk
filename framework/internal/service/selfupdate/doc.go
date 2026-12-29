@@ -1,6 +1,6 @@
-// Package selfupdate replaces the running binary with a newer signed release.
+// Package selfupdate replaces the running binary with a signed release.
 //
-// Package selfupdate replaces the running binary with a newer signed release.
+// Package selfupdate replaces the running binary with a signed release.
 // This file implements SHA-256 integrity verification of downloaded release
 // archives against the checksums.txt manifest published by the release
 // workflow (CWE-494 mitigation: download of code without integrity check).
@@ -9,15 +9,15 @@
 // is signature.go's job, and matchArchiveDigest must never be reached with a
 // manifest verifyArchive has not authenticated first.
 //
-// Package selfupdate — range 0.3.66.* (ADR 0005 §Registry, allocated in
-// codeRangeOwners per ADR 0035).
+// Package selfupdate — ranges 0.3.66.* and 0.4.6.* (ADR 0005 §Registry, allocated
+// in codeRangeOwners per ADR 0035; 0.4.6.* holds the codes added since ADR 0158).
 //
 // The domain's own ranges are 0.2.34.* and 0.4.5.*, and they hold every refusal the CONTRACT
 // names: an unsigned release, a digest that does not match, a redirect this
 // build will not follow. Those are the outcomes a caller of framework/selfupdate
 // branches on, and none of them is redeclared here.
 //
-// What lives in this range is the other half — the failures an IMPLEMENTATION
+// What lives in these ranges is the other half — the failures an IMPLEMENTATION
 // has and a contract does not: a JSON body that will not decode, a tar that
 // will not open, a temp file that cannot be created next to the running
 // binary. The core has no vocabulary for them because a different
@@ -102,7 +102,7 @@
 // 0150: several keys any of which verifies, and a manifest that names its tag
 // and its expiry.
 //
-// Package selfupdate replaces the running binary with a newer signed release.
+// Package selfupdate replaces the running binary with a signed release.
 //
 // Package selfupdate — the compile-time proof that osFileSystem still satisfies
 // the core FileSystem port.
@@ -114,7 +114,7 @@
 // Package selfupdate — the probe of ADR 0150: the previous binary kept as
 // <binary>.prev, the new one asked to answer, and put back when it does not.
 //
-// Package selfupdate replaces the running binary with a newer signed release.
+// Package selfupdate replaces the running binary with a signed release.
 //
 // Package selfupdate — the one platform the replacement step refuses, and why
 // the refusal comes before anything is downloaded.
@@ -150,16 +150,16 @@
 // has no authenticity check at all — an attacker who can publish assets can
 // also decline to publish one, so "accept it when it is absent" is exactly
 // equivalent to "never require it". There is no grandfathering window and no
-// environment variable that reopens one. The cost is bounded and known: an
-// upgrade always moves FORWARD to a release published by the workflow that
-// ships with this code, so the only refusals are `upgrade --candidate <tag>`
-// against a pre-signing release candidate, which is a developer channel with
-// a source checkout one command away.
+// environment variable that reopens one. The cost is bounded and known. Upgrade
+// only moves FORWARD, to a release published by the workflow that ships with this
+// code. UpgradeTo and DownloadCandidate can name a version published before
+// releases were signed, stable or candidate, and it is refused SignatureMissing.
+// That refusal is intended and nothing lifts it.
 //
 // Package selfupdate — the release source: which project's releases this binary
 // updates itself from, and what its artefacts are called.
 //
-// Package selfupdate replaces the running binary with a newer signed release.
+// Package selfupdate replaces the running binary with a signed release.
 //
 // Package selfupdate — the compile-time proof that stdIOCopier still satisfies
 // the core Copier port.
@@ -178,9 +178,9 @@
 // repository (see repoForTag), which is a second publishing origin, and a
 // redirect chain or a response body is chosen entirely by whatever answers.
 //
-// Package selfupdate replaces the running binary with a newer signed release.
+// Package selfupdate replaces the running binary with a signed release.
 //
-// Package selfupdate replaces the running binary with a newer signed release.
+// Package selfupdate replaces the running binary with a signed release.
 // It checks GitHub releases for newer versions and downloads/replaces the binary.
 //
 // Package selfupdate — the two shapes every error in this package is built

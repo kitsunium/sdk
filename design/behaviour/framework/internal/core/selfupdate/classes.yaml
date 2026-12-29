@@ -20,7 +20,7 @@ package:
   docFile: doc.go
   importPath: github.com/kitsunium/sdk/framework/internal/core/selfupdate
   name: selfupdate
-  purpose: Package selfupdate — the error-code range owned by this domain (ADR 0005 §Registry).
+  purpose: Package selfupdate — the error-code ranges owned by this domain (ADR 0005 §Registry).
 types:
   - kind: named
     name: Getter

@@ -6,7 +6,7 @@
 import "github.com/kitsunium/sdk/framework/internal/core/selfupdate"
 ```
 
-Package selfupdate — the error-code range owned by this domain (ADR 0005 §Registry).
+Package selfupdate — the error-code ranges owned by this domain (ADR 0005 §Registry).
 
 Package selfupdate — the sentinels every implementation of this domain returns.
 

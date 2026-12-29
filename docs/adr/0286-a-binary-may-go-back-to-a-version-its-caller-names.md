@@ -61,6 +61,8 @@ an archive by hand, which skips the signature and the checksum.
 - With `WithSignatureDomain`, a signed manifest expires. A release past its expiry is
   refused here as in `Upgrade`, so a product whose users may go back signs with an expiry
   long enough for it.
+- A version published before its releases were signed is refused `SIGNATURE_MISSING`, as
+  by `DownloadCandidate` for a candidate. That is intended, and nothing lifts it.
 - `DEV_BUILD` stays the answer of a version check. A build with no release version may
   install a named one, if it carries a vendor key.
 - `UpdateValue.Available` is true after an installation, older or not.

@@ -4,7 +4,8 @@
 ## Purpose
 
 Thin **public facade** over `framework/internal/service/selfupdate` (ADR 0077): replace the
-running binary with a newer signed release. Consumers import this package; the
+running binary with a signed release, a newer one by itself or the one its caller
+names. Consumers import this package; the
 service and `core/selfupdate` stay internal.
 
 It was `pkg/v1/selfupdate` until ADR 0158 made the distribution mechanisms the
@@ -54,10 +55,11 @@ nothing. Chain `WithVendorKey` with the build's linked-in anchor, or
 
 ## Going back to a named version
 
-`Service.UpgradeTo(tag, ready)` is the only way to an older release, because the caller
-names it; the signature and the SHA-256 stay mandatory and `Upgrade` still installs
+`Service.UpgradeTo(tag, ready)` is the only way to an older stable release, because the
+caller names it (`DownloadCandidate` compares no versions either, for candidates); the signature and the SHA-256 stay mandatory and `Upgrade` still installs
 nothing older. `ready` is the caller's step before the first rename: its error stops
 the replacement and comes back unwrapped, and the SDK does not undo what it did (ADR 0286).
+A named version published before releases were signed is refused `SignatureMissing`.
 
 ## README is generated
 
