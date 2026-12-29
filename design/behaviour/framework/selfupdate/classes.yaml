@@ -291,7 +291,7 @@ package:
   docFile: doc.go
   importPath: github.com/kitsunium/sdk/framework/selfupdate
   name: selfupdate
-  purpose: Package selfupdate replaces the running binary with a newer signed release.
+  purpose: "Package selfupdate replaces the running binary with a signed release: a newer one by itself, or the one its caller names."
 types:
   - alias: true
     doc: Getter performs the HTTP GETs a self-update needs. It aliases the core port.
@@ -334,8 +334,9 @@ types:
     underlying: svcupd.SourceValue
   - alias: true
     doc: |-
-      Service replaces the running binary with a newer signed release. It aliases
-      the service type — the engine handle, per ADR 0074.
+      Service replaces the running binary with a signed release, a newer one by
+      itself or the one its caller names. It aliases the service type — the engine
+      handle, per ADR 0074.
     kind: alias
     name: Service
     underlying: svcupd.Service

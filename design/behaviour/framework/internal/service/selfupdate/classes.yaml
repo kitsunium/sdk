@@ -676,7 +676,7 @@ package:
   docFile: doc.go
   importPath: github.com/kitsunium/sdk/framework/internal/service/selfupdate
   name: selfupdate
-  purpose: Package selfupdate replaces the running binary with a newer signed release.
+  purpose: Package selfupdate replaces the running binary with a signed release.
 types:
   - alias: true
     doc: |-

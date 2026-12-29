@@ -6,7 +6,7 @@
 import "github.com/kitsunium/sdk/framework/selfupdate"
 ```
 
-Package selfupdate replaces the running binary with a newer signed release.
+Package selfupdate replaces the running binary with a signed release: a newer one by itself, or the one its caller names.
 
 It is the framework's public package over framework/internal/service/selfupdate (ADR 0158): the value types and ports are aliases of the core selfupdate types and the functions delegate straight to the service implementation, which is built on pkg/v1 and nothing below it.
 
@@ -960,7 +960,7 @@ Get performs an HTTP GET request.
 <a name="Service"></a>
 ## type [Service](<https://github.com/kitsunium/sdk/blob/main/framework/selfupdate/selfupdate.go>)
 
-Service replaces the running binary with a newer signed release. It aliases the service type — the engine handle, per ADR 0074.
+Service replaces the running binary with a signed release, a newer one by itself or the one its caller names. It aliases the service type — the engine handle, per ADR 0074.
 
 ```go
 type Service = svcupd.Service
@@ -1026,7 +1026,7 @@ func (*Service) UpgradeTo(tag string, ready func() error) (info UpdateValue, ins
 
 UpgradeTo installs the stable release tag names, even when it is older than the running version.
 
-It is the one way to an older release, and it is never taken by default: the caller names the version, and Upgrade still installs nothing that is not newer. Naming a version relaxes no check. The vendor key, the signature over the manifest, the archive's SHA-256, the companions and the probe are those of Upgrade, and a manifest that expired under WithSignatureDomain is refused here too.
+It is the one way to an older stable release, and it is never taken by default: the caller names the version, and Upgrade still installs nothing that is not newer. Naming a version relaxes no check. The vendor key, the signature over the manifest, the archive's SHA-256, the companions and the probe are those of Upgrade, and a manifest that expired under WithSignatureDomain is refused here too.
 
 ready, when not nil, is what the caller has to do before its files change: it is called once, after the archive was authenticated and every new file staged, and before the first rename, \<binary>.prev included. Its error stops the replacement, removes the staged files and is returned as it is. It is not called when there is nothing to install, nor when a check refuses the release. The SDK does not undo what ready did: when the replacement fails afterwards (a refused rename, a failed probe), the caller learns it from the error and puts its own files back.
 

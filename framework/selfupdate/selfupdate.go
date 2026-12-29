@@ -309,8 +309,9 @@ type Candidate = svcupd.CandidateValue
 // places with the engine rather than in the contract layer.
 type Source = svcupd.SourceValue
 
-// Service replaces the running binary with a newer signed release. It aliases
-// the service type — the engine handle, per ADR 0074.
+// Service replaces the running binary with a signed release, a newer one by
+// itself or the one its caller names. It aliases the service type — the engine
+// handle, per ADR 0074.
 type Service = svcupd.Service
 
 // New returns a Service for the given running version and release source.

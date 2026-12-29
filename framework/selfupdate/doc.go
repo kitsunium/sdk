@@ -1,4 +1,5 @@
-// Package selfupdate replaces the running binary with a newer signed release.
+// Package selfupdate replaces the running binary with a signed release: a newer
+// one by itself, or the one its caller names.
 //
 // It is the framework's public package over framework/internal/service/selfupdate
 // (ADR 0158): the value types and ports are aliases of the core selfupdate types
