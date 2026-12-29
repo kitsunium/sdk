@@ -1,6 +1,6 @@
 # ADR 0283 — pull requests gather in `develop`, and one passage to `main` plays every system and publishes
 
-- **Status**: Accepted; implemented in `.github/workflows/e2e-cross.yml`, `scripts/ci/lanes-verdict.sh`, `scripts/ci/scope.sh`, `scripts/release/cut-tags.sh`, `scripts/release/lib/release-size.sh`, `scripts/release/check-pr-size.sh`, `scripts/release/release-notes.sh` and `.github/workflows/sdk-release.yml`. The branch and the rules that protect it are repository settings.
+- **Status**: Accepted; implemented in `.github/workflows/e2e-cross.yml`, `scripts/ci/lanes-verdict.sh`, `scripts/ci/scope.sh`, `scripts/release/cut-tags.sh`, `scripts/release/lib/release-size.sh`, `scripts/release/check-pr-size.sh`, `scripts/release/release-notes.sh` and `.github/workflows/sdk-release.yml`. The branch and the rules that protect it are repository settings. **Amended by [ADR 0287](0287-a-quick-lane-gates-develop-and-one-promotion-proves-main.md)**: a passage is a promotion of a fixed commit, opened and merged by the central command, and `main` requires all it runs.
 - **Date**: 2026-12-28
 - **Deciders**: the owner's decision of 2026-12-28
 - **Amends**: [ADR 0135](0135-a-release-is-sized-by-a-label-a-maintainer-set.md) (§Decision — whose label is read when `main` receives a passage), [ADR 0250](0250-a-pull-request-tests-what-it-touches-and-the-merge-tests-everything.md) (when `e2e-cross.yml` runs, and what it runs on a pull request)

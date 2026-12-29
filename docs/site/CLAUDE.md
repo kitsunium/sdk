@@ -106,7 +106,7 @@ records — those, and the 898 fields of the aliased structs.
 | `scripts/check-api-counts.mjs` | for one release and major (default `local`, `v1`): the ⌘K entries declared by a package of `pkg/<major>/` are exactly the distinct exported symbols `docs/api` records there; the entries reached through an alias are exactly, per alias, the methods `docs/api` records for its `owner`; each entry links to its record's anchor; and, with `dist/` built, every package page carries an API section and an element for every symbol, alias method and alias field. It reads `docs/api` with code of its own — it imports nothing from `lib/api.mjs` |
 | `scripts/check-links.mjs` | every `href` and `src` of every page of `dist/`, and every ⌘K entry, resolves the way a browser would on the project page: under the deploy base, to a page or file that exists, at a fragment the target page declares (`id` or `<a name>`). A fragment missing on the README page of a release without `docs/api` is counted and printed, not failed: the README of a published tag cannot be edited |
 
-CI's `docs-site` job (`bazel-ci.yml`) runs `make docs-check` on every pull
+CI's `docs-site` job (`checks.yml`) runs `make docs-check` on every pull
 request; `docs-deploy.yml` runs `npm run check` over every release it builds,
 before it deploys.
 

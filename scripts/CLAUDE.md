@@ -12,11 +12,11 @@ here is a Go package.
 
 | Path | What it is |
 |---|---|
-| `pre-commit/` | the guards `make lint` and `bazel-ci.yml` run (ADR 0153), each an executable `check-*.sh` that finds the repository root from its own path (eight also take the workspace path as their first argument); `test-pre-commit-guards.bats` pins them, and keeps them runnable on a Mac as shipped |
+| `pre-commit/` | the guards `make lint` and `checks.yml` run (ADR 0153), each an executable `check-*.sh` that finds the repository root from its own path (eight also take the workspace path as their first argument); `test-pre-commit-guards.bats` pins them, and keeps them runnable on a Mac as shipped |
 | `release/` | `compute-bumps.sh` (WHICH modules release, each since its own tag — ADR 0171), `cut-tags.sh` (HOW BIG each is, from the `release:*` labels of the merges that touched it — ADR 0135 —, and the tags and manifest), `release-notes.sh`, `check-pr-size.sh`, their BATS suites (`test-*.bats` over `test-helpers.bash`, run by `release-scripts-test.sh`) and `lib/` (`tag-format.sh`, `release-scope.sh`, `release-size.sh`, `release-modules.sh`); also `test-sync-versions.mjs.test.js`, a Node test of `docs/site/scripts/lib/tag-format.mjs` that no lane runs — `docs/site`'s `npm test` globs `scripts/lib/*.test.mjs` only |
-| `ci/` | `go-modules.sh`, the module census every module-looping lane reads (ADR 0137); `platforms.sh`, the twelve GOOS/GOARCH cells as one table; `vuln-check.sh`, the govulncheck gate over the census (ADR 0136); `scope.sh`, what a run tests, and `bazel-remote-cache.sh`, the optional remote cache (ADR 0250) |
+| `ci/` | `go-modules.sh`, the module census every module-looping lane reads (ADR 0137); `platforms.sh`, the twelve GOOS/GOARCH cells as one table; `vuln-check.sh`, the govulncheck gate over the census (ADR 0136); `scope.sh`, what a run tests, and `bazel-remote-cache.sh`, the optional remote cache (ADR 0250); `go-alone.sh`, what Bazel does not prove, and `proved-tree.sh`, whether a promotion tested what landed (ADR 0287) |
 | `check-layer-deps.sh` | the layer firewall on the build graph: seven `bazel query` expressions that must be empty (ADR 0068; the last three are the framework's, ADR 0147) |
-| `ci-gates-check.sh` | a listed gate must have a `make` target, be `.PHONY`, and be invoked by `bazel-ci.yml` — by a step of its own, or by the recipe of a listed gate CI runs (`lint-check` runs `api-check`); a listed guard (`GUARDS`: the `bash` checks `make lint` runs) must exist, be a `run:` step of the `bazel` job and a line of the `lint` recipe (ADR 0088); and every gate and guard must run in a job whose failure fails the required `bazel` check — `bazel` itself, or a job it `needs:`, whose result it checks and which cannot skip it (`!cancelled()`), else `NOT BLOCKING` unless listed in `ADVISORY` with its reason (#236); its BATS cases are in `ci/test-ci-scripts.bats` |
+| `ci-gates-check.sh` | a listed gate must have a `make` target, be `.PHONY`, and be invoked by `checks.yml` — by a step of its own, or by the recipe of a listed gate CI runs (`lint-check` runs `api-check`); a listed guard (`GUARDS`: the `bash` checks `make lint` runs) must exist, be a `run:` step of the `bazel` job and a line of the `lint` recipe (ADR 0088); and every gate and guard must run in a job whose failure fails the `verdict` job — one it `needs:`, whose result it reads and which cannot skip it (`always()`), else `NOT BLOCKING` unless listed in `ADVISORY` with its reason (#236); its BATS cases are in `ci/test-ci-scripts.bats` |
 | `ci-scripts-test.sh`, `pre-commit-test.sh` | run the BATS suites of `ci/` and `pre-commit/` |
 | `cross-platform-audit.sh` | the local twin of `bazel-ci.yml`'s `cross-build`: every module of the census built and vetted (tests included) for every cell of `ci/platforms.sh`, printed as a matrix; needs bash 4 |
 | `regen.sh` | `make regen`: refuses unless `kit` is on PATH at `design/sdk.yaml`'s `project.kit.version` the tree has no tracked change and no untracked file carries the header; deletes exactly the tracked files whose first line is kit's generated header (`tools/genindex/digests.go`'s `kitHeader`) and clears the `# BEGIN kit gen` … `# END kit gen` section of `tools/alloc-lane-targets.txt`, runs `kit gen` then `make api`, and fails on any `git diff` or any file it adds that git does not track. Local only — it needs kit, which CI does not have; bash 3.2 and BSD tools like the guards |
@@ -59,14 +59,14 @@ Superseded by ADR 0154 (the charter); ADR 0088 stays as the incident's record, a
 
 - **A suite counts only when a gate CI names runs it.**
   `release/release-scripts-test.sh` runs every `release/*.bats` by glob, never a
-  list; a new runner needs a `make` target, `.PHONY`, invoked by `bazel-ci.yml`.
+  list; a new runner needs a `make` target, `.PHONY`, invoked by `checks.yml`.
   `ci-gates-check.sh` holds that manifest, matches the workflow's executable
   `run:` commands rather than its text, and lists itself; a guard `make lint`
   runs is listed in its `GUARDS` the same way, in the commit that wires it.
 - **`bats` is a prerequisite on `PATH`, never fetched** (exit 127 naming the
   install routes); gates needing neither Bazel nor Go run in `shell-gates`,
-  which blocks a merge only because the required `bazel` job needs it and
-  fails on its result — `ci-gates-check.sh` holds that link (#236).
+  which blocks a merge only because the `verdict` job needs it and reads its
+  result — `ci-gates-check.sh` holds that link (#236).
 - **A fixture's git commands disable hooks at command-line precedence**, so a
   host's `core.hooksPath` never reaches a test; every test is seen red against
   the defect it guards before it is accepted.
@@ -77,11 +77,11 @@ Superseded by ADR 0154 (the charter); ADR 0088 stays as the incident's record, a
 ## ktn-linter in CI (#236)
 
 `make lint` runs `ktn-linter`, and `make lint-ktn-check` is a gate: listed in
-`ci-gates-check.sh`'s `GATES`, run by the `lint-ktn` job of `bazel-ci.yml`,
-which the required `bazel` job needs and checks — so it blocks.
+`ci-gates-check.sh`'s `GATES`, run by the `lint-ktn` job of `checks.yml`,
+which its `verdict` needs and reads — so it blocks.
 
 - **The binary is the vendor's release, from its public channel.**
-  `kodflow/ktn/setup` (pinned by commit in `bazel-ci.yml`) installs it — its
+  `kodflow/ktn/setup` (pinned by commit in `checks.yml`) installs it — its
   installer verifies the published checksum — and runs `ktn-linter license
   status`, which proves the licence with the runner's OIDC token: no key, no
   repository secret, no device seat. The `lint-ktn` job holds `id-token:
@@ -128,8 +128,8 @@ Superseded by ADR 0154 (the charter); ADR 0137 stays as the incident's record, a
   module since ADR 0162, no longer the empty anchor every loop skipped.
 - **A pull request's lanes test what its change reaches, and say what they
   skipped** (ADR 0250): each module and package a scoped lane leaves out is
-  named in its workflow's `scope-summary`, and the merge queue, `main`, the
-  nightly run and a dispatch run the whole census.
+  named in its workflow's `verdict`, and a promotion, the weekly run and a
+  dispatch run the whole census (ADR 0287).
 - **The census and its use are tested**: `ci/test-ci-scripts.bats`
   (`make ci-scripts-check`) pins it and asserts `cross-build` and `test-386`
   read it, and that no census loop skips the root.
