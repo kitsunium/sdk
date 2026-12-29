@@ -181,12 +181,17 @@ func TestAReadRunsNoDriverOfASubmodulesDiff(t *testing.T) {
 func TestAFileAFilterManagesReadsAsItIsOnDisk(t *testing.T) {
 	t.Parallel()
 	root := initRepo(t)
-	runGit(t, root, "config", "filter.upper.clean", "tr a-z A-Z")
+	// sed and not tr: the System V tr of Solaris reads no range in "a-z".
+	runGit(t, root, "config", "filter.upper.clean", "sed s/content/CONTENT/")
 	runGit(t, root, "config", "filter.upper.required", "true")
 	writeRepoFile(t, root, filepath.Join(".git", "info", "attributes"), "managed.txt filter=upper\n")
 	writeRepoFile(t, root, "managed.txt", "content\n")
 	runGit(t, root, "add", "managed.txt")
 	runGit(t, root, "commit", "-q", "-m", "managed")
+	//: a filter that did nothing would leave the rest of the test saying nothing.
+	if got := runGit(t, root, "show", "HEAD:managed.txt"); got != "CONTENT" {
+		t.Fatalf("committed managed.txt = %q, want the filter's output", got)
+	}
 	runGit(t, root, "checkout", "-q", "-b", "feature")
 	staleStat(t, root, "managed.txt")
 	res := gitpkg.Resolve(t.Context(), gitpkg.Config{Root: root})
