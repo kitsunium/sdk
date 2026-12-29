@@ -2,11 +2,10 @@ name: Net kernel gate
 # The merge gate of the network engines (plan P8-infra; R7: a gate is placed
 # at the merge, never at the release). Three jobs and an aggregator:
 #
-#   - `changes`: the path filter, computed between the two commits the event
-#     names — on a pull request the base branch's tip and the merge commit
-#     GitHub evaluates, in the merge queue the queue's base_sha and head_sha
+#   - `changes`: the path filter, computed on a promotion between main and the
+#     merge commit GitHub evaluates, so over everything it brings
 #     (scripts/ci/net-gate-paths.sh). No network path changed: the other jobs
-#     are skipped and the gate passes.
+#     are skipped and the gate passes. Any other run has no base: it is whole.
 #   - `lanes`: the net suites on a kernel, one leg per kernel, each declaring
 #     `requiredBackends` and `requiredCaps`, compiled into the loop suite,
 #     which fails closed: a backend or a capability the leg requires and the
@@ -25,36 +24,29 @@ name: Net kernel gate
 #     gives the veth's receive side.
 #   - `bench-darwin`: L1 on macos-15, the goroutine engine against the loop on
 #     kqueue and kqueue against itself (#976), ten rounds, judged by netgate
-#     on those two rows alone (-only); reported, never part of the verdict,
-#     and on pull requests only, not in the merge queue.
-#   - `net-kernel-gate`: the one status to require; it passes when the filter
+#     on those two rows alone (-only). Never on a promotion: it gates nothing
+#     and takes one of GitHub's few macOS machines. The weekly run and a
+#     manual one play it.
+#   - `net-kernel-gate`: the verdict; it passes when the filter
 #     ran and either nothing relevant changed or the lanes and the bench both
 #     passed (scripts/ci/net-gate-verdict.sh).
 #
-# Budget: 45 minutes a pull request; every job is capped below it and they
-# run side by side. `pull_request`, never `pull_request_target`: no secret,
-# a read-only token. Requiring `net-kernel-gate` is a ruleset setting, left to
-# the maintainer (.github/workflows/CLAUDE.md §Merge queue).
+# Budget: 45 minutes a promotion; every job is capped below it and they run side
+# by side. bazel-ci.yml calls it (ADR 0287); by hand it runs alone, whole. No
+# secret, a read-only token.
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
-  merge_group:
-    types: [checks_requested]
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  # A newer push to a pull request supersedes its run; a queue entry, and
-  # anything on main, is never cancelled.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  # The evaluated commit and the base the filter compares it with.
+  # The evaluated commit and the base the filter compares it with; empty when
+  # the run is no pull request.
   EVAL_SHA: ${{ github.sha }}
-  BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+  BASE_SHA: ${{ github.event.pull_request.base.sha }}
   # The net packages the lanes run, relative to the internal module.
   NET_PKGS: "./core/net ./service/net/loop ./service/net/server ./service/net/http1"
   LOOP_PKG: github.com/kitsunium/sdk/internal/service/net/loop
@@ -74,7 +66,12 @@ jobs:
 
       - name: the network paths between the base and the evaluated commit
         id: paths
-        run: bash scripts/ci/net-gate-paths.sh "$BASE_SHA" "$EVAL_SHA" >>"$GITHUB_OUTPUT"
+        run: |
+          if [ -z "$BASE_SHA" ]; then
+            echo "relevant=true" >>"$GITHUB_OUTPUT"
+          else
+            bash scripts/ci/net-gate-paths.sh "$BASE_SHA" "$EVAL_SHA" >>"$GITHUB_OUTPUT"
+          fi
 
   lanes:
     name: lane ${{ matrix.leg }}
@@ -361,9 +358,9 @@ jobs:
   bench-darwin:
     name: bench darwin
     needs: changes
-    # Reported, not gated: on pull requests only, never in the queue, and no
-    # part of the verdict until kqueue's row holds there (#976).
-    if: needs.changes.outputs.relevant == 'true' && github.event_name == 'pull_request'
+    # No part of the verdict until kqueue's row holds there (#976), so never on
+    # a promotion, which a job without a macOS machine would hold.
+    if: needs.changes.outputs.relevant == 'true' && github.event_name != 'pull_request'
     runs-on: macos-15
     timeout-minutes: 30
     env:
@@ -424,7 +421,7 @@ jobs:
     name: net-kernel-gate
     needs: [changes, lanes, bench]
     # Always, so a failed or skipped need is judged here instead of skipping
-    # this job, which a ruleset would count as passing.
+    # this job, which would count as passing.
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -1,0 +1,51 @@
+# Compiles main as the lanes compile it, and saves Bazel's cache for them. No test
+# runs: the promotion ran them all on this tree.
+#
+# GitHub scopes caches by ref: a run reads its own ref's, its base branch's and
+# main's. So main's entry serves the pull requests to develop and the promotions
+# alike, and nothing is saved on develop: an entry is 4 GB, the repository has 10,
+# and a second one would evict the first. checks.yml saves none on a pull request.
+#
+# A workflow of its own: a red here must not hold the release, which waits for
+# every job of bazel-ci.yml.
+name: Cache warm
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Only the newest commit of a branch matters.
+  group: cache-warm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bazel:
+    name: Warm Bazel's cache
+    if: github.repository == 'kitsunium/sdk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+
+      # The key of checks.yml's bazel job (scripts/ci/lanes.bats).
+      - uses: bazel-contrib/setup-bazel@c5acdfb288317d0b5c0bbd7a396a3dc868bb0f86 # 0.19.0
+        with:
+          bazelisk-cache: true
+          disk-cache: SDK CI (Bazel)-${{ hashFiles('.bazelrc', '.bazelversion', 'MODULE.bazel', '**/go.mod', '**/go.sum') }}
+          repository-cache: true
+
+      - name: compile every target, race on
+        run: bazel build --config=ci //...
+
+      - name: compile the allocation lane, race off
+        run: |
+          set -euo pipefail
+          read -r -a targets <<<"$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' tools/alloc-lane-targets.txt | tr '\n' ' ')"
+          bazel build --config=alloc "${targets[@]}"

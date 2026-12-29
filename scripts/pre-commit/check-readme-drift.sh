@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/pre-commit/check-readme-drift.sh — canonical README drift gate.
-# Run by `make lint` and as a direct step of `.github/workflows/bazel-ci.yml`.
+# Run by `make lint` and as a direct step of `.github/workflows/checks.yml`.
 # Single source of truth for what "drift" means: every README.md under pkg/
 # and framework/ must be byte for byte what tools/genindex -write-readmes
 # writes now from the committed docs/api (ADR 0167, amending ADR 0008) — and

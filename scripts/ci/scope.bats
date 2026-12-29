@@ -15,6 +15,7 @@ setup() {
   CI_DIR="$(cd "$BATS_TEST_DIRNAME" && pwd)"
   REPO_ROOT="$(cd "$CI_DIR/../.." && pwd)"
   BAZEL_CI="$REPO_ROOT/.github/workflows/bazel-ci.yml"
+  CHECKS="$REPO_ROOT/.github/workflows/checks.yml"
   E2E="$REPO_ROOT/.github/workflows/e2e-cross.yml"
   WORK="$BATS_TEST_TMPDIR/work"
   mkdir -p "$WORK"
@@ -656,10 +657,23 @@ SH
     run env $env SCOPE_LANES='test-386|skip|skipped|' bash "$CI_DIR/scope.sh" summary
     [ "$status" -eq 1 ] || { echo "$env: $output"; return 1; }
     run env $env SCOPE_LANES='test-386|skip|success|' bash "$CI_DIR/scope.sh" summary
-    [ "$status" -eq 0 ]
+    # A plan that failed is red by itself, whatever the lanes did.
+    case "$env" in *RESULT=success*) [ "$status" -eq 0 ] ;; *) [ "$status" -eq 1 ] ;; esac
   done
   SCOPE_RESULT=failure run bash "$CI_DIR/scope.sh" summary
   [[ "$output" == *"fallback to full — the scope job ended 'failure'"* ]]
+}
+
+# The lanes run side by side, so nothing else turns a red one into a red verdict.
+@test "summary: a lane that failed or was cancelled fails the summary, in every mode" {
+  for mode in full fallback scoped; do
+    for res in failure cancelled ''; do
+      run env SCOPE_RESULT=success SCOPE_MODE=$mode SCOPE_LANES="bazel|run|success|
+lint-ktn|full|$res|" bash "$CI_DIR/scope.sh" summary
+      [ "$status" -eq 1 ] || { echo "$mode '$res': $output"; return 1; }
+      [[ "$output" == *"did not succeed**"* ]]
+    done
+  done
 }
 
 # ── the helpers the workflows call ──────────────────────────────────────────
@@ -839,39 +853,37 @@ job_body() {
 # on_block <workflow> — the `on:` block.
 on_block() { awk '/^on:/ { p = 1; next } p && /^[^ #]/ { exit } p { print }' "$1"; }
 
-@test "workflows: the queue, main, the nightly and a manual run reach both, the nightly in a group of its own" {
-  for wf in "$BAZEL_CI" "$E2E"; do
-    block="$(on_block "$wf")"
-    [[ "$block" == *"  schedule:"* ]]
-    [[ "$block" == *"- cron: '"* ]]
-    [[ "$block" == *"  workflow_dispatch:"* ]]
-    grep -q "github.event_name == 'schedule' && 'nightly' || github.ref" "$wf"
-  done
+@test "workflows: main, the weekly and a manual run start the promotion's workflow, the weekly in a group of its own" {
   block="$(on_block "$BAZEL_CI")"
-  [[ "$block" == *"  pull_request:"* ]]
-  [[ "$block" == *"  merge_group:"* ]]
+  [[ "$block" == *"  schedule:"* ]]
+  [[ "$block" == *"- cron: '"* ]]
+  [[ "$block" == *"  workflow_dispatch:"* ]]
+  grep -q "github.event_name == 'schedule' && 'weekly' || github.ref" "$BAZEL_CI"
+  # sdk-release.yml waits for this name, on a push to main.
+  grep -qx 'name: SDK CI (Bazel)' "$BAZEL_CI"
+  grep -qF 'workflows: ["SDK CI (Bazel)"]' "$REPO_ROOT/.github/workflows/sdk-release.yml"
 }
 
 # A lane reading the plan runs unless the plan says skip: a plan that failed
 # answers nothing, and the lane runs whole. `needs:` alone would skip it.
 @test "workflows: a scoped lane skips only on the plan's explicit skip" {
-  check() { # wf job output [condition added]
+  check() { # wf job output
     local body
     body="$(job_body "$1" "$2")"
-    [[ "$body" == *"    needs: scope"* ]] || { echo "$2 does not need scope"; return 1; }
-    [[ "$body" == *"    if: \${{ !cancelled() && needs.scope.outputs.$3 != 'skip'${4:-} }}"* ]] || { echo "$2: its if"; return 1; }
+    [[ "$body" == *"    needs: scope"* || "$body" == *"    needs: [scope]"* ]] || { echo "$2 does not need scope"; return 1; }
+    [[ "$body" == *"    if: \${{ !cancelled() && needs.scope.outputs.$3 != 'skip' }}"* ]] || { echo "$2: its if"; return 1; }
   }
-  ready=' && !github.event.pull_request.draft'
-  check "$BAZEL_CI" test-386 test386
-  check "$BAZEL_CI" test-simd simd
-  check "$BAZEL_CI" garble-tiny garble
-  check "$E2E" native native "$ready"
-  check "$E2E" linux-init linux_init "$ready"
-  check "$E2E" bsd bsd "$ready"
-  check "$E2E" solarish solarish "$ready"
-  # No other job of either workflow reads a skip.
-  run grep -c "!= 'skip'" "$BAZEL_CI"
-  [ "$output" = 3 ]
+  check "$CHECKS" test-simd simd
+  check "$CHECKS" garble-tiny garble
+  check "$CHECKS" docs-site docs
+  check "$E2E" native native
+  check "$E2E" linux-init linux_init
+  check "$E2E" bsd bsd
+  check "$E2E" solarish solarish
+  # No other job of either workflow reads a skip, but the three suites of
+  # shell-gates, step by step.
+  run grep -c "!= 'skip'" "$CHECKS"
+  [ "$output" = 6 ]
   run grep -c "!= 'skip'" "$E2E"
   [ "$output" = 4 ]
 }
@@ -896,37 +908,40 @@ on_block() { awk '/^on:/ { p = 1; next } p && /^[^ #]/ { exit } p { print }' "$1
   [ "$(detect run.sh)" = skip ]
 }
 
-# The plan is never a gate of the required job: it runs whatever the plan's
-# result, and its scope step reads that result before the plan.
-@test "workflows: the required bazel job runs whole when the plan failed" {
-  body="$(job_body "$BAZEL_CI" bazel)"
-  [[ "$body" == *"    needs: [shell-gates, lint-ktn, models, scope]"* ]]
+# The plan's failure never narrows the job: it runs whatever the plan's result,
+# and its scope step reads that result before the plan.
+@test "workflows: the bazel job runs whole when the plan failed" {
+  body="$(job_body "$CHECKS" bazel)"
+  [[ "$body" == *"    needs: [scope]"* ]]
   [[ "$body" == *'    if: ${{ !cancelled() }}'* ]]
   [[ "$body" == *'SCOPE_RESULT: ${{ needs.scope.result }}'* ]]
   [[ "$body" != *'needs.scope.result != success'* ]]
   # Every scoped step runs //... unless its mode is scoped.
-  for cmd in 'bazel build --config=ci //...' 'bazel test --config=ci //...' 'bazel coverage --combined_report=lcov //...' \
-    'bazel test --config=alloc "${targets[@]}"' 'make test-framework'; do
+  for cmd in 'bazel build --config=ci //...' 'bazel test --config=ci //...' 'bazel test --config=alloc "${targets[@]}"'; do
     [[ "$body" == *"$cmd"* ]] || { echo "missing: $cmd"; return 1; }
   done
   run grep -c 'if \[ "$MODE" != scoped \]; then' <<<"$body"
-  [ "$output" = 4 ]
-  run grep -c 'if \[ "$MODE" = scoped \] && bash scripts/ci/scope.sh affected' <<<"$body"
-  [ "$output" = 1 ]
+  [ "$output" = 3 ]
+  # The vulnerability scan is left out of a scoped run alone.
+  run grep -A1 -F 'name: vulnerability gate' <<<"$body"
+  [[ "$output" == *"if: steps.bscope.outputs.mode != 'scoped'"* ]]
+  body="$(job_body "$CHECKS" go-alone)"
+  [[ "$body" == *'scope=-'* ]]
+  [[ "$body" == *'if bash scripts/ci/scope.sh affected >"$RUNNER_TEMP/affected.txt"; then'* ]]
 }
 
 # Never `latest`: a tool that moves changes the verdict with no commit here.
 # A scope that fails runs everything; a checkout no longer the commit under
 # test fails the required job; a remote cache that cannot be set runs without.
 @test "workflows: the Bazel scope and the remote cache never fail the job, but a moved checkout does" {
-  body="$(job_body "$BAZEL_CI" bazel)"
+  body="$(job_body "$CHECKS" bazel)"
   [[ "$body" == *'2) echo "::error::the checkout is no longer the commit under test"; exit 1 ;;'* ]]
   [[ "$body" == *'echo "mode=fallback" >>"$GITHUB_OUTPUT"'* ]]
   [[ "$body" == *'echo "remote-cache=off" >>"$GITHUB_OUTPUT"'* ]]
 }
 
 @test "workflows: target-determinator is pinned by version and SHA-256" {
-  body="$(job_body "$BAZEL_CI" bazel)"
+  body="$(job_body "$CHECKS" bazel)"
   [[ "$body" =~ TD_VERSION:\ v[0-9]+\.[0-9]+\.[0-9]+ ]]
   [[ "$body" =~ TD_SHA256:\ [0-9a-f]{64} ]]
   grep -q 'sha256sum -c' "$CI_DIR/scope.sh"
@@ -935,70 +950,53 @@ on_block() { awk '/^on:/ { p = 1; next } p && /^[^ #]/ { exit } p { print }' "$1
 # The write credential reaches the step on the events that may write, and
 # no other; the read credential and the URL on every event.
 @test "workflows: the remote cache's write credential is handed out on main, the queue and the nightly alone" {
-  body="$(job_body "$BAZEL_CI" bazel)"
+  body="$(job_body "$CHECKS" bazel)"
   guard="(github.event_name == 'merge_group' || github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))"
   for s in BAZEL_REMOTE_CACHE_WRITE_HEADER BAZEL_REMOTE_CACHE_CLIENT_CERT BAZEL_REMOTE_CACHE_CLIENT_KEY; do
     line="$(grep "          $s:" <<<"$body")"
     [[ "$line" == *"$guard && secrets.$s || ''"* ]] || { echo "$s: $line"; return 1; }
   done
-  run grep -c 'secrets.BAZEL_REMOTE_CACHE_WRITE_HEADER' "$BAZEL_CI"
+  run grep -c 'secrets.BAZEL_REMOTE_CACHE_WRITE_HEADER' "$CHECKS"
   [ "$output" = 1 ]
+  # A pull request to develop is not even handed it.
+  run grep -cE 'WRITE_HEADER|CLIENT_CERT|CLIENT_KEY' "$REPO_ROOT/.github/workflows/quick.yml"
+  [ "$output" = 0 ]
   [[ "$body" == *'bash scripts/ci/bazel-remote-cache.sh "$EVENT" "$REF" "$HOME/.bazelrc"'* ]]
 }
 
-@test "workflows: each summary needs every lane, always judges, and names each" {
-  body="$(job_body "$BAZEL_CI" scope-summary)"
-  [[ "$body" == *"    needs: [scope, bazel, shell-gates, lint-ktn, models, cross-build, test-386, test-simd, garble-tiny, docs-site]"* ]]
-  [[ "$body" == *'    if: ${{ !cancelled() }}'* ]]
-  [[ "$body" == *"bash scripts/ci/scope.sh summary"* ]]
+@test "workflows: each summary needs every lane and always judges" {
+  # lanes.bats holds checks.yml's to every job of the file.
+  [[ "$(job_body "$CHECKS" verdict)" == *'    if: ${{ always() }}'* ]]
+  [[ "$(job_body "$CHECKS" verdict)" == *"bash scripts/ci/scope.sh summary"* ]]
   body="$(job_body "$E2E" scope-summary)"
   [[ "$body" == *"    needs: [scope, native, linux-init, bsd, solarish]"* ]]
-  [[ "$body" == *'    if: ${{ !cancelled() && !github.event.pull_request.draft }}'* ]]
+  [[ "$body" == *'    if: ${{ !cancelled() }}'* ]]
 }
 
-# ── two branches (ADR 0283) ─────────────────────────────────────────────────
+# ── two branches (ADR 0283, ADR 0287) ──────────────────────────────────────
 
-# The other systems are played once a passage, not on every push: e2e-cross.yml
-# starts on a pull request to main, on the nightly and by hand, and on nothing
-# else.
-@test "e2e: a pull request to main, the nightly and a manual run start it, a push does not" {
-  block="$(on_block "$E2E")"
-  [[ "$block" != *"  push:"* ]]
-  pr="$(awk '/^  pull_request:/ { p = 1; next } p && /^  [a-z_]+:/ { exit } p' <<<"$block")"
-  [[ "$pr" == *"    branches: [main]"* ]]
-  # converted_to_draft starts a run that does nothing but cancel the one the
-  # pull request had, so a draft holds no machine.
-  [[ "$pr" == *"    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]"* ]]
+# The other systems are played once a promotion: bazel-ci.yml calls the workflow,
+# and a person may start it. Nothing else does.
+@test "e2e: a promotion calls it, a manual run starts it, and nothing else does" {
+  events="$(on_block "$E2E" | sed -n 's/^  \([a-z_]*\):.*/\1/p' | tr '\n' ' ')"
+  [ "$events" = "workflow_call workflow_dispatch " ]
+  [[ "$(job_body "$BAZEL_CI" systems)" == *'    uses: ./.github/workflows/e2e-cross.yml'* ]]
   [[ "$(job_body "$E2E" scope)" == *'          SCOPE_PULL_REQUEST: full'* ]]
 }
 
-# bazel-ci.yml is the gate of both branches: a pull request to either runs it,
-# measured from the base it names, and only a push to main does — the run
-# sdk-release.yml waits for. A `branches:` filter on the pull requests would
-# leave a stacked one without its required check.
-@test "bazel-ci: a pull request to develop or main runs it, measured from its own base; a push, on main alone" {
-  block="$(on_block "$BAZEL_CI")"
-  pr="$(awk '/^  pull_request:/ { p = 1; next } p && /^  [a-z_]+:/ { exit } p' <<<"$block")"
-  [[ "$pr" != *"branches"* ]]
-  push="$(awk '/^  push:/ { p = 1; next } p && /^  [a-z_]+:/ { exit } p && !/^ *#/' <<<"$block")"
-  [ "$push" = "    branches: [main]" ]
-  [[ "$(job_body "$BAZEL_CI" scope)" == *'BASE_SHA: ${{ github.event.pull_request.base.sha }}'* ]]
-  [[ "$(job_body "$BAZEL_CI" bazel)" == *'SCOPE_BASE: ${{ github.event.pull_request.base.sha }}'* ]]
-  [[ "$(cat "$BAZEL_CI")" != *'SCOPE_PULL_REQUEST'* ]]
+# One macOS machine a run, for the three shards: GitHub cancels a job it finds
+# none for, and three requests had to be started again up to eight times.
+@test "e2e: macOS asks for one machine, which runs what the three Windows shards run" {
+  body="$(job_body "$E2E" native)"
+  [ "$(grep -c 'runs-on: macos-15' <<<"$body")" = 1 ]
+  [[ "$body" == *'{ name: macos-arm64, runs-on: macos-15, shard: all }'* ]]
+  [[ "$body" == *'            all) modules="$census" ;;'* ]]
+  [[ "$body" == *'          case "$SHARD" in internal | all) split=1 ;; esac'* ]]
+  [[ "$body" == *"matrix.shard == 'rest' || matrix.shard == 'all'"* ]]
 }
 
-# Every job of the workflow is skipped on a draft: one that is not takes a
-# machine on each push of a pull request nobody asked to pass.
-@test "e2e: no job runs on a draft" {
-  jobs="$(awk '/^jobs:/ { p = 1; next } p && /^  [A-Za-z0-9_-]+:$/ { sub(/:$/, ""); print $1 }' "$E2E")"
-  [ -n "$jobs" ]
-  while IFS= read -r job; do
-    grep -qE '^    if: .*!github\.event\.pull_request\.draft' <<<"$(job_body "$E2E" "$job")" || { echo "$job runs on a draft"; return 1; }
-  done <<<"$jobs"
-}
-
-# With no push run, main's caches have one writer left: a run on main itself,
-# which is the nightly's (or a manual one). A pull request's ref is never it.
+# Main's caches have one writer: a run on main itself, which is the weekly one's
+# (or a manual one). A promotion's ref is never it.
 @test "e2e: the Go caches are saved by a run on main, whatever started it" {
   run grep -A1 -F -- '- name: Save the Go build cache' "$E2E"
   [ "$(grep -c -F "if: \${{ !cancelled() && github.ref == 'refs/heads/main' && steps.restore.outputs.cache-hit != 'true' }}" <<<"$output")" = 3 ]
@@ -1006,23 +1004,15 @@ on_block() { awk '/^on:/ { p = 1; next } p && /^[^ #]/ { exit } p { print }' "$1
   [ "$output" = 0 ]
 }
 
-# The status a rule on main may require. GitHub counts a SKIPPED required check
-# as passing, so the job judges on every end of the lanes (`always()`, a
-# cancelled run included), and on a draft, where it is skipped, it does not
-# carry the required name.
-@test "e2e: the last job needs every lane, always judges, and gives a draft no such status" {
+@test "e2e: the last job needs every lane and always judges" {
   body="$(job_body "$E2E" cross-platform)"
   [ -n "$body" ]
   [[ "$body" == *"    needs: [native, linux-init, bsd, solarish]"* ]]
-  [[ "$body" == *'    if: ${{ always() && !github.event.pull_request.draft }}'* ]]
-  [[ "$body" == *"    name: \${{ github.event.pull_request.draft && 'cross-platform (draft, nothing ran)' || 'cross-platform' }}"* ]]
+  [[ "$body" == *'    if: ${{ always() }}'* ]]
   for job in native linux-init bsd solarish; do
     [[ "$body" == *"$job=\${{ needs.$job.result }}"* ]] || { echo "$job is not judged"; return 1; }
   done
   [[ "$body" == *"bash scripts/ci/lanes-verdict.sh"* ]]
-  # One job of one workflow answers to that name.
-  run grep -rlE "(^  cross-platform:|name:.*'?cross-platform'?)" "$REPO_ROOT/.github/workflows" --include='*.yml'
-  [ "$output" = "$E2E" ]
 }
 
 @test "e2e: the verdict passes when every lane succeeded, and on nothing else" {
@@ -1040,7 +1030,7 @@ on_block() { awk '/^on:/ { p = 1; next } p && /^[^ #]/ { exit } p { print }' "$1
 }
 
 @test "workflows: each plan names its own workflow and scripts/ci/ as files that run everything" {
-  run grep -cF "'^\.github/workflows/bazel-ci\.yml\$' '^scripts/ci/' '^Makefile\$'" "$BAZEL_CI"
+  run grep -cF "'^\.github/workflows/checks\.yml\$' '^\.github/workflows/quick\.yml\$' '^scripts/ci/' '^Makefile\$'" "$CHECKS"
   [ "$output" = 1 ]
   run grep -cF "'^\.github/workflows/e2e-cross\.yml\$' '^scripts/ci/'" "$E2E"
   [ "$output" = 1 ]

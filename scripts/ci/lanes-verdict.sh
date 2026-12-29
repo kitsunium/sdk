@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/ci/lanes-verdict.sh — the verdict of a job that stands for a whole
-# workflow (ADR 0283): `cross-platform` in e2e-cross.yml, the one status a rule
-# on main can require of it.
+# workflow (ADR 0283): `cross-platform` in e2e-cross.yml, which a promotion
+# waits for.
 #
 # Each argument is one lane and the result GitHub reports for it. Every one
 # must be `success`: a failed, a cancelled and a SKIPPED lane fail alike, since

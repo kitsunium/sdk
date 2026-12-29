@@ -81,8 +81,11 @@ on:
         required: false
         default: false
         type: boolean
+  # Once a promotion (ADR 0287): up to an hour of machine time a run, too much for
+  # every push of a pull request to develop, which asks by hand.
   pull_request:
-    types: [opened, synchronize, reopened]
+    branches: [main]
+    types: [opened, reopened]
     # The normal suites' PATHS and the lane's own files; bench-ab.bats holds
     # this list to `bench-ab-conf.sh paths`.
     paths:
