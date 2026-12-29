@@ -1,6 +1,6 @@
 # ADR 0250 — a pull request tests what it touches, and the merge tests everything
 
-- **Status**: Proposed on 2026-11-15 — implemented in the same change (`scripts/ci/scope.sh`, `.github/workflows/bazel-ci.yml`, `.github/workflows/e2e-cross.yml`), for the owner to accept or refuse before it merges; revisable while v0 ([ADR 0040](0040-changing-a-published-shape-while-v0.md))
+- **Status**: Proposed on 2026-11-15 — implemented in the same change (`scripts/ci/scope.sh`, `.github/workflows/bazel-ci.yml`, `.github/workflows/e2e-cross.yml`), for the owner to accept or refuse before it merges; revisable while v0 ([ADR 0040](0040-changing-a-published-shape-while-v0.md)) **Amended by [ADR 0283](0283-pull-requests-gather-in-develop-and-one-passage-publishes.md)**: when `e2e-cross.yml` runs, and it runs whole on a pull request to `main`.
 - **Date**: 2026-11-15
 - **Deciders**: SDK maintainers; the owner's priority of 2026-11-14 ("une PR qui ne touche qu'un paquet ne fait plus tourner toute la CI")
 - **Amends**: rule 12 of the root `CLAUDE.md` ("every test runs on every platform CI can execute, at full size": on a pull request, every test the change can reach; everything on the merge queue, `main`, the nightly run and a manual run); the rules of [ADR 0137](0137-a-lane-that-loops-over-modules-reads-the-census.md) as `scripts/CLAUDE.md` keeps them (a lane that skips names what it skips: here, on every run, in the job summary)

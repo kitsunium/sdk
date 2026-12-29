@@ -3,6 +3,13 @@ name: SDK CI (Bazel)
 on:
   push:
     branches: [main]
+  # Every pull request (ADR 0283): to `develop`, where they gather, to `main` —
+  # the passage of `develop`, or a fix sent straight there —, and to another
+  # pull request's branch. No `branches:` here on purpose: GitHub starts no run
+  # when a stacked pull request's base changes to `develop`, so one filtered
+  # out until then would never report `bazel`. The scope is measured from the
+  # base the pull request names, `develop`'s commit on one to `develop`. A push
+  # to `develop` runs nothing: the passage tests what it holds.
   pull_request:
   # The merge queue builds each entry on a gh-readonly-queue/main/pr-<n>-<sha>
   # ref and waits for the REQUIRED checks (`bazel`, here) to report on it; a

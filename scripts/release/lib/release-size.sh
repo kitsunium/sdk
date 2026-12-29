@@ -131,10 +131,31 @@ release_repo() {
   fi
 }
 
-# pr_labels_of_commit <sha> — what GitHub knows about the merge that put <sha>
-# on the branch. stdout: nothing when no merged pull request introduced it (a
-# direct push); otherwise a first line naming the pull request(s) — `#248` —
-# then one label name per line.
+# RELEASE_PASSAGE_JQ — the jq definition of a PASSAGE (ADR 0283): the pull
+# request that takes this repository's `develop` to `main`. Its commit is the
+# only one the first-parent walk of main sees, and the pull requests whose
+# labels size the release are behind it. The head's repository is part of the
+# question: a fork may name its branch `develop`, and that pull request is a
+# contribution like any other.
+#
+# passage_merged_as($sha), over the pull requests GitHub names for a commit,
+# says that commit IS the merge of a passage. Its merge commit says so whoever
+# else holds it (a pull request that brought main back to develop does); a
+# rebased passage, whose other commits are no merge commit, is told by standing
+# alone. One line, since the program is a single argument of `gh`.
+# shellcheck disable=SC2034 # read by the scripts that source this file
+RELEASE_PASSAGE_JQ='def passage: .base.ref == "main" and .head.ref == "develop" and .head.repo.full_name != null and .head.repo.full_name == .base.repo.full_name; def passage_merged_as($sha): any(.[]; passage and .merge_commit_sha == $sha) or (length > 0 and all(.[]; passage));'
+
+# prs_of_commit <sha> — what GitHub knows about the merge that put <sha> on the
+# branch, one `<kind><TAB><value>` line each:
+#
+#   pull	#248            a merged pull request that introduced it
+#   pull-label	<name>    a label of one
+#   passage	#250         a passage (RELEASE_PASSAGE_JQ) that holds it
+#   passage-label	<name> a label of one
+#   is-passage	true     <sha> is the merge of a passage (passage_merged_as)
+#
+# Nothing at all when no merged pull request introduced it (a direct push).
 #
 # Exit 1 when GitHub could not answer. An API that failed is not a commit
 # without a pull request: reading the one as the other would size a release
@@ -146,7 +167,9 @@ release_repo() {
 # rebase-merge introduces every commit of the branch while recording only one
 # of them as its merge commit. Every pull request it names contributes its
 # labels; two that disagree are refused by label_size like two labels on one.
-pr_labels_of_commit() {
+# The passage is kept apart because the endpoint can name it beside the pull
+# request that brought a commit to develop, and it is no second opinion on it.
+prs_of_commit() {
   local sha="$1" out="" rc=0
   case "$sha" in
     "" | *[!0-9a-f]*)
@@ -159,12 +182,34 @@ pr_labels_of_commit() {
     return 1
   fi
   out="$(release_gh api "repos/$(release_repo)/commits/${sha}/pulls" \
-    --jq '[.[] | select(.merged_at != null)] | if length == 0 then empty else ((map("#" + (.number | tostring)) | join(",")), (map(.labels[].name) | unique | .[])) end')" || rc=$?
+    --jq "$RELEASE_PASSAGE_JQ"' map(select(.merged_at != null)) | (if passage_merged_as("'"$sha"'") then "is-passage\ttrue" else empty end), (.[] | (if passage then "passage" else "pull" end) as $kind | "\($kind)\t#\(.number)", (.labels[].name | "\($kind)-label\t\(.)"))')" || rc=$?
   if [ "$rc" -ne 0 ]; then
     echo "GitHub did not answer for $sha (gh exit $rc)" >&2
     return 1
   fi
   if [ -n "$out" ]; then printf '%s\n' "$out"; fi
+}
+
+# prs_field <kind> — stdin: prs_of_commit's lines. stdout: the values of <kind>.
+prs_field() {
+  awk -F'\t' -v kind="$1" '$1 == kind { sub(/^[^\t]*\t/, ""); print }'
+}
+
+# passage_commits <sha> — the commits the passage merged as <sha> brought to
+# main, newest first: the first-parent commits of develop that main did not
+# hold. First-parent again, so a contributor's own commits, which a merge into
+# develop brought IN, are never listed. Exit 1 when <sha> is no merge of two
+# parents: a passage squashed or rebased leaves no trace of the pull requests
+# it carried.
+passage_commits() {
+  local line="" one="" two="" rest=""
+  line="$(git rev-list --parents -n 1 "$1")" || return 1
+  read -r _ one two rest <<<"$line"
+  if [ -z "$two" ] || [ -n "$rest" ]; then
+    echo "$1 is no merge commit of two parents" >&2
+    return 1
+  fi
+  git rev-list --first-parent "$one..$two"
 }
 
 # decide_size <label-size> <text-ask> — stdout: the size one merged change

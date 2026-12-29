@@ -126,7 +126,8 @@ jobs:
     permissions:
       contents: write
       # The size is the `release:*` label of the merged pull request behind
-      # each first-parent commit, read through `commits/<sha>/pulls` (ADR 0135).
+      # each first-parent commit, read through `commits/<sha>/pulls`
+      # (ADR 0135) — on develop's side of a passage too (ADR 0283).
       pull-requests: read
 
     env:
@@ -545,15 +546,9 @@ jobs:
           # judged here; a lookup that fails warns and leaves the section out,
           # the tags being pushed already.
           if [ -n "$start" ] && base="$(git rev-parse --verify -q "$start^")"; then
-            : >/tmp/release-prs.jsonl
-            looked=true
-            while IFS= read -r sha; do
-              if ! gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" --jq '[.[] | {number, title, body, labels}]' >>/tmp/release-prs.jsonl; then
-                looked=false
-                break
-              fi
-            done < <(git log --first-parent --format=%H "$base..$MAIN_SHA")
-            if [ "$looked" = true ] && jq -s 'add // [] | unique_by(.number)' /tmp/release-prs.jsonl >/tmp/release-prs.json &&
+            # The pull requests behind main's commits and, for a passage of
+            # develop, those merged into develop (ADR 0283).
+            if bash scripts/release/release-notes.sh pulls "$base..$MAIN_SHA" >/tmp/release-prs.json &&
               bash scripts/release/release-notes.sh default-changes /tmp/release-prs.json >/tmp/default-changes.md; then
               if [ -s /tmp/default-changes.md ]; then
                 { echo; cat /tmp/default-changes.md; } >>/tmp/release-notes.md

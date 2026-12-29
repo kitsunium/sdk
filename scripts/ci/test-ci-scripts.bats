@@ -160,7 +160,7 @@ push_block() {
 # must then ignore `pin/**`. And a `tags-ignore` with no `branches` filter would
 # stop every BRANCH push — GitHub runs a push event only for the ref kinds a
 # filter names once any is named — so the branches are spelled out beside it.
-# Red against e2e-cross.yml's bare `push:`.
+# Red against the bare `push:` e2e-cross.yml had before ADR 0283.
 @test "lanes: no push trigger runs for a pin/* tag, and none stops running for branches" {
   local wf block
   for wf in "$REPO_ROOT"/.github/workflows/*.yml; do

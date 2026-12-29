@@ -1,6 +1,6 @@
 # ADR 0135 — A release is sized by a label a maintainer set, never by text a merge composed
 
-- **Status**: Accepted; implemented in `scripts/release/lib/release-size.sh`, `scripts/release/cut-tags.sh`, `scripts/release/check-pr-size.sh`, `.github/workflows/sdk-release.yml` and `.github/workflows/release-size.yml`.
+- **Status**: Accepted; implemented in `scripts/release/lib/release-size.sh`, `scripts/release/cut-tags.sh`, `scripts/release/check-pr-size.sh`, `.github/workflows/sdk-release.yml` and `.github/workflows/release-size.yml`. **Amended by [ADR 0283](0283-pull-requests-gather-in-develop-and-one-passage-publishes.md)**: behind a passage of `develop`, the labels read are those of the pull requests it brings.
 - **Date**: 2026-09-26
 - **Deciders**: kitsunium maintainers
 - **Amends**: [ADR 0007](0007-sdk-release-and-versioning.md) §2 (row 4 and the paragraph under the table — the channel that sizes a minor), [ADR 0085](0085-both-halves-of-a-release-read-the-same-range.md) (what is read over the range: a label instead of a trailer; the range itself is unchanged), [ADR 0089](0089-a-file-that-cannot-cut-a-release-cannot-size-one.md) (§Deferred, first item — closed without the repository setting it proposed)
