@@ -36,16 +36,16 @@ The passage followed the moving branch `develop`, so a merge during its run star
 - The merge queue is not used: the triggers and the notes that prepared for it are gone from these workflows.
 - Pull requests save no Bazel cache. `cache-warm.yml` compiles `main` after each promotion and saves the one entry every run reads.
 
+## Breaking changes
+
+None for a consumer of the SDK.
+
 ## Alternatives considered
 
 - **Require the full run on every pull request to `develop`.** That is what cost 140 minutes a push.
 - **Scope the promotion to what changed since `main`.** It is the one run before a release; a wrong scope would be caught by nothing after it.
 - **Skip the push run on `main` altogether.** The release waits for a successful push run of that name; without one it stops silently.
 - **Hand the promotion's compiler caches to `main` as an artefact.** Nine gigabytes to upload, download and save, against one build.
-
-## Breaking changes
-
-None for a consumer of the SDK.
 
 ## Deferred
 

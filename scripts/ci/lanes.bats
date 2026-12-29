@@ -236,6 +236,14 @@ alone_fixture() {
   [ "$status" -eq 1 ]
   run bash scripts/ci/go-alone.sh tests
   [ "$status" -eq 64 ]
+  # One search fails and the others answer: a shorter list is no answer.
+  real="$(command -v git)"
+  for broken in grep ls-files; do
+    printf '#!/usr/bin/env bash\n[ "$1" != %s ] || exit 128\nexec "%s" "$@"\n' "$broken" "$real" >"$WORK/bin/git"
+    chmod +x "$WORK/bin/git"
+    PATH="$WORK/bin:$PATH" run bash scripts/ci/go-alone.sh tests -
+    [ "$status" -eq 1 ] || { echo "$broken: $output"; return 1; }
+  done
   g rm -rq fam/skips made
   run bash scripts/ci/go-alone.sh tests -
   [ "$status" -eq 1 ]

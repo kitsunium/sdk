@@ -41,20 +41,27 @@ usage() {
 #     it is tagged `benchmark` too: that one is run by hand;
 #   - the e2e module, in .bazelignore, but e2e/integration: its Docker suites
 #     run nowhere, and the bazel job runs the others by name.
+#
+# Run in a command substitution, where bash drops `set -e`: each search is
+# checked by itself, or one that failed would shorten the list in silence. Exit 1
+# of `git grep` is "no match", an answer.
 skipped_dirs() {
-  (
-    cd "$root"
-    git grep -lE 'Skipf?\(.*[Bb]azel|Getenv\("TEST_SRCDIR"\) != "" \{$|LookPath\("go"\)' -- '*_test.go' ':!e2e'
-    git ls-files -- '*BUILD.bazel' | while IFS= read -r f; do
-      # The `tags` of each rule, on one line or several.
-      awk '
-        /^    tags = \[/ { on = 1; tags = "" }
-        on { tags = tags $0 }
-        on && /\]/ { on = 0; if (tags ~ /"manual"/ && tags !~ /"benchmark"/) { print FILENAME; exit } }
-      ' "$f"
-    done
-    git ls-files -- 'e2e/*_test.go' ':!e2e/integration'
-  ) | sed 's#/[^/]*$##' | LC_ALL=C sort -u
+  local skips builds manual e2e rc=0
+  cd "$root" || return 1
+  skips="$(git grep -lE 'Skipf?\(.*[Bb]azel|Getenv\("TEST_SRCDIR"\) != "" \{$|LookPath\("go"\)' -- '*_test.go' ':!e2e')" || rc=$?
+  [ "$rc" -le 1 ] || return 1
+  builds="$(git ls-files -- '*BUILD.bazel')" || return 1
+  manual="$(while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    # The `tags` of each rule, on one line or several.
+    awk '
+      /^    tags = \[/ { on = 1; tags = "" }
+      on { tags = tags $0 }
+      on && /\]/ { on = 0; if (tags ~ /"manual"/ && tags !~ /"benchmark"/) { print FILENAME; exit } }
+    ' "$f" || exit 1
+  done <<<"$builds")" || return 1
+  e2e="$(git ls-files -- 'e2e/*_test.go' ':!e2e/integration')" || return 1
+  printf '%s\n' "$skips" "$manual" "$e2e" | sed -e '/^$/d' -e 's#/[^/]*$##' | LC_ALL=C sort -u
 }
 
 # whole — every package of skipped_dirs, with its module and its import path.
@@ -83,7 +90,10 @@ whole() {
 
 tests() {
   local dirs
-  dirs="$(skipped_dirs)"
+  if ! dirs="$(skipped_dirs)"; then
+    echo "go-alone: the search for the tests Bazel skips failed" >&2
+    return 1
+  fi
   if [ -z "$dirs" ]; then
     echo "go-alone: no package found whose tests Bazel skips: the search is broken" >&2
     return 1
