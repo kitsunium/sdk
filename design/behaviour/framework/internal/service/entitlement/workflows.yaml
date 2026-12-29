@@ -1,27 +1,6 @@
 # Derived from the code by kit design derive. DO NOT EDIT.
 apiVersion: design/behaviour/v1
 workflows:
-  - of: isReportID
-    steps:
-      - opt:
-          do:
-            - return: "false"
-          when: text == "" || len(text) > maxReportIDBytes
-      - loop:
-          do:
-            - bind: c
-              eval: text[i]
-            - opt:
-                do:
-                  - continue: true
-                when: ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9')
-            - opt:
-                do:
-                  - return: "false"
-                when: i == 0 || (c != '.' && c != '_' && c != '-')
-          key: i
-          range: len(text)
-      - return: "true"
   - of: floorSince
     steps:
       - var:

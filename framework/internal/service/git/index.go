@@ -41,7 +41,7 @@ const lockSuffix string = ".lock"
 // The index is the one git would use: GIT_INDEX_FILE is honoured, and a linked
 // worktree has its own. A tree with no index gets none, and git reads it the
 // same way.
-func privateIndex(root, path string) (opts runOptions, release func(), err error) {
+func privateIndex(root, path string) (opts runOptions, release func() error, err error) {
 	//: git answers relative to the directory it was asked from.
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(root, path)
@@ -52,31 +52,28 @@ func privateIndex(root, path string) (opts runOptions, release func(), err error
 		//: CommandFailed: the command that needs the copy cannot run.
 		return runOptions{}, nil, indexFailure(err)
 	}
-	release = func() {
-		//: a directory left in TMPDIR is not an answer's concern.
-		_ = os.RemoveAll(dir)
+	release = func() error {
+		//: the copy and whatever git left beside it.
+		return os.RemoveAll(dir)
 	}
 	//: TMPDIR may be relative, and git would look for the copy from its own
 	//: directory, find none, and report that nothing changed.
 	absolute, err := filepath.Abs(dir)
 	//: a copy git cannot be sent to is none.
 	if err != nil {
-		release()
 		//: CommandFailed.
-		return runOptions{}, nil, indexFailure(err)
+		return runOptions{}, nil, indexFailure(errors.Join(err, release()))
 	}
 	copied := filepath.Join(absolute, "index")
 	//: the copy, or none where there is no index.
 	if err := copyKeepingModTime(path, copied); err != nil {
-		release()
 		//: CommandFailed.
-		return runOptions{}, nil, indexFailure(err)
+		return runOptions{}, nil, indexFailure(errors.Join(err, release()))
 	}
 	//: the lock git takes before it writes an index, already taken.
 	if err := os.WriteFile(copied+lockSuffix, nil, privateFileMode); err != nil {
-		release()
 		//: CommandFailed: a copy git may write is not one to hand it.
-		return runOptions{}, nil, indexFailure(err)
+		return runOptions{}, nil, indexFailure(errors.Join(err, release()))
 	}
 	//: git reads the copy.
 	return runOptions{
@@ -90,16 +87,16 @@ func privateIndex(root, path string) (opts runOptions, release func(), err error
 //
 // The time is read from the open file, so it belongs to the bytes read even if
 // git renames a new index over the path meanwhile.
-func copyKeepingModTime(source, target string) (err error) {
+func copyKeepingModTime(source, target string) error {
 	from, err := os.Open(source)
-	//: no index yet: git treats a missing GIT_INDEX_FILE the same way.
-	if errors.Is(err, fs.ErrNotExist) {
-		//: nothing to copy.
-		return nil
-	}
-	//: unreadable.
+	//: no copy to make, or none that can be made.
 	if err != nil {
-		//: the caller types it.
+		//: no index yet: git treats a missing GIT_INDEX_FILE the same way.
+		if errors.Is(err, fs.ErrNotExist) {
+			//: nothing to copy.
+			return nil
+		}
+		//: unreadable; the caller types it.
 		return err
 	}
 	//: read only: its Close has nothing to report.
@@ -110,20 +107,29 @@ func copyKeepingModTime(source, target string) (err error) {
 		//: the caller types it.
 		return err
 	}
-	into, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, privateFileMode)
-	//: the fresh directory refused a file.
-	if err != nil {
-		//: the caller types it.
-		return err
-	}
-	_, copyErr := io.Copy(into, from)
-	//: a short write surfaces on either.
-	if err := errors.Join(copyErr, into.Close()); err != nil {
+	//: a short write surfaces on the copy or on its Close.
+	if err := writeNewFile(target, from); err != nil {
 		//: the caller types it.
 		return err
 	}
 	//: after the last write, which would move it.
 	return os.Chtimes(target, info.ModTime(), info.ModTime())
+}
+
+// writeNewFile creates path, which must not exist, with the mode of a private
+// copy, holding what content does.
+func writeNewFile(path string, content io.Reader) (err error) {
+	into, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, privateFileMode)
+	//: the fresh directory refused a file.
+	if err != nil {
+		//: the caller types it.
+		return err
+	}
+	//: a written file's Close can be where the write fails.
+	defer func() { err = errors.Join(err, into.Close()) }()
+	_, err = io.Copy(into, content)
+	//: every byte, or the reason.
+	return err
 }
 
 // indexFailure types a failure to copy the index.

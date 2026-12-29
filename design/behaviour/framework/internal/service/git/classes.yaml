@@ -204,6 +204,8 @@ files:
       - nameStatusSingleWidth
       - nameStatusRenameWidth
       - nameStatusNewPathOffset
+      - binaryLine
+      - binaryCount
       - fileBlock
       - parseUnifiedDiff
       - updatePaths
@@ -219,19 +221,17 @@ files:
       - parseHunkPlusRange
       - plusToken
       - parseStartCount
-      - binaryLine
-      - binaryCount
       - hasBinaryPatch
       - binaryPaths
     name: diff_parse.go
   - decls: []
     name: doc.go
   - decls:
+      - configVariable
+      - privateFileMode
       - hardenedGitConfig
       - extDiffGuard
       - submoduleGuard
-      - configVariable
-      - privateFileMode
       - runOptions
       - runOptions.environment
       - runGitOutput
@@ -278,6 +278,7 @@ files:
       - lockSuffix
       - privateIndex
       - copyKeepingModTime
+      - writeNewFile
       - indexFailure
     name: index.go
   - decls:
@@ -446,7 +447,7 @@ functions:
       "added<TAB>deleted<TAB><NUL>old<NUL>new<NUL>".
     name: binaryPaths
     params: numstat string
-    results: paths []string
+    results: "[]string"
   - doc: |-
       extDiffGuard returns args with --no-ext-diff and --no-textconv inserted
       directly after the subcommand when that subcommand produces diffs, and
@@ -656,7 +657,7 @@ functions:
       same way.
     name: privateIndex
     params: root, path string
-    results: opts runOptions, release func(), err error
+    results: opts runOptions, release func() error, err error
   - doc: |-
       copyKeepingModTime copies source to target and gives target source's
       modification time. An absent source copies nothing.
@@ -665,6 +666,12 @@ functions:
       git renames a new index over the path meanwhile.
     name: copyKeepingModTime
     params: source, target string
+    results: error
+  - doc: |-
+      writeNewFile creates path, which must not exist, with the mode of a private
+      copy, holding what content does.
+    name: writeNewFile
+    params: path string, content io.Reader
     results: err error
   - doc: indexFailure types a failure to copy the index.
     name: indexFailure
@@ -795,11 +802,8 @@ functions:
       (index), unstaged (working tree), and untracked files. Any git failure or
       timeout is returned so the caller can degrade loudly to a full scan rather
       than surface a partial (silently under-reported) changed-set.
-
-      headSHA is the commit HEAD named at the start: asked for again by name, a
-      commit made meanwhile would take its files out of every source.
     name: collectChanges
-    params: ctx context.Context, root, baseSHA, headSHA string, read treeRead, set *ChangedSetValue, include IncludeFunc
+    params: ctx context.Context, root string, read treeRead, set *ChangedSetValue, include IncludeFunc
     results: error
   - doc: |-
       addIndexDiffs folds the staged and then the unstaged edits into set, both read
@@ -808,8 +812,8 @@ functions:
       between two comparisons that each read the index as it then was would be in
       neither.
     name: addIndexDiffs
-    params: ctx context.Context, root, headSHA, index string, opts runOptions, set *ChangedSetValue, include IncludeFunc
-    results: error
+    params: ctx context.Context, root string, read treeRead, opts runOptions, set *ChangedSetValue, include IncludeFunc
+    results: err error
   - doc: |-
       addDiff folds one diff source into set in two passes: first the NUL-separated
       `git diff --name-status -z` file list (authoritative file/package membership,
@@ -1136,6 +1140,14 @@ types:
     name: HeadValue
   - doc: treeRead is what is read of a working tree before its diffs.
     fields:
+      - doc: base is the commit the branch left the default one at.
+        name: base
+        type: string
+      - doc: |-
+          head is the commit HEAD named at the start: asked for again by name, a
+          commit made meanwhile would take its files out of every source.
+        name: head
+        type: string
       - doc: index is the index git reads, as git names it.
         name: index
         type: string

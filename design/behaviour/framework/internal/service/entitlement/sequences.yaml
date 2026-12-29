@@ -1689,6 +1689,12 @@ sequences:
       - set: "*r"
         value: reportID(text)
       - return: nil
+  - of: isReportID
+    steps:
+      - return: text != "" && len(text) <= maxReportIDBytes && isInert(text)
+  - of: isInert
+    steps:
+      - return: strings.IndexByte(reportIDSeparators, text[0]) < 0 && strings.Trim(text, reportIDAlphabet) == ""
   - of: (*Service).openAnswer
     participants:
       - id: caller

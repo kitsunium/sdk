@@ -3,6 +3,7 @@ package entitlement
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 
 	coreent "github.com/kitsunium/sdk/framework/internal/core/entitlement"
@@ -20,6 +21,11 @@ const (
 	answerDevice string = "device"
 	// maxReportIDBytes bounds the identifier an answer may give a license.
 	maxReportIDBytes int = 128
+	// reportIDSeparators are what an identifier may hold but not begin with.
+	reportIDSeparators string = "._-"
+	// reportIDAlphabet is every byte an identifier may hold: the ASCII letters and
+	// digits, and the separators.
+	reportIDAlphabet string = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" + reportIDSeparators
 )
 
 // reportID is the identifier an answer gives a license, or "" for none.
@@ -44,26 +50,15 @@ func (r *reportID) UnmarshalJSON(data []byte) error {
 // documents and may name a file or a link after it, so it is held to what is inert
 // in each.
 func isReportID(text string) bool {
-	//: empty, or too long.
-	if text == "" || len(text) > maxReportIDBytes {
-		//: none.
-		return false
-	}
-	//: byte by byte: every accepted one is ASCII.
-	for i := range len(text) {
-		c := text[i]
-		//: a letter or a digit, anywhere.
-		if ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9') {
-			continue
-		}
-		//: a separator, after the first.
-		if i == 0 || (c != '.' && c != '_' && c != '-') {
-			//: none.
-			return false
-		}
-	}
-	//: as signed.
-	return true
+	//: empty or too long is none; the rest is a matter of its bytes.
+	return text != "" && len(text) <= maxReportIDBytes && isInert(text)
+}
+
+// isInert reports whether text, which is not empty, begins with no separator and
+// holds no byte outside the alphabet of an identifier.
+func isInert(text string) bool {
+	//: every byte of the alphabet is ASCII, so trimming it leaves nothing.
+	return strings.IndexByte(reportIDSeparators, text[0]) < 0 && strings.Trim(text, reportIDAlphabet) == ""
 }
 
 // endpointEnvelope is an answer as it travels: the signed bytes and the signature.

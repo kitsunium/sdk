@@ -559,6 +559,9 @@ sequences:
       - id: strings
         kind: stdlib
     steps:
+      - var:
+          name: paths
+          type: "[]string"
       - bind: fields
         eval: strings.Split(numstat, "\x00")
         to: strings
@@ -1384,25 +1387,23 @@ sequences:
       - set: release
         value:
           closure:
+            results: error
             steps:
-              - set: _
+              - return: os.RemoveAll(dir)
                 to: os
-                value: os.RemoveAll(dir)
       - bind: absolute, err
         eval: filepath.Abs(dir)
         to: filepath
       - opt:
           do:
-            - eval: release()
-            - return: runOptions{}, nil, indexFailure(err)
+            - return: runOptions{}, nil, indexFailure(errors.Join(err, release()))
           when: err != nil
       - bind: copied
         eval: filepath.Join(absolute, "index")
         to: filepath
       - opt:
           do:
-            - eval: release()
-            - return: runOptions{}, nil, indexFailure(err)
+            - return: runOptions{}, nil, indexFailure(errors.Join(err, release()))
           init:
             bind: err
             eval: copyKeepingModTime(path, copied)
@@ -1410,8 +1411,7 @@ sequences:
           when: err != nil
       - opt:
           do:
-            - eval: release()
-            - return: runOptions{}, nil, indexFailure(err)
+            - return: runOptions{}, nil, indexFailure(errors.Join(err, release()))
           init:
             bind: err
             eval: os.WriteFile(copied+lockSuffix, nil, privateFileMode)
@@ -1432,20 +1432,18 @@ sequences:
         kind: stdlib
       - id: from.Stat
         kind: value
-      - id: io
-        kind: stdlib
-      - id: errors
-        kind: stdlib
+      - id: writeNewFile
+        kind: internal
     steps:
       - bind: from, err
         eval: os.Open(source)
         to: os
       - opt:
           do:
-            - return: nil
-          when: errors.Is(err, fs.ErrNotExist)
-      - opt:
-          do:
+            - opt:
+                do:
+                  - return: nil
+                when: errors.Is(err, fs.ErrNotExist)
             - return: err
           when: err != nil
       - defer: func() { _ = from.Close() }()
@@ -1456,26 +1454,39 @@ sequences:
           do:
             - return: err
           when: err != nil
-      - bind: into, err
-        eval: os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, privateFileMode)
-        to: os
-      - opt:
-          do:
-            - return: err
-          when: err != nil
-      - bind: _, copyErr
-        eval: io.Copy(into, from)
-        to: io
       - opt:
           do:
             - return: err
           init:
             bind: err
-            eval: errors.Join(copyErr, into.Close())
-            to: errors
+            eval: writeNewFile(target, from)
+            to: writeNewFile
           when: err != nil
       - return: os.Chtimes(target, info.ModTime(), info.ModTime())
         to: os
+  - of: writeNewFile
+    participants:
+      - id: caller
+        kind: actor
+      - id: writeNewFile
+        kind: self
+      - id: os
+        kind: stdlib
+      - id: io
+        kind: stdlib
+    steps:
+      - bind: into, err
+        eval: os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, privateFileMode)
+        to: os
+      - opt:
+          do:
+            - return: err
+          when: err != nil
+      - defer: func() { err = errors.Join(err, into.Close()) }()
+      - set: _, err
+        to: io
+        value: io.Copy(into, content)
+      - return: err
   - of: indexFailure
     participants:
       - id: caller
@@ -1595,14 +1606,14 @@ sequences:
         eval: newChangedSetValue(root, spelled)
         to: newChangedSetValue
       - bind: read
-        eval: "treeRead{index: indexPath, guard: walk.guard, untracked: walk.untracked}"
+        eval: "treeRead{base: baseSHA, head: headSHA, index: indexPath, guard: walk.guard, untracked: walk.untracked}"
       - opt:
           do:
             - return: fullFallback("git diff failed or timed out — everything in scope")
               to: fullFallback
           init:
             bind: err
-            eval: collectChanges(ctx, root, baseSHA, headSHA, read, set, cfg.Include)
+            eval: collectChanges(ctx, root, read, set, cfg.Include)
             to: collectChanges
           when: err != nil
       - return: |-
@@ -1878,7 +1889,7 @@ sequences:
             - return: err
           init:
             bind: err
-            eval: addDiff(ctx, root, opts, set, include, baseSHA, headSHA)
+            eval: addDiff(ctx, root, opts, set, include, read.base, read.head)
             to: addDiff
           when: err != nil
       - opt:
@@ -1886,7 +1897,7 @@ sequences:
             - return: err
           init:
             bind: err
-            eval: addIndexDiffs(ctx, root, headSHA, read.index, opts, set, include)
+            eval: addIndexDiffs(ctx, root, read, opts, set, include)
             to: addIndexDiffs
           when: err != nil
       - eval: addUntracked(root, read.untracked, set, include)
@@ -1906,13 +1917,21 @@ sequences:
         kind: internal
     steps:
       - bind: private, release, err
-        eval: privateIndex(root, index)
+        eval: privateIndex(root, read.index)
         to: privateIndex
       - opt:
           do:
             - return: err
           when: err != nil
-      - defer: release()
+      - defer: |-
+          func() {
+          		removed := release()
+          		//: a directory left in TMPDIR changes nothing of a set that was read, so
+          		//: it is reported only beside a failure.
+          		if err != nil {
+          			err = errors.Join(err, removed)
+          		}
+          	}()
       - set: opts.config
         to: slices
         value: slices.Concat(opts.config, private.config)
@@ -1923,7 +1942,7 @@ sequences:
             - return: err
           init:
             bind: err
-            eval: addDiff(ctx, root, opts, set, include, "--cached", headSHA)
+            eval: addDiff(ctx, root, opts, set, include, "--cached", read.head)
             to: addDiff
           when: err != nil
       - return: addDiff(ctx, root, opts, set, include)

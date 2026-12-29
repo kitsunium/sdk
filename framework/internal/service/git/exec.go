@@ -13,6 +13,14 @@ import (
 	"github.com/kitsunium/sdk/internal/kernel/errs"
 )
 
+// configVariable has `git config`, which lists the filters to empty, read the
+// one file it names, where every other command reads the configuration it
+// would anyway. It is taken out of every invocation.
+const configVariable string = "GIT_CONFIG"
+
+// privateFileMode is the mode of the copy of an index: its owner's alone.
+const privateFileMode os.FileMode = 0o600
+
 // hardenedGitConfig neutralises the git configuration keys that make a git
 // child process execute an arbitrary command chosen by the repository it is
 // pointed at.
@@ -181,14 +189,6 @@ func submoduleGuard(args []string) []string {
 	//: before any other argument, a "--" included.
 	return slices.Concat([]string{args[0], "--ignore-submodules=untracked"}, args[1:])
 }
-
-// configVariable has `git config`, which lists the filters to empty, read the
-// one file it names, where every other command reads the configuration it
-// would anyway. It is taken out of every invocation.
-const configVariable string = "GIT_CONFIG"
-
-// privateFileMode is the mode of the copy of an index: its owner's alone.
-const privateFileMode os.FileMode = 0o600
 
 // runOptions is what one invocation adds to the hardened defaults. The zero
 // value adds nothing.

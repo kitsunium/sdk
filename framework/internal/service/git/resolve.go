@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -134,8 +135,8 @@ func Resolve(ctx context.Context, cfg Config) coregit.ResolutionValue {
 	//: A git failure or timeout while collecting the diff yields a PARTIAL
 	//: changed-set; surfacing that would silently hide real issues. Degrade
 	//: loudly to a full scan instead (fail-safe: never a silent empty diff).
-	read := treeRead{index: indexPath, guard: walk.guard, untracked: walk.untracked}
-	if err := collectChanges(ctx, root, baseSHA, headSHA, read, set, cfg.Include); err != nil {
+	read := treeRead{base: baseSHA, head: headSHA, index: indexPath, guard: walk.guard, untracked: walk.untracked}
+	if err := collectChanges(ctx, root, read, set, cfg.Include); err != nil {
 		//: Degrade loudly on any diff-collection failure.
 		return fullFallback("git diff failed or timed out — everything in scope")
 	}
@@ -438,6 +439,11 @@ func mergeBase(ctx context.Context, root, baseRef string) (string, bool) {
 
 // treeRead is what is read of a working tree before its diffs.
 type treeRead struct {
+	// base is the commit the branch left the default one at.
+	base string
+	// head is the commit HEAD named at the start: asked for again by name, a
+	// commit made meanwhile would take its files out of every source.
+	head string
 	// index is the index git reads, as git names it.
 	index string
 	// guard empties the configured filters.
@@ -451,19 +457,16 @@ type treeRead struct {
 // (index), unstaged (working tree), and untracked files. Any git failure or
 // timeout is returned so the caller can degrade loudly to a full scan rather
 // than surface a partial (silently under-reported) changed-set.
-//
-// headSHA is the commit HEAD named at the start: asked for again by name, a
-// commit made meanwhile would take its files out of every source.
-func collectChanges(ctx context.Context, root, baseSHA, headSHA string, read treeRead, set *ChangedSetValue, include IncludeFunc) error {
+func collectChanges(ctx context.Context, root string, read treeRead, set *ChangedSetValue, include IncludeFunc) error {
 	//: the filter names are read once for the whole resolution.
 	opts := runOptions{config: read.guard, guarded: true}
 	//: Committed delta from the merge-base to HEAD (the branch's contribution).
-	if err := addDiff(ctx, root, opts, set, include, baseSHA, headSHA); err != nil {
+	if err := addDiff(ctx, root, opts, set, include, read.base, read.head); err != nil {
 		//: Propagate so the caller falls back loudly.
 		return err
 	}
 	//: Staged, then unstaged edits, against one copy of the index.
-	if err := addIndexDiffs(ctx, root, headSHA, read.index, opts, set, include); err != nil {
+	if err := addIndexDiffs(ctx, root, read, opts, set, include); err != nil {
 		//: Propagate so the caller falls back loudly.
 		return err
 	}
@@ -478,19 +481,26 @@ func collectChanges(ctx context.Context, root, baseSHA, headSHA string, read tre
 // working-tree comparison by rewriting the index it reads, and a file staged
 // between two comparisons that each read the index as it then was would be in
 // neither.
-func addIndexDiffs(ctx context.Context, root, headSHA, index string, opts runOptions, set *ChangedSetValue, include IncludeFunc) error {
-	private, release, err := privateIndex(root, index)
+func addIndexDiffs(ctx context.Context, root string, read treeRead, opts runOptions, set *ChangedSetValue, include IncludeFunc) (err error) {
+	private, release, err := privateIndex(root, read.index)
 	//: no copy, no comparison: the real index is not a fallback.
 	if err != nil {
 		//: Propagate so the caller falls back loudly.
 		return err
 	}
 	//: the untracked files were listed before it existed, wherever TMPDIR points.
-	defer release()
+	defer func() {
+		removed := release()
+		//: a directory left in TMPDIR changes nothing of a set that was read, so
+		//: it is reported only beside a failure.
+		if err != nil {
+			err = errors.Join(err, removed)
+		}
+	}()
 	opts.config = slices.Concat(opts.config, private.config)
 	opts.env = private.env
 	//: Staged but uncommitted edits.
-	if err := addDiff(ctx, root, opts, set, include, "--cached", headSHA); err != nil {
+	if err := addDiff(ctx, root, opts, set, include, "--cached", read.head); err != nil {
 		//: Propagate so the caller falls back loudly.
 		return err
 	}

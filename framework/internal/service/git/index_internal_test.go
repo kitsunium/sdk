@@ -32,7 +32,11 @@ func Test_privateIndex_isNotWritten(t *testing.T) {
 	if err != nil {
 		t.Fatalf("privateIndex: %v", err)
 	}
-	t.Cleanup(release)
+	t.Cleanup(func() {
+		if err := release(); err != nil {
+			t.Errorf("release() = %v", err)
+		}
+	})
 	var copied string
 	for _, entry := range opts.env {
 		if path, found := strings.CutPrefix(entry, "GIT_INDEX_FILE="); found {

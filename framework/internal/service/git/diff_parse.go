@@ -24,6 +24,13 @@ const nameStatusRenameWidth int = 3
 // record (after the status and the old path).
 const nameStatusNewPathOffset int = 2
 
+// binaryLine opens, after a newline, the line a patch gives a file instead of
+// hunks when git calls it binary. A line of content begins with "+" or "-".
+const binaryLine string = "\nBinary files "
+
+// binaryCount is what --numstat writes for both counts of a binary file.
+const binaryCount string = "-"
+
 // fileBlock is the per-file parser state accumulated while scanning one
 // "diff --git" block: the post-edit path, the pre-edit path, and whether any
 // +side hunk was seen.
@@ -338,13 +345,6 @@ func parseStartCount(token string) (start, count int, ok bool) {
 	return start, count, true
 }
 
-// binaryLine opens, after a newline, the line a patch gives a file instead of
-// hunks when git calls it binary. A line of content begins with "+" or "-".
-const binaryLine string = "\nBinary files "
-
-// binaryCount is what --numstat writes for both counts of a binary file.
-const binaryCount string = "-"
-
 // hasBinaryPatch reports whether a unified diff holds a file without hunks
 // because git calls it binary.
 func hasBinaryPatch(patch string) bool {
@@ -357,7 +357,8 @@ func hasBinaryPatch(patch string) bool {
 //
 // A record is "added<TAB>deleted<TAB>path<NUL>", and for a rename or a copy
 // "added<TAB>deleted<TAB><NUL>old<NUL>new<NUL>".
-func binaryPaths(numstat string) (paths []string) {
+func binaryPaths(numstat string) []string {
+	var paths []string
 	fields := strings.Split(numstat, "\x00")
 	//: one record, of one field or three.
 	for i := 0; i < len(fields); i++ {

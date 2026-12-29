@@ -207,6 +207,16 @@ constants:
         name: maxReportIDBytes
         type: int
         value: "128"
+      - doc: reportIDSeparators are what an identifier may hold but not begin with.
+        name: reportIDSeparators
+        type: string
+        value: "\"._-\""
+      - doc: |-
+          reportIDAlphabet is every byte an identifier may hold: the ASCII letters and
+          digits, and the separators.
+        name: reportIDAlphabet
+        type: string
+        value: "\"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\" + reportIDSeparators"
     name: answerActive
   - grouped: true
     items:
@@ -684,6 +694,7 @@ files:
       - reportID
       - (*reportID).UnmarshalJSON
       - isReportID
+      - isInert
       - endpointEnvelope
       - endpointAnswer
       - answerSubject
@@ -1350,6 +1361,12 @@ functions:
       documents and may name a file or a link after it, so it is held to what is inert
       in each.
     name: isReportID
+    params: text string
+    results: bool
+  - doc: |-
+      isInert reports whether text, which is not empty, begins with no separator and
+      holds no byte outside the alphabet of an identifier.
+    name: isInert
     params: text string
     results: bool
   - doc: |-
