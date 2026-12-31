@@ -323,13 +323,13 @@ func startOutbound(chain corenet.LoopHandler, v corenet.LoopValue) *outbound {
 	return o
 }
 
-// startOffloading starts the group's workers, when its chain offloads, then
-// its engine: the workers run, and the chain holds its outbounds, before any
-// callback can send a job, and a draining loop keeps every connection still
-// waiting on one (R3). The workers stop after the engine, and State counts
-// the refused jobs; an engine that does not start stops them at once.
-func startOffloading(ctx context.Context, group *StreamGroup, lns []stdnet.Listener, plan loopPlan) (loopEngine, error) {
-	out := startOutbound(group.loopChain, group.loop)
+// startOffloading starts the group's engine beside the workers startOutbound
+// started, nil when its chain offloads nothing: the workers run, and the chain
+// holds its outbounds, before any callback can send a job, and a draining loop
+// keeps every connection still waiting on one (R3). The workers stop after the
+// engine, and State counts the refused jobs; those of an engine that does not
+// start are the caller's to stop.
+func startOffloading(group *StreamGroup, lns []stdnet.Listener, plan loopPlan, out *outbound) (loopEngine, error) {
 	//: nothing offloads: the engine alone.
 	if out == nil {
 		//: as before.
@@ -337,10 +337,8 @@ func startOffloading(ctx context.Context, group *StreamGroup, lns []stdnet.Liste
 	}
 	group.loopBusy = out.busy
 	eng, err := startLoopEngine(group, lns, plan)
-	//: the backend refused: the workers go with it.
+	//: the backend refused.
 	if err != nil {
-		out.signal()
-		out.wait(ctx)
 		//: refused.
 		return nil, err
 	}

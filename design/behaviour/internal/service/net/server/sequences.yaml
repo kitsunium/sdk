@@ -3797,16 +3797,22 @@ sequences:
         kind: value
       - id: errs
         kind: package
-      - id: groupDeclErr
-        kind: internal
-      - id: ctx.Err
-        kind: value
       - id: context
         kind: stdlib
+      - id: s.endStartup
+        kind: internal
+      - id: corenet
+        kind: package
       - id: s.phase.Store
         kind: value
       - id: slices
         kind: stdlib
+      - id: groupDeclErr
+        kind: internal
+      - id: ctx.Err
+        kind: value
+      - id: s.withdrawStart
+        kind: internal
       - id: s.startListeners
         kind: internal
     steps:
@@ -3825,37 +3831,24 @@ sequences:
               to: s.mu.Unlock
             - return: s.declErr
           when: s.declErr != nil
-      - opt:
-          do:
-            - eval: s.mu.Unlock()
-              to: s.mu.Unlock
-            - return: err
-          init:
-            bind: err
-            eval: groupDeclErr(s.groups)
-            to: groupDeclErr
-          when: err != nil
-      - opt:
-          do:
-            - eval: s.mu.Unlock()
-              to: s.mu.Unlock
-            - return: err
-          init:
-            bind: err
-            eval: ctx.Err()
-            to: ctx.Err
-          when: err != nil
       - bind: bindCtx, abort
         eval: context.WithCancel(ctx)
         to: context
       - defer: abort()
-      - bind: binding
+      - bind: done
         eval: make(chan struct{})
-      - set: s.binding
-        value: binding
-      - set: s.abortBind
-        value: abort
-      - defer: close(binding)
+      - set: s.startup
+        value: "startupState{done: done, abort: abort}"
+      - defer: s.endStartup(done)
+        to: s.endStartup
+      - bind: runCtx, cancel
+        eval: context.WithCancel(context.WithoutCancel(ctx))
+        to: context
+      - set: s.runCtx
+        to: corenet
+        value: corenet.WithDrainSignal(runCtx, s.draining)
+      - set: s.stop
+        value: cancel
       - eval: s.phase.Store(uint32(corenet.PhaseStarting))
         to: s.phase.Store
       - bind: groups
@@ -3866,6 +3859,21 @@ sequences:
         to: slices
       - eval: s.mu.Unlock()
         to: s.mu.Unlock
+      - bind: err
+        eval: groupDeclErr(groups)
+        to: groupDeclErr
+      - opt:
+          do:
+            - set: err
+              to: ctx.Err
+              value: ctx.Err()
+          when: err == nil
+      - opt:
+          do:
+            - eval: s.withdrawStart()
+              to: s.withdrawStart
+            - return: err
+          when: err != nil
       - return: s.startListeners(bindCtx, groups, packetGroups)
         to: s.startListeners
   - of: (*Server).startListeners
@@ -3874,54 +3882,21 @@ sequences:
         kind: actor
       - id: (*Server).startListeners
         kind: self
-      - id: context
-        kind: stdlib
-      - id: corenet
-        kind: package
       - id: s.bindEverything
         kind: internal
-      - id: s.startStallWatch
+      - id: s.publish
         kind: internal
-      - id: s.mu.Lock
-        kind: value
-      - id: bindCtx.Err
-        kind: value
-      - id: s.phase.Store
-        kind: value
-      - id: s.mu.Unlock
-        kind: value
       - id: s.closeNow
         kind: internal
     steps:
-      - bind: runCtx, cancel
-        eval: context.WithCancel(context.WithoutCancel(bindCtx))
-        to: context
-      - set: s.runCtx
-        to: corenet
-        value: corenet.WithDrainSignal(runCtx, s.draining)
-      - set: s.stop
-        value: cancel
       - bind: err
         eval: s.bindEverything(bindCtx, groups, packetGroups)
         to: s.bindEverything
       - opt:
           do:
-            - eval: s.startStallWatch()
-              to: s.startStallWatch
-            - eval: s.mu.Lock()
-              to: s.mu.Lock
             - set: err
-              to: bindCtx.Err
-              value: bindCtx.Err()
-            - opt:
-                do:
-                  - set: s.abortBind
-                    value: nil
-                  - eval: s.phase.Store(uint32(corenet.PhaseServing))
-                    to: s.phase.Store
-                when: err == nil
-            - eval: s.mu.Unlock()
-              to: s.mu.Unlock
+              to: s.publish
+              value: s.publish(bindCtx)
           when: err == nil
       - opt:
           do:
@@ -4167,7 +4142,7 @@ sequences:
           value: addr
       - opt:
           do:
-            - eval: s.startPacketLanes(group)
+            - return: s.startPacketLanes(group)
               to: s.startPacketLanes
           when: group.loopHandler != nil
       - return: nil
@@ -4181,23 +4156,13 @@ sequences:
         kind: internal
       - id: group.kinds.has
         kind: internal
-      - id: probeAddress
+      - id: s.probeUnshared
         kind: internal
       - id: batchDegradation
         kind: internal
       - id: joinReason
         kind: internal
-      - id: listenShard
-        kind: internal
-      - id: s.newBoundPacket
-        kind: internal
-      - id: s.mu.Lock
-        kind: value
-      - id: pinPort
-        kind: internal
-      - id: s.mu.Unlock
-        kind: value
-      - id: s.startReader
+      - id: s.opens
         kind: internal
       - id: s.probeSteer
         kind: internal
@@ -4217,15 +4182,12 @@ sequences:
         eval: "socketSpec{reuse: reuseOf(count, share), receiveBuffer: group.limits.ReceiveBuffer, sendBuffer: group.limits.SendBuffer}"
       - opt:
           do:
-            - opt:
-                do:
-                  - return: err
-                init:
-                  bind: err
-                  eval: probeAddress(ctx, addr, false)
-                  to: probeAddress
-                when: err != nil
-          when: mustProbe(ctx, addr, count, share)
+            - return: err
+          init:
+            bind: err
+            eval: s.probeUnshared(ctx, addr, count, share, false)
+            to: s.probeUnshared
+          when: err != nil
       - bind: degraded, reason
         eval: batchDegradation(group.limits)
         to: batchDegradation
@@ -4238,54 +4200,90 @@ sequences:
         eval: addr
       - bind: sockets
         eval: make([]stdnet.PacketConn, 0, count)
+      - bind: row
+        eval: "corenet.ListenerStateValue{Group: group.name, Network: addr.Network, Shards: count, Degraded: degraded, DegradedReason: reason}"
       - loop:
           do:
-            - bind: pc, rep, err
-              eval: listenShard(ctx, bindAddr, spec, i == 0)
-              to: listenShard
+            - bind: err
+              eval: |-
+                s.opens(func() error {
+                			pc, rep, err := listenShard(ctx, bindAddr, spec, i == 0)
+                			//: a shard that will not bind aborts startup rather than serving a
+                			//: quietly smaller set than the operator asked for.
+                			if err != nil {
+                				//: surface the address that could not be bound.
+                				return err
+                			}
+                			sockets = append(sockets, pc)
+                			//: only the first shard is reported, carrying the real count — N rows
+                			//: for one address would read as N separate addresses, as for a stream.
+                			if i == 0 {
+                				row.Address, row.BindWait = pc.LocalAddr().String(), corenet.DurationValue(rep.wait)
+                				row.Exclusive, row.Shared = rep.traits.has(traitExclusive), rep.traits.has(traitShared)
+                				row.ReceiveBuffer, row.SendBuffer = rep.receiveBuffer, rep.sendBuffer
+                				bindAddr = pinPort(addr, pc)
+                				//: with its row.
+                				return s.registerPacket(s.newBoundPacket(group, addr, pc), group, handler, row)
+                			}
+                			//: with no row of its own.
+                			return s.registerPacket(s.newBoundPacket(group, addr, pc), group, handler)
+                		})
+              to: s.opens
             - opt:
                 do:
                   - return: err
                 when: err != nil
-            - set: sockets
-              value: append(sockets, pc)
-            - bind: bound
-              eval: s.newBoundPacket(group, addr, pc)
-              to: s.newBoundPacket
-            - eval: s.mu.Lock()
-              to: s.mu.Lock
-            - set: s.packetConns
-              value: append(s.packetConns, bound)
-            - opt:
-                do:
-                  - set: s.states
-                    value: |-
-                      append(s.states, corenet.ListenerStateValue{
-                      				Group:          group.name,
-                      				Address:        pc.LocalAddr().String(),
-                      				Network:        addr.Network,
-                      				Shards:         count,
-                      				Exclusive:      rep.traits.has(traitExclusive),
-                      				Shared:         rep.traits.has(traitShared),
-                      				BindWait:       corenet.DurationValue(rep.wait),
-                      				Degraded:       degraded,
-                      				DegradedReason: reason,
-                      				ReceiveBuffer:  rep.receiveBuffer,
-                      				SendBuffer:     rep.sendBuffer,
-                      			})
-                  - set: bindAddr
-                    to: pinPort
-                    value: pinPort(addr, pc)
-                when: i == 0
-            - eval: s.mu.Unlock()
-              to: s.mu.Unlock
-            - eval: s.startReader(bound, group, handler)
-              to: s.startReader
           key: i
           range: count
       - eval: s.probeSteer(group.steer, sockets)
         to: s.probeSteer
       - return: nil
+  - of: (*Server).registerPacket
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).registerPacket
+        kind: self
+      - id: s.register
+        kind: internal
+      - id: swallowErr
+        kind: internal
+    steps:
+      - bind: registered
+        eval: |-
+          s.register(func() {
+          		s.packetConns = append(s.packetConns, bound)
+          		s.states = append(s.states, rows...)
+          		s.startReader(bound, group, handler)
+          	})
+        to: s.register
+      - opt:
+          do:
+            - eval: swallowErr(bound.Close())
+              to: swallowErr
+            - return: context.Canceled
+          when: "!registered"
+      - return: nil
+  - of: (*Server).probeUnshared
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).probeUnshared
+        kind: self
+      - id: s.opens
+        kind: internal
+    steps:
+      - return: |-
+          s.opens(func() error {
+          		//: nothing to probe.
+          		if !mustProbe(ctx, addr, count, share) {
+          			//: the bind itself refuses.
+          			return nil
+          		}
+          		//: free, or refused by name.
+          		return probeAddress(ctx, addr, stream)
+          	})
+        to: s.opens
   - of: listenShard
     participants:
       - id: caller
@@ -4410,71 +4408,81 @@ sequences:
         kind: actor
       - id: (*Server).adoptPacketSockets
         kind: self
-      - id: s.adoptPacket
-        kind: internal
-      - id: batchDegradation
-        kind: internal
-      - id: s.newBoundPacket
-        kind: internal
-      - id: adoptedBuffers
-        kind: internal
-      - id: s.mu.Lock
-        kind: value
-      - id: s.mu.Unlock
-        kind: value
-      - id: s.startReader
+      - id: s.opens
         kind: internal
     steps:
       - loop:
           do:
-            - bind: conns, err
-              eval: s.adoptPacket(name)
-              to: s.adoptPacket
             - opt:
                 do:
                   - return: err
+                init:
+                  bind: err
+                  eval: s.opens(func() error { return s.adoptPacketName(group, handler, name) })
+                  to: s.opens
                 when: err != nil
-            - bind: degraded, reason
-              eval: batchDegradation(group.limits)
-              to: batchDegradation
-            - loop:
-                do:
-                  - bind: addr
-                    eval: "corenet.AddressValue{Network: pc.LocalAddr().Network(), Addr: pc.LocalAddr().String()}"
-                  - bind: bound
-                    eval: s.newBoundPacket(group, addr, pc)
-                    to: s.newBoundPacket
-                  - bind: rcvbuf, sndbuf, why
-                    eval: adoptedBuffers(packetSocket(pc), bufferSpec(group.limits))
-                    to: adoptedBuffers
-                  - eval: s.mu.Lock()
-                    to: s.mu.Lock
-                  - set: s.packetConns
-                    value: append(s.packetConns, bound)
-                  - set: s.states
-                    value: |-
-                      append(s.states, corenet.ListenerStateValue{
-                      				Group:          group.name,
-                      				Address:        pc.LocalAddr().String(),
-                      				Network:        addr.Network,
-                      				Shards:         1,
-                      				Adopted:        true,
-                      				Exclusive:      exclusiveOf(packetSocket(pc)),
-                      				Degraded:       degraded || why != "",
-                      				DegradedReason: joinReason(reason, why),
-                      				ReceiveBuffer:  rcvbuf,
-                      				SendBuffer:     sndbuf,
-                      			})
-                  - eval: s.mu.Unlock()
-                    to: s.mu.Unlock
-                  - eval: s.startReader(bound, group, handler)
-                    to: s.startReader
-                key: _
-                range: conns
-                value: pc
           key: _
           range: group.adopt
           value: name
+      - return: nil
+  - of: (*Server).adoptPacketName
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).adoptPacketName
+        kind: self
+      - id: s.adoptPacket
+        kind: internal
+      - id: batchDegradation
+        kind: internal
+      - id: adoptedBuffers
+        kind: internal
+      - id: s.registerPacket
+        kind: internal
+      - id: closePacketConns
+        kind: internal
+    steps:
+      - bind: conns, err
+        eval: s.adoptPacket(name)
+        to: s.adoptPacket
+      - opt:
+          do:
+            - return: err
+          when: err != nil
+      - bind: degraded, reason
+        eval: batchDegradation(group.limits)
+        to: batchDegradation
+      - loop:
+          do:
+            - bind: addr
+              eval: "corenet.AddressValue{Network: pc.LocalAddr().Network(), Addr: pc.LocalAddr().String()}"
+            - bind: rcvbuf, sndbuf, why
+              eval: adoptedBuffers(packetSocket(pc), bufferSpec(group.limits))
+              to: adoptedBuffers
+            - bind: err
+              eval: |-
+                s.registerPacket(s.newBoundPacket(group, addr, pc), group, handler, corenet.ListenerStateValue{
+                			Group:          group.name,
+                			Address:        pc.LocalAddr().String(),
+                			Network:        addr.Network,
+                			Shards:         1,
+                			Adopted:        true,
+                			Exclusive:      exclusiveOf(packetSocket(pc)),
+                			Degraded:       degraded || why != "",
+                			DegradedReason: joinReason(reason, why),
+                			ReceiveBuffer:  rcvbuf,
+                			SendBuffer:     sndbuf,
+                		})
+              to: s.registerPacket
+            - opt:
+                do:
+                  - eval: closePacketConns(conns[i+1:])
+                    to: closePacketConns
+                  - return: err
+                when: err != nil
+          key: i
+          range: conns
+          value: pc
       - return: nil
   - of: batchDegradation
     steps:
@@ -4591,73 +4599,112 @@ sequences:
         kind: actor
       - id: (*Server).adoptStreamSockets
         kind: self
+      - id: s.opens
+        kind: internal
+    steps:
+      - loop:
+          do:
+            - opt:
+                do:
+                  - return: err
+                init:
+                  bind: err
+                  eval: s.opens(func() error { return s.adoptStreamName(group, handler, name) })
+                  to: s.opens
+                when: err != nil
+          key: _
+          range: group.adopt
+          value: name
+      - return: nil
+  - of: (*Server).adoptStreamName
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).adoptStreamName
+        kind: self
       - id: s.adoptStream
         kind: internal
       - id: layered
         kind: internal
       - id: adoptedBuffers
         kind: internal
-      - id: s.mu.Lock
-        kind: value
-      - id: s.mu.Unlock
-        kind: value
-      - id: s.startAcceptor
+      - id: s.registerStream
+        kind: internal
+      - id: closeListeners
         kind: internal
     steps:
+      - bind: listeners, err
+        eval: s.adoptStream(name)
+        to: s.adoptStream
+      - opt:
+          do:
+            - return: err
+          when: err != nil
       - loop:
           do:
-            - bind: listeners, err
-              eval: s.adoptStream(name)
-              to: s.adoptStream
+            - bind: ln
+              eval: layered(raw, group.serverTLS(), group.tracksCloses(), group.proxyPolicy)
+              to: layered
+            - bind: addr
+              eval: "corenet.AddressValue{Network: ln.Addr().Network(), Addr: ln.Addr().String()}"
+            - bind: rcvbuf, sndbuf, why
+              eval: adoptedBuffers(listenerSocket(raw), bufferSpec(group.limits))
+              to: adoptedBuffers
+            - bind: err
+              eval: |-
+                s.registerStream(&boundListener{group: group.name, addr: addr, ln: ln}, group, handler, corenet.ListenerStateValue{
+                			Group:   group.name,
+                			Address: ln.Addr().String(),
+                			Network: addr.Network,
+                			Shards:  1,
+                			Adopted: true,
+                			H2C:     group.servesH2C(),
+                			HTTP2:   group.http2Bounds(),
+                			//: read from the raw socket: TLS hides its descriptor.
+                			Exclusive:      exclusiveOf(listenerSocket(raw)),
+                			MultipathTCP:   multipathOf(listenerSocket(raw)),
+                			Degraded:       why != "",
+                			DegradedReason: why,
+                			MaxBodyBytes:   group.reportedBodyBound(),
+                			ReceiveBuffer:  rcvbuf,
+                			SendBuffer:     sndbuf,
+                		})
+              to: s.registerStream
             - opt:
                 do:
+                  - eval: closeListeners(listeners[i+1:])
+                    to: closeListeners
                   - return: err
                 when: err != nil
-            - loop:
-                do:
-                  - bind: ln
-                    eval: layered(raw, group.serverTLS(), group.tracksCloses(), group.proxyPolicy)
-                    to: layered
-                  - bind: addr
-                    eval: "corenet.AddressValue{Network: ln.Addr().Network(), Addr: ln.Addr().String()}"
-                  - bind: bound
-                    eval: "&boundListener{group: group.name, addr: addr, ln: ln}"
-                  - bind: rcvbuf, sndbuf, why
-                    eval: adoptedBuffers(listenerSocket(raw), bufferSpec(group.limits))
-                    to: adoptedBuffers
-                  - eval: s.mu.Lock()
-                    to: s.mu.Lock
-                  - set: s.listeners
-                    value: append(s.listeners, bound)
-                  - set: s.states
-                    value: |-
-                      append(s.states, corenet.ListenerStateValue{
-                      				Group:   group.name,
-                      				Address: ln.Addr().String(),
-                      				Network: addr.Network,
-                      				Shards:  1,
-                      				Adopted: true,
-                      				H2C:     group.servesH2C(),
-                      				HTTP2:   group.http2Bounds(),
-                      				//: read from the raw socket: TLS hides its descriptor.
-                      				Exclusive:      exclusiveOf(listenerSocket(raw)),
-                      				MultipathTCP:   multipathOf(listenerSocket(raw)),
-                      				Degraded:       why != "",
-                      				DegradedReason: why,
-                      				MaxBodyBytes:   group.reportedBodyBound(),
-                      				ReceiveBuffer:  rcvbuf,
-                      				SendBuffer:     sndbuf,
-                      			})
-                  - eval: s.mu.Unlock()
-                    to: s.mu.Unlock
-                  - eval: s.startAcceptor(bound, group, handler)
-                    to: s.startAcceptor
-                key: _
-                range: listeners
-                value: raw
-          key: _
-          range: group.adopt
-          value: name
+          key: i
+          range: listeners
+          value: raw
+      - return: nil
+  - of: (*Server).registerStream
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).registerStream
+        kind: self
+      - id: s.register
+        kind: internal
+      - id: swallowErr
+        kind: internal
+    steps:
+      - bind: registered
+        eval: |-
+          s.register(func() {
+          		s.listeners = append(s.listeners, bound)
+          		s.states = append(s.states, rows...)
+          		s.startAcceptor(bound, group, handler)
+          	})
+        to: s.register
+      - opt:
+          do:
+            - eval: swallowErr(bound.Close())
+              to: swallowErr
+            - return: context.Canceled
+          when: "!registered"
       - return: nil
   - of: (*Server).bindShards
     participants:
@@ -4669,17 +4716,9 @@ sequences:
         kind: internal
       - id: group.kinds.has
         kind: internal
-      - id: probeAddress
+      - id: s.probeUnshared
         kind: internal
-      - id: listen
-        kind: internal
-      - id: s.mu.Lock
-        kind: value
-      - id: pinnedAddr
-        kind: internal
-      - id: s.mu.Unlock
-        kind: value
-      - id: s.startAcceptor
+      - id: s.opens
         kind: internal
     steps:
       - bind: count, degraded, reason
@@ -4690,71 +4729,58 @@ sequences:
         to: group.kinds.has
       - opt:
           do:
-            - opt:
-                do:
-                  - return: err
-                init:
-                  bind: err
-                  eval: probeAddress(ctx, addr, true)
-                  to: probeAddress
-                when: err != nil
-          when: mustProbe(ctx, addr, count, share)
-      - bind: opened
-        eval: "0"
+            - return: err
+          init:
+            bind: err
+            eval: s.probeUnshared(ctx, addr, count, share, true)
+            to: s.probeUnshared
+          when: err != nil
       - bind: target
         eval: addr
+      - bind: row
+        eval: |-
+          corenet.ListenerStateValue{
+          		Group: group.name, Network: addr.Network, Shards: count,
+          		H2C: group.servesH2C(), HTTP2: group.http2Bounds(), MaxBodyBytes: group.reportedBodyBound(),
+          	}
       - loop:
           do:
-            - bind: ln, rep, err
+            - bind: err
               eval: |-
-                listen(ctx, target, group.serverTLS(), socketSpec{
-                			reuse: reuseOf(count, share), trackCloses: group.tracksCloses(), attempts: s.rebindAttempts(target), backlog: group.limits.Backlog,
-                			receiveBuffer: group.limits.ReceiveBuffer, sendBuffer: group.limits.SendBuffer, proxy: group.proxyPolicy,
-                			keepAlive: s.keepAliveOf(group), userTimeout: s.userTimeoutOf(group),
+                s.opens(func() error {
+                			ln, rep, err := listen(ctx, target, group.serverTLS(), socketSpec{
+                				reuse: reuseOf(count, share), trackCloses: group.tracksCloses(), attempts: s.rebindAttempts(target), backlog: group.limits.Backlog,
+                				receiveBuffer: group.limits.ReceiveBuffer, sendBuffer: group.limits.SendBuffer, proxy: group.proxyPolicy,
+                				keepAlive: s.keepAliveOf(group), userTimeout: s.userTimeoutOf(group),
+                			})
+                			//: a shard that will not bind aborts startup rather than serving a
+                			//: quietly smaller set than the operator asked for.
+                			if err != nil {
+                				//: surface the address that could not be bound.
+                				return err
+                			}
+                			bound := &boundListener{group: group.name, addr: addr, ln: ln, sized: rep.sized}
+                			//: only the first shard is reported, carrying the real shard count — N
+                			//: rows for one address would read as N separate addresses.
+                			if i == 0 {
+                				row.Address, row.BindWait = ln.Addr().String(), corenet.DurationValue(rep.wait)
+                				row.Exclusive, row.Shared = rep.traits.has(traitExclusive), rep.traits.has(traitShared)
+                				row.Degraded, row.DegradedReason = degraded || rep.backlogReason != "", joinReason(reason, rep.backlogReason)
+                				row.Backlog, row.ReceiveBuffer, row.SendBuffer = rep.backlog, rep.receiveBuffer, rep.sendBuffer
+                				row.MultipathTCP = rep.traits.has(traitMultipath)
+                				target = pinnedAddr(addr, ln)
+                				//: with its row.
+                				return s.registerStream(bound, group, handler, row)
+                			}
+                			//: with no row of its own.
+                			return s.registerStream(bound, group, handler)
                 		})
-              to: listen
+              to: s.opens
             - opt:
                 do:
                   - return: err
                 when: err != nil
-            - bind: bound
-              eval: "&boundListener{group: group.name, addr: addr, ln: ln, sized: rep.sized}"
-            - eval: s.mu.Lock()
-              to: s.mu.Lock
-            - set: s.listeners
-              value: append(s.listeners, bound)
-            - opt:
-                do:
-                  - set: s.states
-                    value: |-
-                      append(s.states, corenet.ListenerStateValue{
-                      				Group:          group.name,
-                      				Address:        ln.Addr().String(),
-                      				Network:        addr.Network,
-                      				Shards:         count,
-                      				H2C:            group.servesH2C(),
-                      				HTTP2:          group.http2Bounds(),
-                      				Exclusive:      rep.traits.has(traitExclusive),
-                      				Shared:         rep.traits.has(traitShared),
-                      				BindWait:       corenet.DurationValue(rep.wait),
-                      				Degraded:       degraded || rep.backlogReason != "",
-                      				DegradedReason: joinReason(reason, rep.backlogReason),
-                      				MaxBodyBytes:   group.reportedBodyBound(),
-                      				Backlog:        rep.backlog,
-                      				ReceiveBuffer:  rep.receiveBuffer,
-                      				SendBuffer:     rep.sendBuffer,
-                      				MultipathTCP:   rep.traits.has(traitMultipath),
-                      			})
-                  - set: target
-                    to: pinnedAddr
-                    value: pinnedAddr(addr, ln)
-                when: opened == 0
-            - eval: s.mu.Unlock()
-              to: s.mu.Unlock
-            - op: ++
-              set: opened
-            - eval: s.startAcceptor(bound, group, handler)
-              to: s.startAcceptor
+          key: i
           range: count
       - return: nil
   - of: acceptDelay
@@ -5056,10 +5082,10 @@ sequences:
         kind: actor
       - id: (*Server).Shutdown
         kind: self
-      - id: s.interruptBind
+      - id: s.interruptStart
         kind: internal
-      - id: errs
-        kind: package
+      - id: s.stopStartup
+        kind: internal
       - id: s.phase.Store
         kind: value
       - id: s.stopStallWatch
@@ -5087,25 +5113,18 @@ sequences:
       - id: s.inFlight.Wait
         kind: value
     steps:
-      - bind: phase, binding
-        eval: s.interruptBind(false)
-        to: s.interruptBind
+      - bind: phase, starting
+        eval: s.interruptStart(false)
+        to: s.interruptStart
       - opt:
           do:
             - return: nil
           when: phase == corenet.PhaseNew
       - opt:
           do:
-            - select:
-                cases:
-                  - comm: <-binding
-                    do:
-                      - return: nil
-                  - comm: <-ctx.Done()
-                    do:
-                      - return: errs.Wrap(corenet.DrainTimeout, errs.WrapParams{}, errs.Int64("active", s.active.Load()))
-                        to: errs
-          when: binding != nil
+            - return: s.stopStartup(ctx, starting)
+              to: s.stopStartup
+          when: starting.done != nil
       - bind: stopped
         eval: phase == corenet.PhaseStopped
       - eval: s.phase.Store(uint32(corenet.PhaseDraining))
@@ -5256,22 +5275,9 @@ sequences:
           range: groups
           value: group
   - of: (*Server).trackReader
-    participants:
-      - id: caller
-        kind: actor
-      - id: (*Server).trackReader
-        kind: self
-      - id: s.mu.Lock
-        kind: value
-      - id: s.mu.Unlock
-        kind: value
     steps:
-      - eval: s.mu.Lock()
-        to: s.mu.Lock
       - set: s.readers
         value: append(s.readers, done)
-      - eval: s.mu.Unlock()
-        to: s.mu.Unlock
   - of: (*Server).waitReaders
     participants:
       - id: caller
@@ -5356,52 +5362,28 @@ sequences:
                         to: errs
                   - comm: <-ticker.C
       - return: nil
-  - of: (*Server).interruptBind
-    participants:
-      - id: caller
-        kind: actor
-      - id: (*Server).interruptBind
-        kind: self
-      - id: corenet
-        kind: package
-      - id: s.phase.Store
-        kind: value
-    steps:
-      - lock:
-          mutex: s.mu
-      - set: phase
-        to: corenet
-        value: corenet.Phase(s.phase.Load())
-      - opt:
-          do:
-            - eval: s.phase.Store(uint32(corenet.PhaseStopped))
-              to: s.phase.Store
-          when: hard && phase == corenet.PhaseNew
-      - opt:
-          do:
-            - return: phase, nil
-          when: phase != corenet.PhaseStarting
-      - eval: s.abortBind()
-      - return: phase, s.binding
   - of: (*Server).Close
     participants:
       - id: caller
         kind: actor
       - id: (*Server).Close
         kind: self
-      - id: s.interruptBind
+      - id: s.interruptStart
+        kind: internal
+      - id: swallowErr
         kind: internal
       - id: s.closeNow
         kind: internal
     steps:
       - alt:
           - do:
-              - eval: <-binding
+              - eval: swallowErr(s.stopStartup(context.Background(), starting))
+                to: swallowErr
             init:
-              bind: _, binding
-              eval: s.interruptBind(true)
-              to: s.interruptBind
-            when: binding != nil
+              bind: _, starting
+              eval: s.interruptStart(true)
+              to: s.interruptStart
+            when: starting.done != nil
           - do:
               - eval: s.closeNow()
                 to: s.closeNow
@@ -5463,6 +5445,8 @@ sequences:
     steps:
       - eval: s.closeStreamListeners()
         to: s.closeStreamListeners
+      - lock:
+          mutex: s.closeMu
       - eval: s.mu.Lock()
         to: s.mu.Lock
       - bind: packetConns
@@ -5491,6 +5475,8 @@ sequences:
       - id: swallowErr
         kind: internal
     steps:
+      - lock:
+          mutex: s.closeMu
       - eval: s.mu.Lock()
         to: s.mu.Lock
       - bind: listeners
@@ -6432,9 +6418,7 @@ sequences:
         kind: internal
       - id: s.handshakeLog
         kind: internal
-      - id: s.adoptStream
-        kind: internal
-      - id: s.registerLoopListeners
+      - id: s.opens
         kind: internal
       - id: s.bindLoopAddress
         kind: internal
@@ -6446,18 +6430,10 @@ sequences:
         kind: internal
       - id: startLanes
         kind: internal
-      - id: startOffloading
+      - id: s.interrupted
         kind: internal
-      - id: eng.State
+      - id: s.startEngine
         kind: internal
-      - id: s.recordFallback
-        kind: internal
-      - id: wrapHTTPCodec
-        kind: internal
-      - id: s.mu.Lock
-        kind: value
-      - id: s.mu.Unlock
-        kind: value
     steps:
       - var:
           name: lns
@@ -6475,15 +6451,27 @@ sequences:
         value: s.handshakeLog(group)
       - loop:
           do:
-            - bind: adopted, err
-              eval: s.adoptStream(name)
-              to: s.adoptStream
+            - var:
+                name: adopted
+                type: "[]stdnet.Listener"
+            - bind: err
+              eval: |-
+                s.opens(func() (err error) {
+                			adopted, err = s.adoptStream(name)
+                			//: an activation mismatch aborts startup.
+                			if err != nil {
+                				//: the error names the socket.
+                				return err
+                			}
+                			//: registered raw, so State reads the socket's own options; served
+                			//: through TLS when the codec takes it.
+                			return s.registerLoopListeners(group, adopted, nil, 1)
+                		})
+              to: s.opens
             - opt:
                 do:
                   - return: err
                 when: err != nil
-            - eval: s.registerLoopListeners(group, adopted, nil, 1)
-              to: s.registerLoopListeners
             - set: lns
               value: append(lns, group.loopLayers(adopted)...)
             - set: owners
@@ -6529,32 +6517,66 @@ sequences:
         to: s.applyHTTPCodec
       - eval: startLanes(group)
         to: startLanes
-      - bind: eng, err
-        eval: startOffloading(ctx, group, lns, plan)
-        to: startOffloading
       - opt:
           do:
             - return: err
+          init:
+            bind: err
+            eval: s.interrupted()
+            to: s.interrupted
           when: err != nil
+      - return: s.startEngine(ctx, group, lns, plan)
+        to: s.startEngine
+  - of: (*Server).startEngine
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).startEngine
+        kind: self
+      - id: startOutbound
+        kind: internal
+      - id: s.opens
+        kind: internal
+      - id: out.signal
+        kind: internal
+      - id: out.wait
+        kind: internal
+    steps:
+      - bind: out
+        eval: startOutbound(group.loopChain, group.loop)
+        to: startOutbound
+      - bind: err
+        eval: |-
+          s.opens(func() error {
+          		eng, err := startOffloading(group, lns, plan, out)
+          		//: the backend refused.
+          		if err != nil {
+          			//: Start unwinds the listeners.
+          			return err
+          		}
+          		//: started lower than the code asked, because the better backend failed.
+          		if st := eng.State(); st.Degraded {
+          			s.recordFallback(group.name, st.DegradedReason)
+          		}
+          		eng = wrapHTTPCodec(s, group, eng)
+          		//: the stop closed the listeners without knowing of the engine.
+          		if !s.register(func() { s.loopEngines = append(s.loopEngines, eng) }) {
+          			swallowErr(eng.Close())
+          			//: Start unwinds.
+          			return context.Canceled
+          		}
+          		//: serving.
+          		return nil
+          	})
+        to: s.opens
       - opt:
           do:
-            - eval: s.recordFallback(group.name, st.DegradedReason)
-              to: s.recordFallback
-          init:
-            bind: st
-            eval: eng.State()
-            to: eng.State
-          when: st.Degraded
-      - set: eng
-        to: wrapHTTPCodec
-        value: wrapHTTPCodec(s, group, eng)
-      - eval: s.mu.Lock()
-        to: s.mu.Lock
-      - set: s.loopEngines
-        value: append(s.loopEngines, eng)
-      - eval: s.mu.Unlock()
-        to: s.mu.Unlock
-      - return: nil
+            - eval: out.signal()
+              to: out.signal
+            - eval: out.wait(ctx)
+              to: out.wait
+          when: err != nil && out != nil
+      - return: err
   - of: startLanes
     participants:
       - id: caller
@@ -6597,6 +6619,22 @@ sequences:
         kind: actor
       - id: (*Server).registerLoopListeners
         kind: self
+      - id: closeListeners
+        kind: internal
+    steps:
+      - opt:
+          do:
+            - eval: closeListeners(lns)
+              to: closeListeners
+            - return: context.Canceled
+          when: "!s.register(func() { s.addLoopListeners(group, lns, rep, shards) })"
+      - return: nil
+  - of: (*Server).addLoopListeners
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).addLoopListeners
+        kind: self
       - id: rep.traits.has
         kind: internal
       - id: exclusiveOf
@@ -6606,8 +6644,6 @@ sequences:
       - id: adoptedBuffers
         kind: internal
     steps:
-      - lock:
-          mutex: s.mu
       - loop:
           do:
             - bind: addr
@@ -7326,18 +7362,9 @@ sequences:
         kind: actor
       - id: startOffloading
         kind: self
-      - id: startOutbound
-        kind: internal
       - id: startLoopEngine
         kind: internal
-      - id: out.signal
-        kind: internal
-      - id: out.wait
-        kind: internal
     steps:
-      - bind: out
-        eval: startOutbound(group.loopChain, group.loop)
-        to: startOutbound
       - opt:
           do:
             - return: startLoopEngine(group, lns, plan)
@@ -7350,10 +7377,6 @@ sequences:
         to: startLoopEngine
       - opt:
           do:
-            - eval: out.signal()
-              to: out.signal
-            - eval: out.wait(ctx)
-              to: out.wait
             - return: nil, err
           when: err != nil
       - return: "&offloadedEngine{loopEngine: eng, out: out}, nil"
@@ -9663,13 +9686,9 @@ sequences:
         kind: internal
       - id: group.kinds.has
         kind: internal
-      - id: probeAddress
+      - id: s.probeUnshared
         kind: internal
-      - id: listen
-        kind: internal
-      - id: pinnedAddr
-        kind: internal
-      - id: s.registerLoopListeners
+      - id: s.opens
         kind: internal
     steps:
       - bind: count
@@ -9680,15 +9699,12 @@ sequences:
         to: group.kinds.has
       - opt:
           do:
-            - opt:
-                do:
-                  - return: nil, nil, err
-                init:
-                  bind: err
-                  eval: probeAddress(ctx, addr, true)
-                  to: probeAddress
-                when: err != nil
-          when: mustProbe(ctx, addr, count, share)
+            - return: nil, nil, err
+          init:
+            bind: err
+            eval: s.probeUnshared(ctx, addr, count, share, true)
+            to: s.probeUnshared
+          when: err != nil
       - bind: target
         eval: addr
       - bind: lns
@@ -9697,32 +9713,34 @@ sequences:
         eval: make([]int, 0, count)
       - loop:
           do:
-            - bind: ln, rep, err
+            - bind: err
               eval: |-
-                listen(ctx, target, nil, socketSpec{
-                			reuse: reuseOf(count, share), attempts: s.rebindAttempts(target), backlog: group.limits.Backlog,
-                			receiveBuffer: group.limits.ReceiveBuffer, sendBuffer: group.limits.SendBuffer,
-                			keepAlive: s.keepAliveOf(group), userTimeout: s.userTimeoutOf(group), plainTCP: plainTCPListens(group, plan),
+                s.opens(func() error {
+                			ln, rep, err := listen(ctx, target, nil, socketSpec{
+                				reuse: reuseOf(count, share), attempts: s.rebindAttempts(target), backlog: group.limits.Backlog,
+                				receiveBuffer: group.limits.ReceiveBuffer, sendBuffer: group.limits.SendBuffer,
+                				keepAlive: s.keepAliveOf(group), userTimeout: s.userTimeoutOf(group), plainTCP: plainTCPListens(group, plan),
+                			})
+                			//: a shard that will not bind aborts the start, never a smaller group.
+                			if err != nil {
+                				//: the address that could not be bound.
+                				return err
+                			}
+                			shards := 0
+                			//: the first shard names the address's one row, and the port.
+                			if i == 0 {
+                				shards = count
+                				target = pinnedAddr(addr, ln)
+                			}
+                			lns = append(lns, group.loopLayers([]stdnet.Listener{ln})...)
+                			//: registered, or closed when a stop came first.
+                			return s.registerLoopListeners(group, []stdnet.Listener{ln}, &rep, shards)
                 		})
-              to: listen
+              to: s.opens
             - opt:
                 do:
                   - return: nil, nil, err
                 when: err != nil
-            - bind: shards
-              eval: "0"
-            - opt:
-                do:
-                  - set: shards
-                    value: count
-                  - set: target
-                    to: pinnedAddr
-                    value: pinnedAddr(addr, ln)
-                when: i == 0
-            - eval: s.registerLoopListeners(group, []stdnet.Listener{ln}, &rep, shards)
-              to: s.registerLoopListeners
-            - set: lns
-              value: append(lns, group.loopLayers([]stdnet.Listener{ln})...)
             - bind: owner
               eval: "0"
             - opt:
@@ -12816,11 +12834,9 @@ sequences:
         kind: value
       - id: s.laneAllowed
         kind: internal
-      - id: s.trackReader
+      - id: s.opens
         kind: internal
-      - id: s.inFlight.Add
-        kind: value
-      - id: s.readLoop
+      - id: s.register
         kind: internal
     steps:
       - opt:
@@ -12836,36 +12852,64 @@ sequences:
         to: s.laneAllowed
       - loop:
           do:
-            - eval: s.trackReader(bound.done)
-              to: s.trackReader
+            - bind: served
+              eval: "false"
+            - opt:
+                do:
+                  - bind: err
+                    eval: |-
+                      s.opens(func() (err error) {
+                      				served, err = s.startURingLane(bound, group)
+                      				//: serving, refused by the kernel, or stopped meanwhile.
+                      				return err
+                      			})
+                    to: s.opens
+                  - opt:
+                      do:
+                        - return: err
+                      when: err != nil
+                when: try
             - opt:
                 do:
                   - continue: true
-                when: try && s.startURingLane(bound, group)
-            - eval: s.inFlight.Add(1)
-              to: s.inFlight.Add
-            - go: s.readLoop(bound, group, nil)
-              to: s.readLoop
+                when: served
+            - bind: registered
+              eval: |-
+                s.register(func() {
+                			s.trackReader(bound.done)
+                			s.inFlight.Add(1)
+                			go s.readLoop(bound, group, nil)
+                		})
+              to: s.register
+            - opt:
+                do:
+                  - return: context.Canceled
+                when: "!registered"
           key: _
           range: group.lanes
           value: bound
+      - return: nil
   - of: (*Server).startURingLane
     participants:
       - id: caller
         kind: actor
       - id: (*Server).startURingLane
         kind: self
+      - id: s.lanes.mu.Lock
+        kind: value
       - id: laneReason
         kind: internal
-      - id: s.inFlight.Add
+      - id: s.lanes.mu.Unlock
         kind: value
-      - id: s.awaitLane
+      - id: s.register
         kind: internal
+      - id: lane.Stop
+        kind: value
     steps:
       - bind: lane, err
         eval: s.startLane(s, bound, group)
-      - lock:
-          mutex: s.lanes.mu
+      - eval: s.lanes.mu.Lock()
+        to: s.lanes.mu.Lock
       - op: ++
         set: s.lanes.tried
       - opt:
@@ -12876,17 +12920,30 @@ sequences:
                     to: laneReason
                     value: laneReason(err)
                 when: s.lanes.why == ""
-            - return: "false"
+            - eval: s.lanes.mu.Unlock()
+              to: s.lanes.mu.Unlock
+            - return: false, nil
           when: err != nil
       - op: ++
         set: s.lanes.on
-      - set: bound.lane
-        value: lane
-      - eval: s.inFlight.Add(1)
-        to: s.inFlight.Add
-      - go: s.awaitLane(bound, lane)
-        to: s.awaitLane
-      - return: "true"
+      - eval: s.lanes.mu.Unlock()
+        to: s.lanes.mu.Unlock
+      - bind: registered
+        eval: |-
+          s.register(func() {
+          		bound.lane = lane
+          		s.trackReader(bound.done)
+          		s.inFlight.Add(1)
+          		go s.awaitLane(bound, lane)
+          	})
+        to: s.register
+      - opt:
+          do:
+            - eval: lane.Stop()
+              to: lane.Stop
+            - return: false, context.Canceled
+          when: "!registered"
+      - return: true, nil
   - of: (*Server).awaitLane
     participants:
       - id: caller
@@ -16196,8 +16253,6 @@ sequences:
       - id: worker
         kind: package
     steps:
-      - lock:
-          mutex: s.mu
       - opt:
           do:
             - return: ""
@@ -16300,6 +16355,208 @@ sequences:
     steps:
       - return: errs.Wrap(corenet.LoopGroupStalled, errs.WrapParams{}, errs.String("group", group))
         to: errs
+  - of: (*Server).stopping
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).stopping
+        kind: self
+      - id: corenet
+        kind: package
+    steps:
+      - bind: phase
+        eval: corenet.Phase(s.phase.Load())
+        to: corenet
+      - return: phase == corenet.PhaseDraining || phase == corenet.PhaseStopped
+  - of: (*Server).register
+    steps:
+      - lock:
+          mutex: s.mu
+      - opt:
+          do:
+            - return: "false"
+          when: s.stopping()
+      - eval: add()
+      - return: "true"
+  - of: (*Server).opens
+    steps:
+      - bind: opening
+        eval: make(chan struct{})
+      - opt:
+          do:
+            - return: context.Canceled
+          when: "!s.register(func() { s.startup.opening = opening })"
+      - defer: |-
+          func() {
+          		s.mu.Lock()
+          		s.startup.opening = nil
+          		s.mu.Unlock()
+          		close(opening)
+          	}()
+      - return: open()
+  - of: (*Server).interrupted
+    steps:
+      - lock:
+          mutex: s.mu
+          read: true
+      - opt:
+          do:
+            - return: context.Canceled
+          when: s.stopping()
+      - return: nil
+  - of: (*Server).publish
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).publish
+        kind: self
+      - id: ctx.Err
+        kind: value
+      - id: s.startStallWatch
+        kind: internal
+      - id: s.phase.Store
+        kind: value
+    steps:
+      - lock:
+          mutex: s.mu
+      - opt:
+          do:
+            - return: context.Canceled
+          when: s.stopping()
+      - opt:
+          do:
+            - return: err
+          init:
+            bind: err
+            eval: ctx.Err()
+            to: ctx.Err
+          when: err != nil
+      - eval: s.startStallWatch()
+        to: s.startStallWatch
+      - set: s.startup
+        value: startupState{}
+      - eval: s.phase.Store(uint32(corenet.PhaseServing))
+        to: s.phase.Store
+      - return: nil
+  - of: (*Server).withdrawStart
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).withdrawStart
+        kind: self
+      - id: s.mu.Lock
+        kind: value
+      - id: s.phase.Store
+        kind: value
+      - id: s.mu.Unlock
+        kind: value
+    steps:
+      - eval: s.mu.Lock()
+        to: s.mu.Lock
+      - bind: cancel
+        eval: s.stop
+      - opt:
+          do:
+            - eval: s.phase.Store(uint32(corenet.PhaseNew))
+              to: s.phase.Store
+            - set: s.startup
+              value: startupState{}
+            - set: s.stop, s.runCtx
+              value: nil, context.Background()
+          when: "!s.stopping()"
+      - eval: s.mu.Unlock()
+        to: s.mu.Unlock
+      - eval: cancel()
+  - of: (*Server).endStartup
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).endStartup
+        kind: self
+      - id: s.mu.Lock
+        kind: value
+      - id: s.mu.Unlock
+        kind: value
+    steps:
+      - eval: s.mu.Lock()
+        to: s.mu.Lock
+      - opt:
+          do:
+            - set: s.startup
+              value: startupState{}
+          when: s.startup.done == done
+      - eval: s.mu.Unlock()
+        to: s.mu.Unlock
+      - eval: close(done)
+  - of: (*Server).interruptStart
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).interruptStart
+        kind: self
+      - id: corenet
+        kind: package
+      - id: s.phase.Store
+        kind: value
+    steps:
+      - lock:
+          mutex: s.mu
+      - set: phase
+        to: corenet
+        value: corenet.Phase(s.phase.Load())
+      - opt:
+          do:
+            - opt:
+                do:
+                  - eval: s.phase.Store(uint32(corenet.PhaseStopped))
+                    to: s.phase.Store
+                when: hard && phase == corenet.PhaseNew
+            - return: phase, startupState{}
+          when: s.startup.done == nil
+      - set: starting
+        value: s.startup
+      - set: s.startup.abort
+        value: nil
+      - eval: s.phase.Store(uint32(corenet.PhaseStopped))
+        to: s.phase.Store
+      - return: phase, starting
+  - of: (*Server).stopStartup
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Server).stopStartup
+        kind: self
+      - id: s.closeNow
+        kind: internal
+      - id: errs
+        kind: package
+    steps:
+      - opt:
+          do:
+            - eval: starting.abort()
+          when: starting.abort != nil
+      - eval: s.closeNow()
+        to: s.closeNow
+      - opt:
+          do:
+            - select:
+                cases:
+                  - comm: <-starting.opening
+                  - comm: <-ctx.Done()
+          when: starting.opening != nil
+      - opt:
+          do:
+            - return: nil
+          when: ctx.Err() == nil
+      - select:
+          cases:
+            - comm: <-starting.done
+              do:
+                - return: nil
+            - default: true
+              do:
+                - return: errs.Wrap(corenet.DrainTimeout, errs.WrapParams{}, errs.Int64("active", s.active.Load()))
+                  to: errs
   - of: unixgramShardsRefusal
     participants:
       - id: caller

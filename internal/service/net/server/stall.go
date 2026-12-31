@@ -91,10 +91,8 @@ func groupStalled(st corenet.LoopStateValue) bool {
 }
 
 // startStallWatch ticks the watcher on the engine's clock while the server
-// has loop groups. Shutdown and Close stop it.
+// has loop groups. Shutdown and Close stop it. The caller holds s.mu.
 func (s *Server) startStallWatch() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	//: nothing to watch without a loop group, or already watching.
 	if len(s.loopEngines) == 0 || s.stall.daemon != nil {
 		return

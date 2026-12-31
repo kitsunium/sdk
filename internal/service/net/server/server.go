@@ -59,10 +59,11 @@ type Server struct {
 	loopEngines []loopEngine
 	// states mirrors listeners for reporting, including any degradation.
 	states []corenet.ListenerStateValue
-	// binding is closed after all readers start or startup rolls back.
-	// abortBind lets a concurrent stop interrupt that work under mu.
-	binding   <-chan struct{}
-	abortBind context.CancelFunc
+	// startup is what a running Start shares with a stop, under mu.
+	startup startupState
+	// closeMu is held while sockets are closed, so a second stop returns once
+	// they are; never across a wait for a thread that may run a callback.
+	closeMu sync.Mutex
 	// draining tells raw handlers to finish before the run context expires.
 	draining chan struct{}
 	// drainOnce permits repeated Shutdown calls on the same instance.
@@ -127,7 +128,8 @@ type Server struct {
 	inherited map[string][]*os.File
 	// inheritErr is the failure to read it, reported to every adoption.
 	inheritErr error
-	// stop cancels every in-flight handler when the server shuts down.
+	// stop cancels every in-flight handler when the server shuts down. Start
+	// writes it and runCtx under mu before the phase leaves new.
 	stop context.CancelFunc
 	// runCtx is handed to every handler. It deliberately outlives the caller's
 	// start context so cancelling that context does not tear handlers down

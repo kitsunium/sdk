@@ -4215,6 +4215,8 @@ func (*Server) Close() error
 
 Close releases every listener and severs every live connection immediately, without draining.
 
+Called while Start is still running, from one of its callbacks included, it closes what Start has opened and returns without waiting for Start, which then returns an error. The server cannot be started again.
+
 <a name="Server.Group"></a>
 ### func \(Server\) [Group](<https://github.com/kitsunium/sdk/blob/main/internal/service/net/server/server.go>)
 
@@ -4283,6 +4285,8 @@ func (*Server) Shutdown(ctx context.Context) error
 Shutdown drains the server, severing what remains once ctx expires.
 
 Readiness turns false first, and the server keeps accepting and serving for the grace WithDrainGrace sets, so whoever routes on readiness stops sending before anything closes; a server already stopped waits no grace. Then the listeners close — a loop group takes its listen queue first, to the end unless arrivals outpace it or descriptors run out with no connection left to close, where it owns the listener: not on the portable backend outside Unix, as on Windows, nor behind TLS —, and each connection finishes its work. ctx bounds the grace and the drain together.
+
+While Start is still running there is nothing to drain: Shutdown closes what Start has opened, severs any connection already accepted, and returns nil without waiting for a startup callback, or DrainTimeout when ctx has ended and Start has not returned. Start then returns an error.
 
 <a name="Server.Start"></a>
 ### func \(Server\) [Start](<https://github.com/kitsunium/sdk/blob/main/internal/service/net/server/lifecycle.go>)

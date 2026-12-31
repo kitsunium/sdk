@@ -1349,16 +1349,21 @@ files:
       - (*Server).bindPacketAll
       - (*Server).bindPacketGroup
       - (*Server).bindPacketShards
+      - (*Server).registerPacket
+      - (*Server).probeUnshared
       - listenShard
       - portZero
       - lookupPort
       - drawnPort
       - pinPort
       - (*Server).adoptPacketSockets
+      - (*Server).adoptPacketName
       - batchDegradation
       - (*Server).bindAll
       - (*Server).bindGroup
       - (*Server).adoptStreamSockets
+      - (*Server).adoptStreamName
+      - (*Server).registerStream
       - (*Server).bindShards
       - acceptDelay
       - (*Server).startAcceptor
@@ -1375,7 +1380,6 @@ files:
       - (*Server).trackReader
       - (*Server).waitReaders
       - (*Server).waitIdle
-      - (*Server).interruptBind
       - (*Server).Close
       - (*Server).closeNow
       - (*Server).closeListeners
@@ -1461,9 +1465,11 @@ files:
       - (*StreamGroup).loopHonoursKind
       - loopHonours
       - (*Server).bindLoopGroup
+      - (*Server).startEngine
       - startLanes
       - resolveLanes
       - (*Server).registerLoopListeners
+      - (*Server).addLoopListeners
       - (*Server).loopStates
       - (*Server).shutdownLoops
       - (*Server).closeLoops
@@ -2043,6 +2049,18 @@ files:
       - (*Server).faults
       - ringFaults
     name: stall.go
+  - decls:
+      - startupState
+      - (*Server).stopping
+      - (*Server).register
+      - (*Server).opens
+      - (*Server).interrupted
+      - (*Server).publish
+      - (*Server).withdrawStart
+      - (*Server).endStartup
+      - (*Server).interruptStart
+      - (*Server).stopStartup
+    name: startup.go
   - decls:
       - classCode
       - unixgramShardsRefusal
@@ -2970,13 +2988,14 @@ functions:
     params: chain corenet.LoopHandler, v corenet.LoopValue
     results: "*outbound"
   - doc: |-
-      startOffloading starts the group's workers, when its chain offloads, then
-      its engine: the workers run, and the chain holds its outbounds, before any
-      callback can send a job, and a draining loop keeps every connection still
-      waiting on one (R3). The workers stop after the engine, and State counts
-      the refused jobs; an engine that does not start stops them at once.
+      startOffloading starts the group's engine beside the workers startOutbound
+      started, nil when its chain offloads nothing: the workers run, and the chain
+      holds its outbounds, before any callback can send a job, and a draining loop
+      keeps every connection still waiting on one (R3). The workers stop after the
+      engine, and State counts the refused jobs; those of an engine that does not
+      start are the caller's to stop.
     name: startOffloading
-    params: ctx context.Context, group *StreamGroup, lns []stdnet.Listener, plan loopPlan
+    params: group *StreamGroup, lns []stdnet.Listener, plan loopPlan, out *outbound
     results: loopEngine, error
   - doc: findOffloader walks the chain by Next for its offloader.
     name: findOffloader
@@ -7760,13 +7779,14 @@ types:
       - doc: states mirrors listeners for reporting, including any degradation.
         name: states
         type: "[]corenet.ListenerStateValue"
+      - doc: startup is what a running Start shares with a stop, under mu.
+        name: startup
+        type: startupState
       - doc: |-
-          binding is closed after all readers start or startup rolls back.
-          abortBind lets a concurrent stop interrupt that work under mu.
-        name: binding
-        type: <-chan struct{}
-      - name: abortBind
-        type: context.CancelFunc
+          closeMu is held while sockets are closed, so a second stop returns once
+          they are; never across a wait for a thread that may run a callback.
+        name: closeMu
+        type: sync.Mutex
       - doc: draining tells raw handlers to finish before the run context expires.
         name: draining
         type: chan struct{}
@@ -7863,7 +7883,9 @@ types:
       - doc: inheritErr is the failure to read it, reported to every adoption.
         name: inheritErr
         type: error
-      - doc: stop cancels every in-flight handler when the server shuts down.
+      - doc: |-
+          stop cancels every in-flight handler when the server shuts down. Start
+          writes it and runCtx under mu before the phase leaves new.
         name: stop
         type: context.CancelFunc
       - doc: |-
@@ -8059,7 +8081,7 @@ types:
         results: error
       - doc: |-
           startListeners starts the declared groups and either publishes the complete
-          result or rolls it back. The caller owns the startup cancellation handle.
+          result or closes what no stop has closed already.
         name: startListeners
         params: bindCtx context.Context, groups []*StreamGroup, packetGroups []*PacketGroup
         recv: s *Server
@@ -8100,12 +8122,31 @@ types:
         recv: s *Server
         results: error
       - doc: |-
+          registerPacket hands an open datagram socket over to the server, its row of
+          State and its read loop with it, or closes it when a stop came first.
+        name: registerPacket
+        params: bound *boundPacketConn, group *PacketGroup, handler corenet.PacketHandler, rows ...corenet.ListenerStateValue
+        recv: s *Server
+        results: error
+      - doc: |-
+          probeUnshared refuses an address another process holds, before the shards
+          could join it (mustProbe, probeAddress): AddressInUse, naming it.
+        name: probeUnshared
+        params: ctx context.Context, addr corenet.AddressValue, count int, share, stream bool
+        recv: s *Server
+        results: error
+      - doc: |-
           adoptPacketSockets takes over the group's inherited datagram sockets.
 
           Goroutine lifecycle: one readLoop per adopted socket, owned by the Server
           exactly as a bound one is.
         name: adoptPacketSockets
         params: group *PacketGroup, handler corenet.PacketHandler
+        recv: s *Server
+        results: error
+      - doc: adoptPacketName takes over the datagram sockets published under name.
+        name: adoptPacketName
+        params: group *PacketGroup, handler corenet.PacketHandler, name string
         recv: s *Server
         results: error
       - doc: bindAll binds every group, starting an accept loop per listener.
@@ -8128,6 +8169,18 @@ types:
         params: group *StreamGroup, handler corenet.ConnHandler
         recv: s *Server
         results: error
+      - doc: adoptStreamName takes over the stream listeners published under name.
+        name: adoptStreamName
+        params: group *StreamGroup, handler corenet.ConnHandler, name string
+        recv: s *Server
+        results: error
+      - doc: |-
+          registerStream hands an open listener over to the server, its row of State
+          and its accept loop with it, or closes it when a stop came first.
+        name: registerStream
+        params: bound *boundListener, group *StreamGroup, handler corenet.ConnHandler, rows ...corenet.ListenerStateValue
+        recv: s *Server
+        results: error
       - doc: |-
           bindShards opens one address's listeners and starts an accept loop per shard.
 
@@ -8145,7 +8198,8 @@ types:
         recv: s *Server
         results: error
       - doc: |-
-          startAcceptor registers the listener before it can create work.
+          startAcceptor registers the listener's accept loop before it can create
+          work. The caller holds s.mu, in the section that registers the listener.
 
           Goroutine lifecycle: one per stream listener until its accept loop exits.
           The completion signal belongs to the server's bounded drain.
@@ -8217,7 +8271,7 @@ types:
       - doc: |-
           trackReader registers one completion per listener, never per message.
           Retain the signals across calls so a second shutdown with a fresh budget
-          can wait for a callback that outlived the first one.
+          can wait for a callback that outlived the first one. The caller holds s.mu.
         name: trackReader
         params: done <-chan struct{}
         recv: s *Server
@@ -8233,19 +8287,12 @@ types:
         params: ctx context.Context
         recv: s *Server
         results: error
-      - doc: |-
-          interruptBind orders a stop against startup. The binding goroutine owns
-          rollback, including any listeners it has yet to put in the server's lists.
-        name: interruptBind
-        params: hard bool
-        recv: s *Server
-        results: phase corenet.Phase, binding <-chan struct{}
       - name: Close
         recv: s *Server
         results: error
       - doc: |-
-          closeNow tears down the sockets owned by the caller without waiting for
-          startup. During rollback, Start itself is that caller.
+          closeNow closes everything registered, without waiting for startup. It is
+          idempotent: Start's rollback runs it after the stop that interrupted it.
         name: closeNow
         recv: s *Server
       - doc: |-
@@ -8254,6 +8301,10 @@ types:
           A close error is not surfaced: during shutdown the only realistic cause is a
           listener already closed by a concurrent Close, and reporting that would turn
           a benign race into a spurious failure.
+
+          A second caller returns only once the first has closed the sockets it took.
+          An io_uring lane was stopped before, by stopGROPackets or the handover, so
+          no thread that may be in a callback is joined under closeMu.
         name: closeListeners
         recv: s *Server
       - doc: |-
@@ -8269,13 +8320,28 @@ types:
         recv: s *Server
         results: error
       - doc: |-
+          startEngine starts the group's workers and engine on lns and registers the
+          engine. The workers come first, outside opens: finding them runs the
+          chain's own code. An engine a stop overtook is closed here, with the
+          descriptors it holds.
+        name: startEngine
+        params: ctx context.Context, group *StreamGroup, lns []stdnet.Listener, plan loopPlan
+        recv: s *Server
+        results: error
+      - doc: |-
           registerLoopListeners records a loop group's listeners, so Close and
           Shutdown close them and State reports them, as for every group: bound ones
           with the bind's report, adopted ones (rep nil) with SO_EXCLUSIVEADDRUSE
           read back. shards is how many listeners the address holds: a shard after
           the first (shards zero) is closed like any other and adds no row, as for
-          the goroutine engine.
+          the goroutine engine. Once a stop has begun it closes lns instead and
+          returns context.Canceled.
         name: registerLoopListeners
+        params: group *StreamGroup, lns []stdnet.Listener, rep *bindReport, shards int
+        recv: s *Server
+        results: error
+      - doc: addLoopListeners is registerLoopListeners' section under s.mu.
+        name: addLoopListeners
         params: group *StreamGroup, lns []stdnet.Listener, rep *bindReport, shards int
         recv: s *Server
       - doc: loopStates reports every loop group.
@@ -8357,7 +8423,8 @@ types:
         recv: s *Server
       - doc: |-
           startReader starts bound's read loop for a PacketHandler, or gathers it as
-          a lane of a group HandleLoop serves.
+          a lane of a group HandleLoop serves. The caller holds s.mu, in the section
+          that registers the socket.
 
           Goroutine lifecycle: one read loop per socket of a PacketHandler's group,
           owned by the Server, holding an inFlight token until Close or Shutdown
@@ -8368,7 +8435,8 @@ types:
       - doc: |-
           startPacketLanes tells the handler the lane count, then starts each lane:
           on io_uring when the environment allows it and the probe passes, on the
-          batched reader otherwise — the row says which, and no fault is raised.
+          batched reader otherwise — the row says which, and no fault is raised. A
+          stop, OnStart's own included, ends it with the lanes left unstarted.
 
           Goroutine lifecycle: one per lane — a read loop, or a waiter on the io_uring
           lane's end —, owned by the Server and holding an inFlight token until the
@@ -8376,9 +8444,11 @@ types:
         name: startPacketLanes
         params: group *PacketGroup
         recv: s *Server
+        results: error
       - doc: |-
           startURingLane starts bound's io_uring lane, recording the probe's verdict,
-          and reports whether it serves.
+          and reports whether it serves. A lane a stop overtook is stopped here, with
+          the descriptor it holds, and context.Canceled returned.
 
           Goroutine lifecycle: one waiter per lane served on io_uring, holding an
           inFlight token until the lane's thread returned — on Stop, or once a
@@ -8386,7 +8456,7 @@ types:
         name: startURingLane
         params: bound *boundPacketConn, group *PacketGroup
         recv: s *Server
-        results: bool
+        results: bool, error
       - doc: awaitLane waits for an io_uring lane's end, then marks its socket done.
         name: awaitLane
         params: bound *boundPacketConn, lane loop.PacketLane
@@ -8585,7 +8655,7 @@ types:
         recv: s *Server
       - doc: |-
           startStallWatch ticks the watcher on the engine's clock while the server
-          has loop groups. Shutdown and Close stop it.
+          has loop groups. Shutdown and Close stop it. The caller holds s.mu.
         name: startStallWatch
         recv: s *Server
       - doc: stopStallWatch stops the watcher, if it runs, and joins it.
@@ -8616,6 +8686,72 @@ types:
         params: st corenet.StateValue
         recv: s *Server
         results: "[]corenet.FaultValue"
+      - doc: |-
+          stopping reports whether a stop has begun: nothing registers any more. The
+          caller holds s.mu.
+        name: stopping
+        recv: s *Server
+        results: bool
+      - doc: |-
+          register runs add under s.mu unless a stop has begun, and reports whether it
+          ran. A listener, its reader and its inFlight token enter together, so a stop
+          takes all of them or none, and Start adds no token once a stop may wait.
+        name: register
+        params: add func()
+        recv: s *Server
+        results: bool
+      - doc: |-
+          opens runs open, which opens a socket — or hands a duplicate of one to an
+          engine or a lane — and registers it or closes it again. A concurrent stop
+          waits for its end, so open calls nothing of the consumer's on this goroutine
+          and ends soon after the startup's context does. Once a stop has begun, open
+          does not run.
+        name: opens
+        params: open func() error
+        recv: s *Server
+        results: error
+      - doc: |-
+          interrupted returns context.Canceled once a stop has begun: read after each
+          callback, before anything it was told of is started.
+        name: interrupted
+        recv: s *Server
+        results: error
+      - doc: |-
+          publish makes a startup that bound everything visible, unless a stop or the
+          caller's context came first. The stall watcher is armed in the same section,
+          so a stop finds it or it is never started.
+        name: publish
+        params: ctx context.Context
+        recv: s *Server
+        results: error
+      - doc: |-
+          withdrawStart takes back a Start refused before any bind, so the server can
+          be started again; one a stop interrupted stays stopped.
+        name: withdrawStart
+        recv: s *Server
+      - doc: |-
+          endStartup says Start has returned. A startup published or withdrawn already
+          left the state, which may be a later Start's by now.
+        name: endStartup
+        params: done chan struct{}
+        recv: s *Server
+      - doc: |-
+          interruptStart orders a stop against startup. A Start still running is
+          retired at once: the phase leaves starting, so it can neither register nor
+          publish, and the caller owns what it had registered. hard retires a server
+          never started too.
+        name: interruptStart
+        params: hard bool
+        recv: s *Server
+        results: phase corenet.Phase, starting startupState
+      - doc: |-
+          stopStartup ends the startup interruptStart retired: it cancels the bind,
+          closes every registered socket, then waits for the one being opened, if any.
+          It reports DrainTimeout when ctx ended with Start still running.
+        name: stopStartup
+        params: ctx context.Context, starting startupState
+        recv: s *Server
+        results: error
       - doc: |-
           probeSteer attaches the group's steering program to its sockets, unless the
           operator switched reuseport-cbpf off, and records how that went for its row.
@@ -8666,6 +8802,28 @@ types:
         type: "*worker.LoopDaemon"
     kind: struct
     name: stallWatch
+  - doc: |-
+      startupState is what a running Start shares with the stop that interrupts
+      it. Server.mu guards it, and it is zero while no Start runs.
+
+      The rule it carries: a stop closes what is registered itself, and waits for
+      Start only while a socket is being opened. Everything else Start does may be
+      a callback of the consumer's — which may be the very caller of the stop — so
+      it is never waited for.
+    fields:
+      - doc: done is closed when Start returns; nil while no Start runs.
+        name: done
+        type: <-chan struct{}
+      - doc: abort cancels the binds; the stop that takes it calls it.
+        name: abort
+        type: context.CancelFunc
+      - doc: |-
+          opening is closed once the socket being opened is registered or closed
+          again; nil between two sockets.
+        name: opening
+        type: <-chan struct{}
+    kind: struct
+    name: startupState
   - doc: |-
       steerProbe is what the datagram groups said of their steering program: the
       first reason one could not attach, and how many did.

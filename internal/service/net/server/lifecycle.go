@@ -37,57 +37,47 @@ func (s *Server) Start(ctx context.Context) error {
 		//: surface the first recorded declaration mistake.
 		return s.declErr
 	}
-	//: a group's own declaration mistake — a second handler — is reported
-	//: before anything is bound, in declaration order.
-	if err := groupDeclErr(s.groups); err != nil {
-		s.mu.Unlock()
-		//: surface the first group's recorded mistake.
-		return err
-	}
-	//: a cancelled owner must not acquire even a numeric loopback address.
-	if err := ctx.Err(); err != nil {
-		s.mu.Unlock()
-		//: no bind was attempted, so a fresh context may retry this instance.
-		return err
-	}
-	//: a stop racing the last listener must be able to prevent publication.
 	bindCtx, abort := context.WithCancel(ctx)
 	defer abort()
-	binding := make(chan struct{})
-	s.binding = binding
-	s.abortBind = abort
-	defer close(binding)
+	done := make(chan struct{})
+	s.startup = startupState{done: done, abort: abort}
+	defer s.endStartup(done)
+	//: the run context outlives the caller's ctx so cancelling the caller does
+	//: not tear down handlers before the drain has had its budget.
+	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	s.runCtx = corenet.WithDrainSignal(runCtx, s.draining)
+	s.stop = cancel
 	s.phase.Store(uint32(corenet.PhaseStarting))
 	groups := slices.Clone(s.groups)
 	packetGroups := slices.Clone(s.packetGroups)
 	s.mu.Unlock()
-	//: only this goroutine owns the bind and its completion signal.
+	//: a group's own declaration mistake — a second handler — is reported
+	//: before anything is bound, in declaration order. Judged outside the
+	//: lock: a loop middleware is the consumer's, and may stop the server.
+	err := groupDeclErr(groups)
+	//: a cancelled owner must not acquire even a numeric loopback address.
+	if err == nil {
+		err = ctx.Err()
+	}
+	//: no bind was attempted, so this instance may be started again.
+	if err != nil {
+		s.withdrawStart()
+		//: the first group's recorded mistake, or the context's end.
+		return err
+	}
+	//: only this goroutine opens sockets.
 	return s.startListeners(bindCtx, groups, packetGroups)
 }
 
 // startListeners starts the declared groups and either publishes the complete
-// result or rolls it back. The caller owns the startup cancellation handle.
+// result or closes what no stop has closed already.
 func (s *Server) startListeners(bindCtx context.Context, groups []*StreamGroup, packetGroups []*PacketGroup) error {
-	//: the run context outlives the caller's ctx so cancelling the caller does
-	//: not tear down handlers before the drain has had its budget.
-	runCtx, cancel := context.WithCancel(context.WithoutCancel(bindCtx))
-	s.runCtx = corenet.WithDrainSignal(runCtx, s.draining)
-	s.stop = cancel
-	//: a failed bind must not leave earlier listeners open.
 	err := s.bindEverything(bindCtx, groups, packetGroups)
-	//: the watcher must be armed before a stop can observe PhaseServing.
+	//: everything is bound: serve, unless a stop came first.
 	if err == nil {
-		s.startStallWatch()
-		s.mu.Lock()
-		err = bindCtx.Err()
-		//: commit startup and retire the cancellation handle atomically.
-		if err == nil {
-			s.abortBind = nil
-			s.phase.Store(uint32(corenet.PhaseServing))
-		}
-		s.mu.Unlock()
+		err = s.publish(bindCtx)
 	}
-	//: Start owns partial bindings until it has unwound every socket.
+	//: a failed bind must not leave earlier listeners open.
 	if err != nil {
 		s.closeNow()
 	}
@@ -256,7 +246,8 @@ func (s *Server) bindPacketGroup(ctx context.Context, group *PacketGroup) error 
 	}
 	//: a loop group's lanes, their count known.
 	if group.loopHandler != nil {
-		s.startPacketLanes(group)
+		//: every lane, or the stop that came first.
+		return s.startPacketLanes(group)
 	}
 	//: every address in the group is bound.
 	return nil
@@ -280,55 +271,82 @@ func (s *Server) bindPacketShards(ctx context.Context, group *PacketGroup, addr 
 	spec := socketSpec{reuse: reuseOf(count, share), receiveBuffer: group.limits.ReceiveBuffer, sendBuffer: group.limits.SendBuffer}
 	//: an address another process holds is refused before the shards could
 	//: join it (#1330).
-	if mustProbe(ctx, addr, count, share) {
-		//: AddressInUse, naming it.
-		if err := probeAddress(ctx, addr, false); err != nil {
-			//: Start unwinds whatever is already bound.
-			return err
-		}
+	if err := s.probeUnshared(ctx, addr, count, share, false); err != nil {
+		//: Start unwinds whatever is already bound.
+		return err
 	}
 	degraded, reason := batchDegradation(group.limits)
 	degraded = degraded || shardDegraded
 	reason = joinReason(reason, shardReason)
 	bindAddr := addr
 	sockets := make([]stdnet.PacketConn, 0, count)
+	row := corenet.ListenerStateValue{Group: group.name, Network: addr.Network, Shards: count, Degraded: degraded, DegradedReason: reason}
 	//: the shards, the first naming the port the others join.
 	for i := range count {
-		pc, rep, err := listenShard(ctx, bindAddr, spec, i == 0)
-		//: a shard that will not bind aborts startup rather than serving a
-		//: quietly smaller set than the operator asked for.
+		err := s.opens(func() error {
+			pc, rep, err := listenShard(ctx, bindAddr, spec, i == 0)
+			//: a shard that will not bind aborts startup rather than serving a
+			//: quietly smaller set than the operator asked for.
+			if err != nil {
+				//: surface the address that could not be bound.
+				return err
+			}
+			sockets = append(sockets, pc)
+			//: only the first shard is reported, carrying the real count — N rows
+			//: for one address would read as N separate addresses, as for a stream.
+			if i == 0 {
+				row.Address, row.BindWait = pc.LocalAddr().String(), corenet.DurationValue(rep.wait)
+				row.Exclusive, row.Shared = rep.traits.has(traitExclusive), rep.traits.has(traitShared)
+				row.ReceiveBuffer, row.SendBuffer = rep.receiveBuffer, rep.sendBuffer
+				bindAddr = pinPort(addr, pc)
+				//: with its row.
+				return s.registerPacket(s.newBoundPacket(group, addr, pc), group, handler, row)
+			}
+			//: with no row of its own.
+			return s.registerPacket(s.newBoundPacket(group, addr, pc), group, handler)
+		})
+		//: the bind failed, or a stop came first.
 		if err != nil {
-			//: surface the address that could not be bound.
+			//: Start unwinds whatever is already bound.
 			return err
 		}
-		sockets = append(sockets, pc)
-		bound := s.newBoundPacket(group, addr, pc)
-		s.mu.Lock()
-		s.packetConns = append(s.packetConns, bound)
-		//: only the first shard is reported, carrying the real count — N rows
-		//: for one address would read as N separate addresses, as for a stream.
-		if i == 0 {
-			s.states = append(s.states, corenet.ListenerStateValue{
-				Group:          group.name,
-				Address:        pc.LocalAddr().String(),
-				Network:        addr.Network,
-				Shards:         count,
-				Exclusive:      rep.traits.has(traitExclusive),
-				Shared:         rep.traits.has(traitShared),
-				BindWait:       corenet.DurationValue(rep.wait),
-				Degraded:       degraded,
-				DegradedReason: reason,
-				ReceiveBuffer:  rep.receiveBuffer,
-				SendBuffer:     rep.sendBuffer,
-			})
-			bindAddr = pinPort(addr, pc)
-		}
-		s.mu.Unlock()
-		s.startReader(bound, group, handler)
 	}
 	s.probeSteer(group.steer, sockets)
 	//: every shard of this address is reading.
 	return nil
+}
+
+// registerPacket hands an open datagram socket over to the server, its row of
+// State and its read loop with it, or closes it when a stop came first.
+func (s *Server) registerPacket(bound *boundPacketConn, group *PacketGroup, handler corenet.PacketHandler, rows ...corenet.ListenerStateValue) error {
+	registered := s.register(func() {
+		s.packetConns = append(s.packetConns, bound)
+		s.states = append(s.states, rows...)
+		s.startReader(bound, group, handler)
+	})
+	//: the stop has closed the others; this one is still ours.
+	if !registered {
+		swallowErr(bound.Close())
+		//: Start unwinds.
+		return context.Canceled
+	}
+	//: reading, or gathered as a lane.
+	return nil
+}
+
+// probeUnshared refuses an address another process holds, before the shards
+// could join it (mustProbe, probeAddress): AddressInUse, naming it.
+func (s *Server) probeUnshared(ctx context.Context, addr corenet.AddressValue, count int, share, stream bool) error {
+	//: a lookup and a socket of its own: a stop waits for them.
+	return s.opens(func() error {
+		//: nothing to probe.
+		if !mustProbe(ctx, addr, count, share) {
+			//: the bind itself refuses.
+			return nil
+		}
+		//: free, or refused by name.
+		return probeAddress(ctx, addr, stream)
+	})
 }
 
 // listenShard binds one shard of a datagram address. The first shard of an
@@ -451,38 +469,50 @@ func pinPort(addr corenet.AddressValue, pc stdnet.PacketConn) corenet.AddressVal
 func (s *Server) adoptPacketSockets(group *PacketGroup, handler corenet.PacketHandler) error {
 	//: each name may publish several descriptors.
 	for _, name := range group.adopt {
-		conns, err := s.adoptPacket(name)
-		//: an activation mismatch aborts startup rather than binding instead.
-		if err != nil {
+		//: an activation mismatch, or a stop, ends startup.
+		if err := s.opens(func() error { return s.adoptPacketName(group, handler, name) }); err != nil {
 			//: the error already names the socket.
 			return err
 		}
-		degraded, reason := batchDegradation(group.limits)
-		//: one read goroutine per adopted descriptor.
-		for _, pc := range conns {
-			addr := corenet.AddressValue{Network: pc.LocalAddr().Network(), Addr: pc.LocalAddr().String()}
-			bound := s.newBoundPacket(group, addr, pc)
-			//: the group's buffers, which no bind set on this socket.
-			rcvbuf, sndbuf, why := adoptedBuffers(packetSocket(pc), bufferSpec(group.limits))
-			s.mu.Lock()
-			s.packetConns = append(s.packetConns, bound)
-			s.states = append(s.states, corenet.ListenerStateValue{
-				Group:          group.name,
-				Address:        pc.LocalAddr().String(),
-				Network:        addr.Network,
-				Shards:         1,
-				Adopted:        true,
-				Exclusive:      exclusiveOf(packetSocket(pc)),
-				Degraded:       degraded || why != "",
-				DegradedReason: joinReason(reason, why),
-				ReceiveBuffer:  rcvbuf,
-				SendBuffer:     sndbuf,
-			})
-			s.mu.Unlock()
-			s.startReader(bound, group, handler)
-		}
 	}
 	//: every named socket was taken over.
+	return nil
+}
+
+// adoptPacketName takes over the datagram sockets published under name.
+func (s *Server) adoptPacketName(group *PacketGroup, handler corenet.PacketHandler, name string) error {
+	conns, err := s.adoptPacket(name)
+	//: an activation mismatch aborts startup rather than binding instead.
+	if err != nil {
+		//: the error already names the socket.
+		return err
+	}
+	degraded, reason := batchDegradation(group.limits)
+	//: one read goroutine per adopted descriptor.
+	for i, pc := range conns {
+		addr := corenet.AddressValue{Network: pc.LocalAddr().Network(), Addr: pc.LocalAddr().String()}
+		//: the group's buffers, which no bind set on this socket.
+		rcvbuf, sndbuf, why := adoptedBuffers(packetSocket(pc), bufferSpec(group.limits))
+		err := s.registerPacket(s.newBoundPacket(group, addr, pc), group, handler, corenet.ListenerStateValue{
+			Group:          group.name,
+			Address:        pc.LocalAddr().String(),
+			Network:        addr.Network,
+			Shards:         1,
+			Adopted:        true,
+			Exclusive:      exclusiveOf(packetSocket(pc)),
+			Degraded:       degraded || why != "",
+			DegradedReason: joinReason(reason, why),
+			ReceiveBuffer:  rcvbuf,
+			SendBuffer:     sndbuf,
+		})
+		//: a stop came first: the sockets not handed over yet are ours.
+		if err != nil {
+			closePacketConns(conns[i+1:])
+			//: Start unwinds.
+			return err
+		}
+	}
+	//: every descriptor of the name is read.
 	return nil
 }
 
@@ -568,47 +598,77 @@ func (s *Server) bindGroup(ctx context.Context, group *StreamGroup) error {
 func (s *Server) adoptStreamSockets(group *StreamGroup, handler corenet.ConnHandler) error {
 	//: each name may publish several descriptors.
 	for _, name := range group.adopt {
-		listeners, err := s.adoptStream(name)
-		//: an activation mismatch aborts startup; binding instead would lose
-		//: the very property socket activation exists to provide.
-		if err != nil {
+		//: an activation mismatch, or a stop, ends startup.
+		if err := s.opens(func() error { return s.adoptStreamName(group, handler, name) }); err != nil {
 			//: the error already names the socket.
 			return err
 		}
-		//: one accept goroutine per adopted descriptor.
-		for _, raw := range listeners {
-			//: an inherited socket gets exactly the layers a bound one does —
-			//: counted by the ceiling, hijacked connections included, and
-			//: served over TLS when the group carries an identity.
-			ln := layered(raw, group.serverTLS(), group.tracksCloses(), group.proxyPolicy)
-			addr := corenet.AddressValue{Network: ln.Addr().Network(), Addr: ln.Addr().String()}
-			bound := &boundListener{group: group.name, addr: addr, ln: ln}
-			//: the group's buffers, which no bind set on this socket.
-			rcvbuf, sndbuf, why := adoptedBuffers(listenerSocket(raw), bufferSpec(group.limits))
-			s.mu.Lock()
-			s.listeners = append(s.listeners, bound)
-			s.states = append(s.states, corenet.ListenerStateValue{
-				Group:   group.name,
-				Address: ln.Addr().String(),
-				Network: addr.Network,
-				Shards:  1,
-				Adopted: true,
-				H2C:     group.servesH2C(),
-				HTTP2:   group.http2Bounds(),
-				//: read from the raw socket: TLS hides its descriptor.
-				Exclusive:      exclusiveOf(listenerSocket(raw)),
-				MultipathTCP:   multipathOf(listenerSocket(raw)),
-				Degraded:       why != "",
-				DegradedReason: why,
-				MaxBodyBytes:   group.reportedBodyBound(),
-				ReceiveBuffer:  rcvbuf,
-				SendBuffer:     sndbuf,
-			})
-			s.mu.Unlock()
-			s.startAcceptor(bound, group, handler)
-		}
 	}
 	//: every named socket was taken over.
+	return nil
+}
+
+// adoptStreamName takes over the stream listeners published under name.
+func (s *Server) adoptStreamName(group *StreamGroup, handler corenet.ConnHandler, name string) error {
+	listeners, err := s.adoptStream(name)
+	//: an activation mismatch aborts startup; binding instead would lose
+	//: the very property socket activation exists to provide.
+	if err != nil {
+		//: the error already names the socket.
+		return err
+	}
+	//: one accept goroutine per adopted descriptor.
+	for i, raw := range listeners {
+		//: an inherited socket gets exactly the layers a bound one does —
+		//: counted by the ceiling, hijacked connections included, and
+		//: served over TLS when the group carries an identity.
+		ln := layered(raw, group.serverTLS(), group.tracksCloses(), group.proxyPolicy)
+		addr := corenet.AddressValue{Network: ln.Addr().Network(), Addr: ln.Addr().String()}
+		//: the group's buffers, which no bind set on this socket.
+		rcvbuf, sndbuf, why := adoptedBuffers(listenerSocket(raw), bufferSpec(group.limits))
+		err := s.registerStream(&boundListener{group: group.name, addr: addr, ln: ln}, group, handler, corenet.ListenerStateValue{
+			Group:   group.name,
+			Address: ln.Addr().String(),
+			Network: addr.Network,
+			Shards:  1,
+			Adopted: true,
+			H2C:     group.servesH2C(),
+			HTTP2:   group.http2Bounds(),
+			//: read from the raw socket: TLS hides its descriptor.
+			Exclusive:      exclusiveOf(listenerSocket(raw)),
+			MultipathTCP:   multipathOf(listenerSocket(raw)),
+			Degraded:       why != "",
+			DegradedReason: why,
+			MaxBodyBytes:   group.reportedBodyBound(),
+			ReceiveBuffer:  rcvbuf,
+			SendBuffer:     sndbuf,
+		})
+		//: a stop came first: the listeners not handed over yet are ours.
+		if err != nil {
+			closeListeners(listeners[i+1:])
+			//: Start unwinds.
+			return err
+		}
+	}
+	//: every descriptor of the name is accepting.
+	return nil
+}
+
+// registerStream hands an open listener over to the server, its row of State
+// and its accept loop with it, or closes it when a stop came first.
+func (s *Server) registerStream(bound *boundListener, group *StreamGroup, handler corenet.ConnHandler, rows ...corenet.ListenerStateValue) error {
+	registered := s.register(func() {
+		s.listeners = append(s.listeners, bound)
+		s.states = append(s.states, rows...)
+		s.startAcceptor(bound, group, handler)
+	})
+	//: the stop has closed the others; this one is still ours.
+	if !registered {
+		swallowErr(bound.Close())
+		//: Start unwinds.
+		return context.Canceled
+	}
+	//: accepting.
 	return nil
 }
 
@@ -628,58 +688,51 @@ func (s *Server) bindShards(ctx context.Context, group *StreamGroup, addr corene
 	share := group.kinds.has(corenet.OptionShareAddress)
 	//: an address another process holds is refused before the shards could
 	//: join it (#1330).
-	if mustProbe(ctx, addr, count, share) {
-		//: AddressInUse, naming it.
-		if err := probeAddress(ctx, addr, true); err != nil {
+	if err := s.probeUnshared(ctx, addr, count, share, true); err != nil {
+		//: Start unwinds whatever is already bound.
+		return err
+	}
+	target := addr
+	row := corenet.ListenerStateValue{
+		Group: group.name, Network: addr.Network, Shards: count,
+		H2C: group.servesH2C(), HTTP2: group.http2Bounds(), MaxBodyBytes: group.reportedBodyBound(),
+	}
+	//: every shard binds the same address — the first's port for an address
+	//: asked as host:0 (#1331) —; the kernel spreads accepts across them.
+	for i := range count {
+		err := s.opens(func() error {
+			ln, rep, err := listen(ctx, target, group.serverTLS(), socketSpec{
+				reuse: reuseOf(count, share), trackCloses: group.tracksCloses(), attempts: s.rebindAttempts(target), backlog: group.limits.Backlog,
+				receiveBuffer: group.limits.ReceiveBuffer, sendBuffer: group.limits.SendBuffer, proxy: group.proxyPolicy,
+				keepAlive: s.keepAliveOf(group), userTimeout: s.userTimeoutOf(group),
+			})
+			//: a shard that will not bind aborts startup rather than serving a
+			//: quietly smaller set than the operator asked for.
+			if err != nil {
+				//: surface the address that could not be bound.
+				return err
+			}
+			bound := &boundListener{group: group.name, addr: addr, ln: ln, sized: rep.sized}
+			//: only the first shard is reported, carrying the real shard count — N
+			//: rows for one address would read as N separate addresses.
+			if i == 0 {
+				row.Address, row.BindWait = ln.Addr().String(), corenet.DurationValue(rep.wait)
+				row.Exclusive, row.Shared = rep.traits.has(traitExclusive), rep.traits.has(traitShared)
+				row.Degraded, row.DegradedReason = degraded || rep.backlogReason != "", joinReason(reason, rep.backlogReason)
+				row.Backlog, row.ReceiveBuffer, row.SendBuffer = rep.backlog, rep.receiveBuffer, rep.sendBuffer
+				row.MultipathTCP = rep.traits.has(traitMultipath)
+				target = pinnedAddr(addr, ln)
+				//: with its row.
+				return s.registerStream(bound, group, handler, row)
+			}
+			//: with no row of its own.
+			return s.registerStream(bound, group, handler)
+		})
+		//: the bind failed, or a stop came first.
+		if err != nil {
 			//: Start unwinds whatever is already bound.
 			return err
 		}
-	}
-	opened := 0
-	target := addr
-	//: every shard binds the same address — the first's port for an address
-	//: asked as host:0 (#1331) —; the kernel spreads accepts across them.
-	for range count {
-		ln, rep, err := listen(ctx, target, group.serverTLS(), socketSpec{
-			reuse: reuseOf(count, share), trackCloses: group.tracksCloses(), attempts: s.rebindAttempts(target), backlog: group.limits.Backlog,
-			receiveBuffer: group.limits.ReceiveBuffer, sendBuffer: group.limits.SendBuffer, proxy: group.proxyPolicy,
-			keepAlive: s.keepAliveOf(group), userTimeout: s.userTimeoutOf(group),
-		})
-		//: a shard that will not bind aborts startup rather than serving a
-		//: quietly smaller set than the operator asked for.
-		if err != nil {
-			//: surface the address that could not be bound.
-			return err
-		}
-		bound := &boundListener{group: group.name, addr: addr, ln: ln, sized: rep.sized}
-		s.mu.Lock()
-		s.listeners = append(s.listeners, bound)
-		//: only the first shard is reported, carrying the real shard count — N
-		//: rows for one address would read as N separate addresses.
-		if opened == 0 {
-			s.states = append(s.states, corenet.ListenerStateValue{
-				Group:          group.name,
-				Address:        ln.Addr().String(),
-				Network:        addr.Network,
-				Shards:         count,
-				H2C:            group.servesH2C(),
-				HTTP2:          group.http2Bounds(),
-				Exclusive:      rep.traits.has(traitExclusive),
-				Shared:         rep.traits.has(traitShared),
-				BindWait:       corenet.DurationValue(rep.wait),
-				Degraded:       degraded || rep.backlogReason != "",
-				DegradedReason: joinReason(reason, rep.backlogReason),
-				MaxBodyBytes:   group.reportedBodyBound(),
-				Backlog:        rep.backlog,
-				ReceiveBuffer:  rep.receiveBuffer,
-				SendBuffer:     rep.sendBuffer,
-				MultipathTCP:   rep.traits.has(traitMultipath),
-			})
-			target = pinnedAddr(addr, ln)
-		}
-		s.mu.Unlock()
-		opened++
-		s.startAcceptor(bound, group, handler)
 	}
 	//: every shard for this address is accepting.
 	return nil
@@ -693,7 +746,8 @@ func acceptDelay(failures int) time.Duration {
 	return kbackoff.Value{BaseDelay: 5 * time.Millisecond, MaxDelay: time.Second, Multiplier: 2}.Delay(failures)
 }
 
-// startAcceptor registers the listener before it can create work.
+// startAcceptor registers the listener's accept loop before it can create
+// work. The caller holds s.mu, in the section that registers the listener.
 //
 // Goroutine lifecycle: one per stream listener until its accept loop exits.
 // The completion signal belongs to the server's bounded drain.
@@ -890,26 +944,23 @@ func (s *Server) Serve(ctx context.Context) error {
 // connection left to close, where it owns the listener: not on the portable
 // backend outside Unix, as on Windows, nor behind TLS —, and each connection
 // finishes its work. ctx bounds the grace and the drain together.
+//
+// While Start is still running there is nothing to drain: Shutdown closes
+// what Start has opened, severs any connection already accepted, and returns
+// nil without waiting for a startup callback, or DrainTimeout when ctx has
+// ended and Start has not returned. Start then returns an error.
 func (s *Server) Shutdown(ctx context.Context) error {
-	//: only Start can unwind a partial bind. Join it within the budget.
-	phase, binding := s.interruptBind(false)
+	phase, starting := s.interruptStart(false)
 	//: nothing was ever started.
 	if phase == corenet.PhaseNew {
 		//: no-op, so the server can still be started.
 		return nil
 	}
-	//: do not snapshot readers while another listener can still register.
-	if binding != nil {
-		select {
-		//: startup rolled back every socket.
-		case <-binding:
-			//: nothing left to drain.
-			return nil
-		//: even a blocked user OnStart must respect the caller's budget.
-		case <-ctx.Done():
-			//: Start will roll back as soon as the callback returns.
-			return errs.Wrap(corenet.DrainTimeout, errs.WrapParams{}, errs.Int64("active", s.active.Load()))
-		}
+	//: a startup has nothing to drain: closed here, never by waiting for Start,
+	//: which may be running the callback that called this.
+	if starting.done != nil {
+		//: closed, or the budget's end with Start still running.
+		return s.stopStartup(ctx, starting)
 	}
 	//: a server already stopped serves nothing: a second Shutdown owes no
 	//: grace to whoever routes on its readiness.
@@ -1026,11 +1077,9 @@ func (s *Server) closeHTTP() {
 
 // trackReader registers one completion per listener, never per message.
 // Retain the signals across calls so a second shutdown with a fresh budget
-// can wait for a callback that outlived the first one.
+// can wait for a callback that outlived the first one. The caller holds s.mu.
 func (s *Server) trackReader(done <-chan struct{}) {
-	s.mu.Lock()
 	s.readers = append(s.readers, done)
-	s.mu.Unlock()
 }
 
 // waitReaders waits for outstanding accepts and packet callbacks within the
@@ -1093,32 +1142,17 @@ func (s *Server) waitIdle(ctx context.Context) error {
 	return nil
 }
 
-// interruptBind orders a stop against startup. The binding goroutine owns
-// rollback, including any listeners it has yet to put in the server's lists.
-func (s *Server) interruptBind(hard bool) (phase corenet.Phase, binding <-chan struct{}) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	phase = corenet.Phase(s.phase.Load())
-	//: an immediate close before Start permanently retires the instance.
-	if hard && phase == corenet.PhaseNew {
-		s.phase.Store(uint32(corenet.PhaseStopped))
-	}
-	//: a completed startup can be drained without joining Start.
-	if phase != corenet.PhaseStarting {
-		//: the registered readers now form a complete set.
-		return phase, nil
-	}
-	s.abortBind()
-	//: joining is outside the lock so Start can unwind the sockets.
-	return phase, s.binding
-}
-
 // Close releases every listener and severs every live connection immediately,
 // without draining.
+//
+// Called while Start is still running, from one of its callbacks included, it
+// closes what Start has opened and returns without waiting for Start, which
+// then returns an error. The server cannot be started again.
 func (s *Server) Close() error {
-	//: startup owns any listeners that have yet to be registered.
-	if _, binding := s.interruptBind(true); binding != nil {
-		<-binding
+	//: a Start still running is interrupted, never waited for: it may be
+	//: running the callback that called this.
+	if _, starting := s.interruptStart(true); starting.done != nil {
+		swallowErr(s.stopStartup(context.Background(), starting))
 	} else {
 		s.closeNow()
 	}
@@ -1126,8 +1160,8 @@ func (s *Server) Close() error {
 	return nil
 }
 
-// closeNow tears down the sockets owned by the caller without waiting for
-// startup. During rollback, Start itself is that caller.
+// closeNow closes everything registered, without waiting for startup. It is
+// idempotent: Start's rollback runs it after the stop that interrupted it.
 func (s *Server) closeNow() {
 	s.stopStallWatch()
 	//: GRO off before the close, so a successor inheriting the socket finds
@@ -1155,8 +1189,14 @@ func (s *Server) closeNow() {
 // A close error is not surfaced: during shutdown the only realistic cause is a
 // listener already closed by a concurrent Close, and reporting that would turn
 // a benign race into a spurious failure.
+//
+// A second caller returns only once the first has closed the sockets it took.
+// An io_uring lane was stopped before, by stopGROPackets or the handover, so
+// no thread that may be in a callback is joined under closeMu.
 func (s *Server) closeListeners() {
 	s.closeStreamListeners()
+	s.closeMu.Lock()
+	defer s.closeMu.Unlock()
 	s.mu.Lock()
 	packetConns := s.packetConns
 	s.packetConns = nil
@@ -1170,6 +1210,8 @@ func (s *Server) closeListeners() {
 // closeStreamListeners closes and forgets every bound stream listener, which
 // ends the accept loops.
 func (s *Server) closeStreamListeners() {
+	s.closeMu.Lock()
+	defer s.closeMu.Unlock()
 	s.mu.Lock()
 	listeners := s.listeners
 	s.listeners = nil

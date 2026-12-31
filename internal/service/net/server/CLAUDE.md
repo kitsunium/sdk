@@ -91,6 +91,11 @@ clean drain path waits on the WaitGroup and the expired path does not.
 slice: `Close` can block, and holding the lock through it would stall every
 connection trying to deregister.
 
+`Start` shares its progress with a stop through `startupState` (`startup.go`).
+A stop retires the start under `mu`, then cancels and closes outside it; it
+waits for `Start` only inside `opens`, never during a consumer's callback, which
+may be what called it. NOTES.md §Why-this-shape has the reasons.
+
 ## Error range
 
 None of its own. Every failure is a `internal/core/net` sentinel (`0.2.11.*`),
@@ -113,6 +118,10 @@ the measurement behind it and fails the day Windows opens either family.
 - Return a `Conn` (or its `Buffer()`) to a caller that outlives `ServeConn` —
   both are recycled the moment it returns.
 - Let a handler's error or panic reach the accept loop.
+- Append to `listeners`, `packetConns` or `loopEngines`, or add an `inFlight`
+  token from `Start`, outside `register`; open a socket outside `opens`; run a
+  consumer's callback inside `opens` or under `mu`; or make a stop wait for
+  `Start` anywhere else.
 - Release a hijacked connection's ceiling slot when `ServeConn` returns, or put
   the close tracker above TLS: the first lets every WebSocket escape
   `MaxConns`, the second serves every HTTPS request as plaintext.

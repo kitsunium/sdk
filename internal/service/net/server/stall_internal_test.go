@@ -150,7 +150,9 @@ func TestStall_theWatcherTicksOnTheEnginesClock(t *testing.T) {
 	eng := &fakeEngine{group: "loop"}
 	eng.set(true)
 	srv, manual := servingWith(t, eng)
+	srv.mu.Lock()
 	srv.startStallWatch()
+	srv.mu.Unlock()
 	waitArmed(t, manual)
 	manual.Advance(stallPoll)
 	select {

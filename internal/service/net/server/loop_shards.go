@@ -60,36 +60,41 @@ func (s *Server) bindLoopAddress(ctx context.Context, group *StreamGroup, addr c
 	share := group.kinds.has(corenet.OptionShareAddress)
 	//: an address another process holds is refused before the loops' shards
 	//: could join it (#1330).
-	if mustProbe(ctx, addr, count, share) {
-		//: AddressInUse, naming it.
-		if err := probeAddress(ctx, addr, true); err != nil {
-			//: Start unwinds what is bound.
-			return nil, nil, err
-		}
+	if err := s.probeUnshared(ctx, addr, count, share, true); err != nil {
+		//: Start unwinds what is bound.
+		return nil, nil, err
 	}
 	target := addr
 	lns := make([]stdnet.Listener, 0, count)
 	owners := make([]int, 0, count)
 	//: one listener a loop, or the one the loops share.
 	for i := range count {
-		ln, rep, err := listen(ctx, target, nil, socketSpec{
-			reuse: reuseOf(count, share), attempts: s.rebindAttempts(target), backlog: group.limits.Backlog,
-			receiveBuffer: group.limits.ReceiveBuffer, sendBuffer: group.limits.SendBuffer,
-			keepAlive: s.keepAliveOf(group), userTimeout: s.userTimeoutOf(group), plainTCP: plainTCPListens(group, plan),
+		err := s.opens(func() error {
+			ln, rep, err := listen(ctx, target, nil, socketSpec{
+				reuse: reuseOf(count, share), attempts: s.rebindAttempts(target), backlog: group.limits.Backlog,
+				receiveBuffer: group.limits.ReceiveBuffer, sendBuffer: group.limits.SendBuffer,
+				keepAlive: s.keepAliveOf(group), userTimeout: s.userTimeoutOf(group), plainTCP: plainTCPListens(group, plan),
+			})
+			//: a shard that will not bind aborts the start, never a smaller group.
+			if err != nil {
+				//: the address that could not be bound.
+				return err
+			}
+			shards := 0
+			//: the first shard names the address's one row, and the port.
+			if i == 0 {
+				shards = count
+				target = pinnedAddr(addr, ln)
+			}
+			lns = append(lns, group.loopLayers([]stdnet.Listener{ln})...)
+			//: registered, or closed when a stop came first.
+			return s.registerLoopListeners(group, []stdnet.Listener{ln}, &rep, shards)
 		})
-		//: a shard that will not bind aborts the start, never a smaller group.
+		//: the bind failed, or a stop came first.
 		if err != nil {
 			//: Start unwinds what is bound.
 			return nil, nil, err
 		}
-		shards := 0
-		//: the first shard names the address's one row, and the port.
-		if i == 0 {
-			shards = count
-			target = pinnedAddr(addr, ln)
-		}
-		s.registerLoopListeners(group, []stdnet.Listener{ln}, &rep, shards)
-		lns = append(lns, group.loopLayers([]stdnet.Listener{ln})...)
 		owner := 0
 		//: a shard is its loop's alone; one listener is everybody's.
 		if count > 1 {

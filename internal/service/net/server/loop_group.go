@@ -178,15 +178,23 @@ func (s *Server) bindLoopGroup(ctx context.Context, group *StreamGroup) error {
 	group.hsLog = s.handshakeLog(group)
 	//: inherited sockets first, as for every group.
 	for _, name := range group.adopt {
-		adopted, err := s.adoptStream(name)
-		//: an activation mismatch aborts startup.
+		var adopted []stdnet.Listener
+		err := s.opens(func() (err error) {
+			adopted, err = s.adoptStream(name)
+			//: an activation mismatch aborts startup.
+			if err != nil {
+				//: the error names the socket.
+				return err
+			}
+			//: registered raw, so State reads the socket's own options; served
+			//: through TLS when the codec takes it.
+			return s.registerLoopListeners(group, adopted, nil, 1)
+		})
+		//: the mismatch, or a stop that came first.
 		if err != nil {
-			//: the error names the socket.
+			//: Start unwinds what is bound.
 			return err
 		}
-		//: registered raw, so State reads the socket's own options; served
-		//: through TLS when the codec takes it.
-		s.registerLoopListeners(group, adopted, nil, 1)
 		lns = append(lns, group.loopLayers(adopted)...)
 		owners = append(owners, make([]int, len(adopted))...)
 	}
@@ -215,22 +223,49 @@ func (s *Server) bindLoopGroup(ctx context.Context, group *StreamGroup) error {
 	}
 	s.applyHTTPCodec(group)
 	startLanes(group)
-	eng, err := startOffloading(ctx, group, lns, plan)
-	//: the backend refused.
-	if err != nil {
+	//: the chain's OnStart stopped the server: no engine starts.
+	if err := s.interrupted(); err != nil {
 		//: Start unwinds the listeners.
 		return err
 	}
-	//: started lower than the code asked, because the better backend failed.
-	if st := eng.State(); st.Degraded {
-		s.recordFallback(group.name, st.DegradedReason)
+	//: serving, or refused.
+	return s.startEngine(ctx, group, lns, plan)
+}
+
+// startEngine starts the group's workers and engine on lns and registers the
+// engine. The workers come first, outside opens: finding them runs the
+// chain's own code. An engine a stop overtook is closed here, with the
+// descriptors it holds.
+func (s *Server) startEngine(ctx context.Context, group *StreamGroup, lns []stdnet.Listener, plan loopPlan) error {
+	out := startOutbound(group.loopChain, group.loop)
+	err := s.opens(func() error {
+		eng, err := startOffloading(group, lns, plan, out)
+		//: the backend refused.
+		if err != nil {
+			//: Start unwinds the listeners.
+			return err
+		}
+		//: started lower than the code asked, because the better backend failed.
+		if st := eng.State(); st.Degraded {
+			s.recordFallback(group.name, st.DegradedReason)
+		}
+		eng = wrapHTTPCodec(s, group, eng)
+		//: the stop closed the listeners without knowing of the engine.
+		if !s.register(func() { s.loopEngines = append(s.loopEngines, eng) }) {
+			swallowErr(eng.Close())
+			//: Start unwinds.
+			return context.Canceled
+		}
+		//: serving.
+		return nil
+	})
+	//: no engine: its workers go with it.
+	if err != nil && out != nil {
+		out.signal()
+		out.wait(ctx)
 	}
-	eng = wrapHTTPCodec(s, group, eng)
-	s.mu.Lock()
-	s.loopEngines = append(s.loopEngines, eng)
-	s.mu.Unlock()
-	//: serving.
-	return nil
+	//: serving, or why not.
+	return err
 }
 
 // startLanes reads LoopsAuto once — every backend, the chain's OnStart and
@@ -261,10 +296,21 @@ func resolveLanes(group *StreamGroup) {
 // with the bind's report, adopted ones (rep nil) with SO_EXCLUSIVEADDRUSE
 // read back. shards is how many listeners the address holds: a shard after
 // the first (shards zero) is closed like any other and adds no row, as for
-// the goroutine engine.
-func (s *Server) registerLoopListeners(group *StreamGroup, lns []stdnet.Listener, rep *bindReport, shards int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// the goroutine engine. Once a stop has begun it closes lns instead and
+// returns context.Canceled.
+func (s *Server) registerLoopListeners(group *StreamGroup, lns []stdnet.Listener, rep *bindReport, shards int) error {
+	//: the stop has closed the others; these are still ours.
+	if !s.register(func() { s.addLoopListeners(group, lns, rep, shards) }) {
+		closeListeners(lns)
+		//: Start unwinds.
+		return context.Canceled
+	}
+	//: recorded.
+	return nil
+}
+
+// addLoopListeners is registerLoopListeners' section under s.mu.
+func (s *Server) addLoopListeners(group *StreamGroup, lns []stdnet.Listener, rep *bindReport, shards int) {
 	//: one row and one bound listener each.
 	for _, ln := range lns {
 		addr := corenet.AddressValue{Network: ln.Addr().Network(), Addr: ln.Addr().String()}
