@@ -17,7 +17,6 @@ CI/CD automation. The SDK lanes are `quick.yml` (the gate of `develop`) and `baz
 - **A workflow that starts on a pull request without being a lane needs an exception** in that file, with its reason. Three have one: `release-size.yml`, `net-default-change.yml`, `bench-ab.yml`.
 - **`SDK CI (Bazel)` is a name the release waits for** (`sdk-release.yml`, a successful push run on `main`). Never rename `bazel-ci.yml`'s `name:`, nor drop its `push`.
 - **A push to `main` tests nothing on a proved tree**: `proved` (`scripts/ci/proved-tree.sh`) says so when the tree is the promoted commit's and a promotion was green on it. Any doubt runs everything.
-- **The job `bazel` of `quick.yml` is temporary**: the ruleset of 2026-12-29 requires that name on `develop`. The first promotion replaces the ruleset; the job goes after it.
 - `scripts/ci/lanes.bats` holds all this together, on every pull request, by its own step of `shell-gates`.
 
 ## checks.yml (what both lanes run)
