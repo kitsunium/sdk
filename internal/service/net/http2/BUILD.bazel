@@ -73,6 +73,7 @@ go_test(
         "loop_request_internal_test.go",
         "perf_fixtures_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":http2"],
     deps = [
         "//internal/core/net",
