@@ -331,10 +331,10 @@ jobs:
       - name: judge the gates, measuring again when the machine is too noisy
         # Calibrations failing alone say the machine could not measure: their
         # loads are measured again, twice at most, each attempt judged on its
-        # own samples. A step's row that fails is red at once. On run
-        # 53173599966 the job took 12 minutes, L1 about 1.5 of them, and L1, L2
-        # and L3 together 8: both retries of all three end near 28, inside the
-        # job's 30.
+        # own samples. A step's row that fails is red at once. The job takes 11
+        # to 12 minutes, ten rounds of L1 1 to 1.5 and of L1, L2 and L3
+        # together 6 to 8 (runs 53173599966 and 53176921995): two more attempts
+        # of all three end by 28, inside the job's 30.
         run: BENCH="$RUNNER_TEMP/server.test" bash scripts/ci/net-bench.sh judge "$RUNNER_TEMP/bench.txt" "$EVAL_SHA" "$RUNNER_TEMP/netgate-report.json"
 
       - name: publish the samples and the report

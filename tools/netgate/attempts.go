@@ -27,35 +27,6 @@ const (
 // was not noisy: a second try never follows a pass or a failing step.
 var errNothingToMeasureAgain = errors.New("-again follows an attempt whose calibrations alone failed, and this one did not")
 
-// attemptEntity is one attempt judged on its own samples.
-type attemptEntity struct {
-	// Attempt counts from 1.
-	Attempt int `json:"attempt"`
-	// Outcome is outcomePass, outcomeFail or outcomeNoisy.
-	Outcome string `json:"outcome"`
-	// Failed names the active rows that did not pass, in the table's order.
-	Failed []string `json:"failed,omitempty"`
-	// NoisyLoads names the loads to measure again, when Outcome is
-	// outcomeNoisy.
-	NoisyLoads []string `json:"noisy_loads,omitempty"`
-	reportEntity
-}
-
-// runEntity is the report of one run: its last attempt's outcome, and every
-// attempt with its own figures.
-type runEntity struct {
-	// SHA is the commit every attempt measured.
-	SHA string `json:"sha"`
-	// Passed is true when the last attempt passed.
-	Passed bool `json:"passed"`
-	// Outcome is the last attempt's.
-	Outcome string `json:"outcome"`
-	// NoisyLoads is the last attempt's.
-	NoisyLoads []string `json:"noisy_loads,omitempty"`
-	// Attempts holds each attempt, the first one first.
-	Attempts []attemptEntity `json:"attempts"`
-}
-
 // calibrates reports whether g holds one engine against itself.
 func (g *gateEntity) calibrates() bool {
 	//: the same engine on both sides.
