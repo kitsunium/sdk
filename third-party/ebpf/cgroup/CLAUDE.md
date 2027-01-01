@@ -87,7 +87,7 @@ the program builders still compile and are tested everywhere.
   (`e2e-cross.yml`).
 - **garble -tiny** — `garble_external_test.go` builds `testdata/smoke` with
   `garble -tiny` and runs it; opt-in by `KITSUNIUM_GARBLE`, run by CI's
-  `garble-tiny` job (`bazel-ci.yml`, rule 12).
+  `garble-tiny` job (`checks.yml`, rule 12).
 
 ## Do NOT
 

@@ -1,0 +1,59 @@
+# Pull requests to develop. It starts when one is marked ready, never on a push:
+# https://github.com/kodflow/post-commit/blob/main/flow/README.md
+#
+# checks.yml plans what the change reaches; in doubt, everything it holds. The
+# other systems, 386, the cross-builds and the network gate are bazel-ci.yml's,
+# once, at the promotion.
+name: Quick
+
+on:
+  pull_request:
+    branches: [develop]
+    types: [opened, reopened, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: quick-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    # On a draft only the summaries run, and they are red.
+    if: ${{ !github.event.pull_request.draft }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/checks.yml
+    # Those a pull request may read; a fork's receives none.
+    secrets:
+      KIT_READ_TOKEN: ${{ secrets.KIT_READ_TOKEN }}
+      BAZEL_REMOTE_CACHE_URL: ${{ secrets.BAZEL_REMOTE_CACHE_URL }}
+      BAZEL_REMOTE_CACHE_READ_HEADER: ${{ secrets.BAZEL_REMOTE_CACHE_READ_HEADER }}
+      BAZEL_REMOTE_CACHE_CA: ${{ secrets.BAZEL_REMOTE_CACHE_CA }}
+
+  # The name develop's rule of 2026-12-29 requires. The first promotion replaces
+  # that rule by one that asks for ci-develop; this job goes after it.
+  bazel:
+    if: always()
+    needs: [checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: the checks succeeded
+        env:
+          CHECKS: ${{ needs.checks.result }}
+        run: test "$CHECKS" = success
+
+  ci-develop:
+    if: always()
+    needs: [checks, bazel]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # A lane the plan left out is skipped inside checks, whose verdict judges
+      # it: no job may be skipped here.
+      - name: every job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$NEEDS"

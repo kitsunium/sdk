@@ -272,7 +272,7 @@ alias(
 # locales) and asserts positions relative to the framework module's root, which
 # a Bazel sandbox neither lays out nor reports. Its gate is `make
 # test-framework` — `go test -race` in every framework module —, run by the
-# `bazel` job of bazel-ci.yml and listed in scripts/ci-gates-check.sh's GATES.
+# `go-alone` job of checks.yml and listed in scripts/ci-gates-check.sh's GATES.
 go_test(
     name = "app_test",
     srcs = [

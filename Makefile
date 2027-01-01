@@ -167,7 +167,7 @@ lint:
 # modules, which the go command fetches when the module cache lacks them.
 #
 # They exist as named targets because of #236. Five of the eight checks `lint`
-# performed then were already invoked by bazel-ci.yml as direct `bash …` steps
+# performed then were already invoked by checks.yml as direct `bash …` steps
 # (gazelle drift, alloc-lane, audit-coverage, domain-docs, layer-deps); the
 # three here — gofumpt, sdkguard and ktn-linter — had no server-side control
 # point at all, and `ktn-linter` in particular ran nowhere except a developer's
@@ -180,7 +180,7 @@ lint:
 # in this repository, so `lint-check` needs nothing but the toolchain.
 # `ktn-linter` is a licensed binary: CI installs it from the vendor's public
 # channel with `kodflow/ktn/setup`, which proves the licence with the runner's
-# OIDC token (bazel-ci.yml), and a machine installs it with the vendor's
+# OIDC token (checks.yml), and a machine installs it with the vendor's
 # installer and its own licence, or builds it from source (`lint-ktn-install`).
 # So the two halves have different preconditions, and a single target would
 # have made the half that needs nothing depend on the half that needs a licence.
@@ -217,7 +217,7 @@ lint-ktn-check:
 # `lint-ktn-install` is the LOCAL alternative to the release binary, for a
 # maintainer with read access to the private source; CI does not run it (CI
 # installs the vendor's release binary through `kodflow/ktn/setup`, licensed by
-# the runner's OIDC token — bazel-ci.yml). It needs no secret: the clone uses
+# the runner's OIDC token — checks.yml). It needs no secret: the clone uses
 # whatever account the maintainer is signed in with.
 #
 # A release binary is stamped at link time with the vendor's licence anchor
@@ -413,7 +413,7 @@ guard:
 	esac
 
 # The two gates below are shell-only: no Bazel, no Go, seconds to run. They are
-# invoked by name from bazel-ci.yml, which is what makes them gates rather than
+# invoked by name from checks.yml, which is what makes them gates rather than
 # advice — and ci-gates-check is the thing that asserts that.
 #
 # `release-scripts-check` runs scripts/release/*.bats. That suite guards the two

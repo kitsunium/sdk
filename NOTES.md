@@ -334,7 +334,7 @@ sdk/
 ├── framework/             the framework above pkg/v1, packages of the root module — see framework/CLAUDE.md (ADR 0147)
 ├── design/                the SDK's design, the law of its exported surface (ADR 0163): `sdk.yaml` (layers, families, platforms, codes and their ranges, budgets — an inline budget deciding a forwarder's form, ADR 0166 —, exceptions) and one file per domain or package group declaring every exported symbol, its doc comment (`docs: design`, ADR 0167), its error codes and sentinels (ADR 0164) and `pkg/v1`'s re-exports (`facade:`, ADR 0166) included — kit's format, edited first, read by kit alone; the SDK's CI hashes its bytes; `design/behaviour/` holds the behaviour models derived from the code (`make models`), never edited, outside the design's canonical form — no generated file's digest reads them
 ├── docs/                  ADRs, and docs/api — the exported API, written from the code by `make api` — see docs/CLAUDE.md
-├── .github/               CI workflows — bazel-ci.yml is the SDK lane
+├── .github/               CI workflows — quick.yml gates develop, bazel-ci.yml proves main
 ├── go.work, go.mod        workspace (read by Bazel via from_file) + the root module, `github.com/kitsunium/sdk`: the framework (ADR 0171); internal/ and each pkg/v1/<family> carry their own go.mod
 ├── MODULE.bazel           Bzlmod entry point (rules_go 0.60.0 + gazelle 0.50.0 + go_sdk 1.27.5 + go_deps)
 ├── BUILD.bazel            root gazelle target + audit_sources filegroup

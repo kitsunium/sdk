@@ -28,8 +28,8 @@ name: Cross-platform runtime tests (real kernels)
 #
 # The Go build cache (GOCACHE + GOMODCACHE) is kept per job and target by
 # actions/cache, keyed on every go.sum and the ISO week: restored on every run,
-# saved only by a run on main — the nightly's, or a manual one, since a push
-# starts nothing here — so a pull request reuses main's objects and the
+# saved only by a run on main — the weekly one, on Mondays, or a manual one — so
+# a promotion reuses main's objects and the
 # repository's 10 GB cache is not filled by one entry per commit. vmactions'
 # own image cache is disabled (`disable-cache`): it saved 3 GB per BRANCH and
 # was evicting the Bazel disk cache the required job lives on.
@@ -37,38 +37,20 @@ name: Cross-platform runtime tests (real kernels)
 # fail-fast: false everywhere — the point is to see ALL platforms' real behaviour
 # in one run, not stop at the first divergence.
 #
-# Once a passage, not once a push (ADR 0283). Pull requests gather in `develop`
-# without these systems; the pull request that takes `develop` to `main` — the
-# passage —, like any other pull request to `main`, plays every one of them
-# whole, and so do the nightly run and a manual one. Nothing is scoped here any
-# more: the `scope` job answers `full` on each of these events (ADR 0250's plan
-# stays the one reader of "what must run", and `scope-summary` says what each
-# lane did). A draft takes no machine: every job is skipped on it, and marking
-# it ready starts the run. `cross-platform`, the last job, is the one verdict of
-# them all: visible, and not a required status on `main` while GitHub lacks
-# macOS machines (ADR 0283).
+# Once a promotion (ADR 0283, ADR 0287). Pull requests gather in `develop`
+# without these systems; bazel-ci.yml calls this workflow on the promotion that
+# takes them to `main`, on its weekly run, and on a manual one. By hand it runs
+# alone, on any branch. Nothing is scoped here: the `scope` job answers `full`
+# (ADR 0250's plan stays the one reader of "what must run", and `scope-summary`
+# says what each lane did). `cross-platform`, the last job, refuses a lane that
+# did not run.
 
 on:
-  # No push: neither a branch, `develop` included, nor a tag starts these
-  # systems. converted_to_draft is listed for its concurrency group alone: the
-  # run it starts skips every job and cancels the one in progress.
-  pull_request:
-    branches: [main]
-    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
+  workflow_call:
   workflow_dispatch:
-  # The whole bar on main's tip every night, whatever merged (ADR 0250). It is
-  # also what fills the Go caches a passage restores.
-  schedule:
-    - cron: '47 2 * * *'
 
 permissions:
   contents: read
-
-# The nightly run has a group of its own, or it would cancel a manual run on
-# main or be cancelled by it.
-concurrency:
-  group: e2e-cross-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
-  cancel-in-progress: true
 
 env:
   # Kernel-sensitive packages, run by the two LINUX jobs only — the native
@@ -168,12 +150,11 @@ jobs:
   # ── What this run tests (ADR 0250) ─────────────────────────────────────────
   # scripts/ci/scope.sh plans the run, and on every event that starts this
   # workflow the plan is everything (ADR 0283): SCOPE_PULL_REQUEST says so for
-  # a pull request, which is one to main. The lanes keep reading the plan, so a
+  # a pull request, which is a promotion. The lanes keep reading the plan, so a
   # lane still skips only on an explicit `skip` and a plan that failed runs
   # everything; `cross-platform` then refuses a lane that did not run.
   scope:
     name: scope — what this run tests
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -251,27 +232,27 @@ jobs:
   native:
     name: ${{ matrix.name }}${{ matrix.shard && format(' ({0})', matrix.shard) || '' }}
     needs: scope
-    if: ${{ !cancelled() && needs.scope.outputs.native != 'skip' && !github.event.pull_request.draft }}
+    if: ${{ !cancelled() && needs.scope.outputs.native != 'skip' }}
     runs-on: ${{ matrix.runs-on }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.shard == 'all' && 50 || 30 }}
     strategy:
       fail-fast: false
       matrix:
-        # macOS and Windows run every module of the census in three shards,
-        # so the two modules that hold most of the packages — `internal` (the
-        # kernel, core and service layers) and `.` (the framework) — run
-        # beside the twenty-seven others rather than after them: the shards
-        # are `internal`, `root` and `rest`, and `rest` is the census minus
-        # the other two, so no module is left out by construction.
+        # Windows runs every module of the census in three shards, so the two
+        # modules that hold most of the packages — `internal` (the kernel, core
+        # and service layers) and `.` (the framework) — run beside the
+        # twenty-seven others rather than after them: `internal`, `root`, and
+        # `rest`, the census minus the other two, so no module is left out by
+        # construction. macOS runs the same three one after the other, on one
+        # machine (`all`): GitHub cancels a job it finds no macOS machine for,
+        # and three requests a run had to be started again up to eight times.
         include:
           - { name: linux, runs-on: ubuntu-latest }
           # macOS = darwin; proc syscall behaviour is arch-independent, so the
           # arm64 runner (macos-15) covers the darwin runtime bar. The Intel
           # runner (macos-13) is dropped: GitHub's Intel-mac pool is so contended
           # that the job sits queued indefinitely and never lets a run complete.
-          - { name: macos-arm64, runs-on: macos-15, shard: internal }
-          - { name: macos-arm64, runs-on: macos-15, shard: root }
-          - { name: macos-arm64, runs-on: macos-15, shard: rest }
+          - { name: macos-arm64, runs-on: macos-15, shard: all }
           - { name: windows, runs-on: windows-latest, shard: internal }
           - { name: windows, runs-on: windows-latest, shard: root }
           - { name: windows, runs-on: windows-latest, shard: rest }
@@ -410,7 +391,7 @@ jobs:
       - name: Unit tests — every package on ${{ matrix.name }}
         if: matrix.name != 'linux'
         # A test that hangs on a kernel it never ran on must not eat the job.
-        timeout-minutes: 20
+        timeout-minutes: ${{ matrix.shard == 'all' && 40 || 20 }}
         shell: bash
         env:
           GOWORK: "off"
@@ -430,9 +411,12 @@ jobs:
             internal) modules="internal" ;;
             root) modules="." ;;
             rest) modules="$(printf '%s\n' "$census" | grep -vx -e internal -e '[.]')" ;;
+            all) modules="$census" ;;
             *) echo "::error::unknown shard '$SHARD'"; exit 1 ;;
           esac
-          split=1
+          # The shard that holds the split package's module runs it, below.
+          split=0
+          case "$SHARD" in internal | all) split=1 ;; esac
           for mod in $modules; do
             echo "::group::$mod"
             if [ "$SCOPED" = true ]; then
@@ -454,13 +438,11 @@ jobs:
             fi
             echo "::endgroup::"
           done
-          if [ "$SCOPED" = true ] && ! cut -f2 "$RUNNER_TEMP/affected.txt" | grep -qx "$SPLIT_PKG"; then
+          if [ "$split" -eq 1 ] && [ "$SCOPED" = true ] && ! cut -f2 "$RUNNER_TEMP/affected.txt" | grep -qx "$SPLIT_PKG"; then
             split=0
-            if [ "$SHARD" = internal ]; then
-              echo "$SPLIT_PKG is not in scope on ${{ matrix.name }}"
-            fi
+            echo "$SPLIT_PKG is not in scope on ${{ matrix.name }}"
           fi
-          if [ "$SHARD" = internal ] && [ "$split" -eq 1 ]; then
+          if [ "$split" -eq 1 ]; then
             # A package that lists no test, or does not build, fails here:
             # a split never runs nothing in silence.
             names="$(cd internal && go test -list '.*' "$SPLIT_PKG" | grep -E '^(Test|Example|Fuzz)')" || { echo "::error::$SPLIT_PKG lists no test on ${{ matrix.name }}"; exit 1; }
@@ -482,7 +464,7 @@ jobs:
 
       # Scoped, when the conformance program is in scope on this platform.
       - name: E2E conformance — whole public API on ${{ matrix.name }}
-        if: ${{ !cancelled() && (matrix.shard == '' || matrix.shard == 'rest') }}
+        if: ${{ !cancelled() && (matrix.shard == '' || matrix.shard == 'rest' || matrix.shard == 'all') }}
         shell: bash
         env:
           GOWORK: "off"
@@ -495,8 +477,8 @@ jobs:
           fi
           cd e2e && go run .
 
-      # Saved by a run on main only — the nightly's —, and only when this
-      # week's entry does not exist yet: a pull request restores main's, and
+      # Saved by a run on main only — the weekly one —, and only when this
+      # week's entry does not exist yet: a promotion restores main's, and
       # the 10 GB the repository shares is not spent on one entry per commit.
       - name: Save the Go build cache
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.restore.outputs.cache-hit != 'true' }}
@@ -536,7 +518,7 @@ jobs:
   linux-init:
     name: ${{ matrix.name }}
     needs: scope
-    if: ${{ !cancelled() && needs.scope.outputs.linux_init != 'skip' && !github.event.pull_request.draft }}
+    if: ${{ !cancelled() && needs.scope.outputs.linux_init != 'skip' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -899,7 +881,7 @@ jobs:
     # On a scoped plan (ADR 0250): run when the plan reaches a package on
     # one of the three; a leg with nothing in scope boots no guest.
     needs: scope
-    if: ${{ !cancelled() && needs.scope.outputs.bsd != 'skip' && !github.event.pull_request.draft }}
+    if: ${{ !cancelled() && needs.scope.outputs.bsd != 'skip' }}
     runs-on: ubuntu-latest
     # Two caps, because the job now does two different things. The tests of
     # every package take what they take, and are capped by their own step
@@ -1185,7 +1167,7 @@ jobs:
     name: ${{ matrix.name }}
     # On a scoped plan (ADR 0250), as the BSDs are.
     needs: scope
-    if: ${{ !cancelled() && needs.scope.outputs.solarish != 'skip' && !github.event.pull_request.draft }}
+    if: ${{ !cancelled() && needs.scope.outputs.solarish != 'skip' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -1345,7 +1327,7 @@ jobs:
   scope-summary:
     name: scope — what each lane tested
     needs: [scope, native, linux-init, bsd, solarish]
-    if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -1367,20 +1349,13 @@ jobs:
             solarish|${{ needs.scope.outputs.solarish }}|${{ needs.solarish.result }}|a leg with nothing in scope boots nothing
         run: bash scripts/ci/scope.sh summary >>"$GITHUB_STEP_SUMMARY"
 
-  # The one status that stands for this workflow (ADR 0283). Red when a lane
-  # failed, was cancelled or did not run. No rule on main requires it while
-  # GitHub lacks macOS machines; it is shaped so that one can. GitHub counts a
-  # SKIPPED required check as passing, hence the two halves below:
-  #
-  #   - `always()`, not `!cancelled()`: a cancelled run would skip this job and
-  #     leave a pass behind;
-  #   - on a draft the job is skipped, taking no machine, under another name:
-  #     a rule requiring the status finds none, which blocks, until the pull
-  #     request is marked ready and its run ends.
+  # The one verdict of this workflow (ADR 0283). Red when a lane failed, was
+  # cancelled or did not run: `always()`, so that it judges whatever happened to
+  # them.
   cross-platform:
-    name: ${{ github.event.pull_request.draft && 'cross-platform (draft, nothing ran)' || 'cross-platform' }}
+    name: cross-platform
     needs: [native, linux-init, bsd, solarish]
-    if: ${{ always() && !github.event.pull_request.draft }}
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

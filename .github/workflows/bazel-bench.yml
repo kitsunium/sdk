@@ -3,8 +3,9 @@ name: Kernel Benchmarks
 # Kernel benchmarks are NOT part of the PR gate (bazel-ci.yml is). The bench
 # targets are tagged `manual` in Bazel, and `make sdk-bench` runs them via
 # `go test`, so they never run on a normal push. This workflow gives CI-driven
-# bench runs three ways: on demand, on a weekly cron (rolling baseline), and
-# opt-in per-PR via the `run-bench` label for performance-sensitive changes.
+# bench runs two ways: on a weekly cron (rolling baseline), and on demand, on the
+# branch of a performance-sensitive change:
+#   gh workflow run bazel-bench.yml --ref <branch>
 # A base against a head, judged against the performance lot's thresholds, is
 # bench-ab.yml's: interleaved rounds of two test binaries on one runner.
 on:
@@ -16,9 +17,6 @@ on:
         default: "10"
   schedule:
     - cron: "0 6 * * 0" # Sunday 06:00 UTC — rolling baseline
-  pull_request:
-    types: [labeled]
-    # The job-level `if` gates this to the 'run-bench' label only.
 
 # Prevent concurrent bench runs on the same ref — parallel runs corrupt the
 # bazel/go caches and upload duplicate artifacts. Matches bazel-ci.yml policy.
@@ -31,13 +29,6 @@ permissions:
 
 jobs:
   bench:
-    # Run only for: manual dispatch, the weekly schedule, or a PR that just had
-    # the 'run-bench' label applied. A regular push or an unlabeled PR is a
-    # no-op — this workflow is never the PR gate.
-    if: |
-      github.event_name == 'workflow_dispatch' ||
-      github.event_name == 'schedule' ||
-      (github.event_name == 'pull_request' && github.event.label.name == 'run-bench')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

@@ -340,11 +340,10 @@ scans() {
   [[ "$output" == *"make vuln-install"* ]]
 }
 
-# The gate is `make vuln-check` in the bazel job, the one required check that
-# runs code; ci-gates-check.sh asserts the Makefile↔CI link, this asserts the
-# job it sits in.
-@test "vuln: the scan is a step of the required bazel job" {
-  body="$(job_body "$REPO_ROOT/.github/workflows/bazel-ci.yml" bazel)"
+# The gate is `make vuln-check` in the bazel job; ci-gates-check.sh asserts the
+# Makefile↔CI link, this asserts the job it sits in.
+@test "vuln: the scan is a step of the bazel job" {
+  body="$(job_body "$REPO_ROOT/.github/workflows/checks.yml" bazel)"
   [[ "$body" == *"make vuln-check"* ]]
 }
 
@@ -358,7 +357,7 @@ gates_fixture() {
   mkdir -p scripts/pre-commit .github/workflows
   cp "$REPO_ROOT/scripts/ci-gates-check.sh" scripts/
   cp "$REPO_ROOT/Makefile" Makefile
-  cp "$REPO_ROOT/.github/workflows/bazel-ci.yml" .github/workflows/
+  cp "$REPO_ROOT/.github/workflows/checks.yml" .github/workflows/
   for guard in "$REPO_ROOT"/scripts/pre-commit/check-*.sh "$REPO_ROOT"/scripts/check-layer-deps.sh; do
     cp "$guard" "${guard#"$REPO_ROOT"/}"
   done
@@ -381,7 +380,7 @@ drop_line() {
 # title must not count.
 @test "gates: a guard whose CI step was deleted is UNGATED" {
   gates_fixture
-  drop_line .github/workflows/bazel-ci.yml "run: bash scripts/pre-commit/check-core-symmetry.sh"
+  drop_line .github/workflows/checks.yml "run: bash scripts/pre-commit/check-core-symmetry.sh"
 
   run bash scripts/ci-gates-check.sh
 
@@ -408,7 +407,7 @@ drop_line() {
   run bash scripts/ci-gates-check.sh
 
   [ "$status" -eq 0 ]
-  run grep -c 'run: make api-check' .github/workflows/bazel-ci.yml
+  run grep -c 'run: make api-check' .github/workflows/checks.yml
   [ "$output" = "0" ]
 }
 
@@ -434,15 +433,14 @@ drop_line() {
 
 # ── ci-gates-check.sh: a gate must block the merge (#236) ───────────────────
 
-# shell-gates is not a required check. Its gates block only because the
-# required `bazel` job needs it, checks its result, and is not skipped when it
-# fails — `needs:` alone turns a red shell-gates into a SKIPPED bazel, which
-# GitHub counts as passing. Each test removes one of the three pieces.
-@test "gates: the gates of shell-gates block through the required bazel job" {
-  body="$(job_body "$REPO_ROOT/.github/workflows/bazel-ci.yml" bazel)"
-  # `scope` is needed for its plan, never as a gate (ADR 0250).
-  [[ "$body" == *"    needs: [shell-gates, lint-ktn, models, scope]"* ]]
-  [[ "$body" == *'    if: ${{ !cancelled() }}'* ]]
+# No job of checks.yml is required by name. Its gates block because the verdict
+# needs each job, reads its result, and is not skipped when one fails — `needs:`
+# alone turns a red shell-gates into a SKIPPED verdict. Each test removes one of
+# the three pieces.
+@test "gates: the gates of shell-gates block through the verdict" {
+  body="$(job_body "$REPO_ROOT/.github/workflows/checks.yml" verdict)"
+  [[ "$body" == *"    needs: [scope, bazel, go-alone, shell-gates, lint-ktn, models, "* ]]
+  [[ "$body" == *'    if: ${{ always() }}'* ]]
   [[ "$body" == *'needs.shell-gates.result'* ]]
   [[ "$body" == *'needs.lint-ktn.result'* ]]
   [[ "$body" == *'needs.models.result'* ]]
@@ -450,8 +448,8 @@ drop_line() {
 
 @test "gates: a gate in a job the required job does not need is NOT BLOCKING" {
   gates_fixture
-  sed -e 's/^    needs: \[shell-gates, lint-ktn, models, scope\]$/    needs: [lint-ktn, models, scope]/' .github/workflows/bazel-ci.yml >wf.tmp
-  mv wf.tmp .github/workflows/bazel-ci.yml
+  sed -e 's/^\(    needs: \[scope, bazel, go-alone, \)shell-gates, /\1/' .github/workflows/checks.yml >wf.tmp
+  mv wf.tmp .github/workflows/checks.yml
 
   run bash scripts/ci-gates-check.sh
 
@@ -462,7 +460,7 @@ drop_line() {
 
 @test "gates: a needed job whose result the required job ignores is NOT BLOCKING" {
   gates_fixture
-  drop_line .github/workflows/bazel-ci.yml 'needs.shell-gates.result'
+  drop_line .github/workflows/checks.yml 'needs.shell-gates.result'
 
   run bash scripts/ci-gates-check.sh
 
@@ -473,9 +471,9 @@ drop_line() {
 
 @test "gates: a result named only in a comment of the required job checks nothing" {
   gates_fixture
-  sed -e 's/SHELL_GATES_RESULT: ${{ needs.shell-gates.result }}/SHELL_GATES_RESULT: success  # needs.shell-gates.result/' \
-    .github/workflows/bazel-ci.yml >wf.tmp
-  sed -e 's/^\( *\)SHELL_GATES_RESULT: success  # \(.*\)$/\1# \2\n\1SHELL_GATES_RESULT: success/' wf.tmp >.github/workflows/bazel-ci.yml
+  sed -e 's/^\( *\)shell-gates|run|${{ needs.shell-gates.result }}|.*$/\1# needs.shell-gates.result\n\1shell-gates|run|success|/' \
+    .github/workflows/checks.yml >wf.tmp
+  mv wf.tmp .github/workflows/checks.yml
 
   run bash scripts/ci-gates-check.sh
 
@@ -485,7 +483,7 @@ drop_line() {
 
 @test "gates: a required job skipped when a needed job fails is NOT BLOCKING" {
   gates_fixture
-  drop_line .github/workflows/bazel-ci.yml '    if: ${{ !cancelled() }}'
+  drop_line .github/workflows/checks.yml '    if: ${{ always() }}'
 
   run bash scripts/ci-gates-check.sh
 
@@ -494,32 +492,32 @@ drop_line() {
   [[ "$output" == *"a skipped required check passes"* ]]
 }
 
-@test "gates: a guard moved out of the required job is NOT BLOCKING" {
+@test "gates: a guard moved to a job the verdict does not need is NOT BLOCKING" {
   gates_fixture
-  drop_line .github/workflows/bazel-ci.yml "run: bash scripts/pre-commit/check-core-symmetry.sh"
-  awk '{ print } /^  docs-site:/ { in_docs = 1 } in_docs && /^    steps:/ { print "      - run: bash scripts/pre-commit/check-core-symmetry.sh"; in_docs = 0 }' \
-    .github/workflows/bazel-ci.yml >wf.tmp
-  mv wf.tmp .github/workflows/bazel-ci.yml
+  drop_line .github/workflows/checks.yml "run: bash scripts/pre-commit/check-core-symmetry.sh"
+  printf '\n  aside:\n    runs-on: ubuntu-latest\n    steps:\n      - run: bash scripts/pre-commit/check-core-symmetry.sh\n' \
+    >>.github/workflows/checks.yml
 
   run bash scripts/ci-gates-check.sh
 
   [ "$status" -eq 1 ]
-  [[ "$output" == *"NOT BLOCKING: 'scripts/pre-commit/check-core-symmetry.sh' runs only in job 'docs-site'"* ]]
+  [[ "$output" == *"NOT BLOCKING: 'scripts/pre-commit/check-core-symmetry.sh' runs only in job 'aside'"* ]]
 }
 
 @test "gates: an advisory gate is reported, not failed, and only when listed" {
   gates_fixture
+  # None is today: docs-check is taken out of the verdict here.
+  sed -e 's/^\(    needs: \[scope, bazel, .*\), docs-site\]$/\1]/' .github/workflows/checks.yml >wf.tmp
+  mv wf.tmp .github/workflows/checks.yml
 
-  run bash scripts/ci-gates-check.sh
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"advisory: 'docs-check' runs in docs-site"* ]]
-
-  drop_line scripts/ci-gates-check.sh "  docs-check"
-  # Keep docs-check a gate, drop it from ADVISORY only.
-  sed -e 's/^  api-check$/  api-check\n  docs-check/' scripts/ci-gates-check.sh >s.tmp && mv s.tmp scripts/ci-gates-check.sh
   run bash scripts/ci-gates-check.sh
   [ "$status" -eq 1 ]
   [[ "$output" == *"NOT BLOCKING: 'docs-check' runs only in job 'docs-site'"* ]]
+
+  sed -e 's/^ADVISORY=($/ADVISORY=(\n  docs-check/' scripts/ci-gates-check.sh >s.tmp && mv s.tmp scripts/ci-gates-check.sh
+  run bash scripts/ci-gates-check.sh
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"advisory: 'docs-check' runs in docs-site"* ]]
 }
 
 # ── ktn-linter: a gate, through the public channel (#236) ───────────────────
@@ -530,21 +528,21 @@ drop_line() {
 # public `kodflow/ktn/setup` action installs the release binary and proves the
 # licence with the runner's OIDC token, so nothing is left to skip it but a
 # pull request GitHub gives no id-token to.
-@test "ktn: lint-ktn-check is a gate, run by lint-ktn and blocking through bazel" {
+@test "ktn: lint-ktn-check is a gate, run by lint-ktn and blocking through the verdict" {
   run grep -qxE '  lint-ktn-check' "$REPO_ROOT/scripts/ci-gates-check.sh"
   [ "$status" -eq 0 ]
-  body="$(job_body "$REPO_ROOT/.github/workflows/bazel-ci.yml" lint-ktn)"
+  body="$(job_body "$REPO_ROOT/.github/workflows/checks.yml" lint-ktn)"
   [[ "$body" == *"run: make lint-ktn-check"* ]]
   run bash "$REPO_ROOT/scripts/ci-gates-check.sh"
   [ "$status" -eq 0 ]
   [[ "$output" != *"NOT BLOCKING: 'lint-ktn-check'"* ]]
 }
 
-# The three pieces again, for lint-ktn: drop its result check from bazel's
-# first step, and its gate stops blocking.
-@test "ktn: a lint-ktn result bazel ignores is NOT BLOCKING" {
+# The three pieces again, for lint-ktn: drop its result from the verdict, and its
+# gate stops blocking.
+@test "ktn: a lint-ktn result the verdict ignores is NOT BLOCKING" {
   gates_fixture
-  drop_line .github/workflows/bazel-ci.yml 'needs.lint-ktn.result'
+  drop_line .github/workflows/checks.yml 'needs.lint-ktn.result'
 
   run bash scripts/ci-gates-check.sh
 
@@ -556,19 +554,19 @@ drop_line() {
 # ── models: a gate that blocks, and fails without its secret ────────────────
 
 # models-check was advisory while the secret KIT_READ_TOKEN was not set. It is
-# a gate now: the required bazel job needs the job and checks its result, and
+# a gate now: the verdict needs the job and checks its result, and
 # the job fails on an empty secret unless the run is a fork's or Dependabot's
 # pull request, which GitHub gives no secret.
-@test "models: models-check is a gate blocking through bazel, not advisory" {
+@test "models: models-check is a gate blocking through the verdict, not advisory" {
   run grep -qxE '  models-check' "$REPO_ROOT/scripts/ci-gates-check.sh"
   [ "$status" -eq 0 ]
   run awk '/^ADVISORY=\(/{f=1;next} f&&/^\)/{f=0} f&&/models-check/{found=1} END{exit !found}' "$REPO_ROOT/scripts/ci-gates-check.sh"
   [ "$status" -eq 1 ]
 }
 
-@test "models: a models result bazel ignores is NOT BLOCKING" {
+@test "models: a models result the verdict ignores is NOT BLOCKING" {
   gates_fixture
-  drop_line .github/workflows/bazel-ci.yml 'needs.models.result'
+  drop_line .github/workflows/checks.yml 'needs.models.result'
 
   run bash scripts/ci-gates-check.sh
 
@@ -578,7 +576,7 @@ drop_line() {
 }
 
 @test "models: only a fork or Dependabot pull request skips the check, with a warning" {
-  body="$(job_body "$REPO_ROOT/.github/workflows/bazel-ci.yml" models)"
+  body="$(job_body "$REPO_ROOT/.github/workflows/checks.yml" models)"
   [[ "$body" == *'github.event.pull_request.head.repo.full_name'* ]]
   [[ "$body" == *'dependabot[bot]'* ]]
   [[ "$body" == *'::warning title=models gate did not run::'* ]]
@@ -588,7 +586,7 @@ drop_line() {
 # A tag or a branch of a third-party action can be moved under this lane; a
 # full commit SHA cannot (.github/workflows/CLAUDE.md, Conventions).
 @test "ktn: the setup action is the public one, pinned by a full commit SHA" {
-  body="$(job_body "$REPO_ROOT/.github/workflows/bazel-ci.yml" lint-ktn)"
+  body="$(job_body "$REPO_ROOT/.github/workflows/checks.yml" lint-ktn)"
   run grep -cE 'uses: kodflow/ktn/setup@[0-9a-f]{40}( |$)' <<<"$body"
   [ "$output" = "1" ]
   run grep -cE 'uses: kodflow/ktn/setup@' <<<"$body"
@@ -598,7 +596,7 @@ drop_line() {
 # The dead path, by its three marks: the secret, the private source fetch, and
 # the from-source build CI no longer performs.
 @test "ktn: CI needs no secret and fetches no private source" {
-  wf="$REPO_ROOT/.github/workflows/bazel-ci.yml"
+  wf="$REPO_ROOT/.github/workflows/checks.yml"
   run grep -c 'KTN_LINTER_TOKEN' "$wf"
   [ "$output" = "0" ]
   run grep -c 'kodflow/ktn-linter.git' "$wf"
@@ -613,7 +611,7 @@ drop_line() {
 # entitlement suites it runs read that variable and take the CI path — which
 # is what #300's first run measured. The workflow root stays at contents: read.
 @test "ktn: id-token is granted to lint-ktn alone, never to bazel or the workflow" {
-  wf="$REPO_ROOT/.github/workflows/bazel-ci.yml"
+  wf="$REPO_ROOT/.github/workflows/checks.yml"
   root_perms="$(awk '/^permissions:/ { p = 1; next } p && /^[^[:space:]#]/ { exit } p { print }' "$wf")"
   [[ "$root_perms" == *"contents: read"* ]]
   [[ "$root_perms" != *"id-token"* ]]
@@ -629,9 +627,9 @@ drop_line() {
 }
 
 # A gate that can go red and still let the job pass is not a gate.
-@test "ktn: no step of lint-ktn or of the required job continues on error" {
-  for job in lint-ktn bazel; do
-    body="$(job_body "$REPO_ROOT/.github/workflows/bazel-ci.yml" "$job")"
+@test "ktn: no step of lint-ktn, of bazel or of the verdict continues on error" {
+  for job in lint-ktn bazel verdict; do
+    body="$(job_body "$REPO_ROOT/.github/workflows/checks.yml" "$job")"
     run grep -c 'continue-on-error' <<<"$body"
     [ "$output" = "0" ]
   done
@@ -641,7 +639,7 @@ drop_line() {
 # id-token. It must say so, and a run that is neither must not skip quietly
 # when the token is missing.
 @test "ktn: only a fork or Dependabot pull request skips the linter, with a warning" {
-  body="$(job_body "$REPO_ROOT/.github/workflows/bazel-ci.yml" lint-ktn)"
+  body="$(job_body "$REPO_ROOT/.github/workflows/checks.yml" lint-ktn)"
   [[ "$body" == *'github.event.pull_request.head.repo.full_name'* ]]
   [[ "$body" == *'dependabot[bot]'* ]]
   [[ "$body" == *'::warning title=ktn-linter gate did not run::'* ]]

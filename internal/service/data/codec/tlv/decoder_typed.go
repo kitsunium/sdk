@@ -348,11 +348,19 @@ func decodeMapInto(length uint64, rest []byte, targetView reflectView, depth int
 }
 
 // assignMapPair narrows (key, value) into (keyType, valType) and
-// publishes into out via SetMapIndex. Hoisted from decodeMapInto so
-// that helper stays under the linter's MAXLOC + CYCLO budgets.
+// publishes into out via SetMapIndex. Both walks that fill a typed map —
+// decodeMapInto and projectMapToTyped — publish through it, so a key is held
+// to one set of rules. A nil value is the value type's zero; a nil key is
+// stored by the key types that have a nil and refused by the others, where its
+// zero would name another entry.
 func assignMapPair(outView reflectView, keyType, valType reflect.Type, keyVal, valVal any) error {
 	//: unwrap once for SetMapIndex dispatch.
 	out := reflect.Value(outView)
+	//: a nil key needs a key type that has one.
+	if keyVal == nil && keyType.Kind() != reflect.Interface && keyType.Kind() != reflect.Pointer {
+		//: surface as decode failure.
+		return incompatibleTypeError("nil", keyType.String())
+	}
 	//: narrow the key.
 	kConv, kerr := convertValue(keyVal, keyType)
 	//: surface key conversion failure verbatim.
@@ -367,10 +375,10 @@ func assignMapPair(outView reflectView, keyType, valType reflect.Type, keyVal, v
 		//: already wrapped by convertValue.
 		return verr
 	}
-	//: V60 — reject non-comparable keys before SetMapIndex; an untrusted
-	//: payload that decodes a slice/map into an interface key would
-	//: otherwise panic ("hash of unhashable type") and crash the caller.
-	if !mapKeyComparable(kConv) {
+	//: V60 — reject a key that cannot be hashed before SetMapIndex. The value
+	//: is asked, not its type: an interface, alone or in a struct or an array,
+	//: is comparable by type whatever slice or map it holds.
+	if !kConv.Comparable() {
 		//: surface the shared sentinel, mirroring the untyped decodeMap guard.
 		return unhashableKeyError()
 	}
@@ -378,20 +386,6 @@ func assignMapPair(outView reflectView, keyType, valType reflect.Type, keyVal, v
 	out.SetMapIndex(kConv, vConv)
 	//: success.
 	return nil
-}
-
-// mapKeyComparable reports whether key may be safely used as a map index.
-// For an interface-typed key the static type is always comparable, so the
-// dynamic value carried inside the interface is what must be checked — a
-// []any or map[any]any concrete value would panic SetMapIndex (V60).
-func mapKeyComparable(key reflect.Value) bool {
-	//: an interface key hides its real type behind a comparable shell.
-	if key.Kind() == reflect.Interface {
-		//: a nil interface is comparable; otherwise inspect the dynamic value.
-		return key.IsNil() || key.Elem().Type().Comparable()
-	}
-	//: concrete key types report comparability directly.
-	return key.Type().Comparable()
 }
 
 // tryDecodeRootIntoStruct handles the Phase-1 *struct target path.

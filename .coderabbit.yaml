@@ -74,7 +74,7 @@ reviews:
     enabled: true
     drafts: false
     base_branches:
-      - main
+      - ^develop$
     ignore_usernames:
       - kodflow-ci[bot]
     ignore_title_keywords:

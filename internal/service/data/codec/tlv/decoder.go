@@ -1013,8 +1013,15 @@ func assignDecoded(target reflectView, targetType reflect.Type, value any) error
 	return nil
 }
 
-// convertValue narrows a decoded value into the target reflect.Type.
+// convertValue narrows a decoded value into the target reflect.Type. What it
+// returns without an error is always a valid Value of a type assignable to
+// target: a nil, which has no type of its own, is target's zero value.
 func convertValue(value any, target reflect.Type) (converted reflect.Value, err error) {
+	//: a nil record carries no type to convert from.
+	if value == nil {
+		//: the zero value, as everywhere a nil meets a typed target.
+		return reflect.Zero(target), nil
+	}
 	//: any/interface{} target — keep the decoded type as-is.
 	if target.Kind() == reflect.Interface && target.NumMethod() == 0 {
 		//: nothing to convert.
@@ -1032,8 +1039,9 @@ func convertValue(value any, target reflect.Type) (converted reflect.Value, err 
 		//: already aligned.
 		return rv, nil
 	}
-	//: convertible types (e.g. named string).
-	if rv.Type().ConvertibleTo(target) {
+	//: convertible types (e.g. named string). The value is asked, not its type:
+	//: a slice converts to an array only when it is at least as long.
+	if rv.CanConvert(target) {
 		//: explicit Convert.
 		return rv.Convert(target), nil
 	}
@@ -1139,6 +1147,11 @@ func projectCompositeMap(value any, target reflect.Type) (converted reflect.Valu
 // projectCompositePointer recursively projects into target.Elem() and
 // wraps the result in a fresh pointer.
 func projectCompositePointer(value any, target reflect.Type) (converted reflect.Value, applied bool, err error) {
+	//: a pointer type that leads to no element holds no value.
+	if !pointerHasElement(target) {
+		//: fall through to the incompatible-type sentinel.
+		return reflect.Value{}, false, nil
+	}
 	//: project into the pointed-to type first.
 	elem, ok, perr := projectComposite(value, target.Elem())
 	//: bubble up a projection error verbatim.
@@ -1157,6 +1170,23 @@ func projectCompositePointer(value any, target reflect.Type) (converted reflect.
 	ptr.Elem().Set(elem)
 	//: applied path.
 	return ptr, true, nil
+}
+
+// pointerHasElement reports whether following t's pointers reaches a type
+// that is not one within maxTLVDepth steps. A type such as `type P *P` never
+// does, and projecting into it would not end.
+func pointerHasElement(t reflect.Type) bool {
+	//: one pointer after the other.
+	for range maxTLVDepth {
+		//: something to project into.
+		if t.Kind() != reflect.Pointer {
+			//: reached.
+			return true
+		}
+		t = t.Elem()
+	}
+	//: pointers all the way.
+	return false
 }
 
 // projectMapToStruct fills a struct of target type from the
@@ -1248,33 +1278,14 @@ func projectMapToTyped(src any, target reflect.Type) (converted reflect.Value, e
 	valType := target.Elem()
 	//: pre-allocate with source cardinality.
 	dst := reflect.MakeMapWithSize(target, rv.Len())
-	//: walk every entry.
-	for _, k := range rv.MapKeys() {
-		//: project the key into the target key type.
-		kConv, kErr := convertValue(k.Interface(), keyType)
-		//: bubble key conversion failure verbatim.
-		if kErr != nil {
-			//: surface upward.
-			return reflect.Value{}, kErr
+	//: walk every entry. The iterator hands each value with its key: a NaN key
+	//: is not equal to itself, so looking it up again would find nothing.
+	for entry := rv.MapRange(); entry.Next(); {
+		//: narrow + publish the pair, under the rules of the typed path.
+		if perr := assignMapPair(reflectView(dst), keyType, valType, entry.Key().Interface(), entry.Value().Interface()); perr != nil {
+			//: already wrapped.
+			return reflect.Value{}, perr
 		}
-		//: read the value through the reflect indirection.
-		rawV := rv.MapIndex(k).Interface()
-		//: nil value gets the zero value of the value type.
-		if rawV == nil {
-			//: write zero.
-			dst.SetMapIndex(kConv, reflect.Zero(valType))
-			//: next entry.
-			continue
-		}
-		//: project the value into the target value type.
-		vConv, vErr := convertValue(rawV, valType)
-		//: bubble value conversion failure verbatim.
-		if vErr != nil {
-			//: surface upward.
-			return reflect.Value{}, vErr
-		}
-		//: install the entry.
-		dst.SetMapIndex(kConv, vConv)
 	}
 	//: success.
 	return dst, nil

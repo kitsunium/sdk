@@ -1,13 +1,14 @@
 ---
-// Search — ⌘K over two indexes behind one input: Pagefind's full text of the
-// built site (every release's pages), and the symbol index of the page's own
-// release, which gen-symbols.mjs wrote from that release's docs/api — every
-// exported symbol of pkg/<major>/, and every method an alias reaches at its
-// owner. Both are fetched on first use, under the deploy base.
+// Search — ⌘K over two indexes behind one input, both of the page's own
+// release: Pagefind's full text of that release's pages (index-search.mjs, one
+// bundle per release), and the symbol index gen-symbols.mjs wrote from its
+// docs/api — every exported symbol of pkg/<major>/, and every method an alias
+// reaches at its owner. Both are fetched on first use, under the deploy base.
+// A page of no release (the 404) searches the site's default one.
 //
 // Trigger: click the input OR press ⌘K / Ctrl+K anywhere on the page.
-// The popover opens, fetches <base>/_pagefind/pagefind-ui.{js,css} on demand,
-// and renders results inline. Closes on Escape or click-outside.
+// The popover opens, fetches <base>/<release>/_pagefind/pagefind-ui.{js,css} on
+// demand, and renders results inline. Closes on Escape or click-outside.
 //
 // Empty-state suggestions: when the search input is empty, the modal
 // shows a curated "Quick links" panel pointing at the current major's
@@ -114,7 +115,7 @@ const symbolIndexes = versions.flatMap(v =>
       </div>
       <p class="search-fallback" hidden>
         Search index unavailable. Run <code>npm run build</code> to generate
-        <code>/_pagefind/</code> — the indexer runs after Astro build.
+        <code>&lt;release&gt;/_pagefind/</code> — the indexer runs after Astro build.
       </p>
     </div>
   </div>
@@ -133,8 +134,6 @@ const symbolIndexes = versions.flatMap(v =>
   // search root is re-bound on every astro:page-load, and the global keys act
   // on the root of the page currently shown.
   const BASE = (import.meta.env.BASE_URL || "/").replace(/\/+$/, "");
-  const PAGEFIND_JS = `${BASE}/_pagefind/pagefind-ui.js`;
-  const PAGEFIND_CSS = `${BASE}/_pagefind/pagefind-ui.css`;
   //: the shape of a symbol index gen-symbols.mjs writes; any other is
   //: refused, so a skew reads as "no symbols", loudly, not as no match.
   const INDEX_SCHEMA = 2;
@@ -170,6 +169,14 @@ const symbolIndexes = versions.flatMap(v =>
     if (BASE && path.startsWith(BASE)) path = path.slice(BASE.length);
     const m = path.match(/^\/([^/]+)\/(v\d+)(?:\/|$)/);
     return m ? `${m[1]}/${m[2]}` : null;
+  }
+
+  //: The Pagefind bundle of the page's release — the default release's on a
+  //: page outside the tree —, with its closing slash. Pagefind prefixes its
+  //: results with the bundle's parent, <base>/<release>/.
+  function pagefindBundle(root: HTMLElement): string {
+    const here = pagePosition() ?? root.dataset.symbolDefault ?? "";
+    return `${BASE}/${here.split("/")[0]}/_pagefind/`;
   }
 
   //: The URL of the symbol index of the page's release, or null when that
@@ -280,17 +287,19 @@ const symbolIndexes = versions.flatMap(v =>
     wrap.hidden = rows.length === 0;
   }
 
-  function loadPagefind(): Promise<boolean> {
+  //: Pagefind's UI, once per session: its script is the same in every bundle,
+  //: and each mount names the bundle it searches.
+  function loadPagefind(bundle: string): Promise<boolean> {
     pagefindLoad ??= (async () => {
       try {
         // Probe the script URL first so a 404 (dev mode) is a clean reject.
-        const head = await fetch(PAGEFIND_JS, { method: "HEAD" });
+        const head = await fetch(`${bundle}pagefind-ui.js`, { method: "HEAD" });
         if (!head.ok) throw new Error("pagefind-ui.js not found");
         const link = document.createElement("link");
         link.rel = "stylesheet";
-        link.href = PAGEFIND_CSS;
+        link.href = `${bundle}pagefind-ui.css`;
         document.head.appendChild(link);
-        await import(/* @vite-ignore */ PAGEFIND_JS);
+        await import(/* @vite-ignore */ `${bundle}pagefind-ui.js`);
         return true;
       } catch {
         return false;
@@ -301,10 +310,11 @@ const symbolIndexes = versions.flatMap(v =>
 
   //: Mounts Pagefind's UI into this page's panel, once per page: a swapped
   //: body brings an empty panel of its own.
-  async function ensurePagefind(panel: HTMLElement): Promise<boolean> {
+  async function ensurePagefind(root: HTMLElement, panel: HTMLElement): Promise<boolean> {
     if (panel.dataset.pagefindMounted === "1") return true;
+    const bundle = pagefindBundle(root);
     const host = panel.querySelector<HTMLElement>("#pagefind-search");
-    if (!host || !(await loadPagefind())) {
+    if (!host || !(await loadPagefind(bundle))) {
       const fb = panel.querySelector<HTMLElement>(".search-fallback");
       if (fb) fb.hidden = false;
       return false;
@@ -313,7 +323,7 @@ const symbolIndexes = versions.flatMap(v =>
     // @ts-ignore — module assigns globally per Pagefind convention.
     new window.PagefindUI({
       element: host,
-      bundlePath: `${BASE}/_pagefind/`,
+      bundlePath: bundle,
       showSubResults: true,
       showImages: false,
       resetStyles: false,
@@ -375,7 +385,7 @@ const symbolIndexes = versions.flatMap(v =>
     if (!overlay || !panel) return;
     overlay.hidden = false;
     document.body.style.overflow = "hidden";
-    await ensurePagefind(panel);
+    await ensurePagefind(root, panel);
     // Focus the Pagefind UI input once the script has rendered it.
     requestAnimationFrame(() => {
       const input = panel.querySelector<HTMLInputElement>(".pagefind-ui__search-input");

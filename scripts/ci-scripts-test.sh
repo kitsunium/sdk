@@ -6,7 +6,7 @@
 #
 # A suite nothing runs is not a test suite (ADR 0088), so this has a make
 # target (`ci-scripts-check`), that target is in scripts/ci-gates-check.sh's
-# GATES, and the shell-gates job of bazel-ci.yml runs it.
+# GATES, and the shell-gates job of checks.yml runs it.
 #
 # Globbed, never enumerated, for the reason release-scripts-test.sh gives: a
 # third suite added beside these must not be committed, reviewed and executed

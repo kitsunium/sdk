@@ -95,6 +95,19 @@ pass() {
   pull "$n" develop main "$@"
 }
 
+# promote <n> <commit> [label…] — the passage as the promotion command makes it:
+# the App opens it from `promote/<12 characters of the commit>`, a branch that
+# never moves, while develop goes on.
+promote() {
+  local n="$1" sha="$2" head
+  shift 2
+  head="promote/$(g rev-parse "$sha" | cut -c1-12)"
+  g branch "$head" "$sha"
+  g checkout -q main
+  g merge -q --no-ff --no-verify -m "Merge pull request #$n from kitsunium/$head" "$head"
+  pull "$n" "$head" main "$@"
+}
+
 cut_release() { run bash -c "'$CB' | '$CT' --dry-run"; }
 
 would_tag() { awk -F'would tag: ' '/would tag: / { print $2 }' <<<"$output"; }
@@ -197,6 +210,49 @@ asked() { grep -c "$1" "$GH_FIXTURES/calls.log" || true; }
   [ "$(would_tag)" = "pkg/v1/data/v0.2.0" ]
 }
 
+# The command promotes a fixed commit of develop, not the branch. Read as an
+# ordinary pull request, such a passage carries no label: every release it cut
+# would be a silent patch.
+@test "passage: a promotion of a fixed commit is sized by the pull requests it brings" {
+  need_toolchain
+  base="$(g rev-parse main)"
+  land 10 develop pkg/v1/data/data.go release:minor
+  contributor="$CONTRIB"
+  land 11 develop pkg/v1/net/net.go
+  tip="$(g rev-parse develop)"
+  # Merged into develop once the promotion was open: not part of it.
+  land 12 develop pkg/v1/net/net.go release:major
+  promote 20 "$tip"
+  cut_release
+  [ "$status" -eq 0 ]
+  [ "$(would_tag)" = "pkg/v1/data/v0.2.0 pkg/v1/net/v0.1.1" ]
+  [[ "$output" == *"passage #20"* ]]
+  [ "$(asked "$contributor")" = 0 ]
+  run bash "$NOTES" pulls "$base..HEAD"
+  [ "$(jq -c 'map(.number)' <<<"$output")" = "[10,11,20]" ]
+}
+
+@test "passage: what one promotion published is not sized again by the next" {
+  need_toolchain
+  land 10 develop pkg/v1/data/data.go release:minor
+  promote 20 develop
+  release pkg/v1/data/v0.2.0
+  land 11 develop pkg/v1/data/data.go
+  promote 21 develop
+  cut_release
+  [ "$status" -eq 0 ]
+  [ "$(would_tag)" = "pkg/v1/data/v0.2.1" ]
+}
+
+@test "passage: a release label on a promotion is refused" {
+  need_toolchain
+  land 10 develop pkg/v1/data/data.go
+  promote 20 develop release:minor
+  cut_release
+  [ "$status" -eq 65 ]
+  [[ "$output" == *"passage #20"* ]]
+}
+
 # And the other way round: main brought back to develop by a pull request holds
 # the passage's merge commit too. Read as that pull request's, the passage would
 # not be opened and its release would be a silent patch.
@@ -261,6 +317,17 @@ asked() { grep -c "$1" "$GH_FIXTURES/calls.log" || true; }
   [ "$status" -eq 0 ]
   [ "$(would_tag)" = "pkg/v1/data/v0.1.1" ]
   [ "$(asked "$(g rev-parse develop)")" = 0 ]
+}
+
+@test "passage: a fork's promote/ branch is a contribution too" {
+  need_toolchain
+  land 10 develop pkg/v1/data/data.go release:minor
+  g checkout -q main
+  g merge -q --no-ff --no-verify -m "Merge pull request #40" develop
+  pull 40 "fork:promote/$(g rev-parse develop | cut -c1-12)" main
+  cut_release
+  [ "$status" -eq 0 ]
+  [ "$(would_tag)" = "pkg/v1/data/v0.1.1" ]
 }
 
 @test "passage: a lookup of a develop commit that fails refuses the size" {
