@@ -2,7 +2,7 @@
 #
 # Single source of truth, consumed by three call sites so they cannot drift:
 #   - Makefile              → `make test-alloc`
-#   - .github/workflows/bazel-ci.yml → the "alloc + zero-alloc gates" step
+#   - .github/workflows/checks.yml → the "alloc + zero-alloc gates" step
 #   - scripts/pre-commit/check-alloc-lane-coverage.sh → the drift guard
 # and written in part by a fourth: kit gen keeps the section between
 # `# BEGIN kit gen` and `# END kit gen` at the end, naming every package whose

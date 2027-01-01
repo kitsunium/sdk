@@ -76,9 +76,9 @@
 #       SCOPE_LANES, one `name|decision|result|note` line a lane — decision
 #       `run` or `skip` as the scope job decided it, `full` for a lane never
 #       scoped, `result` the job's (success, failure, cancelled, skipped).
-#       Exit 1 when a lane that had to run was skipped: a plan that failed, a
-#       full run, a fallback, a lane never scoped and a lane in scope all have
-#       to run.
+#       Exit 1 when a lane that had to run did not succeed, a skipped or
+#       cancelled one included, and when the plan itself failed: a full run, a
+#       fallback, a lane never scoped and a lane in scope all have to run.
 #
 #   rules
 #       The path tables below, for the suite.
@@ -866,6 +866,7 @@ summary() {
   local result="${SCOPE_RESULT:-}" mode="${SCOPE_MODE:-}" reason="${SCOPE_REASON:-}"
   local why state fail=0 must
   if [ "$result" != success ]; then
+    fail=1
     mode=fallback
     reason="the scope job ended '${result:-unknown}'"
   fi
@@ -894,7 +895,7 @@ summary() {
       echo "Go packages whose tests alone are in scope (a test file, testdata, a file a test reads): $(printf '`%s` ' ${SCOPE_TESTS})"
     fi
     echo
-    echo "Everything else is out of scope for this pull request; the merge queue, \`main\` and the nightly run test it."
+    echo "Everything else is out of scope for this pull request; the promotion tests it."
   fi
   echo
   echo "| lane | state | job | note |"
@@ -914,6 +915,9 @@ summary() {
       if [ "$res" = skipped ]; then
         state="**skipped although it had to run**"
         fail=1
+      elif [ "$res" != success ]; then
+        state="**$state, and did not succeed**"
+        fail=1
       fi
     elif [ "$res" = skipped ]; then
       if [ -n "${SCOPE_TOUCHED:-}${SCOPE_TESTS:-}" ]; then
@@ -928,7 +932,7 @@ summary() {
   done <<<"${SCOPE_LANES:-}"
   if [ "$fail" -ne 0 ]; then
     echo
-    echo "A lane that had to run was skipped: this run did not test what it should have."
+    echo "A lane that had to run did not succeed, or was skipped: this run proves nothing."
   fi
   return "$fail"
 }

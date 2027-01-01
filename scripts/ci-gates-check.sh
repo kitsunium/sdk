@@ -45,10 +45,9 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# The SDK lane is bazel-ci.yml, not ci.yml: .github/workflows/CLAUDE.md makes it
-# the single source of truth for gating (ADR 0004), and the other workflows are
-# release-triggered, scheduled or path-gated scans and suites that gate nothing.
-WORKFLOW=".github/workflows/bazel-ci.yml"
+# Every gate is in checks.yml, which quick.yml calls on a pull request to develop
+# and bazel-ci.yml on a promotion (ADR 0287). lanes.bats holds that both do.
+WORKFLOW=".github/workflows/checks.yml"
 MAKEFILE="Makefile"
 
 # Targets that MUST exist in the Makefile and MUST be invoked by the CI lane.
@@ -74,36 +73,32 @@ GATES=(
   # scripts/ci/*.bats — the module census and the govulncheck gate (ADR 0136,
   # ADR 0137). A suite nothing runs is not a test suite (ADR 0088).
   ci-scripts-check
-  # govulncheck over every module, in the required `bazel` job (#210, ADR
-  # 0136). `vuln-install` is its installer, not a gate, and is not listed.
+  # govulncheck over every module, in the `bazel` job (#210, ADR
+  # 0136), on the runs that are not scoped. `vuln-install` is its installer, not
+  # a gate, and is not listed.
   vuln-check
   # docs/api regenerated from the code on every cell and compared byte for
   # byte. CI runs it through `make lint-check`, whose recipe runs
   # `$(MAKE) api-check` — enforced through a listed gate's recipe, below.
   api-check
   # The docs portal built from docs/api: its ⌘K index and API sections equal
-  # docs/api, and every link resolves — the `docs-site` job, a sibling of the
-  # required ones.
+  # docs/api, and every link resolves — the `docs-site` job.
   docs-check
-  # The behaviour models held to the code by the pinned kit — the `models`
-  # job, which the `bazel` job needs and whose result it checks; without the
+  # The behaviour models held to the code by the pinned kit — the `models` job;
+  # without the
   # secret KIT_READ_TOKEN it fails, except on a fork's or Dependabot's pull
   # request (kitsunium/studio ADR 0013).
   models-check
 )
 
-# The job branch protection requires, by its check name. Measured with
-# `gh api repos/kitsunium/sdk/branches/main/protection` (contexts: ["bazel"]);
-# the ruleset requires `post-commit`, a workflow that runs no gate of this file.
-REQUIRED_JOB="bazel"
+# The job every other one blocks through: it needs each, reads its result and
+# always judges. The summaries the branches require, `ci-develop` in quick.yml and
+# `ci-main` in bazel-ci.yml, wait for the call that holds it.
+REQUIRED_JOB="verdict"
 
 # Gates CI runs in a job that blocks nothing, on purpose. Each is reported, not
-# failed; anything else outside a blocking job fails as NOT BLOCKING.
+# failed; anything else outside a blocking job fails as NOT BLOCKING. None today.
 ADVISORY=(
-  # docs-site: the portal build reads docs/api, which `make api-check` holds to
-  # the code inside the required job; the deploy runs the same check over every
-  # release before it publishes.
-  docs-check
 )
 
 # Guards that `make lint` runs AND the `bazel` job invokes as a direct
@@ -283,7 +278,7 @@ check_blocking() {
   while IFS= read -r job; do
     blocking "$job" && return 0
   done <<<"$jobs"
-  for a in "${ADVISORY[@]}"; do [ "$a" = "$label" ] && advisory=1; done
+  for a in ${ADVISORY[@]+"${ADVISORY[@]}"}; do [ "$a" = "$label" ] && advisory=1; done
   if [ "$advisory" -eq 1 ]; then
     note "advisory: '$label' runs in $(tr '\n' ' ' <<<"$jobs")— a job no required check depends on, as ADVISORY declares"
     return 0

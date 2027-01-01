@@ -259,23 +259,23 @@ starts() { wc -l <"$WORK/qemu.starts" | tr -d ' '; }
 
 # ── .github/workflows/net-kernel-gate.yml ───────────────────────────────────
 
-@test "workflow: on every pull request push and in the merge queue" {
-  grep -qE '^  pull_request:$' "$WF"
-  grep -qE '^    types: \[opened, synchronize, reopened\]$' "$WF"
-  grep -qE '^  merge_group:$' "$WF"
-  grep -qE '^    types: \[checks_requested\]$' "$WF"
-  refute grep -qE '^\s*pull_request_target:' "$WF"
-  # No path filter at the trigger: a required check that never reports
-  # blocks the merge, so the filter is a job and its skip reports success.
+@test "workflow: a promotion calls it, a manual run starts it, and nothing else does" {
+  events="$(awk '/^on:/ { p = 1; next } p && /^[^ #]/ { exit } p' "$WF" | sed -n 's/^  \([a-z_]*\):.*/\1/p' | tr '\n' ' ')"
+  [ "$events" = "workflow_call workflow_dispatch " ]
+  grep -qxF '    uses: ./.github/workflows/net-kernel-gate.yml' "$REPO_ROOT/.github/workflows/bazel-ci.yml"
+  # No path filter at the trigger: the filter is a job, whose skip the verdict
+  # judges.
   refute grep -qE '^    paths(-ignore)?:' "$WF"
 }
 
-@test "workflow: a newer push cancels a pull request's run, never a queue entry's" {
-  grep -qF 'cancel-in-progress: ${{ github.event_name == '"'"'pull_request'"'"' }}' "$WF"
+@test "workflow: a run without a base is whole, one with a base is filtered" {
+  body="$(awk '/^  changes:$/ { p = 1; next } p && /^  [a-z-]+:$/ { exit } p' "$WF")"
+  [[ "$body" == *'if [ -z "$BASE_SHA" ]; then'* ]]
+  [[ "$body" == *'echo "relevant=true" >>"$GITHUB_OUTPUT"'* ]]
 }
 
-@test "workflow: the filter compares the queue's base with the evaluated commit" {
-  grep -qF 'BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}' "$WF"
+@test "workflow: the filter compares the promotion's base with the evaluated commit" {
+  grep -qF 'BASE_SHA: ${{ github.event.pull_request.base.sha }}' "$WF"
   grep -qF 'EVAL_SHA: ${{ github.sha }}' "$WF"
   grep -qF 'bash scripts/ci/net-gate-paths.sh "$BASE_SHA" "$EVAL_SHA"' "$WF"
   grep -qF 'fetch-depth: 0' "$WF"
@@ -288,9 +288,12 @@ starts() { wc -l <"$WORK/qemu.starts" | tr -d ' '; }
   grep -A1 -E '^permissions:$' "$WF" | grep -qx '  contents: read'
   [ -z "$(sed -n '/^permissions:/,/^[a-z]/p' "$WF" | grep -E 'write')" ]
   refute grep -qE '^\s+permissions:' "$WF"
-  # Hosted only: ubuntu-latest, and macos-15 for the one darwin bench.
-  [ -z "$(grep -E '^\s+runs-on:' "$WF" | grep -vE 'runs-on: (ubuntu-latest|macos-15)$')" ]
-  [ "$(grep -cE '^\s+runs-on: macos-15$' "$WF")" -eq 1 ]
+  # Hosted only, and no macOS machine: one that never comes would hold the gate.
+  [ -z "$(grep -E '^\s+runs-on:' "$WF" | grep -vE 'runs-on: ubuntu-latest$')" ]
+  darwin="$REPO_ROOT/.github/workflows/net-bench-darwin.yml"
+  [ -z "$(grep -E '^\s+(- )?uses: ' "$darwin" | grep -vE 'uses: [^@]+@[0-9a-f]{40} # ')" ]
+  [ "$(sed -n '/^permissions:/,/^$/p' "$darwin" | tr -d '\n')" = "permissions:  contents: read" ]
+  [ "$(grep -E '^\s+runs-on:' "$darwin")" = "    runs-on: macos-15" ]
 }
 
 @test "workflow: every leg declares requiredBackends and requiredCaps, non-empty" {
@@ -320,7 +323,7 @@ starts() { wc -l <"$WORK/qemu.starts" | tr -d ' '; }
   while IFS= read -r m; do
     [ "$m" -le 45 ] || { echo "timeout-minutes $m"; false; }
   done < <(grep -oE 'timeout-minutes: [0-9]+' "$WF" | awk '{ print $2 }')
-  [ "$(grep -cE '^    timeout-minutes: ' "$WF")" -eq 5 ]
+  [ "$(grep -cE '^    timeout-minutes: ' "$WF")" -eq 4 ]
 }
 
 @test "workflow: the busy-poll load runs on the veth pair with GRO on, after the other loads, outside their pattern" {
@@ -330,11 +333,16 @@ starts() { wc -l <"$WORK/qemu.starts" | tr -d ' '; }
 }
 
 @test "workflow: the darwin bench is judged on kqueue's rows alone and never gates the merge" {
+  refute grep -qE '^  bench-darwin:$' "$WF"
+  WF="$REPO_ROOT/.github/workflows/net-bench-darwin.yml"
   grep -qE '^  bench-darwin:$' "$WF"
   grep -qF -- '-only kqueue,cal-L1-kqueue' "$WF"
   grep -qF -- "-test.bench='^BenchmarkLoadL1\$'" "$WF"
   grep -qF 'name: net-bench-darwin-${{ github.sha }}' "$WF"
-  refute grep -qF 'needs: [changes, lanes, bench, bench-darwin]' "$WF"
+  # Weekly and by hand alone, and called by nothing: a called job is part of its
+  # caller's verdict, and one without a macOS machine would hold it.
+  [ "$(sed -n '/^on:/,/^$/s/^  \([a-z_]*\):.*/\1/p' "$WF" | tr '\n' ' ')" = "schedule workflow_dispatch " ]
+  refute grep -rqF 'uses: ./.github/workflows/net-bench-darwin.yml' "$REPO_ROOT/.github/workflows"
   # Ten rounds of 8 000 connections each need the loopback's ports back.
   grep -qF 'sudo sysctl -w net.inet.tcp.msl=1000 net.inet.ip.portrange.first=16384' "$WF"
 }

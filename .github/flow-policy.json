@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "quick": ".github/workflows/quick.yml",
+  "full": ".github/workflows/bazel-ci.yml",
+  "promotion_checks": ["ci-main"],
+  "exceptions": [
+    {"rule": "timeout", "job": "checks", "minutes": 60, "reason": "the bazel job takes 6 to 9 minutes on what a change reaches, about 30 when everything runs from a cold cache"},
+    {"rule": "extra-workflow", "workflow": ".github/workflows/release-size.yml", "reason": "judges the release label, so it starts again when a label changes"},
+    {"rule": "extra-workflow", "workflow": ".github/workflows/net-default-change.yml", "reason": "judges a label and the description, so it starts again when either changes"},
+    {"rule": "extra-workflow", "workflow": ".github/workflows/bench-ab.yml", "reason": "measures a promotion that touches a benchmarked suite, and gates nothing"}
+  ]
+}

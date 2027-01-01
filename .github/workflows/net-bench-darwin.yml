@@ -1,0 +1,83 @@
+name: Net bench darwin
+# L1 on macos-15: the goroutine engine against the loop on kqueue, and kqueue
+# against itself (#976), ten rounds, judged by tools/netgate on those two rows
+# alone (-only).
+#
+# It gates nothing and takes one of GitHub's few macOS machines, so it runs every
+# week and by hand, and no other workflow calls it: called by the gate, its red,
+# or a machine that never came, would hold a promotion or a release (ADR 0287).
+# No secret, a read-only token.
+
+on:
+  schedule:
+    - cron: '37 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: net-bench-darwin-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EVAL_SHA: ${{ github.sha }}
+
+jobs:
+  bench-darwin:
+    name: bench darwin
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      GOWORK: "off"
+      CGO_ENABLED: "0"
+      ROUNDS: "10"
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
+        with:
+          go-version-file: go.mod
+
+      - name: build the bench binary
+        working-directory: internal
+        run: go test -c -o "$RUNNER_TEMP/server.test" ./service/net/server
+
+      - name: the loopback's ports outlast the rounds
+        # A pair dials 2 000 kept-alive connections twice (b.N=1, then the
+        # round) and closes them first, so each round leaves 8 000 client
+        # ports in TIME_WAIT. macOS keeps them 30 s (an MSL of 15 s) out of
+        # 16 384 ephemeral ports: round 3 failed to dial, "can't assign
+        # requested address". A 1 s MSL and the range from 16384 leave every
+        # round its ports; the runner is thrown away after the job.
+        run: sudo sysctl -w net.inet.tcp.msl=1000 net.inet.ip.portrange.first=16384
+
+      - name: the goroutine engine against the loop on kqueue, interleaved
+        working-directory: internal/service/net/server
+        run: |
+          set -euo pipefail
+          ulimit -n 65536 || ulimit -n "$(ulimit -Hn)"
+          echo "kernel: $(uname -sr), $(sysctl -n hw.ncpu) CPUs, commit $EVAL_SHA" | tee "$RUNNER_TEMP/bench-darwin.txt"
+          for round in $(seq 1 "$ROUNDS"); do
+            echo "::group::round $round"
+            "$RUNNER_TEMP/server.test" -test.run='^$' -test.bench='^BenchmarkLoadL1$' \
+              -test.benchtime=200000x -test.count=1 -test.timeout=10m \
+              2> >(grep -v '^net/loop:' >&2) | tee -a "$RUNNER_TEMP/bench-darwin.txt"
+            echo "::endgroup::"
+          done
+
+      - name: kqueue's rows
+        working-directory: tools/netgate
+        run: go run . -in "$RUNNER_TEMP/bench-darwin.txt" -sha "$EVAL_SHA" -only kqueue,cal-L1-kqueue -out "$RUNNER_TEMP/netgate-darwin-report.json"
+
+      - name: publish the samples and the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: net-bench-darwin-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/bench-darwin.txt
+            ${{ runner.temp }}/netgate-darwin-report.json
+          retention-days: 90

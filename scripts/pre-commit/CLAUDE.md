@@ -9,7 +9,7 @@ named. Each finds the repository root from its own path, so it runs from any
 directory; eight of them also take the workspace path as their first argument
 (all but `check-error-codes-drift.sh` and the two README checks). The
 directory keeps its name from the git hook that used to run them: since
-ADR 0153 removed the hook, `make lint` and the steps of `bazel-ci.yml`'s
+ADR 0153 removed the hook, `make lint` and the steps of `checks.yml`'s
 `bazel` job run them. The tree's portability rule (macOS's `/bin/bash` 3.2 and
 BSD tools, nothing installed) is in `scripts/CLAUDE.md`.
 

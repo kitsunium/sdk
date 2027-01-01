@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/ci/net-gate-verdict.sh — the verdict of the `net-kernel-gate` job,
-# the one status a ruleset requires of net-kernel-gate.yml.
+# the verdict of net-kernel-gate.yml, which a promotion waits for.
 #
 # It reads the results of the jobs it needs, as GitHub reports them
 # (success, failure, cancelled, skipped):

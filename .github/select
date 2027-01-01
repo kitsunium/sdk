@@ -1,0 +1,16 @@
+# Which gates of checks.yml that read no Go package a pull request to develop
+# reaches. The Go lanes have their own plan, scripts/ci/scope.sh, which reads the
+# import graph. Syntax: https://github.com/kodflow/post-commit/blob/main/select/README.md
+#
+# A path no line names runs both, and so does a change of this table: what is
+# left out here (go.mod, Bazel's files at the root) decides the build itself.
+# scripts/ci/lanes.bats compares the first line with what the suites read.
+
+# The BATS suites: the release scripts, the CI scripts, the commit guards.
+shell  scripts/**  .github/**  Makefile  design/net.yaml  BUILD.bazel
+
+# The portal: its own sources, docs/api, and every page it renders.
+docs   docs/**  /README.md  /CLAUDE.md  /NOTES.md  pkg/**/*.md
+
+# scope.sh's own files, for which it always runs: this line only names them.
+go     *  *.go  **/testdata/**  *.md  design/**  bench/**

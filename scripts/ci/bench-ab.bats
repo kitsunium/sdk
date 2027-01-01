@@ -1115,12 +1115,13 @@ EOF
 
 # ── the workflow ────────────────────────────────────────────────────────────
 
-@test "workflow: on dispatch with the lot's inputs and on the pull requests that touch a suite, never on a push" {
+@test "workflow: on dispatch with the lot's inputs and on the promotions that touch a suite, never on a push" {
   for input in suites mode base head pattern benchtime rounds runner enforce; do
     grep -q "^      $input:$" "$WF" || { echo "no input $input"; return 1; }
   done
   grep -q '^  workflow_dispatch:$' "$WF"
-  grep -q '^  pull_request:$' "$WF"
+  grep -A2 '^  pull_request:$' "$WF" | grep -qx '    branches: \[main\]'
+  grep -A2 '^  pull_request:$' "$WF" | grep -qx '    types: \[opened, reopened\]'
   refute grep -q 'pull_request_target' <(grep -v '^ *#' "$WF")
   refute grep -qE '^  (push|schedule):' "$WF"
 }
