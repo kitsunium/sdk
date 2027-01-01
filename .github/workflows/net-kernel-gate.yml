@@ -17,7 +17,9 @@ name: Net kernel gate
 #     runner — never a self-hosted one, which a fork's pull request could
 #     reach — then tools/netgate judges the plan's gates on the interval of
 #     the rounds' ratios, the calibration rows (one engine against itself)
-#     included, and writes a report naming the commit it measured.
+#     included, and writes a report naming the commit it measured. When the
+#     calibrations alone fail, the machine was too noisy: their loads are
+#     measured again, twice at most (scripts/ci/net-bench.sh).
 #     The Sparse load (#979, busy polling) runs after the others, its own
 #     ten rounds, once GRO is on on the veth pair's far end: L3 runs on the
 #     pair as `up` leaves it, and busy polling needs the NAPI instance GRO
@@ -262,7 +264,6 @@ jobs:
         run: go test -c -o "$RUNNER_TEMP/server.test" ./service/net/server
 
       - name: engine A against engine B, interleaved
-        working-directory: internal/service/net/server
         run: |
           set -euo pipefail
           echo "kernel: $(uname -r), $(nproc) CPUs, commit $EVAL_SHA" | tee "$RUNNER_TEMP/bench.txt"
@@ -273,13 +274,7 @@ jobs:
           { if [ -r "$cfg" ]; then cat "$cfg"; elif [ -r /proc/config.gz ]; then zcat /proc/config.gz; fi; } \
             | grep -E '^(# )?CONFIG_(IRQ_TIME_ACCOUNTING|TICK_CPU_ACCOUNTING|VIRT_CPU_ACCOUNTING_GEN)[ =]' \
             | sed 's/^/accounting: /' | tee -a "$RUNNER_TEMP/bench.txt" || echo "accounting: no kernel config readable" | tee -a "$RUNNER_TEMP/bench.txt"
-          for round in $(seq 1 "$ROUNDS"); do
-            echo "::group::round $round"
-            "$RUNNER_TEMP/server.test" -test.run='^$' -test.bench='^BenchmarkLoad(L1|L1big|L1h2|L2|L3)$' \
-              -test.benchtime=400000x -test.count=1 -test.timeout=10m \
-              2> >(grep -v '^net/loop:' >&2) | tee -a "$RUNNER_TEMP/bench.txt"
-            echo "::endgroup::"
-          done
+          BENCH="$RUNNER_TEMP/server.test" bash scripts/ci/net-bench.sh rounds 'L1|L1big|L1h2|L2|L3' "$RUNNER_TEMP/bench.txt"
 
       - name: Shards(1) against the base on the L3 run (#977)
         # L3's load on the pair as `up` leaves it, before the next step turns
@@ -333,9 +328,14 @@ jobs:
             exit 1
           fi
 
-      - name: judge the gates
-        working-directory: tools/netgate
-        run: go run . -in "$RUNNER_TEMP/bench.txt" -sha "$EVAL_SHA" -out "$RUNNER_TEMP/netgate-report.json"
+      - name: judge the gates, measuring again when the machine is too noisy
+        # Calibrations failing alone say the machine could not measure: their
+        # loads are measured again, twice at most, each attempt judged on its
+        # own samples. A step's row that fails is red at once. The job takes 11
+        # to 12 minutes, ten rounds of L1 1 to 1.5 and of L1, L2 and L3
+        # together 6 to 8 (runs 53173599966 and 53176921995): two more attempts
+        # of all three end by 28, inside the job's 30.
+        run: BENCH="$RUNNER_TEMP/server.test" bash scripts/ci/net-bench.sh judge "$RUNNER_TEMP/bench.txt" "$EVAL_SHA" "$RUNNER_TEMP/netgate-report.json"
 
       - name: publish the samples and the report
         if: ${{ !cancelled() }}
@@ -343,7 +343,7 @@ jobs:
         with:
           name: net-bench-${{ github.sha }}
           path: |
-            ${{ runner.temp }}/bench.txt
+            ${{ runner.temp }}/bench*.txt
             ${{ runner.temp }}/netgate-report.json
             ${{ runner.temp }}/shards-l3.txt
             ${{ runner.temp }}/blackhole.txt

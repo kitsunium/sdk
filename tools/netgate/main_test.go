@@ -390,8 +390,8 @@ func TestRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var rep reportEntity
-	if err := json.Unmarshal(b, &rep); err != nil || rep.SHA != "abc123" || !rep.Passed || len(rep.Gates) != len(gates) {
+	var rep runEntity
+	if err := json.Unmarshal(b, &rep); err != nil || rep.SHA != "abc123" || !rep.Passed || len(rep.Attempts) != 1 || len(rep.Attempts[0].Gates) != len(gates) {
 		t.Fatalf("report: %v %+v", err, rep)
 	}
 	out.Reset()
@@ -430,8 +430,8 @@ func TestRun_only(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var rep reportEntity
-	if err := json.Unmarshal(b, &rep); err != nil || len(rep.Gates) != 2 || rep.Gates[0].Step != "kqueue" || !rep.Passed {
+	var rep runEntity
+	if err := json.Unmarshal(b, &rep); err != nil || len(rep.Attempts) != 1 || len(rep.Attempts[0].Gates) != 2 || rep.Attempts[0].Gates[0].Step != "kqueue" || !rep.Passed {
 		t.Fatalf("report: %v %+v", err, rep)
 	}
 	slower := pairLines("L1", "goroutine", "loop-kqueue", "cpu-ns/req", scaled(tightRatios, 0.8)) +

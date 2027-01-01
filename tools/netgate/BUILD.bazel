@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
 go_library(
     name = "netgate_lib",
     srcs = [
+        "attempts.go",
         "eval.go",
         "gates.go",
         "main.go",
@@ -21,6 +22,9 @@ go_binary(
 
 go_test(
     name = "netgate_test",
-    srcs = ["main_test.go"],
+    srcs = [
+        "attempts_test.go",
+        "main_test.go",
+    ],
     embed = [":netgate_lib"],
 )

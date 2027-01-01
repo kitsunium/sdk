@@ -10,15 +10,21 @@
 //
 // Usage:
 //
-//	netgate -in bench.txt -sha <commit> [-out report.json] [-only step,step]
+//	netgate -in bench.txt -sha <commit> [-again bench-2.txt]... [-out report.json] [-only step,step]
 //	netgate -list
 //
 // -only judges the named steps alone: a lane that measures some loads only —
 // the macOS runner's L1 on kqueue — is judged on its own rows, the others'
 // being absent there by design, not missing.
 //
-// Exit 0 when every active gate passes, 1 when one does not, 2 on bad usage
-// or an unreadable input.
+// -again gives the samples of a further attempt, in order: the loads whose
+// calibration alone failed, measured again. Each attempt is judged on its own
+// samples (attempts.go), and the report shows them all.
+//
+// Exit 0 when every active gate passes, 1 when a step's does not, 2 on bad
+// usage or an unreadable input, 3 when the calibration rows alone fail: the
+// runner is too noisy, and the report's noisy_loads may be measured again.
+// `go run` turns every status but 0 into 1, so what reads 3 builds the binary.
 package main
 
 import (
@@ -37,6 +43,8 @@ const (
 	exitGateFailed int = 1
 	// exitUsage is the status on bad usage or an unreadable input.
 	exitUsage int = 2
+	// exitNoisy is the status when the calibration rows alone failed.
+	exitNoisy int = 3
 	// reportMode is the report's file mode: world-readable, like any
 	// artefact.
 	reportMode os.FileMode = 0o644
@@ -63,6 +71,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	sha := fs.String("sha", "", "the commit the samples were measured on")
 	out := fs.String("out", "", "where to write the JSON report (optional)")
 	list := fs.Bool("list", false, "print the gate table and exit")
+	var again []string
+	fs.Func("again", "the samples of a further attempt on the noisy loads; repeatable, in order", func(path string) error {
+		again = append(again, path)
+		//: read later, with -in.
+		return nil
+	})
 	only := fs.String("only", "", "comma-separated steps to judge alone; empty judges the whole table")
 	//: a flag error is printed by the set.
 	if err := fs.Parse(args); err != nil {
@@ -80,7 +94,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "netgate:", err)
 		return exitUsage
 	}
-	rep, err := judgeFile(table, *in, *sha)
+	rep, err := judgeFiles(table, append([]string{*in}, again...), *sha)
 	//: no input, no commit, or an unreadable file.
 	if err != nil {
 		fmt.Fprintln(stderr, "netgate:", err)
@@ -96,12 +110,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	//: only an active gate fails the run.
-	if !rep.Passed {
-		//: the merge is refused.
+	switch rep.Outcome {
+	//: every active gate passed.
+	case outcomePass:
+		return 0
+	//: the runner cannot be judged on.
+	case outcomeNoisy:
+		return exitNoisy
+	//: the merge is refused.
+	default:
 		return exitGateFailed
 	}
-	//: every active gate passed.
-	return 0
 }
 
 // selectGates returns the rows of table that only names, comma-separated,
@@ -135,13 +154,31 @@ func selectGates(table []gateEntity, only string) ([]gateEntity, error) {
 	return out, nil
 }
 
-// judgeFile reads the bench output at path and judges table on it.
-func judgeFile(table []gateEntity, path, sha string) (*reportEntity, error) {
+// judgeFiles reads the bench output of each attempt, the first one's first,
+// and judges table on them.
+func judgeFiles(table []gateEntity, paths []string, sha string) (*runEntity, error) {
 	//: the report is tied to a commit or not written.
 	if sha == "" {
 		//: refused.
 		return nil, errNoSHA
 	}
+	attempts := make([]samplesEntity, 0, len(paths))
+	//: one file an attempt, never merged.
+	for _, path := range paths {
+		s, err := readSamples(path)
+		//: no input, or an unreadable one.
+		if err != nil {
+			//: no verdict.
+			return nil, err
+		}
+		attempts = append(attempts, s)
+	}
+	//: judged.
+	return judgeRun(table, attempts, sha)
+}
+
+// readSamples parses the bench output at path.
+func readSamples(path string) (samplesEntity, error) {
 	//: nothing to read.
 	if path == "" {
 		//: refused.
@@ -153,19 +190,24 @@ func judgeFile(table []gateEntity, path, sha string) (*reportEntity, error) {
 		//: the read's error.
 		return nil, err
 	}
-	s, err := parseBench(bytes.NewReader(b))
 	//: a read error is no verdict.
-	if err != nil {
-		//: the scanner's error.
-		return nil, err
-	}
-	//: judged.
-	return evaluate(table, s, sha), nil
+	return parseBench(bytes.NewReader(b))
 }
 
-// printSummary writes one line per gate and per criterion.
-func printSummary(w io.Writer, rep *reportEntity) {
-	fmt.Fprintf(w, "netgate: commit %s, %.0f %% interval, n >= %d\n", rep.SHA, rep.Confidence*100, rep.MinSamples)
+// printSummary writes every attempt, then the run's outcome.
+func printSummary(w io.Writer, rep *runEntity) {
+	//: each attempt with its own figures.
+	for i := range rep.Attempts {
+		printAttempt(w, &rep.Attempts[i])
+	}
+	fmt.Fprintf(w, "netgate: 0-alloc exclusions: %s\n", strings.Join(allocExclusions, ", "))
+	fmt.Fprintf(w, "netgate: %s\n", rep.conclusion())
+	fmt.Fprintf(w, "netgate: passed=%t\n", rep.Passed)
+}
+
+// printAttempt writes one line per gate and per criterion.
+func printAttempt(w io.Writer, rep *attemptEntity) {
+	fmt.Fprintf(w, "netgate: attempt %d: commit %s, %.0f %% interval, n >= %d\n", rep.Attempt, rep.SHA, rep.Confidence*100, rep.MinSamples)
 	//: one block per gate.
 	for _, g := range rep.Gates {
 		fmt.Fprintf(w, "%-4s %-8s %s: %s vs %s on %s\n", g.Step, g.Verdict, activeWord(g.Active), g.B, g.A, g.Load)
@@ -187,8 +229,6 @@ func printSummary(w io.Writer, rep *reportEntity) {
 			fmt.Fprintln(w)
 		}
 	}
-	fmt.Fprintf(w, "netgate: 0-alloc exclusions: %s\n", strings.Join(rep.AllocExclusions, ", "))
-	fmt.Fprintf(w, "netgate: passed=%t\n", rep.Passed)
 }
 
 // activeWord names a gate's state.
@@ -203,7 +243,7 @@ func activeWord(active bool) string {
 }
 
 // writeReport writes rep as indented JSON at path.
-func writeReport(path string, rep *reportEntity) error {
+func writeReport(path string, rep *runEntity) error {
 	b, err := json.MarshalIndent(rep, "", "  ")
 	//: the report types always marshal; kept for the contract.
 	if err != nil {

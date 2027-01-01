@@ -107,3 +107,14 @@ would count missing. That job runs on pull requests only and is no part of the
 verdict while its rows are reported. The L1 and L1h2 harness moved to
 `load_gate_test.go` and `load_gate_h2_test.go`, built on Linux and darwin; a
 platform's own loads sit behind `load_gate_hooks_*_test.go`.
+
+## Amendment 2027-01-01: a noisy machine is measured again
+
+A calibration that fails says the machine could not measure, and it cost a whole
+promotion a manual rerun (run 53173599966: cal-L1 alone, bound 0.9501 for a
+floor of 0.9524, median 1.003). When calibrations are the only required rows
+that fail, their loads are measured again on the same machine, twice at most,
+and every required row of those loads is judged on the new samples alone. Still
+noisy, the job is red and its message blames the machine. A step's row that
+fails is red at once, with no second try. The thresholds do not move, the
+samples of two attempts are never merged, and the report shows every attempt.

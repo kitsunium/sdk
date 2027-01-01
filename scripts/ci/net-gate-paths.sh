@@ -38,7 +38,7 @@ patterns=(
   '^go\.(mod|work)$'
   '^internal/go\.mod$'
   '^\.github/workflows/net-kernel-gate\.yml$'
-  '^scripts/ci/(net-gate-paths|net-gate-verdict|net-veth|boot-guest)\.sh$'
+  '^scripts/ci/(net-gate-paths|net-gate-verdict|net-bench|net-veth|boot-guest)\.sh$'
 )
 
 for c in "$base" "$eval_sha"; do
