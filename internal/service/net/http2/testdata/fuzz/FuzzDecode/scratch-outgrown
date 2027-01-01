@@ -1,0 +1,4 @@
+go test fuzz v1
+[]byte("Y\v00000000000\xbe\xbe\xbe\xbe\xbe\xbe\xbe\xbe\xbe")
+uint16(8154)
+[]byte("0")
