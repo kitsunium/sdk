@@ -94,7 +94,10 @@ responses are `internal/core/net`'s `HTTP1RequestValue` and
   range per stream; WINDOW_UPDATE resumes them in `Feed`, in the order the streams
   opened, newest first.
 - **Refusal is a return value, never a panic, on any input.** `FuzzDecode` holds
-  every slice inside its homes, the ceiling, and a usable table.
+  every slice inside its homes, the ceiling, and a usable table. A scratch that
+  grows mid-block leaves the earlier fields in the buffer it outgrew, their bytes
+  intact: the target checks the homes with a roomy scratch, and that an empty one,
+  growing, reads the same fields.
 
 ## Limits
 

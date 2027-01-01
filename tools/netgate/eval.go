@@ -122,6 +122,35 @@ type reportEntity struct {
 	Passed bool `json:"passed"`
 }
 
+// attemptEntity is one attempt judged on its own samples.
+type attemptEntity struct {
+	// Attempt counts from 1.
+	Attempt int `json:"attempt"`
+	// Outcome is outcomePass, outcomeFail or outcomeNoisy.
+	Outcome string `json:"outcome"`
+	// Failed names the active rows that did not pass, in the table's order.
+	Failed []string `json:"failed,omitempty"`
+	// NoisyLoads names the loads to measure again, when Outcome is
+	// outcomeNoisy.
+	NoisyLoads []string `json:"noisy_loads,omitempty"`
+	reportEntity
+}
+
+// runEntity is the report of one run: its last attempt's outcome, and every
+// attempt with its own figures.
+type runEntity struct {
+	// SHA is the commit every attempt measured.
+	SHA string `json:"sha"`
+	// Passed is true when the last attempt passed.
+	Passed bool `json:"passed"`
+	// Outcome is the last attempt's.
+	Outcome string `json:"outcome"`
+	// NoisyLoads is the last attempt's.
+	NoisyLoads []string `json:"noisy_loads,omitempty"`
+	// Attempts holds each attempt, the first one first.
+	Attempts []attemptEntity `json:"attempts"`
+}
+
 // evaluate judges every gate on the samples.
 func evaluate(table []gateEntity, s samplesEntity, sha string) *reportEntity {
 	rep := &reportEntity{SHA: sha, Confidence: confidence, MinSamples: minSamples, AllocExclusions: allocExclusions, Passed: true}

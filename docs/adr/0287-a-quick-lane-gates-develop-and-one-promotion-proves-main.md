@@ -47,10 +47,6 @@ None for a consumer of the SDK.
 - **Skip the push run on `main` altogether.** The release waits for a successful push run of that name; without one it stops silently.
 - **Hand the promotion's compiler caches to `main` as an artefact.** Nine gigabytes to upload, download and save, against one build.
 
-## Deferred
-
-- The job `bazel` of `quick.yml` repeats the verdict under the name the ruleset of 2026-12-29 requires. It goes once the first promotion has replaced that ruleset.
-
 ## References
 
 - The policy and the promotion command: <https://github.com/kodflow/post-commit/blob/main/flow/README.md>

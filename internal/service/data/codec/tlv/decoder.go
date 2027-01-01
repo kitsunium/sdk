@@ -1185,8 +1185,8 @@ func pointerHasElement(t reflect.Type) bool {
 		}
 		t = t.Elem()
 	}
-	//: pointers all the way.
-	return false
+	//: the last step may have reached it; else pointers all the way.
+	return t.Kind() != reflect.Pointer
 }
 
 // projectMapToStruct fills a struct of target type from the

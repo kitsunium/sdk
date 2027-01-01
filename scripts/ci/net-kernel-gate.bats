@@ -2,8 +2,9 @@
 # BATS tests for the network engines' merge gate (plan P8-infra): its path
 # filter (net-gate-paths.sh) in throwaway repositories, its verdict
 # (net-gate-verdict.sh) on every result GitHub reports, the guest boot and its
-# one retry (boot-guest.sh) against stub qemu and ssh, the veth pair
-# (net-veth.sh) against a stub ip, and the workflow's shape: its two events,
+# one retry (boot-guest.sh) against stub qemu and ssh, the bench and its
+# further attempts (net-bench.sh) against a stub bench and a stub judge, the
+# veth pair (net-veth.sh) against a stub ip, and the workflow's shape: its two events,
 # no cancel on the queue, SHA-pinned actions, a read-only token, hosted
 # runners only, every leg declaring its backends and capabilities, and the
 # aggregator judging every need. Run by `make ci-scripts-check`.
@@ -56,7 +57,7 @@ repo_with() {
 
 @test "paths: the core, the kernel layer, the design, the facade, the tool and the gate's own files are relevant" {
   for p in internal/core/net/state.go internal/kernel/errs/e.go design/net.yaml pkg/v1/net/server/f.go \
-    tools/netgate/gates.go go.mod internal/go.mod .github/workflows/net-kernel-gate.yml scripts/ci/boot-guest.sh; do
+    tools/netgate/gates.go go.mod internal/go.mod .github/workflows/net-kernel-gate.yml scripts/ci/boot-guest.sh scripts/ci/net-bench.sh; do
     rm -rf "$WORK" && mkdir -p "$WORK"
     repo_with "$p"
     run bash "$CI_DIR/net-gate-paths.sh" "$BASE" "$HEAD_SHA"
@@ -214,6 +215,106 @@ starts() { wc -l <"$WORK/qemu.starts" | tr -d ' '; }
   [ "$status" -eq 64 ]
 }
 
+# ── net-bench.sh ────────────────────────────────────────────────────────────
+
+# bench_stubs <status>... — a bench, a judge and a veth command in $WORK/bin,
+# each logging its arguments. The judge exits with the given statuses in turn,
+# the last one repeated, and names L1 and L3 noisy in its report.
+bench_stubs() {
+  mkdir -p "$WORK/bin"
+  printf '%s\n' "$@" >"$WORK/statuses"
+  cat >"$WORK/bin/bench" <<EOF
+#!/usr/bin/env bash
+echo "\$*" >>"$WORK/bench.log"
+echo "samples of run \$(wc -l <"$WORK/bench.log" | tr -d ' ')"
+EOF
+  cat >"$WORK/bin/netgate" <<EOF
+#!/usr/bin/env bash
+echo "\$*" >>"$WORK/netgate.log"
+while [ \$# -gt 0 ]; do [ "\$1" = -out ] && echo '{"noisy_loads":["L1","L3"]}' >"\$2"; shift; done
+n="\$(wc -l <"$WORK/netgate.log" | tr -d ' ')"
+s="\$(sed -n "\${n}p" "$WORK/statuses")"
+exit "\${s:-\$(tail -1 "$WORK/statuses")}"
+EOF
+  printf '#!/usr/bin/env bash\necho "$*" >>"%s/veth.log"\n' "$WORK" >"$WORK/bin/veth"
+  chmod +x "$WORK"/bin/*
+  echo "first samples" >"$WORK/bench.txt"
+  export BENCH="$WORK/bin/bench" NETGATE="$WORK/bin/netgate" VETH="$WORK/bin/veth" BENCH_DIR="$WORK" ROUNDS=2
+}
+
+# judged — how many times the judge ran; rounds_run — how many rounds did.
+judged() { wc -l <"$WORK/netgate.log" | tr -d ' '; }
+rounds_run() { cat "$WORK/bench.log" 2>/dev/null | wc -l | tr -d ' '; }
+
+@test "net-bench: rounds runs each round of the loads named and appends its samples" {
+  bench_stubs 0
+  run bash "$CI_DIR/net-bench.sh" rounds 'L1|L2' "$WORK/bench.txt"
+  [ "$status" -eq 0 ]
+  [ "$(rounds_run)" -eq 2 ]
+  grep -qF -- '-test.bench=^BenchmarkLoad(L1|L2)$ -test.benchtime=400000x' "$WORK/bench.log"
+  [ "$(cat "$WORK/bench.txt")" = "$(printf 'first samples\nsamples of run 1\nsamples of run 2')" ]
+}
+
+@test "net-bench: a pass, and a failing step, are judged once and never measured again" {
+  for s in 0 1 2; do
+    rm -rf "$WORK"
+    bench_stubs "$s"
+    run bash "$CI_DIR/net-bench.sh" judge "$WORK/bench.txt" abc "$WORK/report.json"
+    [ "$status" -eq "$s" ] || { echo "judge $s: $status"; false; }
+    [ "$(judged)" -eq 1 ]
+    [ "$(rounds_run)" -eq 0 ]
+    [[ "$output" != *"too noisy"* ]] || { echo "$output"; false; }
+  done
+}
+
+@test "net-bench: noisy calibrations are measured again, their loads alone, into a file of their own" {
+  bench_stubs 3 0
+  run bash "$CI_DIR/net-bench.sh" judge "$WORK/bench.txt" abc "$WORK/report.json"
+  [ "$status" -eq 0 ]
+  [ "$(judged)" -eq 2 ]
+  [ "$(rounds_run)" -eq 2 ]
+  grep -qF -- '-test.bench=^BenchmarkLoad(L1|L3)$' "$WORK/bench.log"
+  [ "$(cat "$WORK/bench.txt")" = "first samples" ]
+  [ "$(grep -c '^samples of run' "$WORK/bench-2.txt")" -eq 2 ]
+  [ "$(sed -n 2p "$WORK/netgate.log")" = "-in $WORK/bench.txt -again $WORK/bench-2.txt -sha abc -out $WORK/report.json" ]
+  [ "$(cat "$WORK/veth.log")" = nogro ]
+}
+
+@test "net-bench: a step that fails on the second attempt is red at once" {
+  bench_stubs 3 1
+  run bash "$CI_DIR/net-bench.sh" judge "$WORK/bench.txt" abc "$WORK/report.json"
+  [ "$status" -eq 1 ]
+  [ "$(judged)" -eq 2 ]
+  [[ "$output" != *"::error::the machine is too noisy"* ]] || { echo "$output"; false; }
+}
+
+@test "net-bench: a machine noisy to the end is red after two more attempts, and the message blames the machine" {
+  bench_stubs 3
+  run bash "$CI_DIR/net-bench.sh" judge "$WORK/bench.txt" abc "$WORK/report.json"
+  [ "$status" -eq 1 ]
+  [ "$(judged)" -eq 3 ]
+  [ "$(rounds_run)" -eq 4 ]
+  [ -f "$WORK/bench-3.txt" ]
+  [[ "$output" == *"::error::the machine is too noisy"* ]] || { echo "$output"; false; }
+  [[ "$output" != *"slower"* ]] || { echo "$output"; false; }
+}
+
+@test "net-bench: a bench that fails fails the attempt" {
+  bench_stubs 3 0
+  printf '#!/usr/bin/env bash\nexit 7\n' >"$WORK/bin/bench"
+  run bash "$CI_DIR/net-bench.sh" judge "$WORK/bench.txt" abc "$WORK/report.json"
+  [ "$status" -eq 7 ]
+  [ "$(judged)" -eq 1 ]
+}
+
+@test "net-bench: bad usage is refused" {
+  for args in "" "rounds L1" "judge a b" "sideways"; do
+    # shellcheck disable=SC2086 # the words are the arguments.
+    run bash "$CI_DIR/net-bench.sh" $args
+    [ "$status" -eq 64 ] || { echo "'$args': $status"; false; }
+  done
+}
+
 # ── net-veth.sh ─────────────────────────────────────────────────────────────
 
 @test "veth: up builds the pair in its namespace on the benchmarking range and prints the bench's environment" {
@@ -240,6 +341,9 @@ starts() { wc -l <"$WORK/qemu.starts" | tr -d ' '; }
   [ "$status" -eq 0 ]
   grep -qx "netns exec netgate-l3 $WORK/bin/ethtool -K ng-b gro on" "$WORK/ip.log"
   grep -qx -- '-K ng-b gro on' "$WORK/ethtool.log"
+  IP="$WORK/bin/ip" ETHTOOL="$WORK/bin/ethtool" run bash "$CI_DIR/net-veth.sh" nogro
+  [ "$status" -eq 0 ]
+  [ "$(tail -1 "$WORK/ethtool.log")" = "-K ng-b gro off" ]
   printf '#!/usr/bin/env bash\nexit 3\n' >"$WORK/bin/ethtool"
   IP="$WORK/bin/ip" ETHTOOL="$WORK/bin/ethtool" run bash "$CI_DIR/net-veth.sh" gro
   [ "$status" -ne 0 ]
@@ -304,9 +408,10 @@ starts() { wc -l <"$WORK/qemu.starts" | tr -d ' '; }
   grep -qF 'requiredBackends=$REQUIRED_BACKENDS -X=$LOOP_PKG.requiredCaps=$REQUIRED_CAPS' "$WF"
 }
 
-@test "workflow: the guest boots through boot-guest.sh, the bench is judged by netgate on the evaluated commit" {
+@test "workflow: the guest boots through boot-guest.sh, the bench is judged on the evaluated commit, every attempt published" {
   grep -qF 'run: bash scripts/ci/boot-guest.sh vm' "$WF"
-  grep -qF 'go run . -in "$RUNNER_TEMP/bench.txt" -sha "$EVAL_SHA"' "$WF"
+  grep -qF 'bash scripts/ci/net-bench.sh judge "$RUNNER_TEMP/bench.txt" "$EVAL_SHA" "$RUNNER_TEMP/netgate-report.json"' "$WF"
+  grep -qF '${{ runner.temp }}/bench*.txt' "$WF"
   grep -qF 'name: net-bench-${{ github.sha }}' "$WF"
   grep -qF 'if [ "$head" != "$EVAL_SHA" ]; then' "$WF"
   refute grep -q 'continue-on-error' "$WF"
@@ -327,7 +432,7 @@ starts() { wc -l <"$WORK/qemu.starts" | tr -d ' '; }
 }
 
 @test "workflow: the busy-poll load runs on the veth pair with GRO on, after the other loads, outside their pattern" {
-  grep -qF -- "-test.bench='^BenchmarkLoad(L1|L1big|L1h2|L2|L3)\$'" "$WF"
+  grep -qF "net-bench.sh rounds 'L1|L1big|L1h2|L2|L3' " "$WF"
   grep -qF 'sudo bash "$GITHUB_WORKSPACE/scripts/ci/net-veth.sh" gro' "$WF"
   grep -qF -- "-test.bench='^BenchmarkLoadSparse\$'" "$WF"
 }

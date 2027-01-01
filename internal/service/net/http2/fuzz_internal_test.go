@@ -2,6 +2,7 @@ package http2
 
 import (
 	"bytes"
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -82,9 +83,26 @@ func checkFields(t *testing.T, req *corenet.HTTP1RequestValue, block, scratch []
 	}
 }
 
+// checkSameFields holds that two decodings of one block agree.
+func checkSameFields(t *testing.T, got, want *corenet.HTTP1RequestValue, gotErr, wantErr error) {
+	t.Helper()
+	if !errors.Is(gotErr, wantErr) || got.NFields != want.NFields {
+		t.Fatalf("%d fields (%v) through a growing scratch, %d (%v) through a roomy one", got.NFields, gotErr, want.NFields, wantErr)
+	}
+	for i := range want.NFields {
+		g, w := got.Fields[i], want.Fields[i]
+		if !bytes.Equal(g.Name, w.Name) || !bytes.Equal(g.Value, w.Value) {
+			t.Fatalf("field %d: %q=%q through a growing scratch, want %q=%q", i, g.Name, g.Value, w.Name, w.Value)
+		}
+	}
+}
+
 // FuzzDecode holds the decoder's safety on hostile blocks: no panic, every
 // slice inside its homes, the ceiling held, the table's bookkeeping sane, and
-// the table usable afterwards.
+// the table usable afterwards. The homes are checked with a scratch that has
+// room for the whole list: one that grows leaves the fields before it in the
+// buffer it outgrew, whose bytes stay theirs. A second decoder, its scratch
+// empty and growing, holds that: it reads the same fields.
 func FuzzDecode(f *testing.F) {
 	for _, s := range hpackSeeds() {
 		f.Add(s, uint16(8192), s)
@@ -93,18 +111,23 @@ func FuzzDecode(f *testing.F) {
 		maxList := 64 + int(listBound)%8192
 		d := NewDecoder(4096, maxList)
 		mem := make([]byte, TableMem(4096))
-		var req corenet.HTTP1RequestValue
-		scratch, err := d.Decode(mem, block, make([]byte, 0, 256), &req)
+		roomy := func() []byte { return make([]byte, 0, 2*maxList) }
+		growing, growingMem := NewDecoder(4096, maxList), make([]byte, TableMem(4096))
+		var req, grown corenet.HTTP1RequestValue
+		scratch, err := d.Decode(mem, block, roomy(), &req)
 		checkFields(t, &req, block, scratch, maxList)
+		_, grownErr := growing.Decode(growingMem, block, nil, &grown)
+		checkSameFields(t, &grown, &req, grownErr, err)
 		if d.size < 0 || d.size > d.maxSize || d.count < 0 {
 			t.Fatalf("table: size %d max %d count %d", d.size, d.maxSize, d.count)
 		}
 		// a malformed block ends the connection: a further block must not run. Otherwise, a
 		// second block sees the table the first one left.
 		if err == nil {
-			scratch2, err2 := d.Decode(mem, second, make([]byte, 0, 256), &req)
-			_ = err2
+			scratch2, err2 := d.Decode(mem, second, roomy(), &req)
 			checkFields(t, &req, second, scratch2, maxList)
+			_, grownErr = growing.Decode(growingMem, second, nil, &grown)
+			checkSameFields(t, &grown, &req, grownErr, err2)
 		}
 	})
 }
@@ -215,11 +238,19 @@ func FuzzFeed(f *testing.F) {
 	f.Add([]byte{0, 0, 4, 1, 4, 0, 0, 0, 1, 0x82, 0x86, 0x84, 0x88}, uint8(2))
 	f.Add([]byte{0, 0, 2, 0, 1, 0, 0, 0, 1, 'x', 'y'}, uint8(3))
 	f.Add(bytes.Repeat([]byte{0, 0, 0, 6, 0, 0, 0, 0, 0}, 8), uint8(4))
+	// two blocks, each spread over a CONTINUATION, in one read.
+	f.Add([]byte{
+		0, 0, 1, 1, 1, 0, 0, 0, 1, 0x82, 0, 0, 2, 9, 4, 0, 0, 0, 1, 0x86, 0x84,
+		0, 0, 1, 1, 1, 0, 0, 0, 3, 0x82, 0, 0, 8, 9, 4, 0, 0, 0, 3, 0x86, 0x84, 0x82, 0x82, 0x82, 0x82, 0x82, 0x82,
+	}, uint8(255))
 	f.Fuzz(func(t *testing.T, in []byte, split uint8) {
 		lane, err := NewLane(corehttp2.LimitsValue{}, 1<<16, 1<<16)
 		if err != nil {
 			t.Fatal(err)
 		}
+		// room for every joined block: one that grew would leave the events
+		// before it in the buffer it outgrew, which checkEvents cannot name.
+		lane.join = make([]byte, 0, len(in))
 		var c Conn
 		lane.Open(&c)
 		preface := AppendSettings([]byte(clientPrefaceText), nil)
