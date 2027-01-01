@@ -1515,13 +1515,14 @@ func TestDecodeIntoTypedTargets(t *testing.T) {
 	sliceInKey := record(seedTagMap, 1,
 		record(seedTagStruct, 1, []byte{seedTagString, 0x03, 'A', 'n', 'y'}, emptySlice), one)
 	refused := "UNMARSHAL_FAILED"
-	tests := []struct {
+	type tc struct {
 		name   string
 		data   []byte
 		target any
 		reason string
 		want   any
-	}{
+	}
+	tests := []tc{
 		{"nil map value", nilValue, new(map[string]int64), "", map[string]int64{"a": 0}},
 		{"nil map value in a field", record(seedTagStruct, 1, lookup, nilValue), new(tlvFuzzTarget), "", tlvFuzzTarget{Lookup: map[string]int64{"a": 0}}},
 		{"nil map value kept as an any", nilValue, new(map[string]any), "", map[string]any{"a": nil}},
@@ -1539,25 +1540,26 @@ func TestDecodeIntoTypedTargets(t *testing.T) {
 		{"values fewer than the array", record(seedTagSlice, 1, one), new([2]any), refused, nil},
 		{"pointer type without an element", one, new(selfPointer), refused, nil},
 	}
+	runCase := func(t *testing.T, tc tc) {
+		t.Helper()
+		panicked, err := decodeKeepingPanics(tc.data, tc.target)
+		//: the contract is an error, whatever the record holds.
+		if panicked != nil {
+			t.Fatalf("Unmarshal(% x) into %T panicked: %v", tc.data, tc.target, panicked)
+		}
+		//: a refusal is the package's own.
+		if tc.reason != "" {
+			if !errs.HasReason(err, tc.reason) {
+				t.Fatalf("Unmarshal(% x) into %T = %v, want %s", tc.data, tc.target, err, tc.reason)
+			}
+			return
+		}
+		if got := reflect.ValueOf(tc.target).Elem().Interface(); err != nil || !reflect.DeepEqual(got, tc.want) {
+			t.Fatalf("Unmarshal(% x) = %#v (err %v), want %#v", tc.data, got, err, tc.want)
+		}
+	}
 	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			panicked, err := decodeKeepingPanics(tc.data, tc.target)
-			//: the contract is an error, whatever the record holds.
-			if panicked != nil {
-				t.Fatalf("Unmarshal(% x) into %T panicked: %v", tc.data, tc.target, panicked)
-			}
-			//: a refusal is the package's own.
-			if tc.reason != "" {
-				if !errs.HasReason(err, tc.reason) {
-					t.Fatalf("Unmarshal(% x) into %T = %v, want %s", tc.data, tc.target, err, tc.reason)
-				}
-				return
-			}
-			if got := reflect.ValueOf(tc.target).Elem().Interface(); err != nil || !reflect.DeepEqual(got, tc.want) {
-				t.Fatalf("Unmarshal(% x) = %#v (err %v), want %#v", tc.data, got, err, tc.want)
-			}
-		})
+		t.Run(tc.name, func(t *testing.T) { t.Parallel(); runCase(t, tc) })
 	}
 	t.Run("NaN map key in a slice of maps", func(t *testing.T) {
 		t.Parallel()
@@ -1621,15 +1623,47 @@ func TestDecodeEveryRecordIntoEveryTarget(t *testing.T) {
 				reflect.SliceOf(reflect.MapOf(leaf, reflect.TypeFor[any]())))
 		}
 	}
-	for _, target := range targets {
-		t.Run(target.String(), func(t *testing.T) {
-			t.Parallel()
-			for _, data := range records {
-				panicked, err := decodeKeepingPanics(data, reflect.New(target).Interface())
-				if panicked != nil || (err != nil && !errs.HasReason(err, "UNMARSHAL_FAILED")) {
-					t.Fatalf("Unmarshal(% x) = %v, panic %v; want nil or UNMARSHAL_FAILED", data, err, panicked)
-				}
+	runCase := func(t *testing.T, target reflect.Type) {
+		t.Helper()
+		for _, data := range records {
+			panicked, err := decodeKeepingPanics(data, reflect.New(target).Interface())
+			if panicked != nil || (err != nil && !errs.HasReason(err, "UNMARSHAL_FAILED")) {
+				t.Fatalf("Unmarshal(% x) = %v, panic %v; want nil or UNMARSHAL_FAILED", data, err, panicked)
 			}
-		})
+		}
+	}
+	for _, target := range targets {
+		t.Run(target.String(), func(t *testing.T) { t.Parallel(); runCase(t, target) })
+	}
+}
+
+// TestDecodeThroughPointers holds a chain of pointers to its bound: as many as
+// the codec nests records are followed to the element, one more is refused.
+func TestDecodeThroughPointers(t *testing.T) {
+	t.Parallel()
+	const maxPointers = 32
+	type tc struct {
+		name     string
+		pointers int
+		refused  bool
+	}
+	tests := []tc{
+		{"one", 1, false},
+		{"at the bound", maxPointers, false},
+		{"one past the bound", maxPointers + 1, true},
+	}
+	runCase := func(t *testing.T, tc tc) {
+		t.Helper()
+		target := reflect.TypeFor[struct{}]()
+		for range tc.pointers {
+			target = reflect.PointerTo(target)
+		}
+		err := tlv.New().Unmarshal(record(seedTagStruct, 0), reflect.New(target).Interface())
+		if errs.HasReason(err, "UNMARSHAL_FAILED") != tc.refused || (!tc.refused && err != nil) {
+			t.Fatalf("Unmarshal through %d pointers = %v, want refused %v", tc.pointers, err, tc.refused)
+		}
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) { t.Parallel(); runCase(t, tc) })
 	}
 }

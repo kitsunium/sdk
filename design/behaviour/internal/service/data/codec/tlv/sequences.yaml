@@ -1371,7 +1371,7 @@ sequences:
               to: t.Elem
               value: t.Elem()
           range: maxTLVDepth
-      - return: "false"
+      - return: t.Kind() != reflect.Pointer
   - of: projectMapToStruct
     participants:
       - id: caller
