@@ -46,16 +46,18 @@ const (
 
 // tlvFuzzTarget is the typed struct the typed-decode target aims at. It mixes
 // every family the reflection decoder dispatches on — scalar, string, bytes,
-// slice, map, and a nested struct — so a fuzzed buffer can reach the typed
+// slice, map, array, a slice of maps, and a nested struct — so a fuzzed buffer can reach the typed
 // field-matching path rather than stopping at the untyped map[string]any.
 type tlvFuzzTarget struct {
-	Name   string           `json:"name"`
-	Count  int32            `json:"count"`
-	Ratio  float64          `json:"ratio"`
-	Blob   []byte           `json:"blob"`
-	Tags   []string         `json:"tags"`
-	Lookup map[string]int64 `json:"lookup"`
-	Nested tlvFuzzNested    `json:"nested"`
+	Name   string             `json:"name"`
+	Count  int32              `json:"count"`
+	Ratio  float64            `json:"ratio"`
+	Blob   []byte             `json:"blob"`
+	Tags   []string           `json:"tags"`
+	Lookup map[string]int64   `json:"lookup"`
+	Nested tlvFuzzNested      `json:"nested"`
+	Fixed  [4]byte            `json:"fixed"`
+	Maps   []map[string]int64 `json:"maps"`
 }
 
 // tlvFuzzNested is the inner struct of tlvFuzzTarget — one level of nesting is
@@ -484,6 +486,8 @@ func FuzzTLVUnmarshalTyped(f *testing.F) {
 		Tags:   []string{"x", "y"},
 		Lookup: map[string]int64{"a": 1},
 		Nested: tlvFuzzNested{Flag: true, Label: "inner"},
+		Fixed:  [4]byte{1, 2, 3, 4},
+		Maps:   []map[string]int64{{"b": 2}},
 	}
 	//: skip the seed rather than fail setup if the encoder refuses the sample.
 	if encoded, err := tlv.New().Marshal(sample); err == nil {

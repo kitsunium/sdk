@@ -300,6 +300,7 @@ files:
       - projectCompositeSlice
       - projectCompositeMap
       - projectCompositePointer
+      - pointerHasElement
       - projectMapToStruct
       - projectSliceToTyped
       - projectMapToTyped
@@ -333,7 +334,6 @@ files:
       - tryDecodeRootIntoMap
       - decodeMapInto
       - assignMapPair
-      - mapKeyComparable
       - tryDecodeRootIntoStruct
       - tryDecodeRootIntoSlice
       - isScalarKind
@@ -623,7 +623,10 @@ functions:
     name: assignDecoded
     params: target reflectView, targetType reflect.Type, value any
     results: error
-  - doc: convertValue narrows a decoded value into the target reflect.Type.
+  - doc: |-
+      convertValue narrows a decoded value into the target reflect.Type. What it
+      returns without an error is always a valid Value of a type assignable to
+      target: a nil, which has no type of its own, is target's zero value.
     name: convertValue
     params: value any, target reflect.Type
     results: converted reflect.Value, err error
@@ -663,6 +666,13 @@ functions:
     name: projectCompositePointer
     params: value any, target reflect.Type
     results: converted reflect.Value, applied bool, err error
+  - doc: |-
+      pointerHasElement reports whether following t's pointers reaches a type
+      that is not one within maxTLVDepth steps. A type such as `type P *P` never
+      does, and projecting into it would not end.
+    name: pointerHasElement
+    params: t reflect.Type
+    results: bool
   - doc: |-
       projectMapToStruct fills a struct of target type from the
       map[string]any produced by decodeStruct. Field matching is by
@@ -849,19 +859,14 @@ functions:
     results: residual []byte, err error
   - doc: |-
       assignMapPair narrows (key, value) into (keyType, valType) and
-      publishes into out via SetMapIndex. Hoisted from decodeMapInto so
-      that helper stays under the linter's MAXLOC + CYCLO budgets.
+      publishes into out via SetMapIndex. Both walks that fill a typed map —
+      decodeMapInto and projectMapToTyped — publish through it, so a key is held
+      to one set of rules. A nil value is the value type's zero; a nil key is
+      stored by the key types that have a nil and refused by the others, where its
+      zero would name another entry.
     name: assignMapPair
     params: outView reflectView, keyType, valType reflect.Type, keyVal, valVal any
     results: error
-  - doc: |-
-      mapKeyComparable reports whether key may be safely used as a map index.
-      For an interface-typed key the static type is always comparable, so the
-      dynamic value carried inside the interface is what must be checked — a
-      []any or map[any]any concrete value would panic SetMapIndex (V60).
-    name: mapKeyComparable
-    params: key reflect.Value
-    results: bool
   - doc: |-
       tryDecodeRootIntoStruct handles the Phase-1 *struct target path.
       Verifies the wire carries a tagStruct record then dispatches into

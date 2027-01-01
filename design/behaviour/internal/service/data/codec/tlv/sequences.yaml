@@ -1189,6 +1189,11 @@ sequences:
     steps:
       - opt:
           do:
+            - return: reflect.Zero(target), nil
+              to: reflect
+          when: value == nil
+      - opt:
+          do:
             - return: reflect.ValueOf(value), nil
               to: reflect
           when: target.Kind() == reflect.Interface && target.NumMethod() == 0
@@ -1211,7 +1216,7 @@ sequences:
           do:
             - return: rv.Convert(target), nil
               to: rv.Convert
-          when: rv.Type().ConvertibleTo(target)
+          when: rv.CanConvert(target)
       - opt:
           do:
             - return: conv, perr
@@ -1326,6 +1331,10 @@ sequences:
       - id: ptr.Elem().Set
         kind: value
     steps:
+      - opt:
+          do:
+            - return: reflect.Value{}, false, nil
+          when: "!pointerHasElement(target)"
       - bind: elem, ok, perr
         eval: projectComposite(value, target.Elem())
         to: projectComposite
@@ -1343,6 +1352,26 @@ sequences:
       - eval: ptr.Elem().Set(elem)
         to: ptr.Elem().Set
       - return: ptr, true, nil
+  - of: pointerHasElement
+    participants:
+      - id: caller
+        kind: actor
+      - id: pointerHasElement
+        kind: self
+      - id: t.Elem
+        kind: value
+    steps:
+      - loop:
+          do:
+            - opt:
+                do:
+                  - return: "true"
+                when: t.Kind() != reflect.Pointer
+            - set: t
+              to: t.Elem
+              value: t.Elem()
+          range: maxTLVDepth
+      - return: "false"
   - of: projectMapToStruct
     participants:
       - id: caller
@@ -1445,12 +1474,8 @@ sequences:
         kind: value
       - id: target.Elem
         kind: value
-      - id: convertValue
+      - id: assignMapPair
         kind: internal
-      - id: rv.MapIndex(k).Interface
-        kind: value
-      - id: dst.SetMapIndex
-        kind: value
     steps:
       - bind: rv
         eval: reflect.ValueOf(src)
@@ -1465,35 +1490,17 @@ sequences:
         eval: reflect.MakeMapWithSize(target, rv.Len())
         to: reflect
       - loop:
+          cond: entry.Next()
           do:
-            - bind: kConv, kErr
-              eval: convertValue(k.Interface(), keyType)
-              to: convertValue
             - opt:
                 do:
-                  - return: reflect.Value{}, kErr
-                when: kErr != nil
-            - bind: rawV
-              eval: rv.MapIndex(k).Interface()
-              to: rv.MapIndex(k).Interface
-            - opt:
-                do:
-                  - eval: dst.SetMapIndex(kConv, reflect.Zero(valType))
-                    to: dst.SetMapIndex
-                  - continue: true
-                when: rawV == nil
-            - bind: vConv, vErr
-              eval: convertValue(rawV, valType)
-              to: convertValue
-            - opt:
-                do:
-                  - return: reflect.Value{}, vErr
-                when: vErr != nil
-            - eval: dst.SetMapIndex(kConv, vConv)
-              to: dst.SetMapIndex
-          key: _
-          range: rv.MapKeys()
-          value: k
+                  - return: reflect.Value{}, perr
+                init:
+                  bind: perr
+                  eval: assignMapPair(reflectView(dst), keyType, valType, entry.Key().Interface(), entry.Value().Interface())
+                  to: assignMapPair
+                when: perr != nil
+          init: entry := rv.MapRange()
       - return: dst, nil
   - of: narrowNumeric
     participants:
@@ -2143,6 +2150,8 @@ sequences:
         kind: self
       - id: reflect
         kind: stdlib
+      - id: incompatibleTypeError
+        kind: internal
       - id: convertValue
         kind: internal
       - id: unhashableKeyError
@@ -2153,6 +2162,11 @@ sequences:
       - bind: out
         eval: reflect.Value(outView)
         to: reflect
+      - opt:
+          do:
+            - return: incompatibleTypeError("nil", keyType.String())
+              to: incompatibleTypeError
+          when: keyVal == nil && keyType.Kind() != reflect.Interface && keyType.Kind() != reflect.Pointer
       - bind: kConv, kerr
         eval: convertValue(keyVal, keyType)
         to: convertValue
@@ -2171,25 +2185,10 @@ sequences:
           do:
             - return: unhashableKeyError()
               to: unhashableKeyError
-          when: "!mapKeyComparable(kConv)"
+          when: "!kConv.Comparable()"
       - eval: out.SetMapIndex(kConv, vConv)
         to: out.SetMapIndex
       - return: nil
-  - of: mapKeyComparable
-    participants:
-      - id: caller
-        kind: actor
-      - id: mapKeyComparable
-        kind: self
-      - id: key.Type().Comparable
-        kind: value
-    steps:
-      - opt:
-          do:
-            - return: key.IsNil() || key.Elem().Type().Comparable()
-          when: key.Kind() == reflect.Interface
-      - return: key.Type().Comparable()
-        to: key.Type().Comparable
   - of: tryDecodeRootIntoStruct
     participants:
       - id: caller
