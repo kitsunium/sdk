@@ -12,13 +12,13 @@ never drift from the code.
 
 ## Build pipeline
 
-`npm run build` → `prebuild` (sync) then the content sync, `astro build` + `pagefind`:
+`npm run build` → `prebuild` (sync) then the content sync, `astro build` + the Pagefind index:
 
 | Step | Script | Emits |
 |---|---|---|
 | `prebuild` | `scripts/sync-versions.mjs` | `src/content/docs/<release>/<major>/**` (gitignored); for a release whose tree has `docs/api`, one API page model per package page in `src/content/api/<release>/<major>/<path>.json` and, for a package with a `BENCH.md`, its benchmarks in `src/content/bench/…` (both gitignored); `src/data/versions.json` (a release with `docs/api` flagged `api`), `src/data/build-info.json`, the `src/data/features-<release>-<major>.json` banner data (curated in `src/data/features.mjs`; `scripts/gen-features.mjs` regenerates the local release's alone) |
 | | `scripts/gen-symbols.mjs` | `public/_search/symbols-<release>-<major>.json`, the ⌘K symbol index of each release flagged `api`, from its page models — Node only, no go command |
-| `build` | `scripts/build-site.mjs` — per batch of at most `DOCS_BATCH_SIZE` releases (default 6), `scripts/sync-content.mjs` then `astro build`, the batches merged into `dist/` — then `pagefind` | per batch, `node_modules/.astro/data-store.json` (the content store, written before the build reads it); then `dist/` + `dist/_pagefind/` |
+| `build` | `scripts/build-site.mjs` — per batch of at most `DOCS_BATCH_SIZE` releases (default 6), `scripts/sync-content.mjs` then `astro build`, the batches merged into `dist/` — then `scripts/index-search.mjs`, one Pagefind run per release | per batch, `node_modules/.astro/data-store.json` (the content store, written before the build reads it); then `dist/` + `dist/<release>/_pagefind/` |
 | `test` | `node --test scripts/lib/*.test.mjs` | tag-format, feature-catalog, package-discovery, page-catalog, ADR-link and docs/api-reader unit tests |
 | `check` | `scripts/check-api-counts.mjs`, `scripts/check-links.mjs` | nothing: fails unless the ⌘K index and the API sections equal `docs/api`, and every link of `dist/` resolves (§Checks) |
 
@@ -53,6 +53,16 @@ the store (`retainBody: false`): only its rendered HTML is read. With six
 releases or fewer — `make docs-check`'s `local` alone — it is one plain build
 into `dist/`. The deploy also raises the heap limit (`NODE_OPTIONS` in
 `docs-deploy.yml`), a margin over a batch's peak, not the means.
+
+**The full-text index is one bundle per release, for the same reason.**
+Pagefind keeps every page it reads in memory until it writes its bundle, so one
+run over `dist/` grew with the history: it passed at 23,706 pages (25 October
+2026) and took the 16 GB runner down at 40,280 (29 December 2026, #1062).
+`scripts/index-search.mjs` runs it on each `dist/<release>/` in a process of its
+own, and `Search.astro` loads the bundle of the page's release: a search finds
+the pages of the release being read, the default one's from the 404 page, and
+no longer every release's copy of the same page. A release with no page indexed
+fails the build.
 
 `DOCS_RELEASES=local` (or `local,0.18.0`, …) materialises the releases it names
 and no other — the dropdowns list exactly those, and asking for `local` alone
@@ -115,7 +125,7 @@ before it deploys.
 | Path | Holds |
 |---|---|
 | `scripts/` | the build scripts of the table above, and the two checks |
-| `scripts/lib/` | shared modules — `base.mjs` (`withBase`), `tag-format.mjs`, `features.mjs` (the curated-feature logic), `packages.mjs` (which directories of `pkg/<major>/` become package pages, and how links reach them), `page-catalog.mjs` (the page taxonomy `Sidebar.astro`, `Search.astro` and `PrevNext.astro` share), `api.mjs` (docs/api read for the portal), `adr.mjs` (an ADR's relative links on the portal) — and their `*.test.mjs` |
+| `scripts/lib/` | shared modules — `base.mjs` (`withBase`), `tag-format.mjs`, `features.mjs` (the curated-feature logic), `packages.mjs` (which directories of `pkg/<major>/` become package pages, and how links reach them), `page-catalog.mjs` (the page taxonomy `Sidebar.astro`, `Search.astro` and `PrevNext.astro` share), `api.mjs` (docs/api read for the portal), `adr.mjs` (an ADR's relative links on the portal), `search-index.mjs` (the built releases a full-text index is written for) — and their `*.test.mjs` |
 | `src/data/` | `features.mjs`, the curated feature catalogue; the generated JSON lands beside it |
 | `src/pages/` | `index.astro`, `404.astro`, `rss.xml.js`, and `[release]/index.astro` + `[release]/[major]/[...slug].astro` rendering the synced content |
 | `src/components/`, `src/layouts/`, `src/styles/` | the Astro components, `Default.astro`, `global.css` |
