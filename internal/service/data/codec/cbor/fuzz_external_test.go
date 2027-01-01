@@ -65,7 +65,7 @@ type fuzzTarget struct {
 //  2. STREAM EQUIVALENCE — the stream decoder accepts exactly one item where
 //     Unmarshal does, then reports io.EOF.
 //  3. TYPED SAFETY — decoding into a struct of every kind of field succeeds
-//     or fails with UNMARSHAL_FAILED; nothing else comes out.
+//     or fails with a refusal fuzzRefused names; nothing else comes out.
 func FuzzUnmarshal(f *testing.F) {
 	for _, seed := range fuzzSeeds {
 		data, err := hex.DecodeString(seed)
@@ -74,11 +74,12 @@ func FuzzUnmarshal(f *testing.F) {
 		}
 		f.Add(data)
 	}
+	f.Add([]byte{})
 	f.Fuzz(func(t *testing.T, data []byte) {
 		var untyped any
 		err := cbor.New().Unmarshal(data, &untyped)
-		if err != nil && !errs.HasReason(err, "UNMARSHAL_FAILED") {
-			t.Fatalf("Unmarshal(%x) = %v, not UNMARSHAL_FAILED", data, err)
+		if err != nil && !fuzzRefused(data, err) {
+			t.Fatalf("Unmarshal(%x) = %v, not a documented refusal", data, err)
 		}
 		fuzzAssertStream(t, data, err == nil)
 		fuzzAssertTyped(t, data)
@@ -86,6 +87,17 @@ func FuzzUnmarshal(f *testing.F) {
 			fuzzAssertConverges(t, data, untyped)
 		}
 	})
+}
+
+// fuzzRefused reports whether err is a refusal the codec documents for data:
+// EMPTY_INPUT for no bytes at all (#1101), else input that does not decode or
+// that is past a bound.
+func fuzzRefused(data []byte, err error) bool {
+	if len(data) == 0 {
+		return errs.HasReason(err, "EMPTY_INPUT")
+	}
+	return errs.HasReason(err, "UNMARSHAL_FAILED") ||
+		errs.HasReason(err, "SIZE_EXCEEDED") || errs.HasReason(err, "DEPTH_EXCEEDED")
 }
 
 // fuzzAssertConverges re-encodes an untyped result and checks the fixed point.
@@ -145,15 +157,15 @@ func fuzzAssertStream(t *testing.T, data []byte, single bool) {
 func fuzzAssertTyped(t *testing.T, data []byte) {
 	t.Helper()
 	var target fuzzTarget
-	if err := cbor.New().Unmarshal(data, &target); err != nil && !errs.HasReason(err, "UNMARSHAL_FAILED") {
-		t.Fatalf("typed Unmarshal(%x) = %v, not UNMARSHAL_FAILED", data, err)
+	if err := cbor.New().Unmarshal(data, &target); err != nil && !fuzzRefused(data, err) {
+		t.Fatalf("typed Unmarshal(%x) = %v, not a documented refusal", data, err)
 	}
 }
 
 // FuzzNewDeterministic holds the deterministic instance (#896) to its
-// contract: it refuses only with NOT_DETERMINISTIC or UNMARSHAL_FAILED, and
-// what it writes — for what it read, or for what the registered codec read —
-// it reads back.
+// contract: it refuses only with NOT_DETERMINISTIC or as the registered codec
+// does (fuzzRefused), and what it writes — for what it read, or for what the
+// registered codec read — it reads back.
 func FuzzNewDeterministic(f *testing.F) {
 	for _, seed := range fuzzSeeds {
 		data, err := hex.DecodeString(seed)
@@ -162,11 +174,12 @@ func FuzzNewDeterministic(f *testing.F) {
 		}
 		f.Add(data)
 	}
+	f.Add([]byte{})
 	det := cbor.NewDeterministic()
 	f.Fuzz(func(t *testing.T, data []byte) {
 		var strict any
 		err := det.Unmarshal(data, &strict)
-		if err != nil && !errs.HasReason(err, "NOT_DETERMINISTIC") && !errs.HasReason(err, "UNMARSHAL_FAILED") {
+		if err != nil && !errs.HasReason(err, "NOT_DETERMINISTIC") && !fuzzRefused(data, err) {
 			t.Fatalf("NewDeterministic().Unmarshal(%x) = %v", data, err)
 		}
 		if err == nil {

@@ -1471,3 +1471,165 @@ func TestMarshalWritesMapKeysInOrder(t *testing.T) {
 		})
 	}
 }
+
+// keyWithAny is a comparable struct type whose values are not all hashable:
+// it is a legal map key type until Any holds a slice or a map.
+type keyWithAny struct {
+	Any any
+}
+
+// selfPointer is a pointer type with no element at the end of it.
+type selfPointer *selfPointer
+
+// decodeKeepingPanics decodes data into target and reports a panic as such,
+// so a case that panics fails by its name and the others still run.
+func decodeKeepingPanics(data []byte, target any) (panicked any, err error) {
+	defer func() { panicked = recover() }()
+	err = tlv.New().Unmarshal(data, target)
+	return nil, err
+}
+
+// record builds one composite record from its already encoded children.
+func record(tag, count byte, children ...[]byte) []byte {
+	return append([]byte{tag, count}, bytes.Join(children, nil)...)
+}
+
+// TestDecodeIntoTypedTargets holds the typed conversions to the package's
+// contract on records whose values the target cannot take as they are: a nil
+// is the zero value where a value is expected, and anything the target cannot
+// hold is UNMARSHAL_FAILED. Each of these used to panic, or, for the nil map
+// value, to lose its entry.
+func TestDecodeIntoTypedTargets(t *testing.T) {
+	t.Parallel()
+	null := []byte{seedTagNil, 0x00}
+	one := []byte{0x10, 0x01, 0x01}
+	name := []byte{seedTagString, 0x01, 'a'}
+	lookup := []byte{seedTagString, 0x06, 'L', 'o', 'o', 'k', 'u', 'p'}
+	nan := []byte{seedTagFloat64, 0x08, 0x7f, 0xf8, 0, 0, 0, 0, 0, 1}
+	short := []byte{seedTagBytes, 0x02, 0x01, 0x02}
+	emptySlice := record(seedTagSlice, 0)
+	nilValue := record(seedTagMap, 1, name, null)
+	nilKey := record(seedTagMap, 1, null, one)
+	nanKey := record(seedTagMap, 1, nan, one)
+	//: the key is a struct record whose Any field holds a slice.
+	sliceInKey := record(seedTagMap, 1,
+		record(seedTagStruct, 1, []byte{seedTagString, 0x03, 'A', 'n', 'y'}, emptySlice), one)
+	refused := "UNMARSHAL_FAILED"
+	tests := []struct {
+		name   string
+		data   []byte
+		target any
+		reason string
+		want   any
+	}{
+		{"nil map value", nilValue, new(map[string]int64), "", map[string]int64{"a": 0}},
+		{"nil map value in a field", record(seedTagStruct, 1, lookup, nilValue), new(tlvFuzzTarget), "", tlvFuzzTarget{Lookup: map[string]int64{"a": 0}}},
+		{"nil map value kept as an any", nilValue, new(map[string]any), "", map[string]any{"a": nil}},
+		{"nil map value of a pointer type", nilValue, new(map[string]*samplePayload), "", map[string]*samplePayload{"a": nil}},
+		{"nil map key", nilKey, new(map[string]int64), refused, nil},
+		{"nil map key in a slice of maps", record(seedTagSlice, 1, nilKey), new([]map[string]int64), refused, nil},
+		{"nil map key of an any", nilKey, new(map[any]int64), "", map[any]int64{nil: 1}},
+		{"nil map key of an any in a slice of maps", record(seedTagSlice, 1, nilKey), new([]map[any]int64), "", []map[any]int64{{nil: 1}}},
+		{"nil map key of a pointer type", nilKey, new(map[*samplePayload]int64), "", map[*samplePayload]int64{nil: 1}},
+		{"map key holding a slice", sliceInKey, new(map[keyWithAny]int64), refused, nil},
+		{"bytes shorter than the array", short, new([4]byte), refused, nil},
+		{"bytes shorter than the array in a slice", record(seedTagSlice, 1, short), new([][4]byte), refused, nil},
+		{"bytes shorter than the array behind a pointer", short, new(*[4]byte), refused, nil},
+		{"bytes of the array's length", short, new([2]byte), "", [2]byte{1, 2}},
+		{"values fewer than the array", record(seedTagSlice, 1, one), new([2]any), refused, nil},
+		{"pointer type without an element", one, new(selfPointer), refused, nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			panicked, err := decodeKeepingPanics(tc.data, tc.target)
+			//: the contract is an error, whatever the record holds.
+			if panicked != nil {
+				t.Fatalf("Unmarshal(% x) into %T panicked: %v", tc.data, tc.target, panicked)
+			}
+			//: a refusal is the package's own.
+			if tc.reason != "" {
+				if !errs.HasReason(err, tc.reason) {
+					t.Fatalf("Unmarshal(% x) into %T = %v, want %s", tc.data, tc.target, err, tc.reason)
+				}
+				return
+			}
+			if got := reflect.ValueOf(tc.target).Elem().Interface(); err != nil || !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("Unmarshal(% x) = %#v (err %v), want %#v", tc.data, got, err, tc.want)
+			}
+		})
+	}
+	t.Run("NaN map key in a slice of maps", func(t *testing.T) {
+		t.Parallel()
+		//: NaN is not equal to itself, so the entry is counted, not looked up.
+		var got []map[float64]int64
+		panicked, err := decodeKeepingPanics(record(seedTagSlice, 1, nanKey), &got)
+		if panicked != nil || err != nil || len(got) != 1 || len(got[0]) != 1 {
+			t.Fatalf("got %v (err %v, panic %v), want one map of one NaN key", got, err, panicked)
+		}
+	})
+}
+
+// TestDecodeEveryRecordIntoEveryTarget crosses every kind of record, alone and
+// inside each composite, with the Go types a caller may hand the decoder. The
+// one property is that Unmarshal returns: nil, or an error of this package.
+func TestDecodeEveryRecordIntoEveryTarget(t *testing.T) {
+	t.Parallel()
+	scalars := [][]byte{
+		{seedTagNil, 0x00},
+		{seedTagBoolTrue, 0x00},
+		{0x10, 0x01, 0xff},
+		{seedTagInt64, 0x08, 0x80, 0, 0, 0, 0, 0, 0, 0},
+		{seedTagUint8, 0x01, 0x07},
+		{seedTagFloat64, 0x08, 0x7f, 0xf8, 0, 0, 0, 0, 0, 1},
+		{seedTagString, 0x00},
+		{seedTagString, 0x01, 'a'},
+		{seedTagBytes, 0x00},
+		{seedTagBytes, 0x02, 0x01, 0x02},
+	}
+	//: two rounds of nesting reach a composite inside a composite.
+	records := slices.Clone(scalars)
+	for range 2 {
+		for _, child := range slices.Clone(records) {
+			records = append(records,
+				record(seedTagSlice, 1, child),
+				record(seedTagMap, 1, child, scalars[2]),
+				record(seedTagMap, 1, scalars[7], child),
+				record(seedTagStruct, 1, []byte{seedTagString, 0x03, 'A', 'n', 'y'}, child),
+				record(seedTagStruct, 1, []byte{seedTagString, 0x01, 'M'}, child),
+			)
+		}
+	}
+	leaves := []reflect.Type{
+		reflect.TypeFor[any](), reflect.TypeFor[error](), reflect.TypeFor[bool](),
+		reflect.TypeFor[int8](), reflect.TypeFor[uint64](), reflect.TypeFor[uintptr](),
+		reflect.TypeFor[float32](), reflect.TypeFor[complex128](), reflect.TypeFor[string](),
+		reflect.TypeFor[[]byte](), reflect.TypeFor[[]rune](), reflect.TypeFor[[0]byte](),
+		reflect.TypeFor[[4]byte](), reflect.TypeFor[[2]any](), reflect.TypeFor[chan int](),
+		reflect.TypeFor[func()](), reflect.TypeFor[keyWithAny](), reflect.TypeFor[nestedMapField](),
+		reflect.TypeFor[samplePayload](), reflect.TypeFor[selfPointer](),
+	}
+	targets := slices.Clone(leaves)
+	for _, leaf := range leaves {
+		targets = append(targets, reflect.PointerTo(leaf), reflect.SliceOf(leaf),
+			reflect.SliceOf(reflect.SliceOf(leaf)), reflect.ArrayOf(2, leaf),
+			reflect.MapOf(reflect.TypeFor[string](), leaf),
+			reflect.SliceOf(reflect.MapOf(reflect.TypeFor[string](), leaf)))
+		//: only a comparable type is a map key type.
+		if leaf.Comparable() {
+			targets = append(targets, reflect.MapOf(leaf, reflect.TypeFor[int]()),
+				reflect.SliceOf(reflect.MapOf(leaf, reflect.TypeFor[any]())))
+		}
+	}
+	for _, target := range targets {
+		t.Run(target.String(), func(t *testing.T) {
+			t.Parallel()
+			for _, data := range records {
+				panicked, err := decodeKeepingPanics(data, reflect.New(target).Interface())
+				if panicked != nil || (err != nil && !errs.HasReason(err, "UNMARSHAL_FAILED")) {
+					t.Fatalf("Unmarshal(% x) = %v, panic %v; want nil or UNMARSHAL_FAILED", data, err, panicked)
+				}
+			}
+		})
+	}
+}

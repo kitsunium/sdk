@@ -1,4 +1,4 @@
-<!-- updated: 2026-11-03T12:00:00Z -->
+<!-- updated: 2027-01-01T12:00:00Z -->
 # internal/service/data/codec/tlv/
 
 ## Purpose
@@ -80,6 +80,18 @@ package always emitted; only the declaration moved.
   header declaring 10 MiB against a reader that sends a handful of bytes
   reserves those bytes only, and a record that fits the first 512-byte chunk
   is returned without a copy (`BENCH.md` §8).
+- **A conversion returns a usable value or `UNMARSHAL_FAILED`, never a panic.**
+  A record can be well formed and still hold what the target type cannot:
+  `convertValue` answers a nil with the target's zero value, and asks the value
+  (`reflect.Value.CanConvert`), not its type, before converting — a slice
+  shorter than the target array is refused. Every typed map is filled through
+  `assignMapPair`: a nil value is stored as the zero value, a nil key only by a
+  key type that has a nil (interface, pointer), and a key whose value cannot be
+  hashed is refused, wherever in it the slice or map sits.
+  `TestDecodeIntoTypedTargets` names each case;
+  `TestDecodeEveryRecordIntoEveryTarget` crosses every kind of record with the
+  Go types a caller may hand over. Publish into a map or convert a decoded
+  value anywhere else and both stop covering it.
 - **`reflectView` wrapper**: a local named type (`type reflectView
   reflect.Value`) that lets package-internal helpers accept reflect
   values without the external concrete type tripping the linter's

@@ -106,7 +106,8 @@ cd internal/service && GOWORK=off go test -run='^$' -bench=. -benchmem ./data/co
 
 `FuzzUnmarshal` asserts that nothing panics, that what decodes untyped
 re-encodes to a fixed point after one round, that the stream decoder agrees
-with `Unmarshal`, and that a typed target fails only with `UNMARSHAL_FAILED`.
+with `Unmarshal`, and that a refusal is `UNMARSHAL_FAILED`, `SIZE_EXCEEDED` or
+`DEPTH_EXCEEDED` — `EMPTY_INPUT` when there are no bytes.
 
 A coverage build does not walk the million-item documents of
 `Test_validateItem_indefiniteBounds`: under the race detector, which
@@ -147,8 +148,8 @@ but a bignum as a `Tag`, so a document decodes and encodes back to its own
 bytes: `TestNewDeterministic_appendixA` holds RFC 8949 Appendix A's float rows
 and tags 0, 1, 23, 24 and 32 both ways. The registered codec's bytes, and its
 transparent tags in `any`, are unchanged (`TestNewDeterministic_registeredUnchanged`).
-`FuzzNewDeterministic` checks it refuses only with its two reasons and reads
-back whatever it writes.
+`FuzzNewDeterministic` checks it refuses only with `NOT_DETERMINISTIC` or as
+the registered codec does, and reads back whatever it writes.
 
 ## Reference in NOTES.md
 
