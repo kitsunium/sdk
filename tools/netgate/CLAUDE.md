@@ -1,4 +1,4 @@
-<!-- updated: 2026-11-13T12:00:00Z -->
+<!-- updated: 2027-01-01T18:00:00Z -->
 # tools/netgate/
 
 ## Purpose
@@ -25,7 +25,9 @@ Stdlib-only, no `go.sum`, outside `go.work` (the `tools/` convention, and an
 | `stats.go` | `summarize`: benchstat's median and distribution-free interval (golang.org/x/perf benchmath, `AssumeNothing`) — order statistics k and n−k+1, k the largest whose binomial(n, ½) tail stays within (1−0.95)/2; the 2nd and 9th of ten. Fewer than 10 samples is refused |
 | `parse.go` | `BenchmarkLoad<load>/pair=<A>:<B>[-procs]` lines read into samples by load, pair and unit — `a:<metric>`, `b:<metric>`, `ratio:<metric>`; every other line skipped, the former `engine=` shape included |
 | `eval.go` | the types, and `evaluate`: a ratio criterion holds the bound of the interval of the rounds' `ratio:` samples (`hi` for `<=`, `lo` for `>=`), A's and B's own values summarised beside it, never deciding; a criterion of B alone reads `b:`; a missing or short pair is `missing`, a ratio at or below zero too; a `Reported` criterion is judged and written, never settling its gate; an active gate that does not pass fails the report; an inactive one reports what it measured and never fails |
-| `main.go` | the CLI: `-in`, `-sha` (required: no report without its commit), `-out`, `-list`, `-only step,step` (`selectGates`: the rows named alone, in the table's order — the darwin job judges `kqueue,cal-L1-kqueue` on its own samples, where the Linux rows are absent by design; a name the table lacks is bad usage); exit 0, 1 (an active gate failed), 2 (usage, unreadable input, an unknown step) |
+| `attempts.go` | `judgeRun`: the attempts of one run, each judged on its own samples — the first on the whole table, a further one (`-again`) on the required rows of the loads found noisy —, and the outcome: `pass`, `fail`, or `noisy` when rows holding one engine against itself (`A` = `B`) failed alone; `runEntity`, the report: the last outcome, `noisy_loads`, and every attempt's figures |
+| `main.go` | the CLI: `-in`, `-again` (repeatable), `-sha` (required: no report without its commit), `-out`, `-list`, `-only step,step` (`selectGates`: the rows named alone, in the table's order — the darwin job judges `kqueue,cal-L1-kqueue` on its own samples, where the Linux rows are absent by design; a name the table lacks is bad usage); exit 0, 1 (a step's gate failed), 2 (usage, unreadable input, an unknown step, `-again` after an attempt that was not noisy), 3 (the calibrations alone failed) — `go run` flattens them to 1, so `net-bench.sh` builds the binary |
+| `attempts_test.go` | the decision — calibrations alone, a step alone, both, a calibration short of rounds, one and two further attempts —, each attempt on its own rounds, no second try after a pass or a failing step, and the exits and the message of the CLI |
 | `main_test.go` | the interval against benchstat's own output on a fixed set (100.5 ± 9 %), k for n = 10 and 20, the parser, each gate turned on and held to its threshold on its ratios — passing, failing on the bound with the median on the threshold, a noisy pair, nine rounds, a missing pair —, `TestEvaluate_pairedCancelsTheRunner` (engines moving 25 % together, their ratio within 1 %, pass 5 %), the shipped table — calibration, P2, P4a, P6 and uring-recvmsg active, P6 failing at −25 %, a run without P4a's rounds failing, every other step inactive —, and the CLI, and `-only` (`TestRun_only`: the darwin rows judged alone, the whole table failing on them) |
 
 ## The table
@@ -62,6 +64,16 @@ P0, P1 and P3 have functional gates only: the lanes of the same workflow.
 - **The calibration is a gate.** One engine against itself, active on every
   load: if the runner cannot hold one engine within the tightest threshold of
   its load, the run fails as such, rather than a step on its account.
+- **A noisy machine is measured again, a failing step never.** When the
+  calibrations are the only required rows that fail, `scripts/ci/net-bench.sh`
+  measures their loads again on the same machine, twice at most, then is red
+  with a message that blames the machine. Every required row of such a load is
+  judged again with its calibration, on the new samples alone; no threshold
+  moves and no two attempts are merged. A step's row that fails is red at once:
+  trying it again would only give a slower engine more chances to pass. On run
+  53173599966 (2027-01-01) cal-L1 alone failed, bound 0.9501 for a floor of
+  0.9524, median 1.003; L1's ten rounds cost about a minute and a half, L1, L2
+  and L3 together about eight, in a job of 12 minutes capped at 30.
 
 - **The bound, not the median.** A gate passes when the worst the interval
   allows still meets the threshold, so a step whose median merely touches it

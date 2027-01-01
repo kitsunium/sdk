@@ -15,12 +15,13 @@
 # `gro` switches GRO on on the far end, which gives the veth's receive side a
 # NAPI instance: the sockets bound there carry its id, and busy polling
 # (#979, the Sparse load) has something to poll. L3 runs before it, on the
-# pair as `up` leaves it.
+# pair as `up` leaves it. `nogro` switches it off again, for an L3 measured
+# after the Sparse load (net-bench.sh).
 #
-# Usage: net-veth.sh up|gro|down
+# Usage: net-veth.sh up|gro|nogro|down
 # Environment: IP names the ip command, ETHTOOL the ethtool command (the
 # suite stubs both).
-# Exit 0, 1 when ip or ethtool fails on `up` or `gro`, 64 on bad usage.
+# Exit 0, 1 when ip or ethtool fails on `up`, `gro` or `nogro`, 64 on bad usage.
 
 set -euo pipefail
 
@@ -49,11 +50,14 @@ case "${1:-}" in
   gro)
     "$ip_cmd" netns exec "$ns" "$ethtool_cmd" -K "$far" gro on
     ;;
+  nogro)
+    "$ip_cmd" netns exec "$ns" "$ethtool_cmd" -K "$far" gro off
+    ;;
   down)
     "$ip_cmd" netns del "$ns" 2>/dev/null || true
     ;;
   *)
-    echo "usage: $0 up|gro|down" >&2
+    echo "usage: $0 up|gro|nogro|down" >&2
     exit 64
     ;;
 esac
