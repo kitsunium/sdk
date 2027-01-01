@@ -59,10 +59,10 @@ judge() {
 }
 
 @test "ci-develop is red on a skipped, failed or cancelled job, a draft included" {
-  judge "$WF/quick.yml" ci-develop '{"checks":{"result":"success"},"bazel":{"result":"success"}}'
+  judge "$WF/quick.yml" ci-develop '{"checks":{"result":"success"}}'
   [ "$status" -eq 0 ]
   for r in skipped failure cancelled; do
-    judge "$WF/quick.yml" ci-develop '{"checks":{"result":"'$r'"},"bazel":{"result":"success"}}'
+    judge "$WF/quick.yml" ci-develop '{"checks":{"result":"'$r'"}}'
     [ "$status" -ne 0 ] || { echo "$r passed"; return 1; }
   done
 }

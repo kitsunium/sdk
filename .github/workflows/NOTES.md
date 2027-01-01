@@ -6,7 +6,7 @@ Moved unchanged from `.github/workflows/CLAUDE.md` (ADR 0253); each section keep
 
 | File | Trigger | Description |
 |---|---|---|
-| `quick.yml` | pull request to `develop`, opened, reopened or marked ready | The gate of `develop` (ADR 0287): `checks.yml` on what the change reaches, and `ci-develop`, red on a draft. The job `bazel` repeats the verdict under the name the ruleset of 2026-12-29 requires, until the first promotion replaces it |
+| `quick.yml` | pull request to `develop`, opened, reopened or marked ready | The gate of `develop` (ADR 0287): `checks.yml` on what the change reaches, and `ci-develop`, red on a draft |
 | `checks.yml` | called by the two lanes, never started by itself | The gates that need no other system: drift checks, build, race tests, allocation lane, guards, lint, the tests Bazel skips (`go-alone`), the shell suites, the models, the docs portal, and `verdict`. Input `full`: everything, or what the plan reaches (§What a run tests) |
 | `bazel-ci.yml` | promotion to `main` (opened, reopened), push to `main`, weekly schedule (Monday 02:17 UTC), manual `workflow_dispatch` | `SDK CI (Bazel)`, everything once (ADR 0287): `promotion` fails for a pull request that is none, `proved` skips the rest on a push whose tree a promotion proved, then `checks.yml` whole, `cross-build`, `test-386`, `e2e-cross.yml`, `net-kernel-gate.yml` and the verdict `ci-main`. `sdk-release.yml` waits for a successful push run of that name |
 | `cache-warm.yml` | push to `main`, manual `workflow_dispatch` | `bazel build` of every target, race on, and of the allocation lane, race off: the Bazel cache both lanes restore. No test; a workflow of its own, so a red holds no release |
