@@ -2,6 +2,7 @@ package selfupdate
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"io/fs"
 	"path/filepath"
@@ -23,6 +24,9 @@ type stagedFile struct {
 	tmp      string
 	kept     bool
 	replaced bool
+	// aside is where the previous file is when it could not be given its name
+	// back; empty otherwise, and always off Windows (replace.go).
+	aside string
 }
 
 // WithCompanions makes an upgrade also replace each named file the release
@@ -126,6 +130,9 @@ func (u *Service) replaceSet(archive []byte, execPath string, companions []compa
 	err = runReady(ready)
 	//: Each step runs only once the previous one held.
 	if err == nil {
+		//: From here on, whatever the outcome, what earlier replacements had to
+		//: leave can go; the files of this one are settled first.
+		defer u.sweepSet(set)
 		err = u.keepSet(set)
 	}
 	if err == nil {
@@ -174,13 +181,17 @@ func (u *Service) renameSet(set []stagedFile) error {
 	//: The rename is the only step that changes what is installed.
 	for i := range set {
 		//: A failure here leaves earlier files new: put them back.
-		if err := u.fs.Rename(set[i].tmp, set[i].target); err != nil {
-			rolledBack := u.restore(set)
+		aside, err := u.replaceFile(set[i].tmp, set[i].target)
+		if err != nil {
+			//: A file whose name was lost is put back like a replaced one: its
+			//: kept link still holds it.
+			set[i].aside, set[i].replaced = aside, aside != ""
+			rolledBack, lost := u.restore(set)
 			//: Name the file and whether the set is back where it was.
-			return classify(ReplacementFailed, err,
+			return classify(ReplacementFailed, err, withAside(lost,
 				errs.String("step", "rename_set"),
 				errs.String("path", set[i].target),
-				errs.Bool("rolled_back", rolledBack))
+				errs.Bool("rolled_back", rolledBack))...)
 		}
 		set[i].tmp, set[i].replaced = "", true
 	}
@@ -246,7 +257,7 @@ func (u *Service) keepSet(set []stagedFile) error {
 	for i := range set {
 		prev := set[i].target + prevSuffix
 		//: A stale <file>.prev that cannot be removed would be put back instead.
-		if err := u.fs.Remove(prev); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := u.discard(prev, set[i].target); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			//: Refused before any rename.
 			return classify(StagingFailed, err, errs.String("step", "keep_previous"), errs.String("path", prev))
 		}
@@ -262,9 +273,10 @@ func (u *Service) keepSet(set []stagedFile) error {
 }
 
 // restore puts back every file of the set already replaced, from its kept
-// link, and reports whether all of them are back.
-func (u *Service) restore(set []stagedFile) bool {
-	restored := true
+// link, and reports whether all of them are back. aside is where the previous
+// version of one that has no name left is, and empty off Windows.
+func (u *Service) restore(set []stagedFile) (restored bool, aside string) {
+	restored = true
 	//: Only a replaced file has anything to put back.
 	for i := range set {
 		//: Untouched files are already what they were.
@@ -272,14 +284,17 @@ func (u *Service) restore(set []stagedFile) bool {
 			continue
 		}
 		//: The kept link renamed over the new file restores the old one.
-		if err := u.fs.Rename(set[i].target+prevSuffix, set[i].target); err != nil {
+		moved, err := u.replaceFile(set[i].target+prevSuffix, set[i].target)
+		if err != nil {
 			restored = false
+			//: Where an operator finds the file: set aside now, or already.
+			aside = cmp.Or(moved, set[i].aside, aside)
 			continue
 		}
 		set[i].replaced, set[i].kept = false, false
 	}
 	//: True when the set is back where it was.
-	return restored
+	return restored, aside
 }
 
 // probeSet runs the probe WithProbe declared against the new binary and puts
@@ -296,10 +311,10 @@ func (u *Service) probeSet(execPath string, set []stagedFile) error {
 		//: Stands.
 		return nil
 	}
-	rolledBack := u.restore(set)
+	rolledBack, aside := u.restore(set)
 	//: The same sentinel and fields the single-binary probe reports.
-	return classify(ProbeFailed, err, errs.String("path", execPath), errs.Bool("rolled_back", rolledBack),
-		errs.String("timeout", u.probe.timeout.String()))
+	return classify(ProbeFailed, err, withAside(aside, errs.String("path", execPath), errs.Bool("rolled_back", rolledBack),
+		errs.String("timeout", u.probe.timeout.String()))...)
 }
 
 // abandon removes whatever a set that did not stand left behind: every staged
@@ -322,9 +337,18 @@ func (u *Service) abandon(set []stagedFile) {
 func (u *Service) dropKept(set []stagedFile) {
 	//: Each kept link has served its purpose.
 	for _, file := range set {
-		//: Only a kept file has a link.
+		//: Only a kept file has a link. One that is a running program's last
+		//: name leaves under an aside name, where the next replacement finds it.
 		if file.kept {
-			u.fs.Remove(file.target + prevSuffix)
+			u.discard(file.target+prevSuffix, file.target)
 		}
+	}
+}
+
+// sweepSet sweeps what earlier replacements left beside each file of a set.
+func (u *Service) sweepSet(set []stagedFile) {
+	//: Each file is swept in its own directory.
+	for _, file := range set {
+		u.sweepAside(file.target)
 	}
 }

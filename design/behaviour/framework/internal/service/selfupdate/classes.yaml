@@ -48,6 +48,20 @@ constants:
         value: "8"
     name: maxForeignCauses
   - doc: |-
+      maxLinks bounds the links one path may go through, as filepath.EvalSymlinks
+      bounds them: a loop of links has no end to resolve to.
+    items:
+      - name: maxLinks
+        type: int
+        value: "255"
+    name: maxLinks
+  - doc: volumePrefix opens the name of a volume that has no drive letter.
+    items:
+      - name: volumePrefix
+        type: string
+        value: "`\\\\?\\Volume{`"
+    name: volumePrefix
+  - doc: |-
       maxVendorKeys bounds the key list, as ADR 0091 bounds the entitlement
       anchors: two for a rotation, three for an interrupted one, four with
       headroom. Past it the tail is dropped and logged — a build mistake answered
@@ -79,6 +93,54 @@ constants:
         type: time.Duration
         value: 5 * time.Second
     name: defaultProbeTimeout
+  - doc: |-
+      windowsGOOS is the one platform whose kernel protects a running program's
+      file from a rename over it.
+    items:
+      - name: windowsGOOS
+        type: string
+        value: "\"windows\""
+    name: windowsGOOS
+  - doc: |-
+      asideMark separates a file's name from the random part of the name its
+      previous version is set aside under: <file>.old-<26 letters and digits>.
+    items:
+      - name: asideMark
+        type: string
+        value: "\".old-\""
+    name: asideMark
+  - doc: |-
+      asideRandomLen and asideAlphabet are the form of crypto/rand.Text, the
+      random part: 130 bits, so the name is new and replaces nothing. A release of
+      Go that lengthened it would make sweepAside leave files behind, which
+      TestAnAsideNameIsRecognised would say.
+    grouped: true
+    items:
+      - name: asideRandomLen
+        type: int
+        value: "26"
+      - name: asideAlphabet
+        type: string
+        value: "\"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567\""
+    name: asideRandomLen
+  - doc: |-
+      setAsideField names, in an error, the file that holds the previous program
+      when its own name could not be given back.
+    items:
+      - name: setAsideField
+        type: string
+        value: "\"set_aside\""
+    name: setAsideField
+  - doc: |-
+      sharingViolation is Windows' ERROR_SHARING_VIOLATION: another program, a
+      scanner most often, has the file open and does not share its removal. It is
+      only compared on a Service built for Windows; the same number is another
+      error elsewhere.
+    items:
+      - name: sharingViolation
+        type: syscall.Errno
+        value: "32"
+    name: sharingViolation
   - doc: Signature verification constants.
     grouped: true
     items:
@@ -209,12 +271,14 @@ files:
       - (*Service).probeSet
       - (*Service).abandon
       - (*Service).dropKept
+      - (*Service).sweepSet
     name: companions.go
   - decls:
       - nullDevicePath
       - SourceValue.AuthoriseUnattendedUpgrade
       - SourceValue.ExplainUpgradeRefusal
       - SourceValue.ExplainUpgradeFailure
+      - explainOtherFailure
       - consentFromEnv
       - askUpgradeConsent
       - StdinIsTerminal
@@ -247,6 +311,12 @@ files:
       - Copier
     name: interfaces.go
   - decls:
+      - maxLinks
+      - volumePrefix
+      - throughJunctions
+      - followLinks
+    name: junction.go
+  - decls:
       - maxVendorKeys
       - statementTag
       - (*Service).WithVendorKeys
@@ -265,6 +335,7 @@ files:
       - osFileSystem.Rename
       - osFileSystem.Remove
       - osFileSystem.Link
+      - osFileSystem.List
     name: osfilesystem.go
   - decls:
       - _
@@ -285,8 +356,27 @@ files:
       - releaseAsset
     name: release_info.go
   - decls:
-      - (*Service).canReplace
-    name: replace_platform.go
+      - windowsGOOS
+      - asideMark
+      - asideRandomLen
+      - setAsideField
+      - sharingViolation
+      - heldWaits
+      - lister
+      - (*Service).replaceFile
+      - (*Service).replaceOnWindows
+      - (*Service).replaceLinked
+      - (*Service).replaceMoved
+      - (*Service).discard
+      - (*Service).sweepAside
+      - (*Service).whileHeld
+      - (*Service).pause
+      - heldByWindows
+      - asideName
+      - isAsideOf
+      - asideOf
+      - withAside
+    name: replace.go
   - decls:
       - signatureAssetName
       - (*Service).WithVendorKey
@@ -385,6 +475,11 @@ functions:
     params: s string
     results: bool
   - doc: |-
+      explainOtherFailure prints the advice for a failure that is no refusal of
+      the release: what the disk needs on Windows, and a retry for the rest.
+    name: explainOtherFailure
+    params: out io.Writer, err error
+  - doc: |-
       consentFromEnv reads the standing authorisation.
 
       The second result distinguishes "no answer recorded" from "the answer is
@@ -475,10 +570,54 @@ functions:
     name: sudoMove
     params: tmpPath, execPath string
     results: error
+  - doc: |-
+      throughJunctions resolves a path filepath.EvalSymlinks refused.
+
+      Since Go 1.23 a Windows junction is not a symbolic link to the os package,
+      and EvalSymlinks stops at one in the middle of a path as if it were a file:
+      an account moved to another disk, or the "current" directory of a package
+      manager, and the running program could not be named. Every component that
+      os.Readlink can read, junction or link, is followed here; one it cannot is
+      kept, since Windows itself goes through it. The path that comes out has no
+      junction left, so EvalSymlinks gives it the spelling it gives every other,
+      and two ways to one file still compare equal.
+    name: throughJunctions
+    params: path string
+    results: resolved string, err error
+  - doc: |-
+      followLinks follows every link of path it can read, from the root down.
+      links counts them over the whole resolution.
+    name: followLinks
+    params: path string, links *int
+    results: string
   - doc: runProbe runs the binary at path with args, output discarded, within ctx.
     name: runProbe
     params: ctx context.Context, path string, args []string
     results: error
+  - doc: |-
+      heldByWindows reports whether err is one of Windows' two answers for a file
+      something else holds: access denied, or a sharing violation.
+    name: heldByWindows
+    params: err error
+    results: bool
+  - doc: asideName is a new name, beside target, for target's previous version.
+    name: asideName
+    params: target string
+    results: string
+  - doc: isAsideOf reports whether name is one asideName gives a file named base.
+    name: isAsideOf
+    params: name, base string
+    results: bool
+  - doc: asideOf is the field withAside added to err, or the empty string.
+    name: asideOf
+    params: err error
+    results: string
+  - doc: |-
+      withAside adds to fields where the previous file is, when it is not under
+      its own name.
+    name: withAside
+    params: aside string, fields ...errs.FieldValue
+    results: "[]errs.FieldValue"
   - doc: |-
       decodeSignature turns the .sig asset's bytes into a raw ed25519 signature.
 
@@ -645,6 +784,7 @@ imports:
   bufio: bufio
   bytes: bytes
   clock: github.com/kitsunium/sdk/pkg/v1/clock
+  cmp: cmp
   context: context
   coreupd: github.com/kitsunium/sdk/framework/internal/core/selfupdate
   ed25519: crypto/ed25519
@@ -662,13 +802,14 @@ imports:
   json: encoding/json
   log: log
   os: os
-  proc: github.com/kitsunium/sdk/pkg/v1/proc
+  rand: crypto/rand
   regexp: regexp
   runtime: runtime
   semver: github.com/kitsunium/sdk/pkg/v1/data/semver
   sign: github.com/kitsunium/sdk/pkg/v1/crypto/sign
   slices: slices
   strings: strings
+  syscall: syscall
   tar: archive/tar
   time: time
   zip: archive/zip
@@ -705,6 +846,11 @@ types:
         type: bool
       - name: replaced
         type: bool
+      - doc: |-
+          aside is where the previous file is when it could not be given its name
+          back; empty otherwise, and always off Windows (replace.go).
+        name: aside
+        type: string
     kind: struct
     name: stagedFile
   - alias: true
@@ -767,6 +913,15 @@ types:
         params: oldpath, newpath string
         recv: osFileSystem
         results: error
+      - doc: |-
+          List names the regular files of dir: what sweepAside looks through
+          for the files an earlier replacement left. A link, a junction and a
+          directory are none, whatever they are called. Like Link, it is a sibling of
+          the port found by type assertion.
+        name: List
+        params: dir string
+        recv: osFileSystem
+        results: names []string, err error
     name: osFileSystem
   - doc: probeSpec is what a replacement must answer before it stands.
     fields:
@@ -813,6 +968,16 @@ types:
         type: string
     kind: struct
     name: releaseAsset
+  - doc: |-
+      lister is the FileSystem sibling that finds what an earlier replacement had
+      to leave behind: the names of dir's regular files, links excluded. Without
+      it those files stay, and nothing else changes.
+    kind: named
+    name: lister
+    underlying: |-
+      interface {
+      	List(dir string) (names []string, err error)
+      }
   - fields:
       - doc: Owner is the release host account, e.g. "kodflow".
         name: Owner
@@ -956,6 +1121,11 @@ types:
         type: string
       - name: clock
         type: clock.Clock
+      - doc: |-
+          waiter is what the pauses of replace.go wait on, the system clock when
+          nil; separate from clock, which only has to tell the time.
+        name: waiter
+        type: clock.Waiter
       - doc: probe is what a replacement must answer before it stands (probe.go).
         name: probe
         type: probeSpec
@@ -1077,11 +1247,12 @@ types:
         results: error
       - doc: |-
           restore puts back every file of the set already replaced, from its kept
-          link, and reports whether all of them are back.
+          link, and reports whether all of them are back. aside is where the previous
+          version of one that has no name left is, and empty off Windows.
         name: restore
         params: set []stagedFile
         recv: u *Service
-        results: bool
+        results: restored bool, aside string
       - doc: |-
           probeSet runs the probe WithProbe declared against the new binary and puts
           the whole set back when it fails. Nothing happens without a probe.
@@ -1097,6 +1268,10 @@ types:
         recv: u *Service
       - doc: dropKept removes the links kept for a set that stands.
         name: dropKept
+        params: set []stagedFile
+        recv: u *Service
+      - doc: sweepSet sweeps what earlier replacements left beside each file of a set.
+        name: sweepSet
         params: set []stagedFile
         recv: u *Service
       - name: WithAutomaticConsent
@@ -1177,43 +1352,82 @@ types:
         recv: u *Service
         results: error
       - doc: |-
-          canReplace refuses the replacement step on a Service that targets Windows.
+          replaceFile gives the file at from the name to, in place of the file that
+          has it. It is the one way this package replaces an installed file, forward
+          or back.
 
-          # Why Windows cannot complete it
+          Everywhere but on Windows it is the rename, and nothing else. There the
+          file of a running program is protected, and replaceOnWindows goes round it.
 
-          The step is temp file → chmod → rename over the running executable, and
-          Windows will not let a file that is mapped as a running image be replaced:
-          MoveFileEx(MOVEFILE_REPLACE_EXISTING) answers ERROR_ACCESS_DENIED. That maps
-          to os.ErrPermission, which sent the old flow into the privilege fallback —
-          `sudo -n mv`, a command Windows does not have — and ended in
-          ReplacementFailed whose advice was to set the sudo opt-in: a Windows operator
-          was told to authorise an escalation that does not exist there. ADR 0077
-          documented the platform as unsupported for this step; nothing in the code
-          said so.
+          aside is empty unless the name to could be given neither to the new file nor
+          back to the previous one: it is then where the previous one is.
+        name: replaceFile
+        params: from, to string
+        recv: u *Service
+        results: aside string, err error
+      - doc: |-
+          replaceOnWindows replaces to, which may be the file of a running program.
 
-          # Why before the download
+          Windows refuses to remove the last name of a running image, and a rename
+          over it is such a removal. It accepts it once the image has a second name.
+          So the previous file is first linked aside, and the rename then lands in one
+          step: the name to is never absent.
 
-          A refusal nothing can change belongs before the work it would waste, which
-          is the rule canAuthenticate already follows for a build with no vendor key:
-          a Windows host would otherwise fetch and authenticate a 10-30 MB archive and
-          throw it away. It runs AFTER canAuthenticate, so a build that could never
-          authenticate anything is still told that first, on every platform.
-
-          # What it is
-
-          The SDK's uniform UNSUPPORTED_PLATFORM (ADR 0018 §(a)), carrying the target
-          platform and the tag, so errors.Is(err, proc.UnsupportedPlatform) answers on
-          the public side. The known closures — rename the running image aside and
-          write the new one in its place, or a post-exit installer — are recorded in
-          ADR 0077 §Deferred and are not written here.
-
-          It reads the Service's own goos rather than runtime.GOOS: the platform a
-          Service was built for is the one its asset names already follow, and a test
-          can construct one for Windows on any host.
-        name: canReplace
-        params: tag string
+          Where the file system has no hard links, or that is refused as well, the
+          previous file is renamed aside and the new one renamed in: two steps,
+          between which the name does not exist.
+        name: replaceOnWindows
+        params: from, to string
+        recv: u *Service
+        results: aside string, err error
+      - doc: |-
+          replaceLinked renames from over to, giving the previous file a second name
+          first when Windows protects it. linkable is false when the file system
+          cannot give one.
+        name: replaceLinked
+        params: from, to string
+        recv: u *Service
+        results: linkable bool, err error
+      - doc: |-
+          replaceMoved renames the previous file aside and from into its place, and
+          puts the previous file back when that second rename is refused. Between the
+          two the name to does not exist, so nothing else is done there.
+        name: replaceMoved
+        params: from, to string
+        recv: u *Service
+        results: aside string, err error
+      - doc: |-
+          discard removes path, a name this package gave the previous version of
+          target. On Windows the last name of a program still running cannot be
+          removed: path then takes an aside name of target, which a later replacement
+          sweeps, and the name asked for is free all the same.
+        name: discard
+        params: path, target string
         recv: u *Service
         results: error
+      - doc: |-
+          sweepAside removes what replacements of target left beside it: the previous
+          versions that were still running. One that still runs is refused by Windows
+          and stays for the next time, which is not a failure.
+
+          It removes regular files of the exact form asideName gives, in target's own
+          directory, and removing a name never follows a link. It removes nothing
+          while target itself is missing: a file set aside is then the only copy.
+        name: sweepAside
+        params: target string
+        recv: u *Service
+      - doc: |-
+          whileHeld runs attempt again, after a pause, while it fails because Windows
+          will not let go of a file. Any other answer is returned at once, and so is
+          one attempt calls settled.
+        name: whileHeld
+        params: attempt func() (settled bool, err error)
+        recv: u *Service
+        results: error
+      - doc: pause waits between two attempts.
+        name: pause
+        params: d time.Duration
+        recv: u *Service
       - name: WithVendorKey
         params: key []byte
         recv: u *Service
@@ -1295,9 +1509,7 @@ types:
           The update is refused — with nothing extracted and nothing written — when
           authenticity cannot be proven (coreupd.NoVendorKey / coreupd.SignatureMissing /
           coreupd.SignatureInvalid) or integrity cannot (coreupd.ChecksumMissing /
-          coreupd.ChecksumMismatch), and — with nothing downloaded either — on a
-          Windows target, whose running executable cannot be renamed over
-          (proc.UnsupportedPlatform, see canReplace).
+          coreupd.ChecksumMismatch).
         name: downloadAndReplace
         params: version string, ready func() error
         recv: u *Service
@@ -1397,7 +1609,26 @@ vars:
         name: _
         type: linker
         value: osFileSystem{}
+      - doc: |-
+          : Asserts at compile time that osFileSystem keeps the List
+          : sibling replace.go reaches by type assertion (ADR 0288).
+        name: _
+        type: lister
+        value: osFileSystem{}
     name: _
+  - doc: |-
+      heldWaits are the pauses between two attempts at a file Windows refuses to
+      let go of. A scanner holds a file it has just seen for some milliseconds;
+      1.3 s in all outlasts that, and a refusal that is there to stay is reported
+      before the person who typed the command wonders.
+    items:
+      - name: heldWaits
+        value: |-
+          [...]time.Duration{
+          	10 * time.Millisecond, 20 * time.Millisecond, 40 * time.Millisecond, 80 * time.Millisecond,
+          	160 * time.Millisecond, 320 * time.Millisecond, 640 * time.Millisecond,
+          }
+    name: heldWaits
   - doc: ": Asserts at compile time that *stdIOCopier satisfies Copier."
     items:
       - name: _
