@@ -1,4 +1,4 @@
-<!-- updated: 2026-10-05T00:00:00Z -->
+<!-- updated: 2027-01-02T00:00:00Z -->
 # framework/selfupdate/
 
 ## Purpose
@@ -60,6 +60,13 @@ caller names it (`DownloadCandidate` compares no versions either, for candidates
 nothing older. `ready` is the caller's step before the first rename: its error stops
 the replacement and comes back unwrapped, and the SDK does not undo what it did (ADR 0286).
 A named version published before releases were signed is refused `SignatureMissing`.
+
+## Windows
+
+The same calls install on Windows while the program runs (ADR 0288). The previous
+file is left as `<file>.old-<random>` until the upgrade that follows its end, and only
+a volume without hard links has a moment without the program's name. Nothing is
+elevated there; the surface has no Windows option.
 
 ## README is generated
 
