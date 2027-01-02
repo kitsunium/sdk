@@ -50,6 +50,8 @@ Package selfupdate — the ports, aliased from core.
 
 They are ALIASES rather than a second declaration: a service-local copy of a contract the core layer owns compiles fine and drifts silently, and a caller holding one of each would find them interchangeable right up until a method is added to one of them.
 
+Package selfupdate — a path that goes through a Windows junction, which filepath.EvalSymlinks does not cross since Go 1.23.
+
 Package selfupdate — the vendor key list and the signature domain of ADR 0150: several keys any of which verifies, and a manifest that names its tag and its expiry.
 
 Package selfupdate replaces the running binary with a signed release.
@@ -62,7 +64,7 @@ Package selfupdate — the probe of ADR 0150: the previous binary kept as \<bina
 
 Package selfupdate replaces the running binary with a signed release.
 
-Package selfupdate — the one platform the replacement step refuses, and why the refusal comes before anything is downloaded.
+Package selfupdate — the one way an installed file is replaced, and how it goes round Windows, which protects the file of a running program.
 
 Package selfupdate — authenticity: the detached ed25519 signature over the checksum manifest, and the vendor key it is verified against. Package updater — release AUTHENTICITY, which is a different property from the integrity checksum.go already proves.
 
@@ -315,7 +317,7 @@ var ReplacementFailed *errs.Error
 
 ReplacementFailed is returned when the rename of the staged file over the running executable does not land.
 
-The rename is atomic, so this means the old binary is still in place — but unlike StagingFailed it is the step that would have changed it, and the remedy is about the install directory rather than about disk space.
+The rename is atomic, so this means the old binary is still in place — but unlike StagingFailed it is the step that would have changed it, and the remedy is about the install directory rather than about disk space. The one exception is a Windows volume without hard links that refuses both the new binary and the old one's return: set\_aside then names the file that holds the old one.
 
 Code `0.3.66.6` · reason `REPLACEMENT_FAILED` · public "the running binary could not be replaced"
 
@@ -744,7 +746,7 @@ func (SourceValue) ExplainUpgradeRefusal(out io.Writer)
 
 ExplainUpgradeRefusal prints every way to get the required update installed after consent was declined or could not be obtained.
 
-It is deliberately exhaustive, including the sudo opt-in: the two authorisations are separate on purpose (one permits replacing the binary, the other permits doing it as root) and discovering the second one only after acting on the first is a bad afternoon.
+It is deliberately exhaustive, including the sudo opt-in, or on Windows, which has none, the administrator's terminal: the two authorisations are separate on purpose (one permits replacing the binary, the other permits doing it as root) and discovering the second one only after acting on the first is a bad afternoon.
 
 <a name="SourceValue.SudoOptInEnv"></a>
 ### func \(SourceValue\) [SudoOptInEnv](<https://github.com/kitsunium/sdk/blob/main/framework/internal/service/selfupdate/source.go>)
