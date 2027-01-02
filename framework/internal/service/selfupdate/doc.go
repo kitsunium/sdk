@@ -98,6 +98,9 @@
 // holding one of each would find them interchangeable right up until a method
 // is added to one of them.
 //
+// Package selfupdate — a path that goes through a Windows junction, which
+// filepath.EvalSymlinks does not cross since Go 1.23.
+//
 // Package selfupdate — the vendor key list and the signature domain of ADR
 // 0150: several keys any of which verifies, and a manifest that names its tag
 // and its expiry.
@@ -116,8 +119,8 @@
 //
 // Package selfupdate replaces the running binary with a signed release.
 //
-// Package selfupdate — the one platform the replacement step refuses, and why
-// the refusal comes before anything is downloaded.
+// Package selfupdate — the one way an installed file is replaced, and how it
+// goes round Windows, which protects the file of a running program.
 //
 // Package selfupdate — authenticity: the detached ed25519 signature over the
 // checksum manifest, and the vendor key it is verified against.

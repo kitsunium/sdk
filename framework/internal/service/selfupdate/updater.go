@@ -92,6 +92,9 @@ type Service struct {
 	vendorKeys []ed25519.PublicKey
 	domain     string
 	clock      clock.Clock
+	// waiter is what the pauses of replace.go wait on, the system clock when
+	// nil; separate from clock, which only has to tell the time.
+	waiter clock.Waiter
 	// probe is what a replacement must answer before it stands (probe.go).
 	probe probeSpec
 	// companions are the archive members replaced with the binary when they
@@ -299,20 +302,13 @@ func normalizeVersion(v string) string {
 // The update is refused — with nothing extracted and nothing written — when
 // authenticity cannot be proven (coreupd.NoVendorKey / coreupd.SignatureMissing /
 // coreupd.SignatureInvalid) or integrity cannot (coreupd.ChecksumMissing /
-// coreupd.ChecksumMismatch), and — with nothing downloaded either — on a
-// Windows target, whose running executable cannot be renamed over
-// (proc.UnsupportedPlatform, see canReplace).
+// coreupd.ChecksumMismatch).
 func (u *Service) downloadAndReplace(version string, ready func() error) error {
 	//: Refuse before spending a download the result can never be used for.
 	//: An unanchored build cannot authenticate anything, and finding that
 	//: out after 30MB is a poor way to say so.
 	if err := u.canAuthenticate(version); err != nil {
 		//: Bare bubble — canAuthenticate names the tag.
-		return err
-	}
-	//: The same rule for a platform that could never complete the step.
-	if err := u.canReplace(version); err != nil {
-		//: Bare bubble — canReplace names the platform and the tag.
 		return err
 	}
 
@@ -595,8 +591,9 @@ func (u *Service) writeAndReplaceBinary(content io.Reader, execPath string, read
 	//: A directory the current user can't write into at all — most often a
 	//: root-owned /usr/local/bin install — leaves nowhere local to stage the
 	//: file. Fall back to the OS temp dir; finalizeReplacement's sudo -n
-	//: retry performs the actual install move.
-	if errors.Is(err, os.ErrPermission) {
+	//: retry performs the actual install move. Windows has no sudo, so there a
+	//: directory that refuses the file refuses the update.
+	if errors.Is(err, os.ErrPermission) && u.goos != windowsGOOS {
 		tmpFile, err = u.fs.CreateTemp("", u.src.Product+"-update-*")
 	}
 	//: Propagate file creation errors.
@@ -684,8 +681,10 @@ func (u *Service) finalizeReplacement(tmpPath, execPath string, ready func() err
 	//: new one (probe.go, ADR 0150).
 	kept := u.keepPrevious(execPath)
 
-	// Atomically replace old binary with new one
-	err = u.fs.Rename(tmpPath, execPath)
+	// Replace the old binary with the new one; from here on, whatever the
+	// outcome, what earlier replacements had to leave can go.
+	defer u.sweepAside(execPath)
+	aside, err := u.replaceFile(tmpPath, execPath)
 	//: A clean rename is the common case — nothing left to elevate; the probe,
 	//: when the product declared one, decides whether the new binary stands.
 	if err == nil {
@@ -693,13 +692,14 @@ func (u *Service) finalizeReplacement(tmpPath, execPath string, ready func() err
 		return u.probeReplacement(execPath, kept)
 	}
 	//: Anything other than a permission failure (missing path, cross-device
-	//: link, disk full, ...) won't be fixed by retrying as another user.
-	if !errors.Is(err, os.ErrPermission) {
+	//: link, disk full, ...) won't be fixed by retrying as another user, and
+	//: Windows has no sudo to retry with.
+	if !errors.Is(err, os.ErrPermission) || u.goos == windowsGOOS {
 		u.fs.Remove(tmpPath)
 		//: Wrap error to indicate operation.
-		return classify(ReplacementFailed, err,
+		return classify(ReplacementFailed, err, withAside(aside,
 			errs.String("step", "rename"),
-			errs.Bool("elevated", false))
+			errs.Bool("elevated", false))...)
 	}
 	//: The install directory needs elevated rights — retry once via
 	//: non-interactive sudo (see Service.elevate) before giving up, so an

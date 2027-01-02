@@ -1,4 +1,4 @@
-<!-- updated: 2026-10-15T00:00:00Z -->
+<!-- updated: 2027-01-02T00:00:00Z -->
 # framework/internal/service/selfupdate/
 
 ## Purpose
@@ -10,7 +10,7 @@ It was the SDK library's `internal/service/selfupdate` until ADR 0158 made it th
 framework's; its range `0.3.66.*` kept its value (ADR 0160), and a code added since
 is layer 4, range `0.4.6.*` (ADR 0158 §4). It reaches the SDK
 through `pkg/v1/*` and `internal/kernel/errs` alone (framework/CLAUDE.md rule
-1): the Windows refusal is `pkg/v1/proc`'s `UnsupportedPlatform`.
+1).
 
 It depends on no module outside the SDK. Versions are compared through
 `pkg/v1/data/semver` — `Compare`, `IsValid`, `Prerelease`, with the names and answers
@@ -32,7 +32,8 @@ semver that ADR 0158 §2 routes every version through.
 | `consent.go` | whether an unrequested upgrade may proceed, and the advice when it may not |
 | `consent_product.go` | ADR 0150: `Service.WithAutomaticConsent` (the product's consent; an explicit `<PREFIX>_AUTO_UPGRADE=0` still refuses) `Service.WithoutElevation` (never escalate), and `Service.AuthoriseUnattendedUpgrade` (the environment's answer, then the product's, then the source's prompt) |
 | `elevation.go` | the second, separate opt-in for a non-writable install directory |
-| `replace_platform.go` | `canReplace` — the Windows refusal of the replacement step, before anything is downloaded |
+| `junction.go` | ADR 0288: `throughJunctions` — the program's path when a Windows junction is in it, which `filepath.EvalSymlinks` does not cross |
+| `replace.go` | ADR 0288: `replaceFile`, the one way an installed file is replaced, forward or back — the port's `Rename`, and on a Windows target the steps its kernel accepts for a program that runs; `discard` and `sweepAside` for what still runs, `whileHeld` for what a scanner holds |
 | `candidate.go` | the release-candidate channel, and `fetchReleaseByTag`, which `upgrade_to.go` shares |
 | `upgrade_to.go` | ADR 0286: `UpgradeTo` — the stable release the caller names, older or not: no `isNewer`, every other check `Upgrade`'s; its `ready` step runs from `finalizeReplacement` or `replaceSet`, every new file staged and nothing installed changed, `<binary>.prev` included, and its error leaves as it is (`runReady`) |
 | `gen_codes.go` | this package's own ranges `0.3.66.*` and `0.4.6.*` and their sentinels — written by kit gen from `design/framework/selfupdate.yaml` (ADR 0164) |
@@ -58,7 +59,8 @@ written by `tools/genindex` from `docs/api`, as every framework package's is
    1. the detached ed25519 signature over `checksums.txt`, against the vendor key;
    2. the archive's SHA-256 against the now-trusted manifest entry.
 5. Extract the inner binary from the verified bytes.
-6. Replace atomically: temp file → `chmod 0755` → `os.Rename`.
+6. Replace atomically: temp file → `chmod 0755` → `replaceFile` (`os.Rename`, and
+   what Windows needs around it).
    With `WithCompanions` and at least one companion installed beside the
    binary, step 6 replaces the SET instead (see "Companions" below).
 
@@ -159,6 +161,12 @@ temp file that cannot be created next to the running binary.
   ignores the environment's proxy (see the section above).
 - Hand `newReleaseHTTPClient` a nil `Transport` or `http.DefaultTransport`
   itself: its connection pool is the process's to empty (issue #304).
+- Rename over an installed file, or remove a `<file>.prev`, other than through
+  `replaceFile` and `discard`: the plain call works on every Unix host and is
+  refused on Windows as soon as the program runs.
+- Wait, or do anything else, between the two renames of `replaceMoved`: the
+  program has no name there.
+- Widen the form `isAsideOf` accepts: the sweep deletes what it matches.
 - Reorder the trust chain, or check a digest against a manifest whose signature
   has not been verified.
 - Reintroduce a product name, a repository or an environment variable as a
@@ -189,4 +197,4 @@ bash scripts/pre-commit/check-audit-coverage.sh
 
 ## Reference in NOTES.md
 
-Moved unchanged to `framework/internal/service/selfupdate/NOTES.md`, under the same titles, and read only by a change that needs its mechanics: `Why-this-shape`; `The order, again`; `SourceValue is the versement's whole point`; `Two opt-ins, never one`; `The replacement is atomic, and one-way unless a probe is declared`; `Companions: one archive, one check, one set`; `Keys rotate, a signature names its release, the product may consent`; `Windows is refused, before the download (ADR 0095)`; `The suite builds every Service for one platform`; `Where ADR 0158 §2 is not followed, and why`.
+Moved unchanged to `framework/internal/service/selfupdate/NOTES.md`, under the same titles, and read only by a change that needs its mechanics: `Why-this-shape`; `The order, again`; `SourceValue is the versement's whole point`; `Two opt-ins, never one`; `The replacement is atomic, and one-way unless a probe is declared`; `Companions: one archive, one check, one set`; `Keys rotate, a signature names its release, the product may consent`; `Windows: a second name, then the rename (ADR 0288)`; `The suite builds every Service for one platform`; `Where ADR 0158 §2 is not followed, and why`.

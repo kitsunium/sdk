@@ -54,7 +54,8 @@ func (s SourceValue) AuthoriseUnattendedUpgrade(out io.Writer, in io.Reader, int
 // ExplainUpgradeRefusal prints every way to get the required update
 // installed after consent was declined or could not be obtained.
 //
-// It is deliberately exhaustive, including the sudo opt-in: the two
+// It is deliberately exhaustive, including the sudo opt-in, or on Windows,
+// which has none, the administrator's terminal: the two
 // authorisations are separate on purpose (one permits replacing the binary,
 // the other permits doing it as root) and discovering the second one only
 // after acting on the first is a bad afternoon.
@@ -63,6 +64,11 @@ func (s SourceValue) ExplainUpgradeRefusal(out io.Writer) {
 	fmt.Fprintf(out, "  - run `%s upgrade` to install the required version now, or\n", s.Product)
 	fmt.Fprintf(out, "  - set %s=1 to authorise updates that were not explicitly requested\n", s.AutoUpgradeEnv())
 	fmt.Fprintf(out, "    (CI images, devcontainers, hook-driven runs — nothing there can answer a prompt)\n")
+	//: Windows has no sudo to opt in to.
+	if runtimeGOOS() == windowsGOOS {
+		fmt.Fprintln(out, "  - a directory this user cannot write needs a terminal started as administrator")
+		return
+	}
 	fmt.Fprintf(out, "  - installing into a directory this user cannot write additionally needs %s=1\n", s.SudoOptInEnv())
 }
 
@@ -116,6 +122,25 @@ func (s SourceValue) ExplainUpgradeFailure(out io.Writer, action string, err err
 	case errors.Is(err, coreupd.ChecksumMismatch), errors.Is(err, coreupd.ChecksumMissing):
 		fmt.Fprintln(out, "  the archive does not match the signed manifest — a corrupted download,")
 		fmt.Fprintln(out, "  or a release whose assets were changed after it was signed.")
+	//: Everything else (the disk, the network, a 500).
+	default:
+		explainOtherFailure(out, err)
+	}
+}
+
+// explainOtherFailure prints the advice for a failure that is no refusal of
+// the release: what the disk needs on Windows, and a retry for the rest.
+func explainOtherFailure(out io.Writer, err error) {
+	//: Dispatch on what only the person at the terminal can settle.
+	switch {
+	//: Nothing has the program's name any more: that comes before any retry.
+	case asideOf(err) != "":
+		fmt.Fprintln(out, "  the installed program lost its name: rename the file set_aside names back to it.")
+	//: No opt-in lifts this one on Windows, where nothing is ever elevated.
+	case runtimeGOOS() == windowsGOOS && errors.Is(err, os.ErrPermission):
+		fmt.Fprintln(out, "  this user may not write in the install directory, or another program holds the file.")
+		fmt.Fprintln(out, "  run the command from a terminal started as administrator, or install the program")
+		fmt.Fprintln(out, "  in a directory of yours.")
 	//: Everything else (network, permissions, a 500) is worth retrying.
 	default:
 		fmt.Fprintln(out, "  retry once the problem is resolved.")

@@ -95,7 +95,28 @@
 // those checks and before the first rename, and its error stops the replacement
 // and comes back as it is (ADR 0286).
 //
-// # Two limits a caller must know before relying on this
+// # Windows
+//
+// Windows neither removes the last name of a running program nor replaces it
+// by a rename. So the previous file is first given a second name,
+// <file>.old-<random>, by a hard link, and the rename then lands in one step:
+// the program's name is never absent. What was running goes on running, from
+// that second name; the next upgrade removes it once it has ended.
+//
+// On a volume without hard links (FAT, exFAT), the previous file is renamed
+// aside and the new one renamed in, and between those two steps the name does not
+// exist. A program started in that instant is not found, and a machine that
+// stops there leaves the previous file under its <file>.old-<random> name, to be
+// renamed back by hand. A second step that is refused puts the previous file
+// back; when even that is refused, the error's set_aside field, which
+// Source.ExplainUpgradeFailure prints, says where it is.
+//
+// A scanner may hold a new file for a moment: a refusal is tried again for
+// a little over a second. Nothing is ever elevated on Windows: a directory the
+// user cannot write refuses the upgrade (CodeStagingFailed), and the advice is
+// an administrator's terminal or a directory of the user's own.
+//
+// # A limit a caller must know before relying on this
 //
 // **Without a signature domain, a compromised release host can serve an OLDER
 // signed release.** The historical manifest is signed but carries no release
@@ -104,20 +125,12 @@
 // by putting the tag and an expiry INSIDE the signed document; a product that
 // has not adopted the format keeps the gap.
 //
-// **Windows is not supported for the replacement step.** Windows will not let
-// a running executable be renamed over, so on a Windows build Upgrade refuses
-// with the SDK's UNSUPPORTED_PLATFORM — errors.Is(err, proc.UnsupportedPlatform)
-// — before it downloads anything. CheckForUpdate works there: a product can
-// still tell its user that a newer release exists. A build with no vendor key
-// is told about the key first, on every platform.
-//
-// Both are recorded in ADR 0077 §Deferred rather than left to be discovered,
-// and the Windows refusal in ADR 0095.
+// It is recorded in ADR 0077 §Deferred rather than left to be discovered.
 //
 // # What this package does not do
 //
 // It does not roll back on its own. The replacement is atomic (temp file,
 // chmod, rename) so there is no window where the binary is half-written, and
-// without WithProbe the previous version is gone once the rename lands; with a
+// without WithProbe the previous version is not kept once the rename lands; with a
 // probe it is kept as <binary>.prev and put back when the probe fails.
 package selfupdate

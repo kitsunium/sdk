@@ -61,7 +61,7 @@ func (u *Service) keepPrevious(execPath string) bool {
 	prev := execPath + prevSuffix
 	//: a previous <binary>.prev is replaced; one that cannot be removed
 	//: means nothing is kept rather than a stale binary kept.
-	if err := u.fs.Remove(prev); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := u.discard(prev, execPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		//: keep nothing: a rollback to an older binary is worse than none.
 		return false
 	}
@@ -78,12 +78,14 @@ func (u *Service) probeReplacement(execPath string, kept bool) error {
 	if err == nil {
 		return nil
 	}
-	rolledBack := false
+	rolledBack, aside := false, ""
 	if kept {
-		rolledBack = u.fs.Rename(execPath+prevSuffix, execPath) == nil
+		var backErr error
+		aside, backErr = u.replaceFile(execPath+prevSuffix, execPath)
+		rolledBack = backErr == nil
 	}
-	return classify(ProbeFailed, err, errs.String("path", execPath), errs.Bool("rolled_back", rolledBack),
-		errs.String("timeout", u.probe.timeout.String()))
+	return classify(ProbeFailed, err, withAside(aside, errs.String("path", execPath), errs.Bool("rolled_back", rolledBack),
+		errs.String("timeout", u.probe.timeout.String()))...)
 }
 
 // probeOnce runs the declared probe against the binary at execPath, within

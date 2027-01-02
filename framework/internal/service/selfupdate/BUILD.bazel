@@ -15,12 +15,13 @@ go_library(
         "elevation.go",
         "gen_codes.go",
         "interfaces.go",
+        "junction.go",
         "keys.go",
         "osfilesystem.go",
         "osfilesystem_compliance.go",
         "probe.go",
         "release_info.go",
-        "replace_platform.go",
+        "replace.go",
         "signature.go",
         "source.go",
         "stdiocopier.go",
@@ -43,7 +44,6 @@ go_library(
         "//pkg/v1/crypto/hash",
         "//pkg/v1/crypto/sign",
         "//pkg/v1/data/semver",
-        "//pkg/v1/proc",
     ],
 )
 
@@ -70,9 +70,11 @@ go_test(
         "elevation_internal_test.go",
         "gen_api_test.go",
         "interfaces_external_test.go",
+        "junction_internal_test.go",
         "keys_internal_test.go",
         "nulldevice_internal_test.go",
         "osfilesystem_internal_test.go",
+        "replace_internal_test.go",
         "replace_platform_internal_test.go",
         "review_internal_test.go",
         "running_windows_internal_test.go",
@@ -94,7 +96,6 @@ go_test(
         "//internal/kernel/errs",
         "//pkg/v1/clock",
         "//pkg/v1/errs",
-        "//pkg/v1/proc",
     ],
 )
 

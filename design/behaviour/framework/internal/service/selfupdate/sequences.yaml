@@ -480,6 +480,8 @@ sequences:
         kind: internal
       - id: runReady
         kind: internal
+      - id: u.sweepSet
+        kind: internal
       - id: u.keepSet
         kind: internal
       - id: u.renameSet
@@ -505,6 +507,8 @@ sequences:
         value: runReady(ready)
       - opt:
           do:
+            - defer: u.sweepSet(set)
+              to: u.sweepSet
             - set: err
               to: u.keepSet
               value: u.keepSet(set)
@@ -569,8 +573,8 @@ sequences:
         kind: actor
       - id: (*Service).renameSet
         kind: self
-      - id: u.fs.Rename
-        kind: value
+      - id: u.replaceFile
+        kind: internal
       - id: u.restore
         kind: internal
       - id: classify
@@ -578,21 +582,22 @@ sequences:
     steps:
       - loop:
           do:
+            - bind: aside, err
+              eval: u.replaceFile(set[i].tmp, set[i].target)
+              to: u.replaceFile
             - opt:
                 do:
-                  - bind: rolledBack
+                  - set: set[i].aside, set[i].replaced
+                    value: aside, aside != ""
+                  - bind: rolledBack, lost
                     eval: u.restore(set)
                     to: u.restore
                   - return: |-
-                      classify(ReplacementFailed, err,
+                      classify(ReplacementFailed, err, withAside(lost,
                       				errs.String("step", "rename_set"),
                       				errs.String("path", set[i].target),
-                      				errs.Bool("rolled_back", rolledBack))
+                      				errs.Bool("rolled_back", rolledBack))...)
                     to: classify
-                init:
-                  bind: err
-                  eval: u.fs.Rename(set[i].tmp, set[i].target)
-                  to: u.fs.Rename
                 when: err != nil
             - set: set[i].tmp, set[i].replaced
               value: "\"\", true"
@@ -681,8 +686,8 @@ sequences:
         kind: self
       - id: refuse
         kind: internal
-      - id: u.fs.Remove
-        kind: value
+      - id: u.discard
+        kind: internal
       - id: classify
         kind: internal
       - id: l.Link
@@ -705,8 +710,8 @@ sequences:
                     to: classify
                 init:
                   bind: err
-                  eval: u.fs.Remove(prev)
-                  to: u.fs.Remove
+                  eval: u.discard(prev, set[i].target)
+                  to: u.discard
                 when: err != nil && !errors.Is(err, fs.ErrNotExist)
             - opt:
                 do:
@@ -728,32 +733,36 @@ sequences:
         kind: actor
       - id: (*Service).restore
         kind: self
-      - id: u.fs.Rename
-        kind: value
+      - id: u.replaceFile
+        kind: internal
+      - id: cmp
+        kind: stdlib
     steps:
-      - bind: restored
-        eval: "true"
+      - set: restored
+        value: "true"
       - loop:
           do:
             - opt:
                 do:
                   - continue: true
                 when: "!set[i].replaced"
+            - bind: moved, err
+              eval: u.replaceFile(set[i].target+prevSuffix, set[i].target)
+              to: u.replaceFile
             - opt:
                 do:
                   - set: restored
                     value: "false"
+                  - set: aside
+                    to: cmp
+                    value: cmp.Or(moved, set[i].aside, aside)
                   - continue: true
-                init:
-                  bind: err
-                  eval: u.fs.Rename(set[i].target+prevSuffix, set[i].target)
-                  to: u.fs.Rename
                 when: err != nil
             - set: set[i].replaced, set[i].kept
               value: false, false
           key: i
           range: set
-      - return: restored
+      - return: restored, aside
   - of: (*Service).probeSet
     participants:
       - id: caller
@@ -778,12 +787,12 @@ sequences:
           do:
             - return: nil
           when: err == nil
-      - bind: rolledBack
+      - bind: rolledBack, aside
         eval: u.restore(set)
         to: u.restore
       - return: |-
-          classify(ProbeFailed, err, errs.String("path", execPath), errs.Bool("rolled_back", rolledBack),
-          		errs.String("timeout", u.probe.timeout.String()))
+          classify(ProbeFailed, err, withAside(aside, errs.String("path", execPath), errs.Bool("rolled_back", rolledBack),
+          		errs.String("timeout", u.probe.timeout.String()))...)
         to: classify
   - of: (*Service).abandon
     participants:
@@ -815,16 +824,32 @@ sequences:
         kind: actor
       - id: (*Service).dropKept
         kind: self
-      - id: u.fs.Remove
-        kind: value
+      - id: u.discard
+        kind: internal
     steps:
       - loop:
           do:
             - opt:
                 do:
-                  - eval: u.fs.Remove(file.target + prevSuffix)
-                    to: u.fs.Remove
+                  - eval: u.discard(file.target+prevSuffix, file.target)
+                    to: u.discard
                 when: file.kept
+          key: _
+          range: set
+          value: file
+  - of: (*Service).sweepSet
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).sweepSet
+        kind: self
+      - id: u.sweepAside
+        kind: internal
+    steps:
+      - loop:
+          do:
+            - eval: u.sweepAside(file.target)
+              to: u.sweepAside
           key: _
           range: set
           value: file
@@ -869,6 +894,12 @@ sequences:
         to: fmt
       - eval: fmt.Fprintf(out, "    (CI images, devcontainers, hook-driven runs — nothing there can answer a prompt)\n")
         to: fmt
+      - opt:
+          do:
+            - eval: fmt.Fprintln(out, "  - a directory this user cannot write needs a terminal started as administrator")
+              to: fmt
+            - return: ""
+          when: runtimeGOOS() == windowsGOOS
       - eval: fmt.Fprintf(out, "  - installing into a directory this user cannot write additionally needs %s=1\n", s.SudoOptInEnv())
         to: fmt
   - of: SourceValue.ExplainUpgradeFailure
@@ -880,6 +911,8 @@ sequences:
       - id: fmt
         kind: stdlib
       - id: diagnose
+        kind: internal
+      - id: explainOtherFailure
         kind: internal
     steps:
       - eval: "fmt.Fprintf(out, \"%s: %v\\n\", action, err)"
@@ -920,6 +953,33 @@ sequences:
                 - eval: fmt.Fprintln(out, "  the archive does not match the signed manifest — a corrupted download,")
                   to: fmt
                 - eval: fmt.Fprintln(out, "  or a release whose assets were changed after it was signed.")
+                  to: fmt
+            - default: true
+              do:
+                - eval: explainOtherFailure(out, err)
+                  to: explainOtherFailure
+  - of: explainOtherFailure
+    participants:
+      - id: caller
+        kind: actor
+      - id: explainOtherFailure
+        kind: self
+      - id: fmt
+        kind: stdlib
+    steps:
+      - switch:
+          cases:
+            - case: asideOf(err) != ""
+              do:
+                - eval: "fmt.Fprintln(out, \"  the installed program lost its name: rename the file set_aside names back to it.\")"
+                  to: fmt
+            - case: runtimeGOOS() == windowsGOOS && errors.Is(err, os.ErrPermission)
+              do:
+                - eval: fmt.Fprintln(out, "  this user may not write in the install directory, or another program holds the file.")
+                  to: fmt
+                - eval: fmt.Fprintln(out, "  run the command from a terminal started as administrator, or install the program")
+                  to: fmt
+                - eval: fmt.Fprintln(out, "  in a directory of yours.")
                   to: fmt
             - default: true
               do:
@@ -1223,6 +1283,85 @@ sequences:
           		errs.String("path", execPath),
           		errs.String("condition", "forbidden_by_product"))
         to: refuse
+  - of: throughJunctions
+    participants:
+      - id: caller
+        kind: actor
+      - id: throughJunctions
+        kind: self
+      - id: followLinks
+        kind: internal
+      - id: filepath
+        kind: stdlib
+      - id: os
+        kind: stdlib
+    steps:
+      - bind: real
+        eval: followLinks(filepath.Clean(path), new(0))
+        to: followLinks
+      - set: resolved, err
+        to: filepath
+        value: filepath.EvalSymlinks(real)
+      - opt:
+          do:
+            - return: resolved, err
+          when: err == nil || errors.Is(err, fs.ErrNotExist)
+      - opt:
+          do:
+            - return: "\"\", statErr"
+          init:
+            bind: _, statErr
+            eval: os.Stat(real)
+            to: os
+          when: statErr != nil
+      - return: real, nil
+  - of: followLinks
+    participants:
+      - id: caller
+        kind: actor
+      - id: followLinks
+        kind: self
+      - id: filepath
+        kind: stdlib
+      - id: os
+        kind: stdlib
+    steps:
+      - bind: parent
+        eval: filepath.Dir(path)
+        to: filepath
+      - opt:
+          do:
+            - return: path
+          when: parent == path
+      - set: parent
+        to: followLinks
+        value: followLinks(parent, links)
+      - bind: here
+        eval: filepath.Join(parent, filepath.Base(path))
+        to: filepath
+      - bind: target, err
+        eval: os.Readlink(here)
+        to: os
+      - opt:
+          do:
+            - return: here
+          when: err != nil || target == "" || *links >= maxLinks || strings.HasPrefix(target, volumePrefix)
+      - op: ++
+        set: "*links"
+      - switch:
+          cases:
+            - case: filepath.IsAbs(target)
+            - case: os.IsPathSeparator(target[0])
+              do:
+                - set: target
+                  value: filepath.VolumeName(here) + target
+            - default: true
+              do:
+                - set: target
+                  to: filepath
+                  value: filepath.Join(parent, target)
+      - return: followLinks(filepath.Clean(target), links)
+        to: followLinks
   - of: (*Service).WithVendorKeys
     participants:
       - id: caller
@@ -1402,9 +1541,18 @@ sequences:
         kind: self
       - id: filepath
         kind: stdlib
+      - id: throughJunctions
+        kind: internal
     steps:
-      - return: filepath.EvalSymlinks(path)
+      - set: resolved, evalErr
         to: filepath
+        value: filepath.EvalSymlinks(path)
+      - opt:
+          do:
+            - return: resolved, evalErr
+          when: evalErr == nil || runtime.GOOS != windowsGOOS
+      - return: throughJunctions(path)
+        to: throughJunctions
   - of: osFileSystem.CreateTemp
     participants:
       - id: caller
@@ -1460,6 +1608,33 @@ sequences:
     steps:
       - return: os.Link(oldpath, newpath)
         to: os
+  - of: osFileSystem.List
+    participants:
+      - id: caller
+        kind: actor
+      - id: osFileSystem.List
+        kind: self
+      - id: os
+        kind: stdlib
+    steps:
+      - bind: entries, err
+        eval: os.ReadDir(dir)
+        to: os
+      - opt:
+          do:
+            - return: nil, err
+          when: err != nil
+      - loop:
+          do:
+            - opt:
+                do:
+                  - set: names
+                    value: append(names, entry.Name())
+                when: entry.Type().IsRegular()
+          key: _
+          range: entries
+          value: entry
+      - return: names, nil
   - of: (*Service).WithProbe
     steps:
       - opt:
@@ -1480,8 +1655,8 @@ sequences:
         kind: actor
       - id: (*Service).keepPrevious
         kind: self
-      - id: u.fs.Remove
-        kind: value
+      - id: u.discard
+        kind: internal
     steps:
       - opt:
           do:
@@ -1500,8 +1675,8 @@ sequences:
             - return: "false"
           init:
             bind: err
-            eval: u.fs.Remove(prev)
-            to: u.fs.Remove
+            eval: u.discard(prev, execPath)
+            to: u.discard
           when: err != nil && !errors.Is(err, os.ErrNotExist)
       - return: l.Link(execPath, prev) == nil
   - of: (*Service).probeReplacement
@@ -1511,6 +1686,8 @@ sequences:
       - id: (*Service).probeReplacement
         kind: self
       - id: u.probeOnce
+        kind: internal
+      - id: u.replaceFile
         kind: internal
       - id: classify
         kind: internal
@@ -1526,16 +1703,22 @@ sequences:
           do:
             - return: nil
           when: err == nil
-      - bind: rolledBack
-        eval: "false"
+      - bind: rolledBack, aside
+        eval: false, ""
       - opt:
           do:
+            - var:
+                name: backErr
+                type: error
+            - set: aside, backErr
+              to: u.replaceFile
+              value: u.replaceFile(execPath+prevSuffix, execPath)
             - set: rolledBack
-              value: u.fs.Rename(execPath+prevSuffix, execPath) == nil
+              value: backErr == nil
           when: kept
       - return: |-
-          classify(ProbeFailed, err, errs.String("path", execPath), errs.Bool("rolled_back", rolledBack),
-          		errs.String("timeout", u.probe.timeout.String()))
+          classify(ProbeFailed, err, withAside(aside, errs.String("path", execPath), errs.Bool("rolled_back", rolledBack),
+          		errs.String("timeout", u.probe.timeout.String()))...)
         to: classify
   - of: (*Service).probeOnce
     participants:
@@ -1580,25 +1763,312 @@ sequences:
               to: errors
           when: ctx.Err() != nil
       - return: err
-  - of: (*Service).canReplace
+  - of: (*Service).replaceFile
     participants:
       - id: caller
         kind: actor
-      - id: (*Service).canReplace
+      - id: (*Service).replaceFile
         kind: self
-      - id: refuse
+      - id: u.replaceOnWindows
         kind: internal
     steps:
       - opt:
           do:
-            - return: nil
-          when: u.goos != "windows"
+            - return: "\"\", u.fs.Rename(from, to)"
+          when: u.goos != windowsGOOS
+      - return: u.replaceOnWindows(from, to)
+        to: u.replaceOnWindows
+  - of: (*Service).replaceOnWindows
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).replaceOnWindows
+        kind: self
+      - id: u.whileHeld
+        kind: internal
+    steps:
+      - bind: linkable
+        eval: "true"
+      - set: err
+        to: u.whileHeld
+        value: |-
+          u.whileHeld(func() (settled bool, stepErr error) {
+          		linkable, stepErr = u.replaceLinked(from, to)
+          		//: no pause gives a volume the links it does not have.
+          		return !linkable, stepErr
+          	})
+      - opt:
+          do:
+            - return: "\"\", err"
+          when: err == nil || (linkable && !heldByWindows(err))
+      - set: err
+        to: u.whileHeld
+        value: |-
+          u.whileHeld(func() (settled bool, stepErr error) {
+          		aside, stepErr = u.replaceMoved(from, to)
+          		//: the pauses were already spent when links are at hand; and once the
+          		//: previous file could not be put back, there is none at to to move.
+          		return linkable || aside != "", stepErr
+          	})
+      - return: aside, err
+  - of: (*Service).replaceLinked
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).replaceLinked
+        kind: self
+      - id: u.fs.Rename
+        kind: value
+      - id: asideName
+        kind: internal
+      - id: l.Link
+        kind: internal
+      - id: heldByWindows
+        kind: internal
+      - id: u.fs.Remove
+        kind: value
+    steps:
+      - set: err
+        to: u.fs.Rename
+        value: u.fs.Rename(from, to)
+      - opt:
+          do:
+            - return: true, err
+          when: err == nil || !heldByWindows(err)
+      - bind: l, ok
+        eval: u.fs.(linker)
+      - opt:
+          do:
+            - return: false, err
+          when: "!ok"
+      - bind: aside
+        eval: asideName(to)
+        to: asideName
+      - opt:
+          do:
+            - return: heldByWindows(linkErr), errors.Join(err, linkErr)
+              to: heldByWindows
+          init:
+            bind: linkErr
+            eval: l.Link(to, aside)
+            to: l.Link
+          when: linkErr != nil
+      - set: err
+        to: u.fs.Rename
+        value: u.fs.Rename(from, to)
+      - opt:
+          do:
+            - eval: u.fs.Remove(aside)
+              to: u.fs.Remove
+          when: err != nil
+      - return: true, err
+  - of: (*Service).replaceMoved
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).replaceMoved
+        kind: self
+      - id: asideName
+        kind: internal
+      - id: u.fs.Rename
+        kind: value
+      - id: u.whileHeld
+        kind: internal
+    steps:
+      - bind: moved
+        eval: asideName(to)
+        to: asideName
+      - opt:
+          do:
+            - return: "\"\", err"
+          init:
+            bind: err
+            eval: u.fs.Rename(to, moved)
+            to: u.fs.Rename
+          when: err != nil
+      - set: err
+        to: u.fs.Rename
+        value: u.fs.Rename(from, to)
+      - opt:
+          do:
+            - return: "\"\", nil"
+          when: err == nil
+      - bind: backErr
+        eval: u.whileHeld(func() (bool, error) { return false, u.fs.Rename(moved, to) })
+        to: u.whileHeld
+      - opt:
+          do:
+            - return: moved, errors.Join(err, backErr)
+          when: backErr != nil
+      - return: "\"\", err"
+  - of: (*Service).discard
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).discard
+        kind: self
+      - id: u.fs.Remove
+        kind: value
+      - id: u.whileHeld
+        kind: internal
+    steps:
+      - bind: err
+        eval: u.fs.Remove(path)
+        to: u.fs.Remove
+      - opt:
+          do:
+            - return: err
+          when: err == nil || errors.Is(err, os.ErrNotExist) || u.goos != windowsGOOS
+      - return: u.whileHeld(func() (bool, error) { return false, u.fs.Rename(path, asideName(target)) })
+        to: u.whileHeld
+  - of: (*Service).sweepAside
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).sweepAside
+        kind: self
+      - id: filepath
+        kind: stdlib
+      - id: l.List
+        kind: internal
+      - id: u.fs.Remove
+        kind: value
+    steps:
+      - bind: l, ok
+        eval: u.fs.(lister)
+      - opt:
+          do:
+            - return: ""
+          when: u.goos != windowsGOOS || !ok
+      - bind: dir, base
+        eval: filepath.Split(target)
+        to: filepath
+      - bind: names, err
+        eval: l.List(filepath.Clean(dir))
+        to: l.List
+      - opt:
+          do:
+            - return: ""
+          when: err != nil
+      - bind: left
+        eval: make([]string, 0, 1)
+      - bind: installed
+        eval: "false"
+      - loop:
+          do:
+            - opt:
+                do:
+                  - set: installed
+                    value: "true"
+                when: strings.EqualFold(name, base)
+            - opt:
+                do:
+                  - set: left
+                    value: append(left, name)
+                when: isAsideOf(name, base)
+          key: _
+          range: names
+          value: name
+      - opt:
+          do:
+            - return: ""
+          when: "!installed"
+      - loop:
+          do:
+            - eval: u.fs.Remove(filepath.Join(dir, name))
+              to: u.fs.Remove
+          key: _
+          range: left
+          value: name
+  - of: (*Service).whileHeld
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).whileHeld
+        kind: self
+      - id: u.pause
+        kind: internal
+    steps:
+      - bind: settled, err
+        eval: attempt()
+      - loop:
+          do:
+            - opt:
+                do:
+                  - return: err
+                when: settled || err == nil || !heldByWindows(err)
+            - eval: u.pause(wait)
+              to: u.pause
+            - set: settled, err
+              value: attempt()
+          key: _
+          range: heldWaits
+          value: wait
+      - return: err
+  - of: (*Service).pause
+    participants:
+      - id: caller
+        kind: actor
+      - id: (*Service).pause
+        kind: self
+      - id: clock.System.Sleep
+        kind: value
+      - id: u.waiter.Sleep
+        kind: value
+    steps:
+      - opt:
+          do:
+            - eval: clock.System.Sleep(d)
+              to: clock.System.Sleep
+            - return: ""
+          when: u.waiter == nil
+      - eval: u.waiter.Sleep(d)
+        to: u.waiter.Sleep
+  - of: heldByWindows
+    steps:
+      - return: errors.Is(err, os.ErrPermission) || errors.Is(err, sharingViolation)
+  - of: asideName
+    steps:
+      - return: target + asideMark + rand.Text()
+  - of: isAsideOf
+    steps:
+      - opt:
+          do:
+            - return: "false"
+          when: len(name) != len(base)+len(asideMark)+asideRandomLen
+      - bind: random
+        eval: name[len(base)+len(asideMark):]
       - return: |-
-          refuse(proc.UnsupportedPlatform,
-          		errs.String("goos", u.goos),
-          		errs.String("tag", tag),
-          		errs.String("step", "replace"))
-        to: refuse
+          strings.EqualFold(name[:len(base)], base) &&
+          		name[len(base):len(base)+len(asideMark)] == asideMark &&
+          		strings.Trim(random, asideAlphabet) == ""
+  - of: asideOf
+    participants:
+      - id: caller
+        kind: actor
+      - id: asideOf
+        kind: self
+      - id: field.StringValue
+        kind: value
+    steps:
+      - loop:
+          do:
+            - opt:
+                do:
+                  - return: field.StringValue()
+                    to: field.StringValue
+                when: field.Key() == setAsideField
+          key: _
+          range: errs.FieldsOf(err)
+          value: field
+      - return: "\"\""
+  - of: withAside
+    steps:
+      - opt:
+          do:
+            - return: fields
+          when: aside == ""
+      - return: append(fields, errs.String(setAsideField, aside))
   - of: (*Service).WithVendorKey
     participants:
       - id: caller
@@ -2164,8 +2634,6 @@ sequences:
         kind: self
       - id: u.canAuthenticate
         kind: internal
-      - id: u.canReplace
-        kind: internal
       - id: u.downloadBinary
         kind: internal
       - id: u.resolveExecutablePath
@@ -2192,14 +2660,6 @@ sequences:
             bind: err
             eval: u.canAuthenticate(version)
             to: u.canAuthenticate
-          when: err != nil
-      - opt:
-          do:
-            - return: err
-          init:
-            bind: err
-            eval: u.canReplace(version)
-            to: u.canReplace
           when: err != nil
       - bind: resp, err
         eval: u.downloadBinary(version)
@@ -2549,7 +3009,7 @@ sequences:
             - set: tmpFile, err
               to: u.fs.CreateTemp
               value: u.fs.CreateTemp("", u.src.Product+"-update-*")
-          when: errors.Is(err, os.ErrPermission)
+          when: errors.Is(err, os.ErrPermission) && u.goos != windowsGOOS
       - opt:
           do:
             - return: |-
@@ -2631,8 +3091,10 @@ sequences:
         kind: internal
       - id: u.keepPrevious
         kind: internal
-      - id: u.fs.Rename
-        kind: value
+      - id: u.sweepAside
+        kind: internal
+      - id: u.replaceFile
+        kind: internal
       - id: u.probeReplacement
         kind: internal
     steps:
@@ -2659,9 +3121,11 @@ sequences:
       - bind: kept
         eval: u.keepPrevious(execPath)
         to: u.keepPrevious
-      - set: err
-        to: u.fs.Rename
-        value: u.fs.Rename(tmpPath, execPath)
+      - defer: u.sweepAside(execPath)
+        to: u.sweepAside
+      - bind: aside, err
+        eval: u.replaceFile(tmpPath, execPath)
+        to: u.replaceFile
       - opt:
           do:
             - return: u.probeReplacement(execPath, kept)
@@ -2672,11 +3136,11 @@ sequences:
             - eval: u.fs.Remove(tmpPath)
               to: u.fs.Remove
             - return: |-
-                classify(ReplacementFailed, err,
+                classify(ReplacementFailed, err, withAside(aside,
                 			errs.String("step", "rename"),
-                			errs.Bool("elevated", false))
+                			errs.Bool("elevated", false))...)
               to: classify
-          when: "!errors.Is(err, os.ErrPermission)"
+          when: "!errors.Is(err, os.ErrPermission) || u.goos == windowsGOOS"
       - opt:
           do:
             - eval: u.fs.Remove(tmpPath)
